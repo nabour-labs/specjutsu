@@ -281,7 +281,7 @@ impl WatchState {
             }
         }
         let set = set.build()?;
-        let folder = format!("{}/", rel(&self.change.dir, &self.root));
+        let folder = format!("{}/", change_folder(&self.change.dir, &self.root));
         let mut outside: Vec<String> = paths
             .iter()
             .filter(|p| !set.is_match(p.as_str()) && !p.starts_with(&folder))
@@ -450,10 +450,13 @@ impl WatchState {
     }
 }
 
-/// `path` relative to `root`, `/`-separated.
-fn rel(path: &Path, root: &Path) -> String {
-    path.strip_prefix(root)
-        .unwrap_or(path)
+/// The change's folder relative to `root`, `/`-separated. Both are canonicalized first, so an
+/// absolute spec root under a relative project root still gives a relative folder.
+fn change_folder(dir: &Path, root: &Path) -> String {
+    let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let (dir, root) = (canon(dir), canon(root));
+    dir.strip_prefix(&root)
+        .unwrap_or(&dir)
         .to_string_lossy()
         .replace('\\', "/")
 }
