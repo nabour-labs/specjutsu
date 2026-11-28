@@ -111,3 +111,20 @@ fn loop_045_edited_file_prints_once_dirty_at_start_stays_quiet() {
         "an unchanged file prints once"
     );
 }
+
+// spec: LOOP-045
+#[test]
+fn loop_045_paths_are_relative_to_a_subfolder_root() {
+    let repo = support::Repo::with_lib("");
+    repo.write("app/src/auth/token.rs", "pub fn token() {}\n");
+    repo.write("other/x.rs", "pub fn x() {}\n");
+    repo.commit("app");
+    let root = repo.path().join("app");
+    let mut state = WatchState::new(&root, change(&root));
+    assert!(texts(&mut state).is_empty(), "first poll is a baseline");
+
+    repo.write("app/src/auth/refresh.rs", "pub fn refresh() {}\n");
+    repo.write("other/x.rs", "pub fn x() -> u8 { 1 }\n");
+    let lines = texts(&mut state);
+    assert_eq!(lines, vec!["edit src/auth/refresh.rs".to_string()]);
+}

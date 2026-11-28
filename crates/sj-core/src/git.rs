@@ -164,8 +164,11 @@ impl Git {
     }
 
     /// Paths `git status` lists: modified, staged, deleted and untracked-but-not-ignored files,
-    /// relative to the repo top level with `/` separators. A rename lists both paths.
+    /// relative to the root with `/` separators. Paths outside the root are left out. A rename
+    /// lists both paths.
     pub fn status_paths(&self) -> Result<Vec<String>> {
+        let prefix = self.run(&["rev-parse", "--show-prefix"])?;
+        let prefix = prefix.trim_end_matches(['\n', '\r']);
         let out = self.run(&["status", "--porcelain", "-z", "--untracked-files=all"])?;
         let mut paths = Vec::new();
         let mut fields = out.split('\0').filter(|f| !f.is_empty());
@@ -177,7 +180,12 @@ impl Git {
                 paths.extend(fields.next().map(str::to_string));
             }
         }
-        Ok(paths)
+        // Porcelain paths are relative to the repo top level, wherever git runs.
+        Ok(paths
+            .iter()
+            .filter_map(|p| p.strip_prefix(prefix))
+            .map(str::to_string)
+            .collect())
     }
 
     /// Whether the root is inside a git work tree.
