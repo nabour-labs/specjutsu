@@ -5,7 +5,7 @@ mod support;
 
 use std::path::Path;
 
-use sj_core::agent_loop::watch::WatchState;
+use sj_core::agent_loop::watch::{Line, WatchState};
 use sj_core::authoring::Change;
 use sj_core::ledger::{self, LedgerResult, Record};
 
@@ -127,4 +127,103 @@ fn loop_045_paths_are_relative_to_a_subfolder_root() {
     repo.write("other/x.rs", "pub fn x() -> u8 { 1 }\n");
     let lines = texts(&mut state);
     assert_eq!(lines, vec!["edit src/auth/refresh.rs".to_string()]);
+}
+
+/// Poll and return the edit lines' paths, asserting no out-of-scope line came with them.
+fn edits_only(state: &mut WatchState) -> Vec<String> {
+    let lines = state.poll().unwrap();
+    assert!(
+        !lines.iter().any(|l| matches!(l, Line::OutOfScope { .. })),
+        "{lines:?}"
+    );
+    lines.iter().map(|l| l.to_string()).collect()
+}
+
+/// tasks.md with `## 1. Setup` done, `## 2. Tokens` (`Files: src/auth/**`) current, and
+/// `## 3. Docs` without a `Files:` line; `docs` makes group 3 current instead.
+fn scoped_tasks(docs: bool) -> String {
+    let two = if docs { "x" } else { " " };
+    format!(
+        "## 1. Setup\n\n- [x] 1.1 One\n\n## 2. Tokens\n\nFiles: src/auth/**\n\n\
+         - [{two}] 2.1 Refresh (AUTH-005)\n\n## 3. Docs\n\n- [ ] 3.1 README\n"
+    )
+}
+
+/// A repo holding the add-oauth-login change, with AUTH-005 specced and tested in
+/// `tests/refresh.rs`, all committed.
+fn scoped_repo(docs: bool) -> support::Repo {
+    let repo = support::Repo::with_lib("");
+    repo.write(
+        "specjutsu/changes/add-oauth-login/tasks.md",
+        &scoped_tasks(docs),
+    );
+    repo.write(
+        "specjutsu/changes/add-oauth-login/specs/auth/spec.md",
+        &support::spec_md(&[("AUTH-005", "Refresh a token")]),
+    );
+    repo.write("tests/refresh.rs", "#[test]\nfn auth_005_refresh() {}\n");
+    repo.commit("change");
+    repo
+}
+
+#[test]
+fn loop_050_edit_outside_the_groups_globs_is_flagged() {
+    let repo = scoped_repo(false);
+    let root = repo.path();
+    let mut state = WatchState::new(root, change(root));
+    assert!(texts(&mut state).is_empty(), "first poll is a baseline");
+
+    repo.write("src/billing/invoice.rs", "pub fn invoice() {}\n");
+    let lines = texts(&mut state);
+    assert_eq!(
+        lines,
+        vec![
+            "edit src/billing/invoice.rs".to_string(),
+            "⚠ out of scope src/billing/invoice.rs (2. Tokens: src/auth/**)".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn loop_051_change_folder_and_linked_tests_are_in_scope() {
+    let repo = scoped_repo(false);
+    let root = repo.path();
+    let mut state = WatchState::new(root, change(root));
+    assert!(texts(&mut state).is_empty(), "first poll is a baseline");
+
+    repo.write(
+        "tests/refresh.rs",
+        "#[test]\nfn auth_005_refresh() {\n    assert!(true);\n}\n",
+    );
+    repo.write(
+        "specjutsu/changes/add-oauth-login/tasks.md",
+        &format!("{}\nNote.\n", scoped_tasks(false)),
+    );
+    let lines = edits_only(&mut state);
+    assert_eq!(
+        lines,
+        vec![
+            "edit specjutsu/changes/add-oauth-login/tasks.md".to_string(),
+            "edit tests/refresh.rs".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn loop_052_group_without_files_line_never_flags() {
+    let repo = scoped_repo(true);
+    let root = repo.path();
+    let mut state = WatchState::new(root, change(root));
+    assert!(texts(&mut state).is_empty(), "first poll is a baseline");
+
+    repo.write("README.md", "# Demo\n");
+    repo.write("src/billing/invoice.rs", "pub fn invoice() {}\n");
+    let lines = edits_only(&mut state);
+    assert_eq!(
+        lines,
+        vec![
+            "edit README.md".to_string(),
+            "edit src/billing/invoice.rs".to_string(),
+        ]
+    );
 }
