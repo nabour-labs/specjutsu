@@ -36,8 +36,9 @@ pub enum Line {
         checked: usize,
         total: usize,
     },
-    /// A path whose content changed since the last poll, or that appeared in or left
-    /// `git status` (a deleted file included): `edit <path>`, `/`-separated.
+    /// A path whose content changed since the last poll (a deleted file included), or that
+    /// appeared in `git status`: `edit <path>`, `/`-separated. A path that left `git status`
+    /// is reported only when its content changed, so a commit prints nothing.
     Edit { path: String },
     /// An edit outside the current task group's scope, right after its edit line:
     /// `⚠ out of scope <path> (<heading>: <globs>)`, globs joined with `, `.
@@ -314,8 +315,9 @@ impl WatchState {
             .collect())
     }
 
-    /// Paths whose fingerprint differs from the last poll, including paths that appeared in or
-    /// left `git status`, sorted. Outside a git repo there are none.
+    /// Paths whose fingerprint differs from the last poll, including paths that appeared in
+    /// `git status`, and paths that left it with different content on disk, sorted. Outside a
+    /// git repo there are none.
     fn edited_paths(&mut self) -> Result<Vec<String>> {
         let git = Git::new(&self.root);
         let listed = match git.status_paths() {
@@ -335,7 +337,14 @@ impl WatchState {
             .filter(|(p, fp)| self.files.get(*p) != Some(fp))
             .map(|(p, _)| p.clone())
             .collect();
-        edited.extend(self.files.keys().filter(|p| !now.contains_key(*p)).cloned());
+        // A path that left `git status` (committed, reverted or deleted) is an edit only when
+        // its content changed since the last poll, so a commit doesn't replay its files.
+        edited.extend(
+            self.files
+                .iter()
+                .filter(|(p, fp)| !now.contains_key(*p) && fingerprint(&self.root.join(p)) != **fp)
+                .map(|(p, _)| p.clone()),
+        );
         edited.sort();
         self.files = now;
         Ok(edited)
