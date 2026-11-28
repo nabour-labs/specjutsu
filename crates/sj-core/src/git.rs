@@ -165,11 +165,18 @@ impl Git {
 
     /// Paths `git status` lists: modified, staged, deleted and untracked-but-not-ignored files,
     /// relative to the root with `/` separators. Paths outside the root are left out. A rename
-    /// lists both paths.
+    /// lists both paths. Takes no index lock and never rewrites the index, so it is safe to run
+    /// next to an agent's `git add` or `git commit`.
     pub fn status_paths(&self) -> Result<Vec<String>> {
         let prefix = self.run(&["rev-parse", "--show-prefix"])?;
         let prefix = prefix.trim_end_matches(['\n', '\r']);
-        let out = self.run(&["status", "--porcelain", "-z", "--untracked-files=all"])?;
+        let out = self.run(&[
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "-z",
+            "--untracked-files=all",
+        ])?;
         let mut paths = Vec::new();
         let mut fields = out.split('\0').filter(|f| !f.is_empty());
         while let Some(entry) = fields.next() {
