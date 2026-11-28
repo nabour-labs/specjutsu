@@ -118,6 +118,55 @@ pub fn tasks(file: &Path) -> Result<Vec<Task>> {
         .collect())
 }
 
+/// One `## ` group of `tasks.md`, with the globs of its `Files:` line (empty without one).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskGroup {
+    pub heading: String,
+    pub line: usize,
+    pub files: Vec<String>,
+}
+
+/// The globs of a `Files:` line, or `None` when the line is not one.
+pub fn files_globs(line: &str) -> Option<Vec<String>> {
+    let rest = line.trim().strip_prefix("Files:")?;
+    Some(
+        rest.split(',')
+            .map(str::trim)
+            .filter(|g| !g.is_empty())
+            .map(str::to_string)
+            .collect(),
+    )
+}
+
+/// Task groups outside fenced code. A `Files:` line counts only as the first non-blank line
+/// under its heading. A missing file has no groups.
+pub fn task_groups(file: &Path) -> Result<Vec<TaskGroup>> {
+    if !file.is_file() {
+        return Ok(Vec::new());
+    }
+    let text = read(file)?;
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mask = blocks::fence_mask(&lines);
+    let mut groups: Vec<TaskGroup> = Vec::new();
+    let mut directly = false;
+    for (i, l) in lines.iter().enumerate().filter(|(i, _)| !mask[*i]) {
+        if let Some(h) = l.strip_prefix("## ") {
+            groups.push(TaskGroup {
+                heading: h.trim().to_string(),
+                line: i + 1,
+                files: Vec::new(),
+            });
+            directly = true;
+        } else if !l.trim().is_empty() {
+            if let (true, Some(g), Some(globs)) = (directly, groups.last_mut(), files_globs(l)) {
+                g.files = globs;
+            }
+            directly = false;
+        }
+    }
+    Ok(groups)
+}
+
 /// Whether a change name is kebab-case: lowercase letters and digits joined by single hyphens.
 pub fn is_kebab(name: &str) -> bool {
     static R: OnceLock<Regex> = OnceLock::new();
@@ -208,7 +257,8 @@ const TASKS: &str = "# Tasks
 <!--
 One checkbox line per task, grouped under numbered headings. Each task names the scenario
 IDs it covers in parentheses, for example (AUTH-005) or (AUTH-005..007). A task that covers
-no scenario says why: (no-scenario: docs).
+no scenario says why: (no-scenario: docs). A group may have a `Files:` line of
+comma-separated globs directly under its heading; `sj watch` flags edits outside them.
 -->
 ";
 

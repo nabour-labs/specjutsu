@@ -8,7 +8,7 @@ use anyhow::Result;
 use serde::Serialize;
 
 use super::blocks::{self, Block};
-use super::{find_change, open_changes, read, spec_files, tasks, Change};
+use super::{files_globs, find_change, open_changes, read, spec_files, tasks, Change};
 
 /// One problem, at a file and 1-based line (0 when it concerns the whole file or folder).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -461,6 +461,7 @@ fn validate_change(
     if !tasks_file.is_file() {
         out.warn("change has no tasks.md", &c.dir, 0);
     }
+    check_files_lines(out, &tasks_file)?;
     for t in tasks(&tasks_file)? {
         if blocks::task_ids(&t.text).is_empty() && !t.text.contains("(no-scenario:") {
             out.err(
@@ -469,6 +470,37 @@ fn validate_change(
                 t.line,
             );
         }
+    }
+    Ok(())
+}
+
+/// A `Files:` line must sit directly under a `## ` heading and name at least one glob.
+fn check_files_lines(out: &mut Report, file: &Path) -> Result<()> {
+    if !file.is_file() {
+        return Ok(());
+    }
+    let text = read(file)?;
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mask = blocks::fence_mask(&lines);
+    let mut directly = false;
+    for (i, l) in lines.iter().enumerate().filter(|(i, _)| !mask[*i]) {
+        if l.starts_with("## ") {
+            directly = true;
+            continue;
+        }
+        if l.trim().is_empty() {
+            continue;
+        }
+        match files_globs(l) {
+            Some(_) if !directly => out.err(
+                "Files line must be directly under a group heading",
+                file,
+                i + 1,
+            ),
+            Some(globs) if globs.is_empty() => out.err("Files line has no globs", file, i + 1),
+            _ => {}
+        }
+        directly = false;
     }
     Ok(())
 }
