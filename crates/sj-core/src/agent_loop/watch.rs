@@ -106,8 +106,8 @@ pub struct Watch {
 
 impl Watch {
     /// Watch `change`, or with none named the only open change. With none open, polls wait
-    /// for one. Fails with [`SeveralOpen`] when none is named and several are open, and when a
-    /// named change is not open.
+    /// for one. Fails with [`SeveralOpen`] when none is named and several are open, and with
+    /// [`authoring::find_change`]'s `no open change` error when the named change is not open.
     pub fn start(
         root: &Path,
         spec_root: &Path,
