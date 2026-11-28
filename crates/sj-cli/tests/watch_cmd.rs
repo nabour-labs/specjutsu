@@ -131,7 +131,72 @@ fn loop_048_watch_runs_no_tests_and_records_nothing() {
         stdout.contains("edit svc/src/login.js"),
         "polls ran: {stdout}"
     );
+    for line in stdout.lines().filter(|l| !l.is_empty()) {
+        assert!(
+            starts_with_hh_mm_ss(line),
+            "no HH:MM:SS timestamp: {line:?}"
+        );
+    }
     assert!(!marker.exists(), "a test command was started");
     assert_eq!(read(".specjutsu/ledger/runs.jsonl"), ledger_before);
     assert_eq!(read(".specjutsu/ledger/gain.jsonl"), gain_before);
+}
+
+/// Whether `line` starts with `HH:MM:SS ` (two digits, colon, two digits, colon, two digits).
+fn starts_with_hh_mm_ss(line: &str) -> bool {
+    let b = line.as_bytes();
+    b.len() > 9
+        && [0, 1, 3, 4, 6, 7].iter().all(|&i| b[i].is_ascii_digit())
+        && b[2] == b':'
+        && b[5] == b':'
+        && b[8] == b' '
+}
+
+// spec: LOOP-048
+#[cfg(unix)]
+#[test]
+fn loop_048_ctrl_c_exits_0() {
+    use std::io::BufRead;
+    use std::process::{Command, Stdio};
+
+    let repo = Repo::with_lib("");
+    repo.write(
+        "specjutsu/changes/add-oauth-login/tasks.md",
+        "# Tasks\n\n## 1. Login\n\n- [ ] 1.1 Sign in\n",
+    );
+    repo.commit("change");
+    let mut child = Command::new(assert_cmd::cargo::cargo_bin("sj"))
+        .args(["watch", "add-oauth-login", "--interval", "1", "--root"])
+        .arg(repo.path())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    // Wait for the first line, or about a second when the baseline prints nothing.
+    let stdout = child.stdout.take().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in std::io::BufReader::new(stdout).lines() {
+            let _ = tx.send(line);
+        }
+    });
+    let _ = rx.recv_timeout(Duration::from_secs(1));
+
+    // SAFETY: sends SIGINT to the child we spawned.
+    assert_eq!(
+        unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGINT) },
+        0
+    );
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if std::time::Instant::now() > deadline {
+            child.kill().unwrap();
+            panic!("sj watch did not exit after SIGINT");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(status.code(), Some(0), "{status:?}");
 }
