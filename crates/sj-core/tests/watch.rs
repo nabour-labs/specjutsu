@@ -73,11 +73,19 @@ fn loop_044_checked_task_prints_number_and_count() {
              ## 3. Docs\n\n- [ ] 3.1 README\n- [ ] 3.2 Site\n"
         )
     };
-    put(root, "specjutsu/changes/add-oauth-login/tasks.md", &tasks(" "));
+    put(
+        root,
+        "specjutsu/changes/add-oauth-login/tasks.md",
+        &tasks(" "),
+    );
     let mut state = WatchState::new(root, ch);
     assert!(texts(&mut state).is_empty(), "first poll is a baseline");
 
-    put(root, "specjutsu/changes/add-oauth-login/tasks.md", &tasks("x"));
+    put(
+        root,
+        "specjutsu/changes/add-oauth-login/tasks.md",
+        &tasks("x"),
+    );
     let lines = texts(&mut state);
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].ends_with("task 2.1 done 3/7"), "{lines:?}");
