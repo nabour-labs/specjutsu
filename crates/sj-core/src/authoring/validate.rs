@@ -8,7 +8,9 @@ use anyhow::Result;
 use serde::Serialize;
 
 use super::blocks::{self, Block};
-use super::{find_change, open_changes, read, spec_files, task_layout, tasks, Change};
+use super::{
+    files_problems, find_change, open_changes, read, spec_files, tasks, Change, FilesProblem,
+};
 
 /// One problem, at a file and 1-based line (0 when it concerns the whole file or folder).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -476,16 +478,12 @@ fn validate_change(
 
 /// A `Files:` line must sit directly under a `## ` heading and name at least one glob.
 fn check_files_lines(out: &mut Report, file: &Path) -> Result<()> {
-    let layout = task_layout(file)?;
-    for line in layout.empty_files {
-        out.err("Files line has no globs", file, line);
-    }
-    for line in layout.misplaced_files {
-        out.err(
-            "Files line must be directly under a group heading",
-            file,
-            line,
-        );
+    for (line, problem) in files_problems(file)? {
+        let message = match problem {
+            FilesProblem::Empty => "Files line has no globs",
+            FilesProblem::Misplaced => "Files line must be directly under a group heading",
+        };
+        out.err(message, file, line);
     }
     Ok(())
 }

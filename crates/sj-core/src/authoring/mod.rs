@@ -118,28 +118,19 @@ pub fn tasks(file: &Path) -> Result<Vec<Task>> {
         .collect())
 }
 
-/// One `## ` group of `tasks.md`, with the globs of its `Files:` line (empty without one).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TaskGroup {
-    pub heading: String,
-    pub line: usize,
-    pub files: Vec<String>,
+/// What is wrong with a `Files:` line in `tasks.md`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilesProblem {
+    /// It names no globs.
+    Empty,
+    /// It is not the first non-blank line under a `## ` group heading.
+    Misplaced,
 }
 
-/// The groups of `tasks.md`, plus the 1-based lines of `Files:` lines that are misplaced or
-/// name no globs.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct TaskLayout {
-    pub groups: Vec<TaskGroup>,
-    pub misplaced_files: Vec<usize>,
-    pub empty_files: Vec<usize>,
-}
-
-/// Scan `tasks.md` outside fenced code. A `Files:` line belongs to a group only as the first
-/// non-blank line under its `## ` heading; anywhere else it is misplaced. A missing file is
-/// empty.
-pub fn task_layout(file: &Path) -> Result<TaskLayout> {
-    let mut out = TaskLayout::default();
+/// The `Files:` lines of `tasks.md` that are misplaced or name no globs, as (1-based line,
+/// problem) in line order. Fenced code is skipped. A missing file has none.
+pub fn files_problems(file: &Path) -> Result<Vec<(usize, FilesProblem)>> {
+    let mut out = Vec::new();
     if !file.is_file() {
         return Ok(out);
     }
@@ -148,12 +139,7 @@ pub fn task_layout(file: &Path) -> Result<TaskLayout> {
     let mask = blocks::fence_mask(&lines);
     let mut directly = false;
     for (i, l) in lines.iter().enumerate().filter(|(i, _)| !mask[*i]) {
-        if let Some(h) = l.strip_prefix("## ") {
-            out.groups.push(TaskGroup {
-                heading: h.trim().to_string(),
-                line: i + 1,
-                files: Vec::new(),
-            });
+        if l.starts_with("## ") {
             directly = true;
             continue;
         }
@@ -161,30 +147,15 @@ pub fn task_layout(file: &Path) -> Result<TaskLayout> {
             continue;
         }
         if let Some(rest) = l.trim().strip_prefix("Files:") {
-            let globs: Vec<String> = rest
-                .split(',')
-                .map(str::trim)
-                .filter(|g| !g.is_empty())
-                .map(str::to_string)
-                .collect();
-            match out.groups.last_mut() {
-                Some(g) if directly => {
-                    if globs.is_empty() {
-                        out.empty_files.push(i + 1);
-                    }
-                    g.files = globs;
-                }
-                _ => out.misplaced_files.push(i + 1),
+            if !directly {
+                out.push((i + 1, FilesProblem::Misplaced));
+            } else if rest.split(',').all(|g| g.trim().is_empty()) {
+                out.push((i + 1, FilesProblem::Empty));
             }
         }
         directly = false;
     }
     Ok(out)
-}
-
-/// The task groups of `tasks.md`, each with its `Files:` globs.
-pub fn task_groups(file: &Path) -> Result<Vec<TaskGroup>> {
-    Ok(task_layout(file)?.groups)
 }
 
 /// Whether a change name is kebab-case: lowercase letters and digits joined by single hyphens.
