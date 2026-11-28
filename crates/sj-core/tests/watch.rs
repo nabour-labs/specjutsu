@@ -306,6 +306,45 @@ fn loop_051_change_folder_and_linked_tests_are_in_scope() {
     );
 }
 
+/// `path` spelled relative to the current directory, by climbing to the filesystem root.
+fn relative_to_cwd(path: &Path) -> std::path::PathBuf {
+    use std::path::Component::Normal;
+    let cwd = std::env::current_dir().unwrap();
+    let mut rel = std::path::PathBuf::new();
+    for _ in cwd.components().filter(|c| matches!(c, Normal(_))) {
+        rel.push("..");
+    }
+    rel.extend(path.components().filter(|c| matches!(c, Normal(_))));
+    rel
+}
+
+// spec: LOOP-051
+#[test]
+fn loop_051_change_folder_is_in_scope_with_relative_root_and_absolute_spec_root() {
+    use sj_core::agent_loop::watch::Watch;
+    let repo = scoped_repo(false);
+    let spec_root = repo.path().join("specjutsu");
+    let root = relative_to_cwd(repo.path());
+    assert!(root.is_relative() && root.join("Cargo.toml").exists());
+    let mut watch = Watch::start(&root, &spec_root, Some("add-oauth-login"), 5).unwrap();
+    assert!(watch.poll().unwrap().is_empty(), "first poll is a baseline");
+
+    repo.write(
+        "specjutsu/changes/add-oauth-login/tasks.md",
+        &format!("{}\nNote.\n", scoped_tasks(false)),
+    );
+    let lines: Vec<String> = watch
+        .poll()
+        .unwrap()
+        .iter()
+        .map(|l| l.to_string())
+        .collect();
+    assert_eq!(
+        lines,
+        vec!["edit specjutsu/changes/add-oauth-login/tasks.md".to_string()]
+    );
+}
+
 #[test]
 fn loop_052_group_without_files_line_never_flags() {
     let repo = scoped_repo(true);
