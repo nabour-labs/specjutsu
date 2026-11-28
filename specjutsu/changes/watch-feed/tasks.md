@@ -4,7 +4,7 @@
 Files: crates/sj-core/src/authoring/**, crates/sj-core/src/spec.rs, crates/sj-core/src/agent_loop/next.rs, crates/sj-core/src/agent_loop/task.rs, crates/sj-core/tests/**
 
 - [x] 1.1 Parse `Files:` under a task group; validate empty and misplaced lines; the tasks.md template comment mentions `Files:` (SPEC-074)
-- [ ] 1.2 `sj next` prints `files: <globs>` (LOOP-054)
+- [x] 1.2 `sj next` prints `files: <globs>` (LOOP-054)
 
 ## 2. Config
 Files: crates/sj-core/src/config.rs, crates/sj-core/tests/**
