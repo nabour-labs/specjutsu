@@ -57,3 +57,31 @@ fn loop_003_parallel_tasks_share_no_test_file() {
         ]
     );
 }
+
+#[test]
+fn loop_054_next_prints_the_groups_files_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    put(
+        root,
+        "openspec/changes/tokens/specs/auth/spec.md",
+        "## ADDED Requirements\n\n### Requirement: Tokens\nThe system SHALL refresh tokens.\n\n\
+         #### Scenario: AUTH-005 Refresh\n- **WHEN** a\n- **THEN** b\n",
+    );
+    put(
+        root,
+        "openspec/changes/tokens/tasks.md",
+        "## 1. Setup\n\nFiles: src/setup/**\n\n- [x] 1.1 Done (AUTH-005)\n\n\
+         ## 2. Tokens\n\nFiles: src/auth/**, tests/auth/**\n\n- [ ] 2.1 Refresh (AUTH-005)\n",
+    );
+
+    let n = next::next(root, &root.join("openspec"), None, None)
+        .unwrap()
+        .unwrap();
+    let out = next::render(&n);
+    assert!(
+        out.contains("task 2.1 Refresh (AUTH-005)\nfiles: src/auth/**, tests/auth/**\n"),
+        "{out}"
+    );
+    assert!(!out.contains("src/setup/**"), "{out}");
+}
