@@ -25,7 +25,7 @@
 - **Implicit scope: the change's own folder and the linked tests' files.** Writing specs and the task's own tests is part of every task; listing them in every group would be noise. Linked test files come from the same trace used by `sj test <ID>`.
 - **The current group is the group of the first unchecked task**, the same task `sj next` picks.
 - **Stuck = the last `stuck_after` records for an ID are all not `passed`** (`failed` or `build-failed`). It is reported once per streak, so a long red phase gives one warning, not one per run.
-- **A testable core.** `agent_loop::watch` exposes `WatchState::poll(&mut self, &Inputs) -> Vec<Line>` with no sleeping and no output; the CLI loop sleeps, prints and handles Ctrl-C. Scenarios are tested on the core by feeding it successive ledger, tasks and tree states, plus CLI tests for the exit-2 cases.
+- **A testable core.** `agent_loop::watch` exposes `WatchState::poll(&mut self) -> Result<Vec<Line>>`, which reads the ledger, tasks.md and work tree itself but never sleeps or prints; the CLI loop sleeps, prints and handles Ctrl-C. Scenarios are tested on the core by writing successive ledger, tasks and tree states into a temporary project between polls, plus CLI tests for the exit-2 cases.
 - **Several open changes are an error, not a merged feed.** Each change normally lives in its own worktree; merging feeds would make the scope check ambiguous.
 
 ## Risks / Trade-offs

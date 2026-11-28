@@ -14,7 +14,7 @@ Files: crates/sj-core/src/config.rs, crates/sj-core/src/adopt.rs, crates/sj-core
 ## 3. Watch core
 Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/ledger.rs, crates/sj-core/src/git.rs, crates/sj-core/src/lib.rs, crates/sj-core/tests/**
 
-- [ ] 3.1 `WatchState::poll`: test lines with result change, task lines with counts (LOOP-043, LOOP-044)
+- [x] 3.1 `WatchState::poll`: test lines with result change, task lines with counts (LOOP-043, LOOP-044)
 - [ ] 3.2 Edit lines from content hashes; first poll is a baseline (LOOP-045)
 - [ ] 3.3 Out-of-scope check with the change folder and linked tests in scope (LOOP-050, LOOP-051, LOOP-052)
 - [ ] 3.4 Stuck streaks, once per streak (LOOP-053)
