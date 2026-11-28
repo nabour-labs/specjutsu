@@ -1234,8 +1234,9 @@ prints `⚠ out of scope`, naming the group and its globs. The change's own fold
 and the files of the tests linked to the group's scenarios are always in scope, and
 a group without a `Files:` line never flags. `⚠ stuck` prints once when a
 scenario's last `stuck_after` records all failed, and again only after a pass and
-another such streak. `[watch] stuck_after` in `specjutsu.toml` sets the count, a
-whole number of at least 2 (default 5).
+another such streak. A scenario already stuck when watch starts is not reported
+until a `passed` record starts a new streak. `[watch] stuck_after` in
+`specjutsu.toml` sets the count, a whole number of at least 2 (default 5).
 
 With no change named it watches the only open one; with none it prints `no open
 changes, waiting` once, and with several it exits 2 and lists them. It reads files
