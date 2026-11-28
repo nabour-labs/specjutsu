@@ -129,6 +129,39 @@ fn loop_045_paths_are_relative_to_a_subfolder_root() {
     assert_eq!(lines, vec!["edit src/auth/refresh.rs".to_string()]);
 }
 
+// spec: LOOP-045
+#[test]
+fn loop_045_committing_an_edit_prints_nothing_more() {
+    let repo = support::Repo::with_lib("");
+    let root = repo.path();
+    let mut state = WatchState::new(root, change(root));
+    assert!(texts(&mut state).is_empty(), "first poll is a baseline");
+
+    repo.write("src/auth/refresh.rs", "pub fn refresh() {}\n");
+    assert_eq!(
+        texts(&mut state),
+        vec!["edit src/auth/refresh.rs".to_string()]
+    );
+    repo.commit("refresh");
+    assert!(texts(&mut state).is_empty(), "a commit replays no edits");
+}
+
+// spec: LOOP-045
+#[test]
+fn loop_045_reverting_an_edit_prints_an_edit() {
+    let repo = support::Repo::with_lib("");
+    repo.write("src/auth/token.rs", "pub fn token() {}\n");
+    repo.commit("token");
+    let root = repo.path();
+    let mut state = WatchState::new(root, change(root));
+    assert!(texts(&mut state).is_empty(), "first poll is a baseline");
+
+    repo.write("src/auth/token.rs", "pub fn token() -> u32 { 1 }\n");
+    assert_eq!(texts(&mut state), vec!["edit src/auth/token.rs".to_string()]);
+    repo.git(&["checkout", "--", "src/auth/token.rs"]);
+    assert_eq!(texts(&mut state), vec!["edit src/auth/token.rs".to_string()]);
+}
+
 // spec: LOOP-048
 #[test]
 fn loop_048_poll_leaves_the_git_index_untouched() {
