@@ -294,6 +294,9 @@ enum Command {
         /// Seconds between polls.
         #[arg(long, default_value = "2", value_name = "SECONDS", value_parser = parse_interval)]
         interval: u64,
+        /// Stop after this many polls (for tests).
+        #[arg(long, hide = true)]
+        polls: Option<u64>,
     },
     /// Per-scenario evidence from recorded runs: latest result and red-before-green.
     Ledger {
@@ -747,7 +750,8 @@ fn run() -> Result<ExitCode> {
             change,
             args,
             interval,
-        } => watch_cmd(change, &args, interval),
+            polls,
+        } => watch_cmd(change, &args, interval, polls),
         Command::Ledger { id, root, json } => {
             sj_core::config::load(&root)?;
             ledger_cmd(id, root, json)
@@ -2028,7 +2032,13 @@ fn parse_interval(s: &str) -> std::result::Result<u64, String> {
 
 /// Poll every `interval` seconds and print each line after the local time. A failed poll is
 /// printed as a line and the next poll goes ahead; only several open changes stop it (exit 2).
-fn watch_cmd(change: Option<String>, args: &SpecArgs, interval: u64) -> Result<ExitCode> {
+/// With `polls`, it exits 0 after that many polls.
+fn watch_cmd(
+    change: Option<String>,
+    args: &SpecArgs,
+    interval: u64,
+    polls: Option<u64>,
+) -> Result<ExitCode> {
     use sj_core::agent_loop::watch::{SeveralOpen, Watch};
     let (root, spec_root) = spec_paths(args)?;
     let config = sj_core::config::load(&root)?;
@@ -2039,6 +2049,7 @@ fn watch_cmd(change: Option<String>, args: &SpecArgs, interval: u64) -> Result<E
         config.watch_stuck_after,
     )?;
     exit_0_on_interrupt();
+    let mut done = 0;
     loop {
         let now = || chrono::Local::now().format("%H:%M:%S");
         match watch.poll() {
@@ -2049,6 +2060,10 @@ fn watch_cmd(change: Option<String>, args: &SpecArgs, interval: u64) -> Result<E
             }
             Err(e) if e.is::<SeveralOpen>() => return Err(e),
             Err(e) => println!("{} error: {e:#}", now()),
+        }
+        done += 1;
+        if polls.is_some_and(|n| done >= n) {
+            return Ok(ExitCode::SUCCESS);
         }
         std::thread::sleep(std::time::Duration::from_secs(interval));
     }
