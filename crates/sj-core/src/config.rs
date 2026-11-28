@@ -257,10 +257,16 @@ pub struct Config {
     pub drift_shared_permille: u32,
     /// `language`: the BCP-47 tag specs are written in (CONF-012); `None` means English.
     pub language: Option<String>,
+    /// `[watch] stuck_after` (default 5, at least 2): failing records in a row after which
+    /// `sj watch` reports a scenario as stuck (CONF-042).
+    pub watch_stuck_after: u32,
 }
 
 /// The default `[drift] shared_threshold`, in thousandths.
 pub const DRIFT_SHARED_PERMILLE: u32 = 500;
+
+/// The default `[watch] stuck_after`.
+pub const WATCH_STUCK_AFTER: u32 = 5;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -274,6 +280,7 @@ struct RawConfig {
     ids: Option<RawIds>,
     audit: Option<RawAudit>,
     drift: Option<RawDrift>,
+    watch: Option<RawWatch>,
     #[serde(default, rename = "package")]
     packages: Vec<RawPackage>,
 }
@@ -284,6 +291,13 @@ struct RawDrift {
     #[serde(default)]
     fail: bool,
     shared_threshold: Option<f64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawWatch {
+    /// Any TOML value, so a string or a float gets the same error as a small integer.
+    stuck_after: Option<toml::Value>,
 }
 
 #[derive(Deserialize)]
@@ -384,6 +398,7 @@ impl Config {
             drift_fail: false,
             drift_shared_permille: DRIFT_SHARED_PERMILLE,
             language: None,
+            watch_stuck_after: WATCH_STUCK_AFTER,
             id_prefixes: BTreeMap::new(),
             packages,
         }
@@ -522,6 +537,18 @@ impl Config {
             }
             None => (false, DRIFT_SHARED_PERMILLE),
         };
+        let watch_stuck_after = match raw.watch.and_then(|w| w.stuck_after) {
+            None => WATCH_STUCK_AFTER,
+            Some(v) => v
+                .as_integer()
+                .filter(|n| *n >= 2)
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "{FILE}: watch.stuck_after must be a whole number, at least 2, got {v}"
+                    )
+                })?,
+        };
         Ok(Config {
             schema,
             spec_root,
@@ -533,6 +560,7 @@ impl Config {
             drift_fail,
             drift_shared_permille,
             language: raw.language,
+            watch_stuck_after,
         })
     }
 
