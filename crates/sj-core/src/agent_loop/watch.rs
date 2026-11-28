@@ -11,11 +11,13 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use anyhow::{Context, Result};
+use globset::{GlobBuilder, GlobSetBuilder};
 
 use super::task_number;
-use crate::authoring::{self, Change};
+use crate::authoring::{self, blocks, Change};
 use crate::git::Git;
 use crate::ledger::{self, LedgerResult, Record};
+use crate::{config, spec, testscan, trace};
 
 /// One feed line, without its timestamp.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +39,13 @@ pub enum Line {
     /// A path whose content changed since the last poll, or that appeared in or left
     /// `git status` (a deleted file included): `edit <path>`, `/`-separated.
     Edit { path: String },
+    /// An edit outside the current task group's scope, right after its edit line:
+    /// `⚠ out of scope <path> (<heading>: <globs>)`, globs joined with `, `.
+    OutOfScope {
+        path: String,
+        heading: String,
+        globs: Vec<String>,
+    },
 }
 
 impl fmt::Display for Line {
@@ -55,6 +64,11 @@ impl fmt::Display for Line {
                 total,
             } => write!(f, "task {number} done {checked}/{total}"),
             Line::Edit { path } => write!(f, "edit {path}"),
+            Line::OutOfScope {
+                path,
+                heading,
+                globs,
+            } => write!(f, "⚠ out of scope {path} ({heading}: {})", globs.join(", ")),
         }
     }
 }
@@ -100,7 +114,8 @@ impl WatchState {
     }
 
     /// Read what changed since the last poll and return its lines, in order: test lines in
-    /// ledger order, then task lines in tasks.md order, then edit lines in path order.
+    /// ledger order, then task lines in tasks.md order, then edit lines in path order, each
+    /// followed by its out-of-scope line when it has one.
     pub fn poll(&mut self) -> Result<Vec<Line>> {
         let report = self.baseline_taken;
         self.baseline_taken = true;
@@ -113,10 +128,83 @@ impl WatchState {
         }
         out.extend(self.task_lines(report)?);
         let edited = self.edited_paths()?;
-        if report {
-            out.extend(edited.into_iter().map(|path| Line::Edit { path }));
+        if report && !edited.is_empty() {
+            let flagged = self.out_of_scope(&edited)?;
+            for path in edited {
+                let flag = flagged.as_ref().filter(|(_, paths)| paths.contains(&path));
+                let flag = flag.map(|(g, _)| Line::OutOfScope {
+                    path: path.clone(),
+                    heading: g.heading.clone(),
+                    globs: g.files.clone(),
+                });
+                out.push(Line::Edit { path });
+                out.extend(flag);
+            }
         }
         Ok(out)
+    }
+
+    /// The current task group (the group of the first unchecked task) and those of `paths`
+    /// outside its scope: matching none of its `Files:` globs, not under the change's folder,
+    /// and not the file of a test linked to a scenario named by any of the group's tasks.
+    /// `None` when there is no current group or it has no `Files:` line.
+    fn out_of_scope(
+        &self,
+        paths: &[String],
+    ) -> Result<Option<(authoring::TaskGroup, Vec<String>)>> {
+        let tasks_md = self.change.dir.join("tasks.md");
+        let tasks = authoring::tasks(&tasks_md)?;
+        let groups = authoring::task_groups(&tasks_md)?;
+        let Some(group) = tasks
+            .iter()
+            .find(|t| !t.done)
+            .and_then(|t| authoring::group_of(&groups, t))
+        else {
+            return Ok(None);
+        };
+        if group.files.is_empty() {
+            return Ok(None);
+        }
+        let mut set = GlobSetBuilder::new();
+        for g in &group.files {
+            // A bad glob matches nothing; the warning shows it, and `sj spec validate` reports it.
+            if let Ok(glob) = GlobBuilder::new(g).literal_separator(true).build() {
+                set.add(glob);
+            }
+        }
+        let set = set.build()?;
+        let folder = format!("{}/", rel(&self.change.dir, &self.root));
+        let mut outside: Vec<String> = paths
+            .iter()
+            .filter(|p| !set.is_match(p.as_str()) && !p.starts_with(&folder))
+            .cloned()
+            .collect();
+        if !outside.is_empty() {
+            // Only scan for linked tests when something would be flagged.
+            let ids: Vec<String> = tasks
+                .iter()
+                .filter(|t| authoring::group_of(&groups, t).map(|g| g.line) == Some(group.line))
+                .flat_map(|t| blocks::task_ids(&t.text))
+                .collect();
+            let tests = self.linked_test_files(&ids)?;
+            outside.retain(|p| !tests.contains(p));
+        }
+        Ok(Some((group.clone(), outside)))
+    }
+
+    /// Root-relative, `/`-separated files of the tests linked to `ids`.
+    fn linked_test_files(&self, ids: &[String]) -> Result<Vec<String>> {
+        let Some(spec_root) = self.change.dir.parent().and_then(Path::parent) else {
+            return Ok(Vec::new());
+        };
+        let scenarios = spec::load_scenarios(spec_root)?;
+        let scan = testscan::scan_project(&self.root, &config::load(&self.root)?)?;
+        let report = trace::build_report(&scenarios, &scan.tests);
+        Ok(ids
+            .iter()
+            .flat_map(|id| report.tests_for(id))
+            .map(|t| t.file.to_string_lossy().replace('\\', "/"))
+            .collect())
     }
 
     /// Paths whose fingerprint differs from the last poll, including paths that appeared in or
@@ -217,6 +305,14 @@ impl WatchState {
         self.tasks = now;
         Ok(out)
     }
+}
+
+/// `path` relative to `root`, `/`-separated.
+fn rel(path: &Path, root: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
 }
 
 /// A file's content hash, or its size and mtime when it is over [`HASH_LIMIT`] or not a file.
