@@ -93,6 +93,34 @@ fn loop_044_checked_task_prints_number_and_count() {
     assert!(lines[0].ends_with("task 2.1 done 3/7"), "{lines:?}");
 }
 
+// spec: LOOP-044
+#[test]
+fn loop_044_two_tasks_checked_in_one_poll_count_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let ch = change(root);
+    let tasks = |mark: &str| {
+        format!(
+            "## 1. Setup\n\n- [x] 1.1 One\n- [x] 1.2 Two\n\n## 2. Tokens\n\n\
+             - [{mark}] 2.1 Refresh (AUTH-005)\n- [{mark}] 2.2 Revoke\n- [ ] 2.3 Expire\n\n\
+             ## 3. Docs\n\n- [ ] 3.1 README\n- [ ] 3.2 Site\n"
+        )
+    };
+    let path = "specjutsu/changes/add-oauth-login/tasks.md";
+    put(root, path, &tasks(" "));
+    let mut state = WatchState::new(root, ch);
+    assert!(texts(&mut state).is_empty(), "first poll is a baseline");
+
+    put(root, path, &tasks("x"));
+    assert_eq!(
+        texts(&mut state),
+        vec![
+            "task 2.1 done 3/7".to_string(),
+            "task 2.2 done 4/7".to_string()
+        ]
+    );
+}
+
 #[test]
 fn loop_045_edited_file_prints_once_dirty_at_start_stays_quiet() {
     let repo = support::Repo::with_lib("");
