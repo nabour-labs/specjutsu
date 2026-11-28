@@ -1,6 +1,8 @@
 //! `sj watch` core: lines from successive ledger and tasks.md states
 //! (specjutsu/changes/watch-feed).
 
+mod support;
+
 use std::path::Path;
 
 use sj_core::agent_loop::watch::WatchState;
@@ -89,4 +91,20 @@ fn loop_044_checked_task_prints_number_and_count() {
     let lines = texts(&mut state);
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].ends_with("task 2.1 done 3/7"), "{lines:?}");
+}
+
+#[test]
+fn loop_045_edited_file_prints_once_dirty_at_start_stays_quiet() {
+    let repo = support::Repo::with_lib("");
+    repo.write("src/auth/token.rs", "pub fn token() {}\n");
+    repo.commit("token");
+    let root = repo.path();
+    repo.write("src/auth/token.rs", "pub fn token() -> u32 { 1 }\n");
+    let mut state = WatchState::new(root, change(root));
+    assert!(texts(&mut state).is_empty(), "first poll is a baseline");
+
+    repo.write("src/auth/refresh.rs", "pub fn refresh() {}\n");
+    let lines = texts(&mut state);
+    assert_eq!(lines, vec!["edit src/auth/refresh.rs".to_string()]);
+    assert!(texts(&mut state).is_empty(), "an unchanged file prints once");
 }
