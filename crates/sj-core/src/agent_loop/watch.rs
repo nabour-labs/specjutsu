@@ -50,6 +50,8 @@ pub enum Line {
     /// record that completed the streak: `⚠ stuck <ID> red <runs> runs in a row`. Printed once
     /// per streak; a `passed` record starts a new one.
     Stuck { id: String, runs: u32 },
+    /// No change named and none open yet: `no open changes, waiting`, printed once.
+    Waiting,
 }
 
 impl fmt::Display for Line {
@@ -74,7 +76,92 @@ impl fmt::Display for Line {
                 globs,
             } => write!(f, "⚠ out of scope {path} ({heading}: {})", globs.join(", ")),
             Line::Stuck { id, runs } => write!(f, "⚠ stuck {id} red {runs} runs in a row"),
+            Line::Waiting => write!(f, "no open changes, waiting"),
         }
+    }
+}
+
+/// No change was named and more than one is open: `several open changes: <names>; name one`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeveralOpen(pub Vec<String>);
+
+impl fmt::Display for SeveralOpen {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "several open changes: {}; name one", self.0.join(", "))
+    }
+}
+
+impl std::error::Error for SeveralOpen {}
+
+/// The watched change, resolved on each poll until there is one: a [`WatchState`] once the
+/// change is known, before that a wait for the first open change.
+#[derive(Debug)]
+pub struct Watch {
+    root: PathBuf,
+    spec_root: PathBuf,
+    stuck_after: u32,
+    state: Option<WatchState>,
+    said_waiting: bool,
+}
+
+impl Watch {
+    /// Watch `change`, or with none named the only open change. With none open, polls wait
+    /// for one. Fails with [`SeveralOpen`] when none is named and several are open, and when a
+    /// named change is not open.
+    pub fn start(
+        root: &Path,
+        spec_root: &Path,
+        change: Option<&str>,
+        stuck_after: u32,
+    ) -> Result<Self> {
+        let mut watch = Watch {
+            root: root.to_path_buf(),
+            spec_root: spec_root.to_path_buf(),
+            stuck_after,
+            state: None,
+            said_waiting: false,
+        };
+        match change {
+            Some(name) => {
+                let change = authoring::find_change(spec_root, name)?;
+                watch.state = Some(watch.state_for(change));
+            }
+            None => watch.resolve()?,
+        }
+        Ok(watch)
+    }
+
+    /// Lines since the last poll. While no change is open, [`Line::Waiting`] once; the poll
+    /// that finds the change takes its baseline and reports nothing, so its edits are
+    /// reported from the next poll on.
+    pub fn poll(&mut self) -> Result<Vec<Line>> {
+        if self.state.is_none() {
+            self.resolve()?;
+        }
+        match self.state.as_mut() {
+            Some(state) => state.poll(),
+            None if self.said_waiting => Ok(Vec::new()),
+            None => {
+                self.said_waiting = true;
+                Ok(vec![Line::Waiting])
+            }
+        }
+    }
+
+    /// Pick the only open change; fail when several are open.
+    fn resolve(&mut self) -> Result<()> {
+        let mut open = authoring::open_changes(&self.spec_root)?;
+        if open.len() > 1 {
+            return Err(SeveralOpen(open.into_iter().map(|c| c.name).collect()).into());
+        }
+        if let Some(change) = open.pop() {
+            self.state = Some(self.state_for(change));
+        }
+        Ok(())
+    }
+
+    fn state_for(&self, change: Change) -> WatchState {
+        WatchState::new(&self.root, change).with_stuck_after(self.stuck_after)
     }
 }
 
