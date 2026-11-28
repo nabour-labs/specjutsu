@@ -106,5 +106,8 @@ fn loop_045_edited_file_prints_once_dirty_at_start_stays_quiet() {
     repo.write("src/auth/refresh.rs", "pub fn refresh() {}\n");
     let lines = texts(&mut state);
     assert_eq!(lines, vec!["edit src/auth/refresh.rs".to_string()]);
-    assert!(texts(&mut state).is_empty(), "an unchanged file prints once");
+    assert!(
+        texts(&mut state).is_empty(),
+        "an unchanged file prints once"
+    );
 }

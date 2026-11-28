@@ -163,6 +163,23 @@ impl Git {
         self.run(&["worktree", "prune"]).map(|_| ())
     }
 
+    /// Paths `git status` lists: modified, staged, deleted and untracked-but-not-ignored files,
+    /// relative to the repo top level with `/` separators. A rename lists both paths.
+    pub fn status_paths(&self) -> Result<Vec<String>> {
+        let out = self.run(&["status", "--porcelain", "-z", "--untracked-files=all"])?;
+        let mut paths = Vec::new();
+        let mut fields = out.split('\0').filter(|f| !f.is_empty());
+        while let Some(entry) = fields.next() {
+            let (xy, path) = entry.split_at(entry.len().min(3));
+            paths.push(path.to_string());
+            if xy.starts_with(['R', 'C']) {
+                // Renames and copies are followed by their original path.
+                paths.extend(fields.next().map(str::to_string));
+            }
+        }
+        Ok(paths)
+    }
+
     /// Whether the root is inside a git work tree.
     pub fn is_repo(&self) -> bool {
         self.run(&["rev-parse", "--is-inside-work-tree"])

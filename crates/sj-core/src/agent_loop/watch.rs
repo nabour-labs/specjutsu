@@ -5,13 +5,16 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::hash::{DefaultHasher, Hasher};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use anyhow::{Context, Result};
 
 use super::task_number;
 use crate::authoring::{self, Change};
+use crate::git::Git;
 use crate::ledger::{self, LedgerResult, Record};
 
 /// One feed line, without its timestamp.
@@ -31,6 +34,9 @@ pub enum Line {
         checked: usize,
         total: usize,
     },
+    /// A path whose content changed since the last poll, or that appeared in or left
+    /// `git status` (a deleted file included): `edit <path>`, `/`-separated.
+    Edit { path: String },
 }
 
 impl fmt::Display for Line {
@@ -48,6 +54,7 @@ impl fmt::Display for Line {
                 checked,
                 total,
             } => write!(f, "task {number} done {checked}/{total}"),
+            Line::Edit { path } => write!(f, "edit {path}"),
         }
     }
 }
@@ -64,6 +71,19 @@ pub struct WatchState {
     latest: BTreeMap<String, LedgerResult>,
     /// Task number to checked, as of the last poll.
     tasks: BTreeMap<String, bool>,
+    /// Each path in `git status` to its content fingerprint, as of the last poll.
+    files: BTreeMap<String, Fingerprint>,
+}
+
+/// Files larger than this are compared by size and mtime instead of hashed.
+const HASH_LIMIT: u64 = 4 * 1024 * 1024;
+
+/// What a listed path looked like at a poll.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Fingerprint {
+    Hash(u64),
+    Meta(u64, Option<SystemTime>),
+    Missing,
 }
 
 impl WatchState {
@@ -75,11 +95,12 @@ impl WatchState {
             ledger_offset: 0,
             latest: BTreeMap::new(),
             tasks: BTreeMap::new(),
+            files: BTreeMap::new(),
         }
     }
 
     /// Read what changed since the last poll and return its lines, in order: test lines in
-    /// ledger order, then task lines in tasks.md order.
+    /// ledger order, then task lines in tasks.md order, then edit lines in path order.
     pub fn poll(&mut self) -> Result<Vec<Line>> {
         let report = self.baseline_taken;
         self.baseline_taken = true;
@@ -91,7 +112,38 @@ impl WatchState {
             }
         }
         out.extend(self.task_lines(report)?);
+        let edited = self.edited_paths()?;
+        if report {
+            out.extend(edited.into_iter().map(|path| Line::Edit { path }));
+        }
         Ok(out)
+    }
+
+    /// Paths whose fingerprint differs from the last poll, including paths that appeared in or
+    /// left `git status`, sorted. Outside a git repo there are none.
+    fn edited_paths(&mut self) -> Result<Vec<String>> {
+        let git = Git::new(&self.root);
+        let listed = match git.status_paths() {
+            Ok(paths) => paths,
+            Err(_) if !git.is_repo() => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        let now: BTreeMap<String, Fingerprint> = listed
+            .into_iter()
+            .map(|p| {
+                let fp = fingerprint(&self.root.join(&p));
+                (p, fp)
+            })
+            .collect();
+        let mut edited: Vec<String> = now
+            .iter()
+            .filter(|(p, fp)| self.files.get(*p) != Some(fp))
+            .map(|(p, _)| p.clone())
+            .collect();
+        edited.extend(self.files.keys().filter(|p| !now.contains_key(*p)).cloned());
+        edited.sort();
+        self.files = now;
+        Ok(edited)
     }
 
     /// Records appended since the last poll. A trailing partial line is left for the next poll.
@@ -165,4 +217,19 @@ impl WatchState {
         self.tasks = now;
         Ok(out)
     }
+}
+
+/// A file's content hash, or its size and mtime when it is over [`HASH_LIMIT`] or not a file.
+fn fingerprint(path: &Path) -> Fingerprint {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return Fingerprint::Missing;
+    };
+    if meta.is_file() && meta.len() <= HASH_LIMIT {
+        if let Ok(bytes) = std::fs::read(path) {
+            let mut h = DefaultHasher::new();
+            h.write(&bytes);
+            return Fingerprint::Hash(h.finish());
+        }
+    }
+    Fingerprint::Meta(meta.len(), meta.modified().ok())
 }
