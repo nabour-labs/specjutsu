@@ -146,7 +146,8 @@ struct GroupScan {
 }
 
 /// The one scan of `tasks.md` for groups and `Files:` lines: a `Files:` line counts only when
-/// it is the first non-blank line after a `## ` heading. Fenced code is skipped.
+/// it is the first non-blank line after a `## ` heading. Fenced code and HTML comments are
+/// skipped.
 fn scan_groups(file: &Path) -> Result<GroupScan> {
     let mut scan = GroupScan::default();
     if !file.is_file() {
@@ -154,7 +155,7 @@ fn scan_groups(file: &Path) -> Result<GroupScan> {
     }
     let text = read(file)?;
     let lines: Vec<&str> = text.split('\n').collect();
-    let mask = blocks::fence_mask(&lines);
+    let mask = blocks::fence_and_comment_mask(&lines);
     let mut directly = false;
     for (i, l) in lines.iter().enumerate().filter(|(i, _)| !mask[*i]) {
         if let Some(heading) = l.strip_prefix("## ") {
@@ -190,7 +191,7 @@ fn scan_groups(file: &Path) -> Result<GroupScan> {
 }
 
 /// The `Files:` lines of `tasks.md` that are misplaced or name no globs, as (1-based line,
-/// problem) in line order. Fenced code is skipped. A missing file has none.
+/// problem) in line order. Fenced code and HTML comments are skipped. A missing file has none.
 pub fn files_problems(file: &Path) -> Result<Vec<(usize, FilesProblem)>> {
     Ok(scan_groups(file)?.problems)
 }

@@ -46,6 +46,27 @@ pub fn fence_mask(lines: &[&str]) -> Vec<bool> {
     mask
 }
 
+/// `true` for every line inside a fenced code block or an HTML comment (`<!-- ... -->`, which
+/// may span lines). A comment line is one that starts inside a comment or with `<!--`.
+pub fn fence_and_comment_mask(lines: &[&str]) -> Vec<bool> {
+    let mut mask = fence_mask(lines);
+    let mut open = false;
+    for (i, line) in lines.iter().enumerate() {
+        if mask[i] {
+            continue;
+        }
+        mask[i] = open || line.trim_start().starts_with("<!--");
+        let mut rest = *line;
+        loop {
+            let token = if open { "-->" } else { "<!--" };
+            let Some(at) = rest.find(token) else { break };
+            open = !open;
+            rest = &rest[at + token.len()..];
+        }
+    }
+    mask
+}
+
 fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
     cell.get_or_init(|| Regex::new(pattern).unwrap())
 }
