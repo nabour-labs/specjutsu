@@ -250,3 +250,35 @@ fn loop_053_five_red_runs_in_a_row_print_stuck_once() {
         assert_eq!(lines, &expected, "poll after record {}", i + 1);
     }
 }
+
+#[test]
+fn loop_047_no_open_change_waits_for_one() {
+    use sj_core::agent_loop::watch::Watch;
+    let repo = support::Repo::with_lib("");
+    let root = repo.path();
+    let spec_root = root.join("specjutsu");
+    let mut watch = Watch::start(root, &spec_root, None, 5).unwrap();
+    let poll = |w: &mut Watch| -> Vec<String> {
+        w.poll().unwrap().iter().map(|l| l.to_string()).collect()
+    };
+    assert_eq!(
+        poll(&mut watch),
+        vec!["no open changes, waiting".to_string()]
+    );
+    assert!(poll(&mut watch).is_empty(), "the waiting line prints once");
+
+    repo.write(
+        "specjutsu/changes/add-oauth-login/tasks.md",
+        "# Tasks\n\n## 1. Tokens\n\n- [ ] 1.1 Refresh\n",
+    );
+    assert!(
+        poll(&mut watch).is_empty(),
+        "the change's first poll is a baseline"
+    );
+
+    repo.write("src/auth/refresh.rs", "pub fn refresh() {}\n");
+    assert_eq!(
+        poll(&mut watch),
+        vec!["edit src/auth/refresh.rs".to_string()]
+    );
+}
