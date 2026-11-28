@@ -2070,8 +2070,26 @@ fn exit_0_on_interrupt() {
     }
 }
 
-/// On Windows the console's default Ctrl-C handling ends the process.
-#[cfg(not(unix))]
+/// Ctrl-C or Ctrl-Break ends `sj watch` with exit 0 instead of the console's default code.
+#[cfg(windows)]
+fn exit_0_on_interrupt() {
+    use windows_sys::Win32::System::Console::{
+        SetConsoleCtrlHandler, CTRL_BREAK_EVENT, CTRL_C_EVENT,
+    };
+    unsafe extern "system" fn on_interrupt(event: u32) -> windows_sys::core::BOOL {
+        if event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT {
+            // The handler runs on its own thread; exiting from it is allowed.
+            std::process::exit(0);
+        }
+        0
+    }
+    // SAFETY: registers a handler with the signature the console expects.
+    unsafe {
+        SetConsoleCtrlHandler(Some(on_interrupt), 1);
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
 fn exit_0_on_interrupt() {}
 
 fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<ExitCode> {
