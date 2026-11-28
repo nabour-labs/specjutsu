@@ -32,4 +32,4 @@ A developer hands a large task to an agent and only sees the result when the age
 - `crates/sj-cli/src/main.rs` gains the `watch` subcommand.
 - `skills/sj-propose/SKILL.md` and the `tasks.md` template mention `Files:`.
 - Docs: README, `site/manual.html`, CHANGELOG.
-- No new dependencies: glob matching uses `globset` and timestamps use `chrono`, both already in `sj-core`.
+- Dependencies: glob matching uses `globset` and timestamps use `chrono`, both already in `sj-core`. sj-cli gains `libc` (unix) and `windows-sys` (Windows) as direct dependencies for the Ctrl-C handler; both were already in Cargo.lock.
