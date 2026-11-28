@@ -162,7 +162,7 @@ impl Watch {
     }
 
     fn state_for(&self, change: Change) -> WatchState {
-        WatchState::new(&self.root, change).with_stuck_after(self.stuck_after)
+        WatchState::new(&self.root, &self.spec_root, change).with_stuck_after(self.stuck_after)
     }
 }
 
@@ -170,6 +170,7 @@ impl Watch {
 #[derive(Debug)]
 pub struct WatchState {
     root: PathBuf,
+    spec_root: PathBuf,
     change: Change,
     baseline_taken: bool,
     /// Bytes of the ledger already read (always at a line end).
@@ -184,6 +185,17 @@ pub struct WatchState {
     tasks: BTreeMap<String, bool>,
     /// Each path in `git status` to its content fingerprint, as of the last poll.
     files: BTreeMap<String, Fingerprint>,
+    /// The test files linked to the current group's scenarios, kept until the group or its IDs
+    /// change or an edit touches a test file, a spec or the config.
+    linked: Option<LinkedTests>,
+}
+
+/// [`WatchState::linked_test_files`] for one group heading line and ID set.
+#[derive(Debug)]
+struct LinkedTests {
+    group_line: usize,
+    ids: Vec<String>,
+    files: Vec<String>,
 }
 
 /// Files larger than this are compared by size and mtime instead of hashed.
@@ -198,9 +210,11 @@ enum Fingerprint {
 }
 
 impl WatchState {
-    pub fn new(root: &Path, change: Change) -> Self {
+    /// Watch `change` of the project at `root`, whose specs are under `spec_root`.
+    pub fn new(root: &Path, spec_root: &Path, change: Change) -> Self {
         WatchState {
             root: root.to_path_buf(),
+            spec_root: spec_root.to_path_buf(),
             change,
             baseline_taken: false,
             ledger_offset: 0,
@@ -209,6 +223,7 @@ impl WatchState {
             streaks: BTreeMap::new(),
             tasks: BTreeMap::new(),
             files: BTreeMap::new(),
+            linked: None,
         }
     }
 
@@ -239,6 +254,7 @@ impl WatchState {
         let tasks = authoring::tasks(&tasks_md)?;
         out.extend(self.task_lines(&tasks, report));
         let edited = self.edited_paths()?;
+        self.forget_linked_tests(&edited)?;
         if report && !edited.is_empty() {
             let groups = authoring::task_groups(&tasks_md)?;
             let flagged = self.out_of_scope(&tasks, &groups, &edited)?;
@@ -261,7 +277,7 @@ impl WatchState {
     /// and not the file of a test linked to a scenario named by any of the group's tasks.
     /// `None` when there is no current group or it has no `Files:` line.
     fn out_of_scope(
-        &self,
+        &mut self,
         tasks: &[authoring::Task],
         groups: &[authoring::TaskGroup],
         paths: &[String],
@@ -284,7 +300,7 @@ impl WatchState {
             }
         }
         let set = set.build()?;
-        let folder = format!("{}/", change_folder(&self.change.dir, &self.root));
+        let folder = format!("{}/", rel_canonical(&self.change.dir, &self.root));
         let mut outside: Vec<String> = paths
             .iter()
             .filter(|p| !set.is_match(p.as_str()) && !p.starts_with(&folder))
@@ -297,25 +313,55 @@ impl WatchState {
                 .filter(|t| authoring::group_of(groups, t).map(|g| g.line) == Some(group.line))
                 .flat_map(|t| blocks::task_ids(&t.text))
                 .collect();
-            let tests = self.linked_test_files(&ids)?;
+            let tests = self.linked_test_files(group.line, ids)?;
             outside.retain(|p| !tests.contains(p));
         }
         Ok(Some((group.clone(), outside)))
     }
 
-    /// Root-relative, `/`-separated files of the tests linked to `ids`.
-    fn linked_test_files(&self, ids: &[String]) -> Result<Vec<String>> {
-        let Some(spec_root) = self.change.dir.parent().and_then(Path::parent) else {
-            return Ok(Vec::new());
-        };
-        let scenarios = spec::load_scenarios(spec_root)?;
-        let scan = testscan::scan_project(&self.root, &config::load(&self.root)?)?;
-        let report = trace::build_report(&scenarios, &scan.tests);
-        Ok(ids
-            .iter()
-            .flat_map(|id| report.tests_for(id))
-            .map(|t| t.file.to_string_lossy().replace('\\', "/"))
-            .collect())
+    /// Root-relative, `/`-separated files of the tests linked to `ids`, the scenarios of the
+    /// group at `group_line`. Cached until [`Self::forget_linked_tests`] drops it.
+    fn linked_test_files(&mut self, group_line: usize, ids: Vec<String>) -> Result<&[String]> {
+        let fresh = self
+            .linked
+            .as_ref()
+            .is_some_and(|l| l.group_line == group_line && l.ids == ids);
+        if !fresh {
+            let scenarios = spec::load_scenarios(&self.spec_root)?;
+            let scan = testscan::scan_project(&self.root, &config::load(&self.root)?)?;
+            let report = trace::build_report(&scenarios, &scan.tests);
+            let files = ids
+                .iter()
+                .flat_map(|id| report.tests_for(id))
+                .map(|t| t.file.to_string_lossy().replace('\\', "/"))
+                .collect();
+            self.linked = Some(LinkedTests {
+                group_line,
+                ids,
+                files,
+            });
+        }
+        Ok(self.linked.as_ref().map_or(&[], |l| &l.files))
+    }
+
+    /// Drop the cached linked tests when an edit could change them: a file the test scan
+    /// reads, a file under the spec root, or the config.
+    fn forget_linked_tests(&mut self, edited: &[String]) -> Result<()> {
+        if self.linked.is_none() || edited.is_empty() {
+            return Ok(());
+        }
+        let specs = format!("{}/", rel_canonical(&self.spec_root, &self.root));
+        let config = config::load(&self.root)?;
+        for p in edited {
+            if p == config::FILE
+                || p.starts_with(&specs)
+                || testscan::is_test_file(&self.root, &config, p)?
+            {
+                self.linked = None;
+                break;
+            }
+        }
+        Ok(())
     }
 
     /// Paths whose fingerprint differs from the last poll, including paths that appeared in
@@ -452,9 +498,9 @@ impl WatchState {
     }
 }
 
-/// The change's folder relative to `root`, `/`-separated. Both are canonicalized first, so an
-/// absolute spec root under a relative project root still gives a relative folder.
-fn change_folder(dir: &Path, root: &Path) -> String {
+/// `dir` relative to `root`, `/`-separated. Both are canonicalized first, so an absolute spec
+/// root under a relative project root still gives a relative folder.
+fn rel_canonical(dir: &Path, root: &Path) -> String {
     let canon = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let (dir, root) = (canon(dir), canon(root));
     dir.strip_prefix(&root)

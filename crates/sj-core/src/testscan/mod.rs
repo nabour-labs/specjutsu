@@ -326,6 +326,14 @@ struct SuiteGlobs {
     prefixes: Vec<usize>,
 }
 
+/// Whether [`scan_project`] would scan the root-relative, `/`-separated `rel` for tests.
+pub fn is_test_file(root: &Path, config: &Config, rel: &str) -> Result<bool> {
+    Ok(matches!(
+        Placer::new(root, config)?.place(rel),
+        Place::Test(..)
+    ))
+}
+
 /// Walk `root` once and scan every file that a suite of its owning package matches.
 ///
 /// A file belongs to the package with the longest matching path. Within that package, the suite

@@ -51,7 +51,7 @@ fn loop_043_recorded_run_prints_its_result_change() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     ledger::append(root, &[record(1, LedgerResult::Failed)]).unwrap();
-    let mut state = WatchState::new(root, change(root));
+    let mut state = WatchState::new(root, &root.join("specjutsu"), change(root));
     assert!(texts(&mut state).is_empty(), "first poll is a baseline");
 
     ledger::append(root, &[record(2, LedgerResult::Passed)]).unwrap();
@@ -80,7 +80,7 @@ fn loop_044_checked_task_prints_number_and_count() {
         "specjutsu/changes/add-oauth-login/tasks.md",
         &tasks(" "),
     );
-    let mut state = WatchState::new(root, ch);
+    let mut state = WatchState::new(root, &root.join("specjutsu"), ch);
     assert!(texts(&mut state).is_empty(), "first poll is a baseline");
 
     put(
@@ -108,7 +108,7 @@ fn loop_044_two_tasks_checked_in_one_poll_count_up() {
     };
     let path = "specjutsu/changes/add-oauth-login/tasks.md";
     put(root, path, &tasks(" "));
-    let mut state = WatchState::new(root, ch);
+    let mut state = WatchState::new(root, &root.join("specjutsu"), ch);
     assert!(texts(&mut state).is_empty(), "first poll is a baseline");
 
     put(root, path, &tasks("x"));
@@ -128,7 +128,7 @@ fn loop_045_edited_file_prints_once_dirty_at_start_stays_quiet() {
     repo.commit("token");
     let root = repo.path();
     repo.write("src/auth/token.rs", "pub fn token() -> u32 { 1 }\n");
-    let mut state = WatchState::new(root, change(root));
+    let mut state = WatchState::new(root, &root.join("specjutsu"), change(root));
     assert!(texts(&mut state).is_empty(), "first poll is a baseline");
 
     repo.write("src/auth/refresh.rs", "pub fn refresh() {}\n");
@@ -148,7 +148,7 @@ fn loop_045_paths_are_relative_to_a_subfolder_root() {
     repo.write("other/x.rs", "pub fn x() {}\n");
     repo.commit("app");
     let root = repo.path().join("app");
-    let mut state = WatchState::new(&root, change(&root));
+    let mut state = WatchState::new(&root, &root.join("specjutsu"), change(&root));
     assert!(texts(&mut state).is_empty(), "first poll is a baseline");
 
     repo.write("app/src/auth/refresh.rs", "pub fn refresh() {}\n");
@@ -162,7 +162,7 @@ fn loop_045_paths_are_relative_to_a_subfolder_root() {
 fn loop_045_committing_an_edit_prints_nothing_more() {
     let repo = support::Repo::with_lib("");
     let root = repo.path();
-    let mut state = WatchState::new(root, change(root));
+    let mut state = WatchState::new(root, &root.join("specjutsu"), change(root));
     assert!(texts(&mut state).is_empty(), "first poll is a baseline");
 
     repo.write("src/auth/refresh.rs", "pub fn refresh() {}\n");
@@ -181,7 +181,7 @@ fn loop_045_reverting_an_edit_prints_an_edit() {
     repo.write("src/auth/token.rs", "pub fn token() {}\n");
     repo.commit("token");
     let root = repo.path();
-    let mut state = WatchState::new(root, change(root));
+    let mut state = WatchState::new(root, &root.join("specjutsu"), change(root));
     assert!(texts(&mut state).is_empty(), "first poll is a baseline");
 
     repo.write("src/auth/token.rs", "pub fn token() -> u32 { 1 }\n");
@@ -209,7 +209,7 @@ fn loop_048_poll_leaves_the_git_index_untouched() {
         let mtime = std::fs::metadata(&index).unwrap().modified().unwrap();
         (bytes, mtime)
     };
-    let mut state = WatchState::new(root, change(root));
+    let mut state = WatchState::new(root, &root.join("specjutsu"), change(root));
     texts(&mut state);
     let before = snapshot();
 
@@ -267,7 +267,7 @@ fn scoped_repo(docs: bool) -> support::Repo {
 fn loop_050_edit_outside_the_groups_globs_is_flagged() {
     let repo = scoped_repo(false);
     let root = repo.path();
-    let mut state = WatchState::new(root, change(root));
+    let mut state = WatchState::new(root, &root.join("specjutsu"), change(root));
     assert!(texts(&mut state).is_empty(), "first poll is a baseline");
 
     repo.write("src/billing/invoice.rs", "pub fn invoice() {}\n");
@@ -281,11 +281,31 @@ fn loop_050_edit_outside_the_groups_globs_is_flagged() {
     );
 }
 
+// spec: LOOP-051
+#[test]
+fn loop_051_a_test_added_after_a_flag_is_in_scope() {
+    let repo = scoped_repo(false);
+    let root = repo.path();
+    let mut state = WatchState::new(root, &root.join("specjutsu"), change(root));
+    assert!(texts(&mut state).is_empty(), "first poll is a baseline");
+
+    repo.write("src/billing/invoice.rs", "pub fn invoice() {}\n");
+    assert_eq!(texts(&mut state).len(), 2, "the billing edit is flagged");
+    repo.write(
+        "tests/refresh_more.rs",
+        "#[test]\nfn auth_005_refresh_again() {}\n",
+    );
+    assert_eq!(
+        edits_only(&mut state),
+        vec!["edit tests/refresh_more.rs".to_string()]
+    );
+}
+
 #[test]
 fn loop_051_change_folder_and_linked_tests_are_in_scope() {
     let repo = scoped_repo(false);
     let root = repo.path();
-    let mut state = WatchState::new(root, change(root));
+    let mut state = WatchState::new(root, &root.join("specjutsu"), change(root));
     assert!(texts(&mut state).is_empty(), "first poll is a baseline");
 
     repo.write(
@@ -349,7 +369,7 @@ fn loop_051_change_folder_is_in_scope_with_relative_root_and_absolute_spec_root(
 fn loop_052_group_without_files_line_never_flags() {
     let repo = scoped_repo(true);
     let root = repo.path();
-    let mut state = WatchState::new(root, change(root));
+    let mut state = WatchState::new(root, &root.join("specjutsu"), change(root));
     assert!(texts(&mut state).is_empty(), "first poll is a baseline");
 
     repo.write("README.md", "# Demo\n");
@@ -368,7 +388,8 @@ fn loop_052_group_without_files_line_never_flags() {
 fn loop_053_five_red_runs_in_a_row_print_stuck_once() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let mut state = WatchState::new(root, change(root)).with_stuck_after(5);
+    let mut state =
+        WatchState::new(root, &root.join("specjutsu"), change(root)).with_stuck_after(5);
     assert!(texts(&mut state).is_empty(), "first poll is a baseline");
 
     let mut feed = Vec::new();
