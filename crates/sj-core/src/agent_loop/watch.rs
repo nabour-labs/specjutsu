@@ -427,21 +427,25 @@ impl WatchState {
     fn task_lines(&mut self, report: bool) -> Result<Vec<Line>> {
         let tasks = authoring::tasks(&self.change.dir.join("tasks.md"))?;
         let total = tasks.len();
-        let checked = tasks.iter().filter(|t| t.done).count();
+        let newly =
+            |t: &authoring::Task| t.done && self.tasks.get(task_number(&t.text)) == Some(&false);
+        // Count up per line, so two tasks checked in one poll read 3/7 then 4/7.
+        let mut checked = tasks.iter().filter(|t| t.done && !newly(t)).count();
         let mut out = Vec::new();
-        let mut now = BTreeMap::new();
-        for t in &tasks {
-            let number = task_number(&t.text).to_string();
-            if report && t.done && self.tasks.get(&number) == Some(&false) {
+        for t in tasks.iter().filter(|t| newly(t)) {
+            checked += 1;
+            if report {
                 out.push(Line::Task {
-                    number: number.clone(),
+                    number: task_number(&t.text).to_string(),
                     checked,
                     total,
                 });
             }
-            now.insert(number, t.done);
         }
-        self.tasks = now;
+        self.tasks = tasks
+            .iter()
+            .map(|t| (task_number(&t.text).to_string(), t.done))
+            .collect();
         Ok(out)
     }
 }
