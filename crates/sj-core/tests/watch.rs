@@ -129,6 +129,36 @@ fn loop_045_paths_are_relative_to_a_subfolder_root() {
     assert_eq!(lines, vec!["edit src/auth/refresh.rs".to_string()]);
 }
 
+// spec: LOOP-048
+#[test]
+fn loop_048_poll_leaves_the_git_index_untouched() {
+    let repo = support::Repo::with_lib("");
+    repo.write("src/auth/token.rs", "pub fn token() {}\n");
+    repo.commit("token");
+    let root = repo.path();
+    let index = root.join(".git/index");
+    let snapshot = || {
+        let bytes = std::fs::read(&index).unwrap();
+        let mtime = std::fs::metadata(&index).unwrap().modified().unwrap();
+        (bytes, mtime)
+    };
+    let mut state = WatchState::new(root, change(root));
+    texts(&mut state);
+    let before = snapshot();
+
+    // Same content, new mtime: a plain `git status` refreshes the index and rewrites it.
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    repo.write("src/auth/token.rs", "pub fn token() {}\n");
+    texts(&mut state);
+    assert!(snapshot() == before, "a poll rewrote .git/index");
+
+    repo.git(&["status", "--porcelain"]);
+    assert!(
+        snapshot() != before,
+        "plain git status should rewrite the index here, or this test proves nothing"
+    );
+}
+
 /// Poll and return the edit lines' paths, asserting no out-of-scope line came with them.
 fn edits_only(state: &mut WatchState) -> Vec<String> {
     let lines = state.poll().unwrap();
