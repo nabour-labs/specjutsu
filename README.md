@@ -1240,7 +1240,9 @@ until a `passed` record starts a new streak. `[watch] stuck_after` in
 
 With no change named it watches the only open one; with none it prints `no open
 changes, waiting` once, and with several it exits 2 and lists them. It reads files
-only: it runs no tests and writes no ledger or gain records. Ctrl-C exits 0.
+only: it runs no tests, writes no ledger or gain records, and never locks the git
+index, so an agent's `git add` or `git commit` can't trip on it. A commit doesn't
+replay its files as edits. Ctrl-C exits 0.
 
 ### Gain: bytes saved
 
