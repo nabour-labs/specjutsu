@@ -227,3 +227,26 @@ fn loop_052_group_without_files_line_never_flags() {
         ]
     );
 }
+
+#[test]
+fn loop_053_five_red_runs_in_a_row_print_stuck_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut state = WatchState::new(root, change(root)).with_stuck_after(5);
+    assert!(texts(&mut state).is_empty(), "first poll is a baseline");
+
+    let mut feed = Vec::new();
+    for ts in 1..=6 {
+        ledger::append(root, &[record(ts, LedgerResult::Failed)]).unwrap();
+        feed.push(texts(&mut state));
+    }
+    let stuck = "⚠ stuck AUTH-005 red 5 runs in a row".to_string();
+    for (i, lines) in feed.iter().enumerate() {
+        let expected = if i == 4 {
+            vec!["test AUTH-005 failed".to_string(), stuck.clone()]
+        } else {
+            vec!["test AUTH-005 failed".to_string()]
+        };
+        assert_eq!(lines, &expected, "poll after record {}", i + 1);
+    }
+}
