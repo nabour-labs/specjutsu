@@ -23,7 +23,7 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/ledger.rs, crates/sj
 Files: crates/sj-cli/**, crates/sj-core/src/agent_loop/**, crates/sj-core/tests/**, Cargo.lock
 
 - [x] 4.1 `sj watch [<change>] [--interval]`: several open changes, none open, zero interval (LOOP-046, LOOP-047, LOOP-049)
-- [ ] 4.2 Watch runs no tests and writes no records (LOOP-048)
+- [x] 4.2 Watch runs no tests and writes no records (LOOP-048)
 
 ## 5. Skill and docs
 Files: skills/**, crates/sj-adapters/**, README.md, site/**, CHANGELOG.md, docs/**, .claude/skills/**, .agents/skills/**
