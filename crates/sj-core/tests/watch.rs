@@ -213,9 +213,15 @@ fn loop_048_poll_leaves_the_git_index_untouched() {
     texts(&mut state);
     let before = snapshot();
 
-    // Same content, new mtime: a plain `git status` refreshes the index and rewrites it.
-    std::thread::sleep(std::time::Duration::from_millis(50));
-    repo.write("src/auth/token.rs", "pub fn token() {}\n");
+    // Same content, an mtime an hour back: a plain `git status` refreshes the index and
+    // rewrites it, whatever the file system's mtime resolution.
+    let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    std::fs::File::options()
+        .write(true)
+        .open(root.join("src/auth/token.rs"))
+        .unwrap()
+        .set_modified(hour_ago)
+        .unwrap();
     texts(&mut state);
     assert!(snapshot() == before, "a poll rewrote .git/index");
 

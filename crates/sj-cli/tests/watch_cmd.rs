@@ -172,15 +172,45 @@ fn loop_048_ctrl_c_exits_0() {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    // Wait for the first line, or about a second when the baseline prints nothing.
     let stdout = child.stdout.take().unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        for line in std::io::BufReader::new(stdout).lines() {
+        for line in std::io::BufReader::new(stdout)
+            .lines()
+            .map_while(Result::ok)
+        {
             let _ = tx.send(line);
         }
     });
-    let _ = rx.recv_timeout(Duration::from_secs(1));
+    // Keep a file changing until an edit line shows the poll loop runs, so the Ctrl-C
+    // handler, installed before the first poll, is in place.
+    let stop = Arc::new(AtomicBool::new(false));
+    let writer = {
+        let (root, stop) = (repo.path().to_path_buf(), Arc::clone(&stop));
+        std::thread::spawn(move || {
+            let mut n = 1u64;
+            while !stop.load(Ordering::Relaxed) {
+                std::fs::write(root.join("src/lib.rs"), format!("// {n}\n")).unwrap();
+                n += 1;
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        })
+    };
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    let looping = loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        match rx.recv_timeout(left) {
+            Ok(line) if line.contains(" edit ") => break true,
+            Ok(_) => {}
+            Err(_) => break false,
+        }
+    };
+    stop.store(true, Ordering::Relaxed);
+    writer.join().unwrap();
+    if !looping {
+        child.kill().unwrap();
+        panic!("no edit line within 30s");
+    }
 
     // SAFETY: sends SIGINT to the child we spawned.
     assert_eq!(
