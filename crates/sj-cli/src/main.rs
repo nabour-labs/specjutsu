@@ -2049,7 +2049,7 @@ fn watch_cmd(
         config.watch_stuck_after,
     )?;
     exit_0_on_interrupt();
-    let mut done = 0;
+    let mut done = 0u64;
     loop {
         let now = || chrono::Local::now().format("%H:%M:%S");
         match watch.poll() {

@@ -4,6 +4,8 @@
 mod support;
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use assert_cmd::Command;
@@ -15,6 +17,7 @@ fn sj(root: &Path, args: &[&str]) -> Command {
     c.args(args).arg("--root").arg(root);
     c
 }
+
 #[test]
 fn loop_046_several_open_changes_need_a_name() {
     let dir = tempfile::tempdir().unwrap();
@@ -82,19 +85,24 @@ fn loop_048_watch_runs_no_tests_and_records_nothing() {
     let ledger_before = read(".specjutsu/ledger/runs.jsonl");
     let gain_before = read(".specjutsu/ledger/gain.jsonl");
 
-    // Polls run at about 0s, 1s and 2s; files change between them.
-    let writer_root = root.clone();
-    let writer = std::thread::spawn(move || {
-        for n in 1..=2 {
-            std::thread::sleep(Duration::from_millis(500));
-            std::fs::write(
-                writer_root.join("svc/src/login.js"),
-                format!("export const v = {n};\n"),
-            )
-            .unwrap();
-            std::thread::sleep(Duration::from_millis(500));
-        }
-    });
+    // Files keep changing until `sj` exits, so some change falls between two polls however
+    // long the binary takes to start and take its baseline.
+    let stop = Arc::new(AtomicBool::new(false));
+    let writer = {
+        let (root, stop) = (root.clone(), Arc::clone(&stop));
+        std::thread::spawn(move || {
+            let mut n = 1u64;
+            while !stop.load(Ordering::Relaxed) {
+                std::fs::write(
+                    root.join("svc/src/login.js"),
+                    format!("export const v = {n};\n"),
+                )
+                .unwrap();
+                n += 1;
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        })
+    };
     let out = sj(
         &root,
         &[
@@ -109,6 +117,7 @@ fn loop_048_watch_runs_no_tests_and_records_nothing() {
     .timeout(Duration::from_secs(30))
     .output()
     .unwrap();
+    stop.store(true, Ordering::Relaxed);
     writer.join().unwrap();
 
     let stdout = String::from_utf8_lossy(&out.stdout);
