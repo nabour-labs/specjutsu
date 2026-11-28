@@ -72,6 +72,7 @@ Numbered groups of checkbox tasks, each small enough for one red–green cycle:
 
 ```markdown
 ## 2. Tokens
+Files: src/auth/**, tests/auth/**
 - [ ] 2.1 Refresh endpoint (AUTH-005, AUTH-006)
 - [ ] 2.2 [P] Revocation list (AUTH-007)
 - [ ] 2.3 README section (no-scenario: docs)
@@ -80,6 +81,9 @@ Numbered groups of checkbox tasks, each small enough for one red–green cycle:
 - Every task names the scenario IDs it proves (ranges like `AUTH-005..007` work), or says
   `(no-scenario: <reason>)`.
 - Every added or modified scenario is named by some task.
+- Give each group a `Files:` line of comma-separated globs naming the files its tasks may
+  touch. The change folder and the tasks' linked tests are always in scope. `sj watch`
+  prints `⚠ out of scope` for an edit outside them, and `sj next` shows the line to the agent.
 - Mark `[P]` on tasks that can run in parallel with their neighbours.
   `sj next --parallel` confirms that their tests don't share files.
 - Order tasks so each one builds on finished work.
