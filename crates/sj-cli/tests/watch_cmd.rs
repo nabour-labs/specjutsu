@@ -1,16 +1,20 @@
-//! `sj watch` CLI scenarios: usage errors that exit 2 (specjutsu/changes/watch-feed).
+//! `sj watch` CLI scenarios (specjutsu/changes/watch-feed).
+
+#[path = "../../sj-core/tests/support/mod.rs"]
+mod support;
 
 use std::path::Path;
+use std::time::Duration;
 
 use assert_cmd::Command;
 use predicates::prelude::*;
+use support::Repo;
 
 fn sj(root: &Path, args: &[&str]) -> Command {
     let mut c = Command::cargo_bin("sj").unwrap();
     c.args(args).arg("--root").arg(root);
     c
 }
-
 #[test]
 fn loop_046_several_open_changes_need_a_name() {
     let dir = tempfile::tempdir().unwrap();
@@ -37,4 +41,88 @@ fn loop_049_zero_interval_is_refused() {
         .stderr(predicate::str::contains(
             "--interval must be a whole number of seconds, at least 1",
         ));
+}
+
+#[test]
+fn loop_048_watch_runs_no_tests_and_records_nothing() {
+    let repo = Repo {
+        dir: tempfile::tempdir().unwrap(),
+    };
+    repo.git(&["init", "-q", "-b", "main"]);
+    let root = repo.path().to_path_buf();
+    // The suite's command leaves a marker if anything starts it.
+    let marker = root.join("started.marker");
+    let command = if cfg!(windows) {
+        format!(r#"type nul > "{}""#, marker.display())
+    } else {
+        format!(r#"touch "{}""#, marker.display())
+    };
+    repo.write(
+        "specjutsu.toml",
+        &format!(
+            "schema = 1\n\n[[package]]\npath = \"svc\"\nsources = [\"svc/src/**\"]\n\n\
+             [[package.suite]]\nrunner = \"junit\"\ntests = [\"svc/tests/**\"]\n\
+             command = '{command}'\nreport = \"build/junit.xml\"\n"
+        ),
+    );
+    repo.write(
+        "specjutsu/changes/add-oauth-login/tasks.md",
+        "# Tasks\n\n## 1. Login\n\n- [ ] 1.1 Sign in (SVC-001)\n",
+    );
+    repo.write("svc/tests/a.test.js", "it(\"SVC-001 works\", () => {})\n");
+    repo.write("svc/src/login.js", "export const v = 0;\n");
+    let ledger = r#"{"v":1,"run":"1-1","ts":1,"tree":"aaaa","test":"svc_001_works","ids":["SVC-001"],"result":"failed"}"#;
+    repo.write(".specjutsu/ledger/runs.jsonl", &format!("{ledger}\n"));
+    repo.write(
+        ".specjutsu/ledger/gain.jsonl",
+        "{\"v\":1,\"command\":\"test\",\"ts\":\"2026-11-22T10:00:00Z\",\"printed\":100,\"raw\":4000}\n",
+    );
+    repo.commit("base");
+    let read = |rel: &str| std::fs::read(root.join(rel)).unwrap();
+    let ledger_before = read(".specjutsu/ledger/runs.jsonl");
+    let gain_before = read(".specjutsu/ledger/gain.jsonl");
+
+    // Polls run at about 0s, 1s and 2s; files change between them.
+    let writer_root = root.clone();
+    let writer = std::thread::spawn(move || {
+        for n in 1..=2 {
+            std::thread::sleep(Duration::from_millis(500));
+            std::fs::write(
+                writer_root.join("svc/src/login.js"),
+                format!("export const v = {n};\n"),
+            )
+            .unwrap();
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    });
+    let out = sj(
+        &root,
+        &[
+            "watch",
+            "add-oauth-login",
+            "--interval",
+            "1",
+            "--polls",
+            "3",
+        ],
+    )
+    .timeout(Duration::from_secs(30))
+    .output()
+    .unwrap();
+    writer.join().unwrap();
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stdout: {stdout}\nstderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        stdout.contains("edit svc/src/login.js"),
+        "polls ran: {stdout}"
+    );
+    assert!(!marker.exists(), "a test command was started");
+    assert_eq!(read(".specjutsu/ledger/runs.jsonl"), ledger_before);
+    assert_eq!(read(".specjutsu/ledger/gain.jsonl"), gain_before);
 }
