@@ -7,9 +7,9 @@ Files: crates/sj-core/src/authoring/**, crates/sj-core/src/spec.rs, crates/sj-co
 - [x] 1.2 `sj next` prints `files: <globs>` (LOOP-054)
 
 ## 2. Config
-Files: crates/sj-core/src/config.rs, crates/sj-core/tests/**
+Files: crates/sj-core/src/config.rs, crates/sj-core/src/adopt.rs, crates/sj-core/tests/**
 
-- [ ] 2.1 `[watch] stuck_after`, default 5, at least 2 (CONF-042)
+- [x] 2.1 `[watch] stuck_after`, default 5, at least 2 (CONF-042)
 
 ## 3. Watch core
 Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/ledger.rs, crates/sj-core/src/git.rs, crates/sj-core/src/lib.rs, crates/sj-core/tests/**
