@@ -26,6 +26,7 @@
 - **The current group is the group of the first unchecked task**, the same task `sj next` picks.
 - **Stuck = the last `stuck_after` records for an ID are all not `passed`** (`failed`, `build-failed` or `ignored`). It is reported once per streak, so a long red phase gives one warning, not one per run.
 - **A testable core.** `agent_loop::watch` exposes `WatchState::poll(&mut self) -> Result<Vec<Line>>`, which reads the ledger, tasks.md and work tree itself but never sleeps or prints; the CLI loop sleeps, prints and handles Ctrl-C. Scenarios are tested on the core by writing successive ledger, tasks and tree states into a temporary project between polls, plus CLI tests for the exit-2 cases.
+- **A hidden `sj watch --polls <N>` flag bounds the loop for one end-to-end test.** LOOP-048 is about what the command as a whole does (it starts no test command and writes no ledger or gain record), so it runs the real binary for 3 polls. The flag is hidden from help and is not a user feature. Rejected: testing it only on the core, which can't show that the CLI loop itself starts nothing.
 - **Several open changes are an error, not a merged feed.** Each change normally lives in its own worktree; merging feeds would make the scope check ambiguous.
 
 ## Risks / Trade-offs
