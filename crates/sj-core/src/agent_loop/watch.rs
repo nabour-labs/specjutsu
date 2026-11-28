@@ -234,10 +234,14 @@ impl WatchState {
                 out.extend(stuck);
             }
         }
-        out.extend(self.task_lines(report)?);
+        // tasks.md is parsed once per poll, for the task lines and the current group.
+        let tasks_md = self.change.dir.join("tasks.md");
+        let tasks = authoring::tasks(&tasks_md)?;
+        out.extend(self.task_lines(&tasks, report));
         let edited = self.edited_paths()?;
         if report && !edited.is_empty() {
-            let flagged = self.out_of_scope(&edited)?;
+            let groups = authoring::task_groups(&tasks_md)?;
+            let flagged = self.out_of_scope(&tasks, &groups, &edited)?;
             for path in edited {
                 let flag = flagged.as_ref().filter(|(_, paths)| paths.contains(&path));
                 let flag = flag.map(|(g, _)| Line::OutOfScope {
@@ -258,15 +262,14 @@ impl WatchState {
     /// `None` when there is no current group or it has no `Files:` line.
     fn out_of_scope(
         &self,
+        tasks: &[authoring::Task],
+        groups: &[authoring::TaskGroup],
         paths: &[String],
     ) -> Result<Option<(authoring::TaskGroup, Vec<String>)>> {
-        let tasks_md = self.change.dir.join("tasks.md");
-        let tasks = authoring::tasks(&tasks_md)?;
-        let groups = authoring::task_groups(&tasks_md)?;
         let Some(group) = tasks
             .iter()
             .find(|t| !t.done)
-            .and_then(|t| authoring::group_of(&groups, t))
+            .and_then(|t| authoring::group_of(groups, t))
         else {
             return Ok(None);
         };
@@ -291,7 +294,7 @@ impl WatchState {
             // Only scan for linked tests when something would be flagged.
             let ids: Vec<String> = tasks
                 .iter()
-                .filter(|t| authoring::group_of(&groups, t).map(|g| g.line) == Some(group.line))
+                .filter(|t| authoring::group_of(groups, t).map(|g| g.line) == Some(group.line))
                 .flat_map(|t| blocks::task_ids(&t.text))
                 .collect();
             let tests = self.linked_test_files(&ids)?;
@@ -423,9 +426,8 @@ impl WatchState {
         out
     }
 
-    /// Re-read tasks.md; a line for each task that was unchecked last poll and is checked now.
-    fn task_lines(&mut self, report: bool) -> Result<Vec<Line>> {
-        let tasks = authoring::tasks(&self.change.dir.join("tasks.md"))?;
+    /// A line for each task that was unchecked last poll and is checked now.
+    fn task_lines(&mut self, tasks: &[authoring::Task], report: bool) -> Vec<Line> {
         let total = tasks.len();
         let newly =
             |t: &authoring::Task| t.done && self.tasks.get(task_number(&t.text)) == Some(&false);
@@ -446,7 +448,7 @@ impl WatchState {
             .iter()
             .map(|t| (task_number(&t.text).to_string(), t.done))
             .collect();
-        Ok(out)
+        out
     }
 }
 
