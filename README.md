@@ -220,6 +220,7 @@ sj spec infer tests/refunds.rs   # existing tests: draft a [keep] scenario per u
 sj status           # each open change: tasks, scenario evidence, the next task
 sj view             # one-screen dashboard: capabilities, open changes, evidence totals
 sj next             # the next task: its scenarios, changed files, test commands
+sj watch            # live feed of the agent's work, with out-of-scope and stuck warnings, for steering while it runs
 sj task done add-oauth-login 2.1  # check the box (strict mode needs red-before-green)
 sj verify           # before a PR: what the gate checks, without red-on-base
 sj init --agents claude  # install the Claude Code adapter: CLAUDE.md block, skills, hooks
@@ -872,6 +873,9 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   - A scenario marker other than `[keep]`.
   - A `FOR ALL` step after the WHEN step: `PAY-021 FOR ALL step must come before
     WHEN (<file>:<line>)`.
+  - A [`Files:` line](#watching-the-agent) with no globs (`Files line has no
+    globs`), or one not directly under a group heading (`Files line must be
+    directly under a group heading`).
 
   A scenario in a MODIFIED requirement whose original in `specs/` has no ID gets
   a hint, since OpenSpec matches scenarios by full name and would read the copy as
@@ -1149,6 +1153,9 @@ takes `--json`, except `sj task done`.
   of each scenario it names, the files changed since the merge-base,
   `<spec_root>/principles.md` when there is one, and a `sj test <ID>` command
   per scenario. Apart from the scenario texts it stays under 1,600 bytes.
+  When the task's group has a [`Files:` line](#watching-the-agent), it prints
+  `files: <globs>` after the task line (the group's scope, not the changed
+  files); `--json` has it as `task_files`.
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
   file.
 - **`sj task done <change> <task>`** checks that task's box and changes no
@@ -1195,6 +1202,44 @@ takes `--json`, except `sj task done`.
 
 `sj next` and `sj verify` compare against `--base`, or else the first of
 `origin/HEAD`, `origin/main`, `origin/master`, `main` and `master` that exists.
+
+### Watching the agent
+
+`sj watch [<change>] [--interval <seconds>]` is a live feed for steering an agent
+while it runs. Every `--interval` seconds (default 2, at least 1) it reads the
+ledger, the change's `tasks.md` and `git status`, and prints one timestamped line
+per new test result, checked task and edited file:
+
+```
+14:02:11 edit src/auth/refresh.rs
+14:02:40 test AUTH-005 passed (was failed)
+14:02:52 task 2.1 done 3/7
+14:03:05 ⚠ out of scope src/billing/invoice.rs (2. Tokens: src/auth/**)
+14:09:30 ⚠ stuck AUTH-006 red 5 runs in a row
+```
+
+The first poll is a quiet baseline: files already changed when watch starts are
+printed only when they change again. A task group in `tasks.md` may have a
+`Files:` line of comma-separated globs directly under its heading:
+
+```markdown
+## 2. Tokens
+Files: src/auth/**, tests/auth/**
+
+- [ ] 2.1 Refresh tokens (AUTH-005, AUTH-006)
+```
+
+An edit outside the current group's globs (the group of the first unchecked task)
+prints `⚠ out of scope`, naming the group and its globs. The change's own folder
+and the files of the tests linked to the group's scenarios are always in scope, and
+a group without a `Files:` line never flags. `⚠ stuck` prints once when a
+scenario's last `stuck_after` records all failed, and again only after a pass and
+another such streak. `[watch] stuck_after` in `specjutsu.toml` sets the count, a
+whole number of at least 2 (default 5).
+
+With no change named it watches the only open one; with none it prints `no open
+changes, waiting` once, and with several it exits 2 and lists them. It reads files
+only: it runs no tests and writes no ledger or gain records. Ctrl-C exits 0.
 
 ### Gain: bytes saved
 

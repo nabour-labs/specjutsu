@@ -163,6 +163,7 @@
           <tr><td><a href="https://nabour-labs.github.io/specjutsu-bench/">Token benchmark</a></td><td><span class="badge live">published</span></td><td>Public comparison against the tools specjutsu replaces: <a href="https://nabour-labs.github.io/specjutsu-bench/">see the results</a>. <code>sj gain</code> is its local half: byte counts on your machine.</td></tr>
           <tr><td><code>sj spec infer</code></td><td><span class="badge next">Unreleased</span></td><td>Draft <code>[keep]</code> scenarios from the untraced tests of an existing project.</td></tr>
           <tr><td><code>FOR ALL</code> property scenarios</td><td><span class="badge next">Unreleased</span></td><td>A scenario that must hold for every input needs a proptest, Hypothesis or fast-check test, checked by <code>sj trace</code> and <code>sj gate</code>; the gate and <code>sj ledger</code> show the shrunk counterexample it found.</td></tr>
+          <tr><td><code>sj watch</code>, <code>Files:</code> lines</td><td><span class="badge next">Unreleased</span></td><td>A live feed of the agent's work, with out-of-scope and stuck warnings, for steering while it runs.</td></tr>
         </tbody>
       </table></div>
       <div class="callout"><p><b>In practice today:</b> specjutsu runs the whole loop on its own, from <code>sj spec new</code> to <code>sj spec archive</code>. You don't need OpenSpec, Spec Kit or Superpowers alongside it, and <code>sj migrate</code> removes them for you.</p></div>
@@ -387,7 +388,7 @@ The system SHALL reject tokens older than 24 hours.
 <pre class="code"><span class="c-m">$</span> sj spec new add-token-expiry
 created specjutsu/changes/add-token-expiry
 next AUTH-003</pre>
-          <p>Write <code>proposal.md</code>, the delta spec under <code>specs/</code>, <code>design.md</code> and <code>tasks.md</code>. Each task names the scenarios it covers: <code>- [ ] 1.1 Reject expired tokens (AUTH-003)</code>.</p>
+          <p>Write <code>proposal.md</code>, the delta spec under <code>specs/</code>, <code>design.md</code> and <code>tasks.md</code>. Each task names the scenarios it covers: <code>- [ ] 1.1 Reject expired tokens (AUTH-003)</code>. A <a href="#files-line"><code>Files:</code> line</a> under a group heading names the files its tasks may touch.</p>
         </li>
         <li>
           <h3>Check the plan</h3>
@@ -672,7 +673,7 @@ total  3  1500  54000  97%  ~13125 tokens saved</pre>
       </div>
       <div class="cmd">
         <h3>sj spec validate [change]</h3>
-        <p>Scenario IDs and steps, requirement wording, delta structure, and that every task names its scenarios. Each problem has a file and line. When a MODIFIED scenario's original in <code>specs/</code> has no ID, it says to run <code>sj ids --write &lt;capability&gt;</code> first: as a warning, <code>STAFF-057 Role change is recorded: specs/staff/spec.md has this scenario without an ID; run sj ids --write staff first</code>, or, when the delta scenario has no ID either, appended to its missing-ID error. When both have IDs and they differ, it warns <code>STAFF-057 Role change is recorded: specs/staff/spec.md has this scenario as STAFF-100; give the delta copy STAFF-100</code>. A <code>FOR ALL</code> step after WHEN is an error: <code>PAY-021 FOR ALL step must come before WHEN (&lt;file&gt;:&lt;line&gt;)</code>.</p>
+        <p>Scenario IDs and steps, requirement wording, delta structure, and that every task names its scenarios. Each problem has a file and line. When a MODIFIED scenario's original in <code>specs/</code> has no ID, it says to run <code>sj ids --write &lt;capability&gt;</code> first: as a warning, <code>STAFF-057 Role change is recorded: specs/staff/spec.md has this scenario without an ID; run sj ids --write staff first</code>, or, when the delta scenario has no ID either, appended to its missing-ID error. When both have IDs and they differ, it warns <code>STAFF-057 Role change is recorded: specs/staff/spec.md has this scenario as STAFF-100; give the delta copy STAFF-100</code>. A <code>FOR ALL</code> step after WHEN is an error: <code>PAY-021 FOR ALL step must come before WHEN (&lt;file&gt;:&lt;line&gt;)</code>. So are a <a href="#files-line"><code>Files:</code> line</a> with no globs (<code>Files line has no globs</code>) and one that isn't directly under a group heading (<code>Files line must be directly under a group heading</code>), each with its <code>tasks.md</code> line.</p>
         <dl><dt>--strict</dt><dd>Fail on warnings too.</dd></dl>
       </div>
       <div class="cmd">
@@ -701,10 +702,30 @@ total  3  1500  54000  97%  ~13125 tokens saved</pre>
         <p>A one-screen dashboard in at most 40 lines: capabilities with scenario counts, open changes with tasks and evidence, evidence totals, orphan tests and archived changes. Reads files and the ledger only; never runs tests.</p>
         <dl><dt>--json</dt><dd><code>capabilities</code>, <code>changes</code>, <code>totals</code>, <code>orphans</code> and <code>archived</code>.</dd></dl>
       </div>
+      <div class="cmd" id="cmd-watch">
+        <h3>sj watch [change]</h3>
+        <p>A live feed of the agent's work, for steering while it runs. Every <code>--interval</code> seconds it reads the ledger, the change's <code>tasks.md</code> and <code>git status</code>, and prints one line, starting with the local time, per new test result, checked task and edited file:</p>
+<pre class="code">14:02:11 edit src/auth/refresh.rs
+14:02:40 test AUTH-005 passed (was failed)
+14:02:52 task 2.1 done 3/7
+14:03:05 ⚠ out of scope src/billing/invoice.rs (2. Tokens: src/auth/**)
+14:09:30 ⚠ stuck AUTH-006 red 5 runs in a row</pre>
+        <p>A test line names the scenario IDs and the result, and the previous result when it differs. An <code>edit</code> line means the file's content changed since the last poll. The first poll is a quiet baseline: files already changed when watch starts are printed only when they change again. <code>⚠ out of scope</code> marks an edit outside the current group's <a href="#files-line"><code>Files:</code> globs</a>, naming the group and its globs; a group without a <code>Files:</code> line never flags. <code>⚠ stuck</code> prints once when a scenario's last <code>stuck_after</code> records (default 5) all failed, and again only after a pass and another such streak.</p>
+        <p>With no change named it watches the only open change. With none open it prints <code>no open changes, waiting</code> once and starts reporting when one is created; with several it exits 2 with <code>several open changes: &lt;a&gt;, &lt;b&gt;; name one</code>. It reads files only: it runs no tests and writes no ledger or gain records. Ctrl-C exits 0.</p>
+        <dl><dt>--interval &lt;seconds&gt;</dt><dd>Seconds between polls, a whole number of at least 1; default 2. <code>0</code> exits 2 with <code>--interval must be a whole number of seconds, at least 1</code>.</dd></dl>
+        <p id="watch-config"><code>[watch] stuck_after</code> in <code>specjutsu.toml</code> sets the stuck count, a whole number of at least 2 (default 5); any other value is a config error, <code>watch.stuck_after must be a whole number, at least 2</code>.</p>
+<pre class="code">[watch]
+stuck_after = 3</pre>
+        <p id="files-line">A <code>Files:</code> line of comma-separated globs, directly under a group heading in <code>tasks.md</code>, says which files that group's tasks may touch. The current group is the group of the first unchecked task. The change's own folder and the files of the tests linked to the group's scenarios are always in scope.</p>
+<pre class="code">## 2. Tokens
+Files: src/auth/**, tests/auth/**
+
+- [ ] 2.1 Refresh tokens (AUTH-005, AUTH-006)</pre>
+      </div>
       <div class="cmd">
         <h3>sj next [change]</h3>
-        <p>The next task, the text of each scenario it names, the files changed since the merge-base, <code>principles.md</code>, and a <code>sj test &lt;ID&gt;</code> command per scenario.</p>
-        <dl><dt>--parallel</dt><dd>List open <code>[P]</code> tasks in batches that share no test file.</dd><dt>--base &lt;ref&gt;</dt><dd>Base for changed files.</dd></dl>
+        <p>The next task, the text of each scenario it names, the files changed since the merge-base, <code>principles.md</code>, and a <code>sj test &lt;ID&gt;</code> command per scenario. When the task's group has a <a href="#files-line"><code>Files:</code> line</a>, it prints <code>files: &lt;globs&gt;</code> after the task line; that is the group's scope, not the list of changed files.</p>
+        <dl><dt>--json</dt><dd>The same data; the group's globs are <code>task_files</code>, empty without a <code>Files:</code> line.</dd><dt>--parallel</dt><dd>List open <code>[P]</code> tasks in batches that share no test file.</dd><dt>--base &lt;ref&gt;</dt><dd>Base for changed files.</dd></dl>
       </div>
       <div class="cmd">
         <h3>sj task done &lt;change&gt; &lt;task&gt;</h3>
