@@ -28,5 +28,5 @@ Files: crates/sj-cli/**, crates/sj-core/src/agent_loop/**, crates/sj-core/tests/
 ## 5. Skill and docs
 Files: skills/**, crates/sj-adapters/**, README.md, site/**, CHANGELOG.md, docs/**, .claude/skills/**, .agents/skills/**
 
-- [ ] 5.1 sj-propose shows a `Files:` line and names `sj watch` (SKILL-023)
-- [ ] 5.2 README, site manual (`sj watch`, `Files:` lines, `[watch]`), CHANGELOG (no-scenario: docs)
+- [x] 5.1 sj-propose shows a `Files:` line and names `sj watch` (SKILL-023)
+- [x] 5.2 README, site manual (`sj watch`, `Files:` lines, `[watch]`), CHANGELOG (no-scenario: docs)
