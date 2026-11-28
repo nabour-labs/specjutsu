@@ -127,19 +127,42 @@ pub enum FilesProblem {
     Misplaced,
 }
 
-/// The `Files:` lines of `tasks.md` that are misplaced or name no globs, as (1-based line,
-/// problem) in line order. Fenced code is skipped. A missing file has none.
-pub fn files_problems(file: &Path) -> Result<Vec<(usize, FilesProblem)>> {
-    let mut out = Vec::new();
+/// A `## ` group of `tasks.md` and the globs of its `Files:` line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskGroup {
+    /// The heading text after `## `.
+    pub heading: String,
+    /// 1-based line of the heading.
+    pub line: usize,
+    /// The `Files:` globs, split on commas and trimmed; empty without a `Files:` line.
+    pub files: Vec<String>,
+}
+
+/// What [`scan_groups`] finds in `tasks.md`.
+#[derive(Default)]
+struct GroupScan {
+    groups: Vec<TaskGroup>,
+    problems: Vec<(usize, FilesProblem)>,
+}
+
+/// The one scan of `tasks.md` for groups and `Files:` lines: a `Files:` line counts only when
+/// it is the first non-blank line after a `## ` heading. Fenced code is skipped.
+fn scan_groups(file: &Path) -> Result<GroupScan> {
+    let mut scan = GroupScan::default();
     if !file.is_file() {
-        return Ok(out);
+        return Ok(scan);
     }
     let text = read(file)?;
     let lines: Vec<&str> = text.split('\n').collect();
     let mask = blocks::fence_mask(&lines);
     let mut directly = false;
     for (i, l) in lines.iter().enumerate().filter(|(i, _)| !mask[*i]) {
-        if l.starts_with("## ") {
+        if let Some(heading) = l.strip_prefix("## ") {
+            scan.groups.push(TaskGroup {
+                heading: heading.trim().to_string(),
+                line: i + 1,
+                files: Vec::new(),
+            });
             directly = true;
             continue;
         }
@@ -147,15 +170,39 @@ pub fn files_problems(file: &Path) -> Result<Vec<(usize, FilesProblem)>> {
             continue;
         }
         if let Some(rest) = l.trim().strip_prefix("Files:") {
+            let globs: Vec<String> = rest
+                .split(',')
+                .map(str::trim)
+                .filter(|g| !g.is_empty())
+                .map(String::from)
+                .collect();
             if !directly {
-                out.push((i + 1, FilesProblem::Misplaced));
-            } else if rest.split(',').all(|g| g.trim().is_empty()) {
-                out.push((i + 1, FilesProblem::Empty));
+                scan.problems.push((i + 1, FilesProblem::Misplaced));
+            } else if globs.is_empty() {
+                scan.problems.push((i + 1, FilesProblem::Empty));
+            } else if let Some(g) = scan.groups.last_mut() {
+                g.files = globs;
             }
         }
         directly = false;
     }
-    Ok(out)
+    Ok(scan)
+}
+
+/// The `Files:` lines of `tasks.md` that are misplaced or name no globs, as (1-based line,
+/// problem) in line order. Fenced code is skipped. A missing file has none.
+pub fn files_problems(file: &Path) -> Result<Vec<(usize, FilesProblem)>> {
+    Ok(scan_groups(file)?.problems)
+}
+
+/// The `## ` groups of `tasks.md` in file order. A missing file has none.
+pub fn task_groups(file: &Path) -> Result<Vec<TaskGroup>> {
+    Ok(scan_groups(file)?.groups)
+}
+
+/// The group `task` sits in: the last group heading above it.
+pub fn group_of<'a>(groups: &'a [TaskGroup], task: &Task) -> Option<&'a TaskGroup> {
+    groups.iter().rev().find(|g| g.line < task.line)
 }
 
 /// Whether a change name is kebab-case: lowercase letters and digits joined by single hyphens.
