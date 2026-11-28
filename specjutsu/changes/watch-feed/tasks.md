@@ -20,7 +20,7 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/ledger.rs, crates/sj
 - [x] 3.4 Stuck streaks, once per streak (LOOP-053)
 
 ## 4. Watch command
-Files: crates/sj-cli/**
+Files: crates/sj-cli/**, crates/sj-core/src/agent_loop/**, crates/sj-core/tests/**, Cargo.lock
 
 - [ ] 4.1 `sj watch [<change>] [--interval]`: several open changes, none open, zero interval (LOOP-046, LOOP-047, LOOP-049)
 - [ ] 4.2 Watch runs no tests and writes no records (LOOP-048)

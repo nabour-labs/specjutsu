@@ -31,6 +31,7 @@
 ## Risks / Trade-offs
 
 - [Large dirty trees make each poll hash many files] → Only paths in `git status` are hashed, and files over 4 MiB are compared by size and mtime. `--interval` lets big repos poll less often.
+- [Files changed between a change's creation and the first poll that finds it are taken as the baseline and not reported] → Accepted: those are mostly the change's own proposal files, which are always in scope; everything edited after that poll is reported.
 - [An edit made and undone within one interval is missed] → Accepted: the feed is for direction, not an audit. `sj audit` and the gate stay the record.
 - [Globs written badly at plan time flag good edits] → The warning names the group and its globs, so the fix is obvious, and `sj spec validate` catches empty or misplaced lines.
 - [Unicode ⚠ in terminals without UTF-8] → Same approach as other `sj` output. If a Windows console can't print it, fall back to `!`.
