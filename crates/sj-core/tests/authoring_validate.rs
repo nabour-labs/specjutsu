@@ -510,3 +510,23 @@ fn spec_074_an_empty_or_misplaced_files_line_is_reported() {
         ]
     );
 }
+
+// spec: SPEC-074
+#[test]
+fn spec_074_a_files_line_inside_an_html_comment_is_not_reported() {
+    let dir = tree();
+    put(
+        dir.path(),
+        "changes/add-refresh/tasks.md",
+        "# Tasks\n\
+         \n\
+         ## 1. Refresh\n\
+         \n\
+         - [ ] 1.1 Token exchange (AUTH-003)\n\
+         \n\
+         <!-- Scope a group with a line under its heading:\n\
+         Files: x\n\
+         -->\n",
+    );
+    assert_eq!(errors(dir.path(), Some("add-refresh")), vec![]);
+}
