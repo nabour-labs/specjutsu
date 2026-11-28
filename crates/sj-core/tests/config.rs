@@ -354,3 +354,15 @@ fn conf_032_an_openspec_folder_is_used_until_a_specjutsu_folder_exists() {
     .unwrap();
     assert_eq!(config::load(dir.path()).unwrap().spec_root, "openspec");
 }
+
+#[test]
+fn conf_042_stuck_after_changes_the_stuck_count_and_rejects_bad_values() {
+    let c = load_text("schema = 1\n\n[watch]\nstuck_after = 3\n").unwrap();
+    assert_eq!(c.watch_stuck_after, 3);
+
+    let e = err_text("schema = 1\n\n[watch]\nstuck_after = 1\n");
+    assert!(
+        e.contains("watch.stuck_after must be a whole number, at least 2"),
+        "{e}"
+    );
+}
