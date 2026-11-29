@@ -1077,6 +1077,7 @@ dependencies = [
  "chrono",
  "clap",
  "clap_complete",
+ "libc",
  "predicates",
  "serde",
  "serde_json",
@@ -1084,6 +1085,7 @@ dependencies = [
  "sj-core",
  "tempfile",
  "toml",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

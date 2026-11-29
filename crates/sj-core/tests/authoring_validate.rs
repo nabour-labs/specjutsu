@@ -475,3 +475,42 @@ fn spec_012_clarify_questions_keep_their_inline_code() {
         ["do `PreToolUse` hooks fire for `apply_patch` file edits?"]
     );
 }
+
+#[test]
+fn spec_074_an_empty_or_misplaced_files_line_is_reported() {
+    let dir = tree();
+    put(
+        dir.path(),
+        "changes/add-refresh/tasks.md",
+        "# Tasks\n\
+         \n\
+         ## 1. Refresh\n\
+         Files: src/auth/**, tests/auth/**\n\
+         - [ ] 1.1 Token exchange (AUTH-003)\n\
+         \n\
+         ## 2. Tokens\n\
+         Files:\n\
+         \n\
+         - [x] 2.1 Login returns it (AUTH-001)\n\
+         - [ ] 2.2 README (no-scenario: docs)\n\
+         - [ ] 2.3 Changelog (no-scenario: docs)\n\
+         \n\
+         Files: docs/**\n\
+         \n\
+         <!-- Scope a group with a line under its heading:\n\
+         Files: x\n\
+         -->\n",
+    );
+    let t = "changes/add-refresh/tasks.md".to_string();
+    assert_eq!(
+        errors(dir.path(), Some("add-refresh")),
+        vec![
+            ("Files line has no globs".to_string(), t.clone(), 8),
+            (
+                "Files line must be directly under a group heading".to_string(),
+                t,
+                14
+            ),
+        ]
+    );
+}

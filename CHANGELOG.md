@@ -54,6 +54,23 @@ All notable changes are recorded here. The format follows
   ledger` shows the latest red record's as `(counterexample: …)` after the status, and
   `sj ledger --json` gives it as the entry's `counterexample`. Older ledger lines still
   load, and the ledger format version is unchanged.
+- `sj watch [<change>] [--interval <seconds>]` is a live feed of the agent's work, for
+  steering while it runs. Every interval (default 2 seconds, at least 1) it reads the
+  ledger, `tasks.md` and `git status` and prints one `HH:MM:SS` line per new test result
+  (`test AUTH-005 passed (was failed)`), checked task (`task 2.1 done 3/7`) and edited
+  file (`edit src/auth/refresh.rs`); the first poll is a quiet baseline. It warns
+  `⚠ out of scope <path> (<group>: <globs>)` for an edit outside the current group's
+  `Files:` globs, the change folder and the linked tests' files, and `⚠ stuck <ID> red
+  <n> runs in a row` once per streak of failing records. With no open change it prints
+  `no open changes, waiting`; with several and none named it exits 2. It runs no tests,
+  writes no ledger or gain records, and exits 0 on Ctrl-C.
+- `Files:` lines in `tasks.md`: comma-separated globs directly under a group heading.
+  `sj spec validate` reports `Files line has no globs` and `Files line must be directly
+  under a group heading`. `sj next` prints `files: <globs>` after the task line, and
+  `--json` has `task_files`. The sj-propose skill and the `tasks.md` template mention
+  the line.
+- `[watch] stuck_after` in `specjutsu.toml`: the failing records in a row after which
+  `sj watch` reports a scenario as stuck, a whole number of at least 2 (default 5).
 
 ### Changed
 - The Homebrew install steps (README, manual, site, setup skill) run

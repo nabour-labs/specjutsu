@@ -30,6 +30,8 @@ pub struct ScenarioText {
 pub struct Next {
     pub change: String,
     pub task: String,
+    /// The `Files:` globs of the task's group; empty when it has none.
+    pub task_files: Vec<String>,
     pub scenarios: Vec<ScenarioText>,
     /// Changed since the merge-base, repository-relative; `None` without git or a base.
     pub files: Option<Vec<String>>,
@@ -126,10 +128,15 @@ pub fn next(
             text: find_scenario(&c, spec_root, id)?,
         });
     }
+    let groups = authoring::task_groups(&c.dir.join("tasks.md"))?;
+    let task_files = authoring::group_of(&groups, &task)
+        .map(|g| g.files.clone())
+        .unwrap_or_default();
     let principles = spec_root.join("principles.md");
     let mut n = Next {
         change: c.name.clone(),
         task: task.text.clone(),
+        task_files,
         scenarios,
         files: None,
         files_omitted: 0,
@@ -166,7 +173,11 @@ fn scenario_bytes(n: &Next) -> usize {
 
 /// The compact text of [`next`].
 pub fn render(n: &Next) -> String {
-    let mut out = format!("change {}\ntask {}\n\n", n.change, n.task);
+    let mut out = format!("change {}\ntask {}\n", n.change, n.task);
+    if !n.task_files.is_empty() {
+        out.push_str(&format!("files: {}\n", n.task_files.join(", ")));
+    }
+    out.push('\n');
     for s in &n.scenarios {
         match &s.text {
             Some(t) => {

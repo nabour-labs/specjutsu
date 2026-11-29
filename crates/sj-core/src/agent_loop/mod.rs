@@ -6,6 +6,7 @@ pub mod status;
 pub mod task;
 pub mod verify;
 pub mod view;
+pub mod watch;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;

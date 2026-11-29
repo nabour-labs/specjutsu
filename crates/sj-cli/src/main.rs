@@ -285,6 +285,19 @@ enum Command {
         #[command(subcommand)]
         command: TaskCommand,
     },
+    /// Live feed of the agent's work: test results, checked tasks and edited files.
+    Watch {
+        /// The change to watch (default: the only open change; waits when none is open).
+        change: Option<String>,
+        #[command(flatten)]
+        args: SpecArgs,
+        /// Seconds between polls.
+        #[arg(long, default_value = "2", value_name = "SECONDS", value_parser = parse_interval)]
+        interval: u64,
+        /// Stop after this many polls (for tests).
+        #[arg(long, hide = true)]
+        polls: Option<u64>,
+    },
     /// Per-scenario evidence from recorded runs: latest result and red-before-green.
     Ledger {
         /// Report only this scenario ID.
@@ -733,6 +746,12 @@ fn run() -> Result<ExitCode> {
             json,
         } => instructions_cmd(&change, artifact.as_deref(), &args, json),
         Command::Templates { args, json } => templates_cmd(&args, json),
+        Command::Watch {
+            change,
+            args,
+            interval,
+            polls,
+        } => watch_cmd(change, &args, interval, polls),
         Command::Ledger { id, root, json } => {
             sj_core::config::load(&root)?;
             ledger_cmd(id, root, json)
@@ -2003,6 +2022,90 @@ fn templates_cmd(args: &SpecArgs, json: bool) -> Result<ExitCode> {
     }
     Ok(ExitCode::SUCCESS)
 }
+
+fn parse_interval(s: &str) -> std::result::Result<u64, String> {
+    match s.parse::<u64>() {
+        Ok(n) if n >= 1 => Ok(n),
+        _ => Err("--interval must be a whole number of seconds, at least 1".to_string()),
+    }
+}
+
+/// Poll every `interval` seconds and print each line after the local time. A failed poll is
+/// printed as a line and the next poll goes ahead; only several open changes stop it (exit 2).
+/// With `polls`, it exits 0 after that many polls.
+fn watch_cmd(
+    change: Option<String>,
+    args: &SpecArgs,
+    interval: u64,
+    polls: Option<u64>,
+) -> Result<ExitCode> {
+    use sj_core::agent_loop::watch::{SeveralOpen, Watch};
+    let (root, spec_root) = spec_paths(args)?;
+    let config = sj_core::config::load(&root)?;
+    let mut watch = Watch::start(
+        &root,
+        &spec_root,
+        change.as_deref(),
+        config.watch_stuck_after,
+    )?;
+    exit_0_on_interrupt();
+    let mut done = 0u64;
+    loop {
+        let now = || chrono::Local::now().format("%H:%M:%S");
+        match watch.poll() {
+            Ok(lines) => {
+                for l in lines {
+                    println!("{} {l}", now());
+                }
+            }
+            Err(e) if e.is::<SeveralOpen>() => return Err(e),
+            Err(e) => println!("{} error: {e:#}", now()),
+        }
+        done += 1;
+        if polls.is_some_and(|n| done >= n) {
+            return Ok(ExitCode::SUCCESS);
+        }
+        std::thread::sleep(std::time::Duration::from_secs(interval));
+    }
+}
+
+/// Ctrl-C ends `sj watch` with exit 0 instead of the default death by signal.
+#[cfg(unix)]
+fn exit_0_on_interrupt() {
+    extern "C" fn on_interrupt(_: libc::c_int) {
+        // SAFETY: `_exit` is async-signal-safe; stdout is line-buffered, so no line is lost.
+        unsafe { libc::_exit(0) }
+    }
+    // SAFETY: installs a handler that only calls an async-signal-safe function.
+    unsafe {
+        libc::signal(
+            libc::SIGINT,
+            on_interrupt as extern "C" fn(libc::c_int) as libc::sighandler_t,
+        );
+    }
+}
+
+/// Ctrl-C or Ctrl-Break ends `sj watch` with exit 0 instead of the console's default code.
+#[cfg(windows)]
+fn exit_0_on_interrupt() {
+    use windows_sys::Win32::System::Console::{
+        SetConsoleCtrlHandler, CTRL_BREAK_EVENT, CTRL_C_EVENT,
+    };
+    unsafe extern "system" fn on_interrupt(event: u32) -> windows_sys::core::BOOL {
+        if event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT {
+            // The handler runs on its own thread; exiting from it is allowed.
+            std::process::exit(0);
+        }
+        0
+    }
+    // SAFETY: registers a handler with the signature the console expects.
+    unsafe {
+        SetConsoleCtrlHandler(Some(on_interrupt), 1);
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
+fn exit_0_on_interrupt() {}
 
 fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<ExitCode> {
     use sj_core::agent_loop::status;

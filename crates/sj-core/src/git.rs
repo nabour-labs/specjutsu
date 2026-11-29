@@ -163,6 +163,38 @@ impl Git {
         self.run(&["worktree", "prune"]).map(|_| ())
     }
 
+    /// Paths `git status` lists: modified, staged, deleted and untracked-but-not-ignored files,
+    /// relative to the root with `/` separators. Paths outside the root are left out. A rename
+    /// lists both paths. Takes no index lock and never rewrites the index, so it is safe to run
+    /// next to an agent's `git add` or `git commit`.
+    pub fn status_paths(&self) -> Result<Vec<String>> {
+        let prefix = self.run(&["rev-parse", "--show-prefix"])?;
+        let prefix = prefix.trim_end_matches(['\n', '\r']);
+        let out = self.run(&[
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "-z",
+            "--untracked-files=all",
+        ])?;
+        let mut paths = Vec::new();
+        let mut fields = out.split('\0').filter(|f| !f.is_empty());
+        while let Some(entry) = fields.next() {
+            let (xy, path) = entry.split_at(entry.len().min(3));
+            paths.push(path.to_string());
+            if xy.starts_with(['R', 'C']) {
+                // Renames and copies are followed by their original path.
+                paths.extend(fields.next().map(str::to_string));
+            }
+        }
+        // Porcelain paths are relative to the repo top level, wherever git runs.
+        Ok(paths
+            .iter()
+            .filter_map(|p| p.strip_prefix(prefix))
+            .map(str::to_string)
+            .collect())
+    }
+
     /// Whether the root is inside a git work tree.
     pub fn is_repo(&self) -> bool {
         self.run(&["rev-parse", "--is-inside-work-tree"])

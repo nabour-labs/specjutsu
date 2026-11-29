@@ -184,3 +184,10 @@ SHALL print one line per glob it adds, saying so.
 #### Scenario: CONF-041 Adopt names each support glob it adds
 - **WHEN** `sj adopt --dry-run` runs where `apps/api` has a vitest suite and `apps/api/src/testing/admin.ts`
 - **THEN** it prints `support: apps/api/src/testing/** (not source; overlaid on base; remove it if this folder holds product code)`
+
+### Requirement: The watch table sets when a scenario counts as stuck
+`specjutsu.toml` MAY have a `[watch]` table with `stuck_after`, a whole number of at least 2 (default 5): the number of failing records in a row after which `sj watch` reports a scenario as stuck. Any other value SHALL be a config error naming the key.
+
+#### Scenario: CONF-042 stuck_after changes the stuck count and rejects bad values
+- **WHEN** `specjutsu.toml` has `[watch] stuck_after = 3`, and in a second project `stuck_after = 1`
+- **THEN** the first project's config has a stuck count of 3, and loading the second fails with `watch.stuck_after must be a whole number, at least 2`

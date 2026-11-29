@@ -998,3 +998,30 @@ fn skill_022_the_skills_name_for_all_and_the_property_libraries() {
         Vec::<String>::new()
     );
 }
+
+// spec: SKILL-023
+#[test]
+fn skill_023_sj_propose_shows_a_files_line_under_a_task_group() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-propose")
+        .unwrap();
+    let start = text
+        .find("\n## 5. tasks.md")
+        .expect("sj-propose has no `5. tasks.md` section");
+    let rest = &text[start + 1..];
+    let section = match rest[3..].find("\n## 6.") {
+        Some(end) => &rest[..end + 3],
+        None => rest,
+    };
+    let lines: Vec<&str> = section.lines().collect();
+    assert!(
+        lines
+            .windows(2)
+            .any(|w| w[0].starts_with("## ") && w[1].starts_with("Files: ")),
+        "the tasks.md example has no `Files:` line directly under a `## ` group: {section}"
+    );
+    for want in ["sj watch", "out of scope"] {
+        assert!(section.contains(want), "section lacks {want}: {section}");
+    }
+}
