@@ -495,7 +495,11 @@ fn spec_074_an_empty_or_misplaced_files_line_is_reported() {
          - [ ] 2.2 README (no-scenario: docs)\n\
          - [ ] 2.3 Changelog (no-scenario: docs)\n\
          \n\
-         Files: docs/**\n",
+         Files: docs/**\n\
+         \n\
+         <!-- Scope a group with a line under its heading:\n\
+         Files: x\n\
+         -->\n",
     );
     let t = "changes/add-refresh/tasks.md".to_string();
     assert_eq!(
@@ -509,24 +513,4 @@ fn spec_074_an_empty_or_misplaced_files_line_is_reported() {
             ),
         ]
     );
-}
-
-// spec: SPEC-074
-#[test]
-fn spec_074_a_files_line_inside_an_html_comment_is_not_reported() {
-    let dir = tree();
-    put(
-        dir.path(),
-        "changes/add-refresh/tasks.md",
-        "# Tasks\n\
-         \n\
-         ## 1. Refresh\n\
-         \n\
-         - [ ] 1.1 Token exchange (AUTH-003)\n\
-         \n\
-         <!-- Scope a group with a line under its heading:\n\
-         Files: x\n\
-         -->\n",
-    );
-    assert_eq!(errors(dir.path(), Some("add-refresh")), vec![]);
 }

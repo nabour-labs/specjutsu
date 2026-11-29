@@ -16,8 +16,13 @@ const CARGO_TOML: &str =
 impl Repo {
     /// A repo on `main` with Cargo.toml, .gitignore and `src/lib.rs` = `lib`, committed as "base".
     pub fn with_lib(lib: &str) -> Self {
+        Self::with_lib_in(&std::env::temp_dir(), lib)
+    }
+
+    /// Like `with_lib`, with the repo created inside `parent`.
+    pub fn with_lib_in(parent: &Path, lib: &str) -> Self {
         let repo = Repo {
-            dir: tempfile::tempdir().unwrap(),
+            dir: tempfile::tempdir_in(parent).unwrap(),
         };
         repo.git(&["init", "-q", "-b", "main"]);
         repo.write("Cargo.toml", CARGO_TOML);

@@ -255,7 +255,10 @@ fn scoped_tasks(docs: bool) -> String {
 /// A repo holding the add-oauth-login change, with AUTH-005 specced and tested in
 /// `tests/refresh.rs`, all committed.
 fn scoped_repo(docs: bool) -> support::Repo {
-    let repo = support::Repo::with_lib("");
+    scoped_repo_in(support::Repo::with_lib(""), docs)
+}
+
+fn scoped_repo_in(repo: support::Repo, docs: bool) -> support::Repo {
     repo.write(
         "specjutsu/changes/add-oauth-login/tasks.md",
         &scoped_tasks(docs),
@@ -348,7 +351,9 @@ fn relative_to_cwd(path: &Path) -> std::path::PathBuf {
 #[test]
 fn loop_051_change_folder_is_in_scope_with_relative_root_and_absolute_spec_root() {
     use sj_core::agent_loop::watch::Watch;
-    let repo = scoped_repo(false);
+    // Under the target dir, so it shares a drive with the current directory on Windows.
+    let parent = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let repo = scoped_repo_in(support::Repo::with_lib_in(parent, ""), false);
     let spec_root = repo.path().join("specjutsu");
     let root = relative_to_cwd(repo.path());
     assert!(root.is_relative() && root.join("Cargo.toml").exists());
