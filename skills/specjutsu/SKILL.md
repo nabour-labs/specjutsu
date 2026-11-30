@@ -101,7 +101,7 @@ Tell the user what was written (`specjutsu.toml`, the spec folders, the adapter 
 they can review and commit it.
 
 If the project has existing tests, they have no scenarios yet. Offer to draft them, one
-capability at a time (`sj` newer than 0.6.0; skip this if `sj spec infer` is not a
+capability at a time (`sj` 0.6.1 or newer; skip this if `sj spec infer` is not a
 command):
 
 ```bash
