@@ -46,7 +46,7 @@
     <img src="assets/banner.jpg" alt="The specjutsu ninja holding a glowing spec scroll marked SJ" width="2000" height="848" fetchpriority="high">
   </div>
   <div class="wrap hero-copy">
-    <span class="pill"><span class="dot"></span>v0.6.0 · open source · MIT · single binary</span>
+    <span class="pill"><span class="dot"></span>v0.6.1 · open source · MIT · single binary</span>
     <h1>Master the art<br>of the <span class="grad-text">spec.</span></h1>
     <p class="lede">The <strong>power tool for spec-driven development with AI</strong>: OpenSpec or Spec Kit on steroids, with <a href="#benchmark">less than half the token cost</a> in a public benchmark.</p>
     <p class="lede">The <strong>quality gate for AI-generated code</strong>. Every spec scenario gets a test, every test fails first, and one GitHub Action refuses the pull request until both hold.</p>
@@ -223,7 +223,7 @@ trace: <span class="c-g">3 mapped</span>, <span class="c-r">1 gaps</span>, <span
           <tr>
             <th scope="row">Requirement for all inputs backed by a property test</th>
             <td class="no">No</td><td>Optional, IDE-only</td><td class="no">No</td><td class="no">No</td><td class="no">No</td>
-            <td class="sj"><span class="yes">Yes</span>, <code>FOR ALL</code> scenarios in <code>sj gate</code> (next release)</td>
+            <td class="sj"><span class="yes">Yes</span>, <code>FOR ALL</code> scenarios in <code>sj gate</code></td>
           </tr>
           <tr>
             <th scope="row">Proof the test failed first</th>
@@ -248,7 +248,7 @@ trace: <span class="c-g">3 mapped</span>, <span class="c-r">1 gaps</span>, <span
           <tr>
             <th scope="row">Existing projects</th>
             <td>Via extension</td><td>Good</td><td>Best</td><td>Weak</td><td>Good</td>
-            <td class="sj"><code>sj adopt</code>, incremental<span class="tag live">LIVE</span> · <code>sj spec infer</code> drafts specs from existing tests (next release)</td>
+            <td class="sj"><code>sj adopt</code>, incremental<span class="tag live">LIVE</span> · <code>sj spec infer</code> drafts specs from existing tests</td>
           </tr>
           <tr>
             <th scope="row">Monorepo-aware</th>
@@ -264,7 +264,7 @@ trace: <span class="c-g">3 mapped</span>, <span class="c-r">1 gaps</span>, <span
       </table>
     </div>
     <div class="legend">
-      <span><span class="tag live" style="margin:0 6px 0 0">LIVE</span>works in v0.6.0 today</span>
+      <span><span class="tag live" style="margin:0 6px 0 0">LIVE</span>works in v0.6.1 today</span>
     </div>
 
     <div class="moat">
@@ -368,7 +368,7 @@ sj --version</pre>
 <pre class="code">sj adopt          <span class="c-m"># write specjutsu.toml</span>
 sj ids --write    <span class="c-m"># add scenario IDs</span>
 sj trace          <span class="c-m"># list gaps and orphans</span>
-sj spec infer tests/  <span class="c-m"># draft specs from untraced tests (next release)</span>
+sj spec infer tests/  <span class="c-m"># draft specs from untraced tests</span>
 sj init --agents claude  <span class="c-m"># skills + hooks</span>
 
 <span class="c-m"># or replace your old tool in one go</span>
@@ -399,6 +399,7 @@ sj migrate --from openspec --write</pre>
       <div class="milestone done"><span class="state">shipped</span><div class="v">v0.4</div><p>Codex, Cursor and Cline adapters and a shared <code>AGENTS.md</code>; <code>sj spec show</code>, <code>sj view</code>, <code>sj instructions</code>.</p></div>
       <div class="milestone done"><span class="state">shipped</span><div class="v">v0.5</div><p>Copilot, Gemini CLI, Windsurf, Kiro and Antigravity adapters; shared and global skills; bulk archive, completions and onboarding; one-line installers and Homebrew.</p></div>
       <div class="milestone done"><span class="state">shipped</span><div class="v">v0.6</div><p><a href="https://nabour-labs.github.io/specjutsu-bench/">Public token benchmark</a>; <code>red_on_base = "assert"</code> and <code>green:linked</code> in the gate; targeted <code>sj ids</code>; brainstorming in <code>sj-explore</code>.</p></div>
+      <div class="milestone done"><span class="state">shipped</span><div class="v">v0.6.1</div><p><code>sj spec infer</code> drafts specs from existing tests; <code>FOR ALL</code> property scenarios with counterexamples; <code>sj watch</code> live feed.</p></div>
       <div class="milestone next"><span class="state">next</span><div class="v">Beta</div><p>Opens once specjutsu has fully replaced OpenSpec and Superpowers in our own production monorepo.</p></div>
       <div class="milestone"><span class="state">planned</span><div class="v">v0.7</div><p>Custom workflow schemas; spec stores and worksets across repos.</p></div>
     </div>

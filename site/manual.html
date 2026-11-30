@@ -133,7 +133,7 @@
 
   <main class="prose">
     <header>
-      <p class="eyebrow">User manual · v0.6.0</p>
+      <p class="eyebrow">User manual · v0.6.1</p>
       <h1>Using <span class="grad-text">specjutsu</span></h1>
       <p class="lead">Everything you need to go from an <code>openspec/</code> folder, a Spec Kit project or a Superpowers setup to pull requests that can't merge unless every scenario is tested and every test was red first.</p>
     </header>
@@ -161,9 +161,9 @@
           <tr><td><code>red_on_base = "assert"</code>, <code>green:linked</code></td><td><span class="badge live">v0.6.0</span></td><td>A suite can require an assertion failure on base; a new test for behaviour that already existed is linked instead of failing the gate.</td></tr>
           <tr><td><code>sj ids</code> for selected capabilities, brainstorming in <code>sj-explore</code></td><td><span class="badge live">v0.6.0</span></td><td>Number only the capabilities you name; <code>sj-explore</code> also handles "let's brainstorm".</td></tr>
           <tr><td><a href="https://nabour-labs.github.io/specjutsu-bench/">Token benchmark</a></td><td><span class="badge live">published</span></td><td>Public comparison against the tools specjutsu replaces: <a href="https://nabour-labs.github.io/specjutsu-bench/">see the results</a>. <code>sj gain</code> is its local half: byte counts on your machine.</td></tr>
-          <tr><td><code>sj spec infer</code></td><td><span class="badge next">Unreleased</span></td><td>Draft <code>[keep]</code> scenarios from the untraced tests of an existing project.</td></tr>
-          <tr><td><code>FOR ALL</code> property scenarios</td><td><span class="badge next">Unreleased</span></td><td>A scenario that must hold for every input needs a proptest, Hypothesis or fast-check test, checked by <code>sj trace</code> and <code>sj gate</code>; the gate and <code>sj ledger</code> show the shrunk counterexample it found.</td></tr>
-          <tr><td><code>sj watch</code>, <code>Files:</code> lines</td><td><span class="badge next">Unreleased</span></td><td>A live feed of the agent's work, with out-of-scope and stuck warnings, for steering while it runs.</td></tr>
+          <tr><td><code>sj spec infer</code></td><td><span class="badge live">v0.6.1</span></td><td>Draft <code>[keep]</code> scenarios from the untraced tests of an existing project.</td></tr>
+          <tr><td><code>FOR ALL</code> property scenarios</td><td><span class="badge live">v0.6.1</span></td><td>A scenario that must hold for every input needs a proptest, Hypothesis or fast-check test, checked by <code>sj trace</code> and <code>sj gate</code>; the gate and <code>sj ledger</code> show the shrunk counterexample it found.</td></tr>
+          <tr><td><code>sj watch</code>, <code>Files:</code> lines</td><td><span class="badge live">v0.6.1</span></td><td>A live feed of the agent's work, with out-of-scope and stuck warnings, for steering while it runs.</td></tr>
         </tbody>
       </table></div>
       <div class="callout"><p><b>In practice today:</b> specjutsu runs the whole loop on its own, from <code>sj spec new</code> to <code>sj spec archive</code>. You don't need OpenSpec, Spec Kit or Superpowers alongside it, and <code>sj migrate</code> removes them for you.</p></div>
@@ -187,7 +187,7 @@ cargo binstall specjutsu
 cargo install specjutsu
 
 sj --version</pre>
-      <p>Both installers read <code>SJ_VERSION</code> (a release such as <code>0.6.0</code>, default the latest) and <code>SJ_INSTALL_DIR</code>. <code>install.ps1</code> also reads <code>SJ_NO_MODIFY_PATH=1</code>, which leaves your <code>PATH</code> alone. <code>install.sh</code> never edits shell profiles. To update, run the installer again or <code>brew upgrade specjutsu</code>.</p>
+      <p>Both installers read <code>SJ_VERSION</code> (a release such as <code>0.6.1</code>, default the latest) and <code>SJ_INSTALL_DIR</code>. <code>install.ps1</code> also reads <code>SJ_NO_MODIFY_PATH=1</code>, which leaves your <code>PATH</code> alone. <code>install.sh</code> never edits shell profiles. To update, run the installer again or <code>brew upgrade specjutsu</code>.</p>
       <p>The archives are on the <a href="https://github.com/nabour-labs/specjutsu/releases">releases page</a>:</p>
       <div class="tbl"><table>
         <thead><tr><th>Platform</th><th>Archive</th></tr></thead>
@@ -234,7 +234,7 @@ cargo install --git https://github.com/nabour-labs/specjutsu --branch main specj
 
 <span class="c-m"># which build is installed, and where it came from</span>
 cargo install --list | grep -A1 specjutsu</pre>
-      <p><code>sj --version</code> names the build. One made from a git checkout, including <code>cargo install --git</code>, prints the short commit after the version, such as <code>sj 0.6.0 (f62a48b)</code>. One from crates.io or a release archive prints only the version. <code>cargo install --list</code> also names the source: a build from GitHub shows the repository URL and commit in brackets after the version.</p>
+      <p><code>sj --version</code> names the build. One made from a git checkout, including <code>cargo install --git</code>, prints the short commit after the version, such as <code>sj 0.6.1 (f62a48b)</code>. One from crates.io or a release archive prints only the version. <code>cargo install --list</code> also names the source: a build from GitHub shows the repository URL and commit in brackets after the version.</p>
       <p>Agent hooks call <code>sj</code> from <code>PATH</code>, so sessions that are already open use the new binary on their next edit, with no restart. Then run <code>sj update</code> in each project, so the generated skills, hooks and agent instructions match the new version. Files you edited by hand are kept and reported.</p>
     </section>
 

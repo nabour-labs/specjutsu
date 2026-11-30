@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.6.1"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/nabour-labs/specjutsu"
@@ -11,9 +11,9 @@ homepage = "https://nabour-labs.github.io/specjutsu/"
 rust-version = "1.80"
 
 [workspace.dependencies]
-sj-core = { path = "crates/sj-core", version = "0.6.0" }
-sj-runners = { path = "crates/sj-runners", version = "0.6.0" }
-sj-adapters = { path = "crates/sj-adapters", version = "0.6.0" }
+sj-core = { path = "crates/sj-core", version = "0.6.1" }
+sj-runners = { path = "crates/sj-runners", version = "0.6.1" }
+sj-adapters = { path = "crates/sj-adapters", version = "0.6.1" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 clap_complete = "4"
