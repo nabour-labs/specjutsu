@@ -49,6 +49,11 @@ fail on, except red-on-base:
   passing, and don't open a PR. Fix it, or tell the user exactly which lines remain and why.
 - **`unproven` locally** can mean the red run was made outside `sj test`, for example by
   plain `cargo test`. CI's red-on-base checks it again. Say so; don't hide it.
+- **`unproven` for a scenario whose behaviour didn't change**, often one reworded in a
+  MODIFIED requirement, can't honestly fail first. Mark it `[keep]` in the delta spec
+  (`#### Scenario: SEL-001 [keep] …`): it then needs a test that passes on base and head
+  instead of a red run. Don't fake a failing run, and don't use an exemption: that's for
+  changes with no behaviour to test, and it would drop the check that the behaviour holds.
 - **Tests passing is not the requirement met.** `verify: ok` says every scenario has a
   proven test. Read the scenarios once more and check the change does what they say, and
   nothing they don't.
