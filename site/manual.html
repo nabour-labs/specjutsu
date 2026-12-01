@@ -444,7 +444,7 @@ sj init --remove-agents claude   <span class="c-m"># remove everything it added<
         <thead><tr><th>Hook</th><th>What it does</th></tr></thead>
         <tbody>
           <tr><td><code>sj hook claude session-start</code></td><td>Prints the <code>sj status</code> lines and the active task, in at most 1,200 bytes.</td></tr>
-          <tr><td><code>sj hook claude pre-edit</code></td><td>Before <code>Edit</code>, <code>Write</code>, <code>MultiEdit</code> and <code>NotebookEdit</code> on a source file, blocks the edit until each scenario of the active task has a red run in the ledger. Tests, specs and docs are always allowed. <code>advisory</code> mode only warns.</td></tr>
+          <tr><td><code>sj hook claude pre-edit</code></td><td>Before <code>Edit</code>, <code>Write</code>, <code>MultiEdit</code> and <code>NotebookEdit</code> on a source file, blocks the edit until each scenario of the active task has a red run in the ledger, except <code>[keep]</code> scenarios and ones the gate classifies as unchanged or implemented against the merge-base. Tests, specs and docs are always allowed. <code>advisory</code> mode only warns.</td></tr>
         </tbody>
       </table></div>
       <h3>Codex, Cursor, Cline, Copilot, Gemini CLI, Windsurf, Kiro, Antigravity and AGENTS.md</h3>
