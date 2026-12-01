@@ -6,6 +6,11 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The sj-propose and sj-verify skills, and the manual's `sj verify` section, now say to
+  mark a scenario reworded in a MODIFIED requirement `[keep]` when its behaviour doesn't
+  change, instead of faking a red run or adding an exemption.
+
 ## [0.6.1] - 2026-11-29
 
 ### Added
