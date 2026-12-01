@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-use crate::agent_loop::{next, status};
+use crate::agent_loop::{classify_against_base, next, status};
 use crate::authoring::blocks;
 use crate::config::{self, Mode};
-use crate::gate::Classifier;
+use crate::gate::{Change, Classifier};
 use crate::ledger;
 
 /// Most bytes the session-start hook prints.
@@ -186,9 +186,25 @@ pub fn decide(root: &Path, target: &str) -> Result<Decision> {
         .collect();
     // A `[keep]` scenario passes on base, so it never has a red run (ADAPT-043).
     let keep = crate::spec::keep_ids(&spec_root)?;
-    let reasons: Vec<String> = ids
+    let mut missing: Vec<&String> = ids
         .iter()
         .filter(|id| !red.contains(*id) && !keep.contains(*id))
+        .collect();
+    // Nor does a scenario the gate classifies as unchanged or implemented against the
+    // merge-base (ADAPT-048), the rule `sj verify` and `sj task done` use. Worked out only
+    // when needed; unreadable, every scenario still needs a red run.
+    if !missing.is_empty() {
+        if let Ok((Some(changes), _)) = classify_against_base(root, &spec_root) {
+            missing.retain(|id| {
+                !matches!(
+                    changes.get(id.as_str()),
+                    Some(Change::Unchanged | Change::Implemented)
+                )
+            });
+        }
+    }
+    let reasons: Vec<String> = missing
+        .iter()
         .map(|id| format!("write a failing test for {id} first (sj test {id})"))
         .collect();
     Ok(match (reasons.is_empty(), config.mode) {

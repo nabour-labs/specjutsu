@@ -1,16 +1,12 @@
 //! `sj task done`: check one task's box, with proof in strict mode.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 
-use super::{
-    classification, default_base, not_property, task_number, why_unproven_against_base, Ledger,
-};
+use super::{not_property, task_number, why_unproven_against_base, Ledger};
 use crate::authoring::{self, blocks};
 use crate::config::Mode;
-use crate::gate;
 
 /// An ID the task names that the ledger does not prove.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,25 +57,6 @@ fn line_starts(raw: &[u8]) -> Vec<usize> {
     out
 }
 
-/// The classification and the gate's trace report, as `classify` returns them.
-type Classified = (
-    Option<BTreeMap<String, gate::Change>>,
-    Option<crate::trace::Report>,
-);
-
-/// Each scenario's change against the merge-base with the default branch (never `--base`), as
-/// the gate sees it, `None` without one or when the merge-base is HEAD (LOOP-036); and the
-/// gate's trace report, `None` without a default branch.
-fn classify(root: &Path, spec_root: &Path) -> Result<Classified> {
-    let Some(base) = default_base(root, None) else {
-        return Ok((None, None));
-    };
-    let config = crate::config::load(root)?;
-    let rel = spec_root.strip_prefix(root).unwrap_or(spec_root);
-    let prep = gate::prepare(root, rel, &config, &base)?;
-    Ok((classification(root, &prep).cloned(), Some(prep.report)))
-}
-
 pub fn done(
     spec_root: &Path,
     root: &Path,
@@ -114,7 +91,7 @@ pub fn done(
             .iter()
             .any(|id| why_unproven_against_base(&ledger, &keep, None, id).is_some())
     {
-        classify(root, spec_root).unwrap_or_else(|e| {
+        super::classify_against_base(root, spec_root).unwrap_or_else(|e| {
             notes.push(format!(
                 "cannot classify scenarios against the merge-base, so every one needs a red run \
                  and every FOR ALL one a property test: {e:#}"

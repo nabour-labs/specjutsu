@@ -6,6 +6,13 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- The pre-edit hook (`sj hook claude pre-edit`, `sj hook check-edit` and the other
+  agents' hooks) no longer blocks source edits for a scenario the gate classifies as
+  unchanged or implemented against the merge-base, such as a `## MODIFIED` copy whose
+  text didn't change. Such a scenario can never have a red run; `sj verify` and
+  `sj task done` already accepted it.
+
 ## [0.6.2] - 2026-12-01
 
 ### Changed
