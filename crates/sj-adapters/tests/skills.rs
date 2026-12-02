@@ -1093,3 +1093,27 @@ fn skill_026_sj_propose_refuses_no_scenario_for_a_decision() {
         assert!(section.contains(want), "section lacks {want}: {section}");
     }
 }
+
+// spec: SKILL-027
+#[test]
+fn skill_027_sj_clarify_reads_no_scenario_tasks_for_hidden_decisions() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-clarify")
+        .unwrap();
+    let start = text
+        .find("\n## 1. List the questions")
+        .expect("sj-clarify has no `1. List the questions` section");
+    let rest = &text[start + 1..];
+    let end = rest
+        .find("\n## 2.")
+        .expect("sj-clarify has no section after listing the questions");
+    // Phrases match across line breaks.
+    let section = rest[..end].split_whitespace().collect::<Vec<_>>().join(" ");
+    for want in [
+        "Read each `(no-scenario: …)` task in the change for a hidden decision",
+        "Add a scenario for each one",
+    ] {
+        assert!(section.contains(want), "section lacks {want}: {section}");
+    }
+}
