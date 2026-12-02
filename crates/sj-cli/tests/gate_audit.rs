@@ -42,3 +42,51 @@ fn audit_013_skipping_a_test_fails_the_gate() {
         "{stdout}"
     );
 }
+
+// AUDIT-025 from specjutsu/changes/audit-fix-hints.
+#[test]
+fn audit_025_the_gate_shows_the_fix_under_an_audit_failure() {
+    let repo = Repo::with_lib(ADD_BUG);
+    repo.write("tests/trace.rs", TRACE_TEST);
+    repo.commit("test: trace");
+    repo.branch("feature");
+    repo.add_change("math", &[("MATH-001", "Add")]);
+    repo.write("src/lib.rs", ADD_OK);
+    repo.write("tests/add.rs", ADD_TEST);
+    repo.write(
+        "tests/trace.rs",
+        &TRACE_TEST.replace("#[test]\n", "#[test]\n#[ignore]\n"),
+    );
+    repo.commit("feat(MATH-001): green");
+
+    let gate = |extra: &[&str]| {
+        let out = Command::cargo_bin("sj")
+            .unwrap()
+            .arg("gate")
+            .arg("--root")
+            .arg(repo.path())
+            .args(["--base", "main"])
+            .args(extra)
+            .output()
+            .unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).to_string(),
+        )
+    };
+
+    let (code, text) = gate(&[]);
+    let trailer = "Specjutsu-Allow: skipped-test tests/trace.rs › trace_004_matches_ids — <reason>";
+    let want = format!(
+        "fail    skipped-test tests/trace.rs › trace_004_matches_ids\n        fix: remove the skip marker, or allow it with a `Specjutsu-Allow:` trailer and a reason\n        {trailer}\n"
+    );
+    assert!(text.contains(&want), "{text}");
+    assert_eq!(code, Some(1), "{text}");
+
+    let (_, json) = gate(&["--json"]);
+    let v: serde_json::Value = serde_json::from_str(&json).expect(&json);
+    assert_eq!(
+        v["fixes"]["skipped-test tests/trace.rs › trace_004_matches_ids"]["allow"], trailer,
+        "{json}"
+    );
+}
