@@ -172,12 +172,23 @@ pub struct Scenario {
     pub late_for_all: Option<usize>,
 }
 
+/// Split a scenario title into its ID and name: `AUTH-002 Wrong password` →
+/// (`Some("AUTH-002")`, `Wrong password`). A title with no ID comes back whole.
+pub fn split_id(title: &str) -> (Option<&str>, &str) {
+    static ID: OnceLock<Regex> = OnceLock::new();
+    match re(&ID, r"^([A-Z][A-Z0-9]*-[0-9]+)(?:\s+(.*))?$").captures(title) {
+        Some(c) => (
+            Some(c.get(1).unwrap().as_str()),
+            c.get(2).map_or("", |m| m.as_str()),
+        ),
+        None => (None, title),
+    }
+}
+
 /// Scenario headings in `range`. A scenario's steps run to the next heading.
 pub fn scenarios_in(lines: &[&str], mask: &[bool], range: Range<usize>) -> Vec<Scenario> {
     static HEAD: OnceLock<Regex> = OnceLock::new();
-    static ID: OnceLock<Regex> = OnceLock::new();
     let head = re(&HEAD, r"^####\s+Scenario:\s*(.*?)\s*$");
-    let id_re = re(&ID, r"^([A-Z][A-Z0-9]*-[0-9]+)(?:\s+(.*))?$");
     let mut out: Vec<Scenario> = Vec::new();
     let mut current: Option<Scenario> = None;
     for i in range {
@@ -190,22 +201,12 @@ pub fn scenarios_in(lines: &[&str], mask: &[bool], range: Range<usize>) -> Vec<S
                 out.push(s);
             }
             if let Some(c) = head.captures(line) {
-                let title = c[1].to_string();
-                let (id, name) = match id_re.captures(&title) {
-                    Some(m) => (
-                        Some(m[1].to_string()),
-                        m.get(2).map_or(String::new(), |x| x.as_str().to_string()),
-                    ),
-                    None => (None, title),
-                };
-                let (marker, name) = match crate::spec::split_marker(&name) {
-                    (Some(m), rest) => (Some(m.to_string()), rest.to_string()),
-                    (None, _) => (None, name),
-                };
+                let (id, name) = split_id(c.get(1).unwrap().as_str());
+                let (marker, name) = crate::spec::split_marker(name);
                 current = Some(Scenario {
-                    id,
-                    name,
-                    marker,
+                    id: id.map(str::to_string),
+                    name: name.to_string(),
+                    marker: marker.map(str::to_string),
                     line: i + 1,
                     has_when: false,
                     has_then: false,

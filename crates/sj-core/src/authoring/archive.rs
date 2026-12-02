@@ -139,17 +139,40 @@ fn fold(name: &str) -> String {
         .join(" ")
 }
 
-/// A scenario name with a `[keep]` or `[assumed]` marker after its ID removed: `AUTH-002
-/// [keep] Wrong password` → `AUTH-002 Wrong password`. Any other text is left as is.
-fn without_marker(name: &str) -> String {
-    let (id, rest) = match name.split_once(char::is_whitespace) {
-        Some((id, rest)) => (id, rest.trim_start()),
-        None => return name.to_string(),
-    };
-    match crate::spec::split_marker(rest) {
-        (Some(crate::spec::KEEP | crate::spec::ASSUMED), tail) => format!("{id} {tail}"),
-        _ => name.to_string(),
+/// A scenario title's ID, and its name without a `[keep]` or `[assumed]` marker.
+fn identity(title: &str) -> (Option<&str>, &str) {
+    let (id, name) = blocks::split_id(title);
+    match crate::spec::split_marker(name) {
+        (Some(crate::spec::KEEP | crate::spec::ASSUMED), tail) => (id, tail),
+        _ => (id, name),
     }
+}
+
+/// The scenarios of `current` that `incoming` does not carry: one with an ID is matched by that
+/// ID, one without by its name (SPEC-078, SPEC-079). Each incoming scenario stands for one.
+fn dropped(current: &str, incoming: &str) -> Vec<String> {
+    let current = blocks::scenario_names(current);
+    let incoming = blocks::scenario_names(incoming);
+    let mut free: Vec<_> = incoming.iter().map(|t| identity(t)).collect();
+    let mut kept = vec![false; current.len()];
+    // IDs first, so a same-named scenario without an ID can't take another's copy.
+    for by_id in [true, false] {
+        for (title, kept) in current.iter().zip(&mut kept) {
+            let (id, name) = identity(title);
+            if id.is_some() != by_id {
+                continue;
+            }
+            let copy = free
+                .iter()
+                .position(|f| if by_id { f.0 == id } else { f.1 == name });
+            if let Some(i) = copy {
+                free.remove(i);
+                *kept = true;
+            }
+        }
+    }
+    let missing = current.into_iter().zip(kept).filter(|(_, kept)| !kept);
+    missing.map(|(title, _)| title).collect()
 }
 
 /// Apply one delta file to its target spec (`None` for a new capability).
@@ -323,13 +346,8 @@ pub fn merge(target: Option<&str>, delta: &str, capability: &str, change: &str) 
         };
         // A scenario carried in with or without `[keep]` (SPEC-043) or `[assumed]` (SPEC-077)
         // is the same scenario; the change's copy is what gets written.
-        let incoming: Vec<String> = blocks::scenario_names(&b.raw)
-            .iter()
-            .map(|n| without_marker(n))
-            .collect();
-        let missing: Vec<String> = blocks::scenario_names(&cur.raw)
+        let missing: Vec<String> = dropped(&cur.raw, &b.raw)
             .into_iter()
-            .filter(|n| !incoming.contains(&without_marker(n)))
             .map(|n| format!("\"{n}\""))
             .collect();
         if !missing.is_empty() {
