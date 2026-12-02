@@ -1117,3 +1117,66 @@ fn skill_027_sj_clarify_reads_no_scenario_tasks_for_hidden_decisions() {
         assert!(section.contains(want), "section lacks {want}: {section}");
     }
 }
+
+// spec: SKILL-028
+#[test]
+fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-apply")
+        .unwrap();
+    let start = text
+        .find("\n## Tasks with no scenario")
+        .expect("sj-apply has no `Tasks with no scenario` section");
+    let rest = &text[start + 1..];
+    let end = rest
+        .find("\n## ")
+        .expect("sj-apply has no section after tasks with no scenario");
+    // Phrases match across line breaks.
+    let section = rest[..end].split_whitespace().collect::<Vec<_>>().join(" ");
+    for want in [
+        "Always review a `(no-scenario: …)` task that edits source files, whatever its stated reason",
+        "the task line in place of scenario text",
+        "Review any other only if it changes behaviour or files other than its stated kind.",
+    ] {
+        assert!(section.contains(want), "section lacks {want}: {section}");
+    }
+
+    let (_, _, prompt) = sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(skill, file, _)| *skill == "sj-apply" && *file == "task-reviewer-prompt.md")
+        .unwrap();
+    // The text between two headings or list items of the prompt, on one line.
+    let between = |from: &str, to: &str| {
+        let start = prompt
+            .find(from)
+            .unwrap_or_else(|| panic!("the prompt lacks {from}"));
+        let rest = &prompt[start..];
+        let end = rest
+            .find(to)
+            .unwrap_or_else(|| panic!("the prompt lacks {to} after {from}"));
+        rest[..end].split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    for (from, to, want) in [
+        (
+            "You are reviewing",
+            "## Gather the evidence",
+            "If the task has no scenario, work from the task line instead",
+        ),
+        (
+            "1. **The test proves",
+            "2. **Evidence",
+            "With no scenario, skip this step",
+        ),
+        (
+            "3. **Scope",
+            "4. **Principles",
+            "With no scenario, report any decision the diff makes that no scenario describes as a \
+             finding: which source wins, a default or fallback order, a branch on an environment \
+             variable or flag.",
+        ),
+    ] {
+        let part = between(from, to);
+        assert!(part.contains(want), "prompt lacks {want}: {part}");
+    }
+}
