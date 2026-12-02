@@ -18,6 +18,10 @@ scenarios the markers missed: steps with no concrete value ("fast", "secure", "h
 errors"), a THEN that can't be observed, or two scenarios that contradict each other. Add a
 marker for each.
 
+Add a question for each outside contract the change relies on (an API, a file format,
+another team's service): ask whether it has been confirmed against a real sample. If not,
+mark the scenarios that depend on it `[assumed]`.
+
 ## 2. Ask, one at a time
 
 For each question:

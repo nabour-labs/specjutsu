@@ -2125,13 +2125,24 @@ fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<Exi
     let mut out = String::new();
     if json {
         writeln!(out, "{}", serde_json::to_string_pretty(&rows)?)?;
-    } else if rows.is_empty() {
-        writeln!(out, "no open changes")?;
     } else {
+        if rows.is_empty() {
+            writeln!(out, "no open changes")?;
+        }
         for r in &rows {
             for l in status::render(r) {
                 writeln!(out, "{l}")?;
             }
+        }
+        // Project-wide, after the changes, even with none open (LOOP-057). An unreadable spec
+        // costs only this line: status never needed the spec files before.
+        match status::assumed(&spec_root) {
+            Ok(ids) => {
+                if let Some(l) = status::render_assumed(&ids) {
+                    writeln!(out, "{l}")?;
+                }
+            }
+            Err(e) => eprintln!("warn    could not read specs for assumed scenarios: {e:#}"),
         }
     }
     let raw = changes
@@ -2227,12 +2238,22 @@ fn verify_cmd(
     let mut out = String::new();
     if json {
         writeln!(out, "{}", serde_json::to_string_pretty(&r)?)?;
-    } else if r.ok {
-        writeln!(out, "verify: ok")?;
     } else {
-        writeln!(out, "verify: {}", plural(r.problems.len(), "problem"))?;
-        for p in &r.problems {
-            writeln!(out, "{}", p.message)?;
+        // On stdout, unlike the warnings above: they belong to the result and must come
+        // before the `verify:` line (LOOP-055).
+        for id in &r.assumed {
+            writeln!(
+                out,
+                "warn    assumed {id} (contract not confirmed against a real sample)"
+            )?;
+        }
+        if r.ok {
+            writeln!(out, "verify: ok")?;
+        } else {
+            writeln!(out, "verify: {}", plural(r.problems.len(), "problem"))?;
+            for p in &r.problems {
+                writeln!(out, "{}", p.message)?;
+            }
         }
     }
     // `verify` has already refused to run outside a git repository.

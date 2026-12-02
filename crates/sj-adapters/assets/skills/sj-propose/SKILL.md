@@ -61,6 +61,18 @@ WHEN. Its tests must then include a property test:
 - **THEN** the refunded total is at most the charge
 ```
 
+When a behaviour relies on an outside contract (an API, a file format) not yet checked
+against a real sample, mark the scenario `[assumed]`:
+
+```markdown
+#### Scenario: PAY-021 [assumed] Refunds arrive as JSON
+```
+
+`sj verify` warns on each but still passes. To confirm one, test it against a real sample
+saved as a fixture, then copy its requirement under `## MODIFIED Requirements` without
+`[assumed]`, steps unchanged; it needs no red run. A heading holds one marker, so don't
+make it `[keep]` until then.
+
 ## 4. design.md
 
 Context, Goals / Non-Goals, Decisions (each with the alternative you rejected), and

@@ -139,20 +139,20 @@ fn fold(name: &str) -> String {
         .join(" ")
 }
 
-/// Apply one delta file to its target spec (`None` for a new capability).
-/// A scenario name with a `[keep]` marker after its ID removed: `AUTH-002 [keep] Wrong
-/// password` → `AUTH-002 Wrong password`. Any other text is left as is.
-fn without_keep(name: &str) -> String {
+/// A scenario name with a `[keep]` or `[assumed]` marker after its ID removed: `AUTH-002
+/// [keep] Wrong password` → `AUTH-002 Wrong password`. Any other text is left as is.
+fn without_marker(name: &str) -> String {
     let (id, rest) = match name.split_once(char::is_whitespace) {
         Some((id, rest)) => (id, rest.trim_start()),
         None => return name.to_string(),
     };
     match crate::spec::split_marker(rest) {
-        (Some(crate::spec::KEEP), tail) => format!("{id} {tail}"),
+        (Some(crate::spec::KEEP | crate::spec::ASSUMED), tail) => format!("{id} {tail}"),
         _ => name.to_string(),
     }
 }
 
+/// Apply one delta file to its target spec (`None` for a new capability).
 pub fn merge(target: Option<&str>, delta: &str, capability: &str, change: &str) -> Result<Merged> {
     let delta = blocks::normalize(delta);
     let plan = blocks::parse_delta(&delta);
@@ -321,14 +321,15 @@ pub fn merge(target: Option<&str>, delta: &str, capability: &str, change: &str) 
                 b.name
             );
         };
-        // A scenario carried in as `[keep]` is the same scenario (SPEC-043).
+        // A scenario carried in with or without `[keep]` (SPEC-043) or `[assumed]` (SPEC-077)
+        // is the same scenario; the change's copy is what gets written.
         let incoming: Vec<String> = blocks::scenario_names(&b.raw)
             .iter()
-            .map(|n| without_keep(n))
+            .map(|n| without_marker(n))
             .collect();
         let missing: Vec<String> = blocks::scenario_names(&cur.raw)
             .into_iter()
-            .filter(|n| !incoming.contains(&without_keep(n)))
+            .filter(|n| !incoming.contains(&without_marker(n)))
             .map(|n| format!("\"{n}\""))
             .collect();
         if !missing.is_empty() {

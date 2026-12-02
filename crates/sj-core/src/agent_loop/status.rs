@@ -83,6 +83,18 @@ pub fn status_of_changes(root: &Path, changes: &[Change]) -> Result<Vec<Status>>
     changes.iter().map(|c| status_of(c, &ledger)).collect()
 }
 
+/// IDs of the scenarios marked `[assumed]` in the capability specs and open changes, sorted
+/// (LOOP-057). Project-wide, whichever change is asked about.
+pub fn assumed(spec_root: &Path) -> Result<Vec<String>> {
+    let scenarios = crate::spec::load_scenarios(spec_root)?;
+    Ok(crate::spec::assumed_ids(&scenarios).into_iter().collect())
+}
+
+/// `assumed: <N> (<ID>, …)`, or `None` when nothing is assumed (LOOP-057).
+pub fn render_assumed(ids: &[String]) -> Option<String> {
+    (!ids.is_empty()).then(|| format!("assumed: {} ({})", ids.len(), ids.join(", ")))
+}
+
 /// Most IDs listed on one line before `… +<n>`.
 pub const MAX_IDS: usize = 8;
 
