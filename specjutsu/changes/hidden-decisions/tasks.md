@@ -8,4 +8,4 @@ Files: crates/sj-adapters/assets/skills/**, crates/sj-adapters/tests/**, skills/
 
 ## 2. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 2.1 Say when `(no-scenario: …)` is allowed in the README, and in the manual if it covers it; add the CHANGELOG entry (no-scenario: docs)
+- [x] 2.1 Say when `(no-scenario: …)` is allowed in the README, and in the manual if it covers it; add the CHANGELOG entry (no-scenario: docs)

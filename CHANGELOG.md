@@ -16,6 +16,13 @@ All notable changes are recorded here. The format follows
   scenario's text, so confirming a contract (copy it into a MODIFIED requirement without
   the marker) needs no red run. `sj spec archive` keeps or drops the marker accordingly.
 
+### Changed
+- The skills no longer let a decision hide in a `(no-scenario: …)` task. `sj-propose` says
+  a task that picks which source wins, a default or fallback order, or a branch on an
+  environment variable or flag needs a scenario, `sj-clarify` reads such tasks for hidden
+  decisions, and `sj-apply` always sends a `(no-scenario: …)` task that edits source files
+  to a fresh reviewer. Run `sj update` to get the new skill text.
+
 ### Fixed
 - The pre-edit hook (`sj hook claude pre-edit`, `sj hook check-edit` and the other
   agents' hooks) no longer blocks source edits for a scenario the gate classifies as
