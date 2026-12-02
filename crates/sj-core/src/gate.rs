@@ -31,25 +31,30 @@ pub enum Change {
 /// Classify scenario IDs. When an ID appears more than once on one side, the last occurrence wins
 /// (a change's delta overrides the current spec).
 pub fn classify(base: &[Fingerprint], head: &[Fingerprint]) -> BTreeMap<String, Change> {
-    let last = |fps: &[Fingerprint]| -> BTreeMap<String, String> {
-        fps.iter().map(|f| (f.id.clone(), f.text.clone())).collect()
-    };
+    fn last(fps: &[Fingerprint]) -> BTreeMap<&str, &Fingerprint> {
+        fps.iter().map(|f| (f.id.as_str(), f)).collect()
+    }
     let (base, head) = (last(base), last(head));
     let mut out = BTreeMap::new();
-    for (id, text) in &head {
+    for (id, h) in &head {
         let change = match base.get(id) {
             None => Change::Added,
-            Some(b) if b != text => Change::Modified,
-            Some(_) => Change::Unchanged,
+            Some(b) if b.text == h.text || drops_keep(b, h) => Change::Unchanged,
+            Some(_) => Change::Modified,
         };
-        out.insert(id.clone(), change);
+        out.insert(id.to_string(), change);
     }
     for id in base.keys() {
         if !head.contains_key(id) {
-            out.insert(id.clone(), Change::Removed);
+            out.insert(id.to_string(), Change::Removed);
         }
     }
     out
+}
+
+/// Whether `head` is `base` without its `[keep]` marker and otherwise the same (GATE-078).
+fn drops_keep(base: &Fingerprint, head: &Fingerprint) -> bool {
+    base.keep && !head.keep && base.text == format!("[{}] {}", spec::KEEP, head.text)
 }
 
 /// Result of running one scenario test against the base code.
