@@ -1192,7 +1192,7 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
             "4. **Principles",
             &[
                 "Behaviour that neither a scenario nor the task line describes",
-                "With no scenario, report any decision the diff makes that no scenario describes as a finding: which source wins, a default or fallback order, a branch on an environment variable or flag.",
+                "With no scenario, report any decision the diff makes that no scenario describes as a blocking finding: which source wins, a default or fallback order, a branch on an environment variable or flag.",
             ],
         ),
         (
@@ -1207,7 +1207,7 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
             "3. Don't reopen",
             &[
                 "behaviour that neither a scenario nor the task line describes",
-                "With no scenario, also report a decision no scenario in the change's `specs/` or `<spec_root>/specs/` describes",
+                "With no scenario, also report a decision no scenario in the change's `specs/` or `<spec_root>/specs/` describes, as a blocking finding",
             ],
         ),
         (
@@ -1218,7 +1218,7 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
                 "The task line is your requirements.",
                 "Skip the test steps (2 and 3)",
                 "Put the task number in the commit message.",
-                "Don't make a decision no scenario describes (which source wins, a default or fallback order, a branch on an environment variable or flag): report `BLOCKED` and name it.",
+                "Don't make a decision no scenario in the change's `specs/` or `<spec_root>/specs/` describes (which source wins, a default or fallback order, a branch on an environment variable or flag): report `BLOCKED` and name it.",
             ],
         ),
     ] {
@@ -1229,13 +1229,5 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
             }
         }
     }
-    assert!(
-        missing.is_empty(),
-        "missing:
-{}",
-        missing.join(
-            "
-"
-        )
-    );
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
 }
