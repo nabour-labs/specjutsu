@@ -386,6 +386,92 @@ fn spec_044_a_modified_block_that_drops_a_scenario_is_still_refused() {
     );
 }
 
+// ---------- matching MODIFIED scenarios by ID, else by name ----------
+
+/// Archive change `reword`, whose delta for `capability` is `delta`, over `main`; return the
+/// written capability spec.
+fn archive_over(capability: &str, main: &str, delta: &str, ids: &str) -> String {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("openspec");
+    let put = |rel: &str, text: &str| {
+        let p = root.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    };
+    put(&format!("specs/{capability}/spec.md"), main);
+    put("changes/reword/proposal.md", "## Why\n\nClearer names.\n");
+    put(
+        "changes/reword/tasks.md",
+        &format!("# Tasks\n\n- [x] 1.1 Reword ({ids})\n"),
+    );
+    put(&format!("changes/reword/specs/{capability}/spec.md"), delta);
+    let outcome = archive(&root, "reword", &opts()).unwrap();
+    assert!(matches!(outcome, Outcome::Archived { .. }), "{outcome:?}");
+    std::fs::read_to_string(root.join(format!("specs/{capability}/spec.md"))).unwrap()
+}
+
+#[test]
+fn spec_078_a_renamed_scenario_with_the_same_id_is_archived() {
+    let delta = "## MODIFIED Requirements\n\n### Requirement: Login\nThe system SHALL log in.\n\n\
+#### Scenario: AUTH-001 Valid login\n- **WHEN** a\n- **THEN** b\n\n\
+#### Scenario: AUTH-002 Password is wrong\n- **WHEN** c\n- **THEN** d\n";
+    let text = archive_over("auth", AUTH, delta, "AUTH-001, AUTH-002");
+    assert!(
+        text.contains("#### Scenario: AUTH-002 Password is wrong\n"),
+        "{text}"
+    );
+    assert!(!text.contains("Wrong password"), "{text}");
+}
+
+const STAFF: &str = "# staff Specification\n\n## Purpose\nStaff.\n\n## Requirements\n\n\
+### Requirement: Role changes are audited\nThe system SHALL audit role changes.\n\n\
+#### Scenario: Role change is recorded\n- **WHEN** a role changes\n- **THEN** it is recorded\n";
+
+const STAFF_DELTA: &str = "## MODIFIED Requirements\n\n### Requirement: Role changes are audited\n\
+The system SHALL audit role changes.\n\n\
+#### Scenario: STAFF-057 Role change is recorded\n- **WHEN** a role changes\n- **THEN** it is recorded\n";
+
+#[test]
+fn spec_079_a_scenario_that_gains_its_id_in_the_change_is_archived() {
+    let text = archive_over("staff", STAFF, STAFF_DELTA, "STAFF-057");
+    assert_eq!(text.matches("Role change is recorded").count(), 1, "{text}");
+    assert!(
+        text.contains("#### Scenario: STAFF-057 Role change is recorded\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn spec_044_a_copy_with_a_different_id_still_drops_the_original() {
+    let main = STAFF.replace("Role change is", "STAFF-100 Role change is");
+    let e = merge(Some(&main), STAFF_DELTA, "staff", "c").unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("not present in the modified block: \"STAFF-100 Role change is recorded\""),
+        "{e}"
+    );
+}
+
+#[test]
+fn spec_044_one_copy_does_not_stand_for_two_originals() {
+    // The second original shares the name; with or without an ID on the first, one is lost.
+    for first in [
+        "Role change is recorded",
+        "STAFF-057 Role change is recorded",
+    ] {
+        let main = format!(
+            "{}\n#### Scenario: Role change is recorded\n- **WHEN** a role is removed\n- **THEN** it is recorded\n",
+            STAFF.replace("Role change is recorded", first)
+        );
+        let e = merge(Some(&main), STAFF_DELTA, "staff", "c").unwrap_err();
+        assert!(
+            e.to_string()
+                .contains("not present in the modified block: \"Role change is recorded\""),
+            "{e}"
+        );
+    }
+}
+
 // ---------- [assumed] markers ----------
 
 const MYOS_MAIN: &str = "# myos Specification\n\n## Purpose\nThe feed.\n\n## Requirements\n\n\
