@@ -33,6 +33,10 @@ pub struct VerifyReport {
     /// reported, never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    /// IDs of scenarios marked `[assumed]` in the capability specs and open changes, sorted;
+    /// warned about, never a problem (LOOP-055, LOOP-056).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub assumed: Vec<String>,
     /// Combined stdout and stderr of every runner process verify started.
     #[serde(skip)]
     pub raw_bytes: u64,
@@ -141,7 +145,8 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
 
     // Evidence, read after the runs above were recorded.
     let ledger = Ledger::load(root)?;
-    let keep = crate::spec::keep_ids(&spec_root)?;
+    let scenarios = crate::spec::load_scenarios(&spec_root)?;
+    let keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
     for id in &passing {
         if let Some(why) = why_unproven_against_base(&ledger, &keep, classified, id) {
             r.problems.push(problem(
@@ -228,6 +233,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         r.problems.push(problem("gate", None, f));
     }
 
+    r.assumed = crate::spec::assumed_ids(&scenarios).into_iter().collect();
     r.ok = r.problems.is_empty();
     Ok(r)
 }
