@@ -1086,8 +1086,8 @@ fn skill_026_sj_propose_refuses_no_scenario_for_a_decision() {
     for want in [
         "task that makes a decision is never `(no-scenario: …)`",
         "which source wins",
-        "fallback order",
-        "environment variable or flag",
+        "default or fallback order",
+        "branch on an environment variable or flag",
         "the dev server prefers the export when both are set",
     ] {
         assert!(section.contains(want), "section lacks {want}: {section}");
