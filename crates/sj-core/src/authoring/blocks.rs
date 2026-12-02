@@ -410,8 +410,9 @@ pub fn purpose(text: &str) -> Option<String> {
 }
 
 /// Names of the `####` scenario headers with a body in a block's raw text, without a
-/// `Scenario:` prefix (OpenSpec's MODIFIED guard compares these).
-pub fn scenario_names(raw: &str) -> Vec<String> {
+/// `Scenario:` prefix (OpenSpec's MODIFIED guard compares these), and whether each is a
+/// `#### Scenario:` heading, the only kind that defines a scenario.
+pub fn scenario_names(raw: &str) -> Vec<(String, bool)> {
     static H4: OnceLock<Regex> = OnceLock::new();
     static END: OnceLock<Regex> = OnceLock::new();
     let h4 = re(&H4, r"^####\s+(.*)$");
@@ -443,7 +444,7 @@ pub fn scenario_names(raw: &str) -> Vec<String> {
             .or_else(|| t.strip_prefix("scenario:"))
             .unwrap_or(t)
             .trim();
-        out.push(name.to_string());
+        out.push((name.to_string(), t.starts_with("Scenario:")));
     }
     out
 }
