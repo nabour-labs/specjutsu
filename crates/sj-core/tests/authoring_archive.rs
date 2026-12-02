@@ -385,3 +385,67 @@ fn spec_044_a_modified_block_that_drops_a_scenario_is_still_refused() {
         "{e}"
     );
 }
+
+// ---------- [assumed] markers ----------
+
+const MYOS_MAIN: &str = "# myos Specification\n\n## Purpose\nThe feed.\n\n## Requirements\n\n\
+### Requirement: Feed\nThe system SHALL serve a feed.\n\n\
+#### Scenario: MYOS-003 [assumed] Feed lists items by SKU\n- **WHEN** the feed is read\n- **THEN** it lists items by SKU\n";
+
+/// A spec root holding `main` as `specs/myos/spec.md` (when given) and an open change
+/// `add-myos-feed` whose delta for `myos` is `delta`.
+fn myos_root(main: Option<&str>, delta: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let put = |rel: &str, text: &str| {
+        let p = dir.path().join("openspec").join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    };
+    if let Some(main) = main {
+        put("specs/myos/spec.md", main);
+    }
+    put("changes/add-myos-feed/proposal.md", "## Why\n\nA feed.\n");
+    put(
+        "changes/add-myos-feed/tasks.md",
+        "# Tasks\n\n- [x] 1.1 Feed (MYOS-003)\n",
+    );
+    put("changes/add-myos-feed/specs/myos/spec.md", delta);
+    dir
+}
+
+fn archive_myos(dir: &tempfile::TempDir) -> String {
+    let root = dir.path().join("openspec");
+    let outcome = archive(&root, "add-myos-feed", &opts()).unwrap();
+    assert!(matches!(outcome, Outcome::Archived { .. }), "{outcome:?}");
+    std::fs::read_to_string(root.join("specs/myos/spec.md")).unwrap()
+}
+
+#[test]
+fn spec_076_an_archived_assumed_scenario_keeps_its_marker() {
+    let dir = myos_root(
+        None,
+        "## ADDED Requirements\n\n### Requirement: Feed\nThe system SHALL serve a feed.\n\n\
+#### Scenario: MYOS-003 [assumed] Feed lists items by SKU\n- **WHEN** the feed is read\n- **THEN** it lists items by SKU\n",
+    );
+    let text = archive_myos(&dir);
+    assert!(
+        text.contains("#### Scenario: MYOS-003 [assumed] Feed lists items by SKU\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn spec_077_a_modified_copy_without_the_marker_confirms_the_scenario() {
+    let dir = myos_root(
+        Some(MYOS_MAIN),
+        "## MODIFIED Requirements\n\n### Requirement: Feed\nThe system SHALL serve a feed.\n\n\
+#### Scenario: MYOS-003 Feed lists items by SKU\n- **WHEN** the feed is read\n- **THEN** it lists items by SKU\n",
+    );
+    // An unmatched scenario would make the archive an error, failing `archive_myos`.
+    let text = archive_myos(&dir);
+    assert!(
+        text.contains("#### Scenario: MYOS-003 Feed lists items by SKU\n"),
+        "{text}"
+    );
+    assert!(!text.contains("[assumed]"), "{text}");
+}

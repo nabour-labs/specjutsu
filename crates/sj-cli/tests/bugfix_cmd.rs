@@ -94,6 +94,28 @@ fn spec_039_an_unknown_marker_is_rejected() {
         ));
 }
 
+// spec: SPEC-075
+#[test]
+fn spec_075_an_assumed_marker_is_parsed() {
+    let dir = project(&["MYOS-003 [assumed] Feed lists items by SKU"], false);
+    sj(dir.path(), &["spec", "validate", "fix-refunds"])
+        .assert()
+        .success()
+        .stdout("validate: ok\n");
+    let out = sj(dir.path(), &["spec", "show", "MYOS-003", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["assumed"], true, "{v}");
+    assert_eq!(v["keep"], false, "{v}");
+    assert_eq!(v["name"], "Feed lists items by SKU", "{v}");
+}
+
 #[test]
 fn spec_040_a_bugfix_change_is_scaffolded() {
     let dir = project(&["PAY-012 Refunds"], false);
