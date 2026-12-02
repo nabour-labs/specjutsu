@@ -9,7 +9,8 @@ use serde::Serialize;
 
 use super::blocks::{self, Block};
 use super::{
-    files_problems, find_change, open_changes, read, spec_files, tasks, Change, FilesProblem,
+    archive, files_problems, find_change, open_changes, read, spec_files, tasks, Change,
+    FilesProblem,
 };
 
 /// One problem, at a file and 1-based line (0 when it concerns the whole file or folder).
@@ -47,8 +48,28 @@ impl Report {
 /// Where an ID was first defined: (file, line).
 type Seen = BTreeMap<String, (PathBuf, usize)>;
 
-/// Validate every `specs/` file and open change, or only `change`.
+/// Validate every `specs/` file and open change, or only `change`, and report the deltas archive
+/// would refuse (SPEC-081).
 pub fn validate(spec_root: &Path, change: Option<&str>) -> Result<Report> {
+    let mut r = validate_format(spec_root, change)?;
+    let changes = match change {
+        Some(c) => vec![find_change(spec_root, c)?],
+        None => open_changes(spec_root)?,
+    };
+    for c in &changes {
+        // A delta with another error is skipped, so nothing is reported twice.
+        for p in archive::dry_run(spec_root, c)? {
+            if !r.errors.iter().any(|e| e.file == p.file) {
+                r.errors.push(p);
+            }
+        }
+    }
+    Ok(r)
+}
+
+/// [`validate`] without archive's merge, which archive runs itself: in a batch, a change may
+/// build on an earlier one that is not in `specs/` yet.
+pub(super) fn validate_format(spec_root: &Path, change: Option<&str>) -> Result<Report> {
     let scoped = change.map(|c| find_change(spec_root, c)).transpose()?;
     let mut r = Report::default();
     let specs_dir = spec_root.join("specs");

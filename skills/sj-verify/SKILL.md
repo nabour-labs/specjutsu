@@ -40,6 +40,7 @@ fail on, except red-on-base:
 | `unproven <ID> (<why>)` | no red run before the green one | see below |
 | `orphan <ID> <test>` | a test names an ID no spec defines | fix the ID or add the scenario |
 | `uncovered` / `unknown` / `clarify` | `sj spec check` problems | `sj-propose` or `sj-clarify` |
+| `archive <change>: <reason>` | `sj spec archive` would refuse the delta | fix the delta (`sj-propose`) |
 | `unspecified change: <files>` | source changed with no scenario | add a scenario, or an exemption with the user's OK |
 
 ## 2. Judge the result

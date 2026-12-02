@@ -123,9 +123,11 @@ impl Git {
 
     /// Every file path in the tree of `rev`.
     pub fn ls_tree(&self, rev: &str) -> Result<Vec<String>> {
+        // `-z`: git would otherwise quote names that aren't ASCII.
         Ok(self
-            .run(&["ls-tree", "-r", "--name-only", rev])?
-            .lines()
+            .run(&["ls-tree", "-r", "-z", "--name-only", rev])?
+            .split('\0')
+            .filter(|p| !p.is_empty())
             .map(str::to_string)
             .collect())
     }
