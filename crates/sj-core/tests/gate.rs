@@ -146,6 +146,11 @@ fn gate_078_only_dropping_the_parsed_keep_marker_is_unchanged() {
         change("[keep] Refunds", "Refunds", "approved"),
         Change::Unchanged
     );
+    // So is replacing it with `[assumed]`, which isn't part of the text.
+    assert_eq!(
+        change("[keep] Refunds", "[assumed] Refunds", "approved"),
+        Change::Unchanged
+    );
     // A changed step or name is still a modification.
     assert_eq!(
         change("[keep] Refunds", "Refunds", "denied"),

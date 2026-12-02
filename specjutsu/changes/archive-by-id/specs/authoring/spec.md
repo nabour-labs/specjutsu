@@ -12,6 +12,14 @@ scenario without an ID in `specs/` SHALL still be identified by its name.
 - **WHEN** `specs/staff/spec.md` has `#### Scenario: Role change is recorded` without an ID, and a change's MODIFIED copy is `#### Scenario: STAFF-057 Role change is recorded`
 - **THEN** archive succeeds and `specs/staff/spec.md` has `#### Scenario: STAFF-057 Role change is recorded` once
 
+### Requirement: sj spec archive counts only scenario headings as copies
+When `sj spec archive` looks for a MODIFIED requirement's copy of a current scenario, it SHALL count
+only `#### Scenario:` headings. Another `####` heading SHALL NOT stand for a scenario.
+
+#### Scenario: SPEC-082 A plain heading with a scenario's title is not its copy
+- **WHEN** `specs/auth/spec.md` has `#### Scenario: AUTH-002 Wrong password` under `Login`, and a change's MODIFIED `Login` has `#### AUTH-002 Wrong password` instead
+- **THEN** archive fails with `current spec contains scenario(s) not present in the modified block: "AUTH-002 Wrong password"`
+
 ### Requirement: sj spec archive removes the keep marker from added scenarios
 `sj spec archive` SHALL write an ADDED requirement's scenario headings without `[keep]`. It SHALL
 leave headings inside fenced code as they are.
@@ -29,6 +37,25 @@ against `specs/` without writing, and report a refusal as an error with the delt
 - **THEN** it prints an error with the delta's path containing `current spec contains scenario(s) not present in the modified block: "AUTH-002 Wrong password"`, exits 1, and changes no file
 
 ## MODIFIED Requirements
+
+### Requirement: sj spec archive applies the delta and moves the change
+`sj spec archive <change>` SHALL, in this order: refuse with exit 1 if validate's checks other than the merge (SPEC-081) fail or any task is unchecked, unless `--force`. Then apply the delta to `<spec_root>/specs/<capability>/spec.md`: ADDED requirements are appended, MODIFIED ones replace the requirement of the same name, REMOVED ones are deleted, and RENAMED ones change the name. A delta that doesn't merge SHALL stop the run with exit 2 before anything is written. A new capability's spec is created with the delta's `## Purpose`. Finally, move the change to `changes/archive/<YYYY-MM-DD>-<change>/`. Except that `[keep]` is dropped (SPEC-043, SPEC-080) and a reworded or newly identified scenario is accepted (SPEC-078, SPEC-079), the merged file SHALL be what `openspec archive` writes: LF line endings, one blank line between requirement blocks, and runs of blank lines outside fenced code collapsed to one. A spec already in that layout SHALL keep every byte outside the edited requirement blocks.
+
+#### Scenario: SPEC-008 Archive merges all four delta kinds
+- **WHEN** a change adds requirement `Refresh`, modifies `Login`, removes `Legacy token` and renames `Logout` to `Sign out` in capability `auth`
+- **THEN** `specs/auth/spec.md` has `Refresh` appended, `Login` replaced, `Legacy token` gone and `Sign out` in place of `Logout`, and the change folder is under `changes/archive/` with today's date
+
+#### Scenario: SPEC-009 Archive refuses open tasks
+- **WHEN** `sj spec archive add-oauth-login` runs with 1 unchecked task
+- **THEN** nothing changes and it exits 1 naming the open task
+
+#### Scenario: SPEC-010 A new capability gets its Purpose
+- **WHEN** a change adds capability `billing` whose delta starts with `## Purpose` text
+- **THEN** archive creates `specs/billing/spec.md` with that Purpose and the added requirements
+
+#### Scenario: SPEC-011 An archived OpenSpec change is readable unchanged
+- **WHEN** a change created by OpenSpec (with `.openspec.yaml`) is archived by `sj spec archive`
+- **THEN** the result matches what `openspec archive` produces for the same input, ignoring the metadata file
 
 ### Requirement: sj spec archive matches MODIFIED scenarios without the keep marker
 When `sj spec archive` checks that a MODIFIED requirement keeps every scenario of the current

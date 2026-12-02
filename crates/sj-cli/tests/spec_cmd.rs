@@ -544,6 +544,42 @@ fn spec_032_two_changes_editing_one_requirement_are_refused() {
     sj(dir.path(), &["archive", "add-login"]).assert().success();
 }
 
+// Regression: pins behaviour archive had before SPEC-081, so it carries no scenario ID. A later
+// change may need an earlier one's result, which validate's merge against `specs/` can't see.
+#[test]
+fn regression_a_batch_archives_a_change_that_builds_on_an_earlier_one() {
+    let dir = project();
+    put(
+        dir.path(),
+        "openspec/changes/a-move/specs/auth/spec.md",
+        "## REMOVED Requirements\n\n### Requirement: Login\n**Reason**: replaced\n**Migration**: use the new login\n",
+    );
+    put(
+        dir.path(),
+        "openspec/changes/a-move/tasks.md",
+        "# Tasks\n\n- [x] 1.1 Remove (AUTH-001)\n",
+    );
+    put(
+        dir.path(),
+        "openspec/changes/b-add/specs/auth/spec.md",
+        "## ADDED Requirements\n\n### Requirement: Login\nThe system SHALL log in by code.\n\n#### Scenario: AUTH-005 Login by code\n- **WHEN** a code is sent\n- **THEN** a session exists\n",
+    );
+    put(
+        dir.path(),
+        "openspec/changes/b-add/tasks.md",
+        "# Tasks\n\n- [x] 1.1 Login (AUTH-005)\n",
+    );
+    sj(dir.path(), &["archive", "a-move", "b-add"])
+        .assert()
+        .success();
+    let spec = std::fs::read_to_string(dir.path().join("openspec/specs/auth/spec.md")).unwrap();
+    assert!(
+        spec.contains("#### Scenario: AUTH-005 Login by code\n"),
+        "{spec}"
+    );
+    assert!(!spec.contains("AUTH-001"), "{spec}");
+}
+
 #[test]
 fn spec_033_all_done_archives_only_finished_changes() {
     let dir = project();

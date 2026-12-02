@@ -427,6 +427,74 @@ fn spec_044_a_modified_block_that_drops_a_scenario_is_still_refused() {
     );
 }
 
+#[test]
+fn spec_044_a_heading_that_is_not_a_scenario_does_not_stand_for_one() {
+    let login = "## MODIFIED Requirements\n\n### Requirement: Login\nThe system SHALL log in.\n\n\
+#### Scenario: AUTH-001 Valid login\n- **WHEN** a\n- **THEN** b\n\n";
+    let wrong_password = "#### Scenario: AUTH-002 Wrong password\n- **WHEN** c\n- **THEN** d\n\n";
+
+    let e = merge_err(&format!(
+        "{login}#### AUTH-002 was removed, see the proposal\nNo longer needed.\n"
+    ));
+    assert!(
+        e.contains("not present in the modified block: \"AUTH-002 Wrong password\""),
+        "{e}"
+    );
+
+    // Nor does a scenario stand for another heading: that one matches by its whole title.
+    for (title, scenario) in [
+        ("AUTH-009 Notes", "AUTH-009 Locked out"),
+        ("Notes", "AUTH-009 Notes"),
+    ] {
+        let notes = format!("#### {title}\nSee the runbook.\n\n");
+        let main = AUTH.replace(wrong_password, &format!("{wrong_password}{notes}"));
+        assert_ne!(main, AUTH);
+        let delta = format!(
+            "{login}{wrong_password}#### Scenario: {scenario}\n- **WHEN** e\n- **THEN** f\n"
+        );
+        let e = merge(Some(&main), &delta, "auth", "c").unwrap_err();
+        assert!(
+            e.to_string()
+                .contains(&format!("not present in the modified block: \"{title}\"")),
+            "{e}"
+        );
+        let delta = format!("{login}{wrong_password}{notes}");
+        merge(Some(&main), &delta, "auth", "c").unwrap();
+    }
+}
+
+#[test]
+fn spec_082_a_plain_heading_with_a_scenarios_title_is_not_its_copy() {
+    let e = merge_err(
+        "## MODIFIED Requirements\n\n### Requirement: Login\nThe system SHALL log in.\n\n\
+#### Scenario: AUTH-001 Valid login\n- **WHEN** a\n- **THEN** b\n\n\
+#### AUTH-002 Wrong password\n- **WHEN** c\n- **THEN** d\n",
+    );
+    assert!(
+        e.contains(
+            "current spec contains scenario(s) not present in the modified block: \"AUTH-002 Wrong password\""
+        ),
+        "{e}"
+    );
+
+    // Nor without an ID.
+    let delta = STAFF_DELTA.replace("Scenario: STAFF-057 Role", "Role");
+    let e = merge(Some(STAFF), &delta, "staff", "c").unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("not present in the modified block: \"Role change is recorded\""),
+        "{e}"
+    );
+
+    // A plain heading listed first doesn't take the copy of the scenario that shares its title.
+    let scenario = "#### Scenario: Role change is recorded\n";
+    let plain = "#### Role change is recorded\nSee the runbook.\n\n";
+    let main = STAFF.replace(scenario, &format!("{plain}{scenario}"));
+    assert_ne!(main, STAFF);
+    let delta = format!("{}\n{plain}", STAFF_DELTA.replace("STAFF-057 ", ""));
+    merge(Some(&main), &delta, "staff", "c").unwrap();
+}
+
 // ---------- matching MODIFIED scenarios by ID, else by name ----------
 
 /// Archive change `reword`, whose delta for `capability` is `delta`, over `main`; return the

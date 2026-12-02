@@ -23,7 +23,8 @@ classify it as unchanged.
 ### Requirement: The assumed marker is not part of a scenario's text
 The gate SHALL leave `[assumed]` out of a scenario's normalised text, so adding or dropping
 the marker alone SHALL classify the scenario as unchanged. `[keep]` SHALL stay part of the text,
-except that dropping it alone SHALL classify the scenario as unchanged (GATE-078).
+except that dropping it alone, or replacing it with `[assumed]`, SHALL classify the scenario as
+unchanged (GATE-078).
 
 #### Scenario: GATE-076 Dropping the assumed marker leaves a scenario unchanged
 - **WHEN** base has `#### Scenario: MYOS-003 [assumed] Feed lists items by SKU` and head has `#### Scenario: MYOS-003 Feed lists items by SKU` with the same steps

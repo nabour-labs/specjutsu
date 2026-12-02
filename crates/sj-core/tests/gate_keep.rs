@@ -278,3 +278,55 @@ fn gate_080_kept_scenario_archived_in_the_same_pull_request_fails_when_broken() 
         r.failures
     );
 }
+
+#[test]
+fn regression_an_archive_folder_on_main_with_a_non_ascii_name_is_not_new() {
+    let scenario = |title: &str| {
+        format!(
+            "### Requirement: Limits\nThe system SHALL hold limits.\n\n#### Scenario: {title}\n\
+             - **WHEN** a refund is requested\n- **THEN** the limit holds\n"
+        )
+    };
+    let repo = Repo::with_lib("pub fn add(a: i32, b: i32) -> i32 { a + b }\n");
+    repo.write(
+        "openspec/specs/pay/spec.md",
+        &format!(
+            "# pay Specification\n\n## Purpose\nPay.\n\n## Requirements\n\n{}",
+            scenario("PAY-011 Limits hold")
+        ),
+    );
+    // `ø` has no decomposed form, so git and every filesystem agree on its bytes.
+    repo.write(
+        "openspec/changes/archive/2026-01-01-grænse-ø/specs/pay/spec.md",
+        &format!(
+            "## ADDED Requirements\n\n{}",
+            scenario("PAY-011 [keep] Limits hold")
+        ),
+    );
+    repo.write(
+        "tests/pay.rs",
+        "#[test]\nfn pay_011_limits_hold() { assert_eq!(demo::add(2, 2), 4); }\n",
+    );
+    repo.commit("limits");
+    repo.branch("feature");
+    repo.write(
+        "src/lib.rs",
+        "pub fn add(a: i32, b: i32) -> i32 { b + a }\n",
+    );
+    repo.commit("edit");
+    let r = run(&Options {
+        root: repo.path().to_path_buf(),
+        spec_root: PathBuf::from("openspec"),
+        base: "main".into(),
+        allow_unverifiable: false,
+    })
+    .unwrap();
+    assert!(!r.changes.contains_key("PAY-011"), "{:?}", r.changes);
+    assert!(
+        r.failures
+            .iter()
+            .any(|f| f.starts_with("unspecified change")),
+        "{:?}",
+        r.failures
+    );
+}
