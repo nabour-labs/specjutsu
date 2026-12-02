@@ -3,7 +3,7 @@
 ## 1. Archive
 Files: crates/sj-core/src/authoring/archive.rs, crates/sj-core/src/authoring/blocks.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
 - [x] 1.1 Match MODIFIED scenarios by ID, else by name (SPEC-078, SPEC-079)
-- [ ] 1.2 Write ADDED and MODIFIED scenarios without the keep marker (SPEC-043, SPEC-080)
+- [x] 1.2 Write ADDED and MODIFIED scenarios without the keep marker (SPEC-043, SPEC-080)
 
 ## 2. Gate
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/spec.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
