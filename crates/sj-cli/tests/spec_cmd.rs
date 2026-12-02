@@ -726,15 +726,18 @@ fn spec_047_different_ids_on_a_copy_and_its_original_are_a_warning() {
         "STAFF-100 Role change is recorded",
         "STAFF-057 Role change is recorded",
     );
+    let warning = "warn    STAFF-057 Role change is recorded: specs/staff/spec.md has this scenario as STAFF-100; give the delta copy STAFF-100 (openspec/changes/audit-roles/specs/staff/spec.md:6)\n";
+    let error = "not present in the modified block: \"STAFF-100 Role change is recorded\" (openspec/changes/audit-roles/specs/staff/spec.md)\n";
     sj(dir.path(), &["validate", "audit-roles"])
         .assert()
         .code(1)
-        .stdout(predicate::str::contains(
-            "warn    STAFF-057 Role change is recorded: specs/staff/spec.md has this scenario as STAFF-100; give the delta copy STAFF-100 (openspec/changes/audit-roles/specs/staff/spec.md:6)\n",
-        ))
-        .stdout(predicate::str::contains(
-            "not present in the modified block: \"STAFF-100 Role change is recorded\" (openspec/changes/audit-roles/specs/staff/spec.md)\n",
-        ));
+        .stdout(predicate::str::contains(warning))
+        .stdout(predicate::str::contains(error));
+    sj(dir.path(), &["validate", "audit-roles", "--strict"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains(warning))
+        .stdout(predicate::str::contains(error));
 }
 
 /// The delta of `audit-roles` with `body` under `## RENAMED` / `## MODIFIED` sections.
