@@ -336,3 +336,11 @@ of `sj verify --json`.
 #### Scenario: LOOP-058 Confirming an assumed scenario needs no red run
 - **WHEN** a change's MODIFIED requirement copies `MYOS-003 [assumed] Feed lists items by SKU` as `MYOS-003 Feed lists items by SKU` with the same steps, and its test passes with no red record in the ledger
 - **THEN** `sj verify` prints neither `unproven MYOS-003` nor `assumed MYOS-003`
+
+### Requirement: sj verify reports what archive would refuse
+For each change it checks, `sj verify` SHALL run archive's merge against `specs/` without writing,
+and SHALL report a refusal as a problem of kind `archive`. Open tasks SHALL NOT count.
+
+#### Scenario: LOOP-059 Verify fails on a change archive would refuse
+- **WHEN** change `drop-login` has a MODIFIED `Login` without AUTH-002, which `specs/auth/spec.md` has, and `sj verify` runs
+- **THEN** it prints a line starting `archive drop-login` containing `not present in the modified block: "AUTH-002 Wrong password"`, exits 1, and changes no spec file
