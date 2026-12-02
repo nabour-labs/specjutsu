@@ -356,11 +356,18 @@ fn spec_043_a_keep_marker_in_a_modified_block_matches_the_unmarked_scenario() {
     assert!(
         merged
             .text
-            .contains("#### Scenario: AUTH-002 [keep] Wrong password\n"),
+            .contains("#### Scenario: AUTH-002 Wrong password\n"),
         "{}",
         merged.text
     );
+    assert!(!merged.text.contains("[keep]"), "{}", merged.text);
     assert_eq!(merged.modified, 1);
+
+    // A copy that differs only by the marker writes the current text: nothing is modified.
+    let same = delta.replace("**THEN** b2", "**THEN** b");
+    let merged = merge(Some(AUTH), &same, "auth", "c").unwrap();
+    assert_eq!(merged.text, AUTH);
+    assert_eq!(merged.modified, 0);
 
     // The other way round: the main spec has the marker, the delta drops it.
     let marked = AUTH.replace("AUTH-002 Wrong password", "AUTH-002 [keep] Wrong password");
@@ -373,6 +380,33 @@ fn spec_043_a_keep_marker_in_a_modified_block_matches_the_unmarked_scenario() {
         "{}",
         merged.text
     );
+}
+
+#[test]
+fn spec_080_an_added_keep_scenario_is_archived_without_its_marker() {
+    const DELTA: &str =
+        "## ADDED Requirements\n\n### Requirement: Refunds\nThe system SHALL refund.\n\n\
+#### Scenario: PAY-013 [keep] Refunds over $100 need approval\n- **WHEN** a\n- **THEN** b\n\n\
+```md\n#### Scenario: PAY-013 [keep] Refunds over $100 need approval\n```\n";
+    let main = AUTH
+        .replace("# auth", "# pay")
+        .replace("AUTH-", "PAY-")
+        .replace("PAY-003 Logout", "PAY-003 [keep] Logout");
+    let text = archive_over("pay", &main, DELTA, "PAY-013");
+    let written =
+        "#### Scenario: PAY-013 Refunds over $100 need approval\n- **WHEN** a\n- **THEN** b\n\n\
+```md\n#### Scenario: PAY-013 [keep] Refunds over $100 need approval\n```\n";
+    assert!(text.contains(written), "{text}");
+    // A requirement the delta doesn't touch keeps its marker.
+    assert!(
+        text.contains("#### Scenario: PAY-003 [keep] Logout\n"),
+        "{text}"
+    );
+
+    // Adding the same block again finds its stripped copy and changes nothing.
+    let again = merge(Some(&text), DELTA, "pay", "c").unwrap();
+    assert_eq!(again.text, text);
+    assert_eq!(again.added, 0);
 }
 
 #[test]
@@ -470,6 +504,18 @@ fn spec_044_one_copy_does_not_stand_for_two_originals() {
             "{e}"
         );
     }
+
+    // With a copy for each, an original without an ID doesn't take STAFF-057's copy, even when
+    // it is listed first.
+    let main = format!(
+        "{STAFF}\n#### Scenario: STAFF-057 Role change is recorded\n- **WHEN** a role is removed\n- **THEN** it is recorded\n"
+    );
+    let delta = format!(
+        "{STAFF_DELTA}\n#### Scenario: Role change is recorded\n- **WHEN** a role changes\n- **THEN** it is recorded\n"
+    );
+    let merged = merge(Some(&main), &delta, "staff", "c").unwrap();
+    let copies = merged.text.matches("Role change is recorded").count();
+    assert_eq!(copies, 2, "{}", merged.text);
 }
 
 // ---------- [assumed] markers ----------
