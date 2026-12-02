@@ -172,12 +172,23 @@ pub struct Scenario {
     pub late_for_all: Option<usize>,
 }
 
+/// Split a scenario title into its ID and name: `AUTH-002 Wrong password` →
+/// (`Some("AUTH-002")`, `Wrong password`). A title with no ID comes back whole.
+pub fn split_id(title: &str) -> (Option<&str>, &str) {
+    static ID: OnceLock<Regex> = OnceLock::new();
+    match re(&ID, r"^([A-Z][A-Z0-9]*-[0-9]+)(?:\s+(.*))?$").captures(title) {
+        Some(c) => (
+            Some(c.get(1).unwrap().as_str()),
+            c.get(2).map_or("", |m| m.as_str()),
+        ),
+        None => (None, title),
+    }
+}
+
 /// Scenario headings in `range`. A scenario's steps run to the next heading.
 pub fn scenarios_in(lines: &[&str], mask: &[bool], range: Range<usize>) -> Vec<Scenario> {
     static HEAD: OnceLock<Regex> = OnceLock::new();
-    static ID: OnceLock<Regex> = OnceLock::new();
     let head = re(&HEAD, r"^####\s+Scenario:\s*(.*?)\s*$");
-    let id_re = re(&ID, r"^([A-Z][A-Z0-9]*-[0-9]+)(?:\s+(.*))?$");
     let mut out: Vec<Scenario> = Vec::new();
     let mut current: Option<Scenario> = None;
     for i in range {
@@ -190,22 +201,12 @@ pub fn scenarios_in(lines: &[&str], mask: &[bool], range: Range<usize>) -> Vec<S
                 out.push(s);
             }
             if let Some(c) = head.captures(line) {
-                let title = c[1].to_string();
-                let (id, name) = match id_re.captures(&title) {
-                    Some(m) => (
-                        Some(m[1].to_string()),
-                        m.get(2).map_or(String::new(), |x| x.as_str().to_string()),
-                    ),
-                    None => (None, title),
-                };
-                let (marker, name) = match crate::spec::split_marker(&name) {
-                    (Some(m), rest) => (Some(m.to_string()), rest.to_string()),
-                    (None, _) => (None, name),
-                };
+                let (id, name) = split_id(c.get(1).unwrap().as_str());
+                let (marker, name) = crate::spec::split_marker(name);
                 current = Some(Scenario {
-                    id,
-                    name,
-                    marker,
+                    id: id.map(str::to_string),
+                    name: name.to_string(),
+                    marker: marker.map(str::to_string),
                     line: i + 1,
                     has_when: false,
                     has_then: false,
@@ -409,8 +410,9 @@ pub fn purpose(text: &str) -> Option<String> {
 }
 
 /// Names of the `####` scenario headers with a body in a block's raw text, without a
-/// `Scenario:` prefix (OpenSpec's MODIFIED guard compares these).
-pub fn scenario_names(raw: &str) -> Vec<String> {
+/// `Scenario:` prefix (OpenSpec's MODIFIED guard compares these), and whether each is a
+/// `#### Scenario:` heading, the only kind that defines a scenario.
+pub fn scenario_names(raw: &str) -> Vec<(String, bool)> {
     static H4: OnceLock<Regex> = OnceLock::new();
     static END: OnceLock<Regex> = OnceLock::new();
     let h4 = re(&H4, r"^####\s+(.*)$");
@@ -442,9 +444,29 @@ pub fn scenario_names(raw: &str) -> Vec<String> {
             .or_else(|| t.strip_prefix("scenario:"))
             .unwrap_or(t)
             .trim();
-        out.push(name.to_string());
+        out.push((name.to_string(), t.starts_with("Scenario:")));
     }
     out
+}
+
+/// `raw` with `[keep]` removed from its scenario headings, those in fenced code excepted.
+pub fn without_keep(raw: &str) -> String {
+    static R: OnceLock<Regex> = OnceLock::new();
+    let heading = re(
+        &R,
+        r"^(####\s+Scenario:\s*(?:[A-Z][A-Z0-9]*-[0-9]+\s+)?)\[keep\]\s+",
+    );
+    let lines: Vec<&str> = raw.split('\n').collect();
+    let mask = fence_mask(&lines);
+    let mut out: Vec<String> = Vec::new();
+    for (line, fenced) in lines.iter().zip(mask) {
+        out.push(if fenced {
+            line.to_string()
+        } else {
+            heading.replace(line, "$1").into_owned()
+        });
+    }
+    out.join("\n")
 }
 
 /// Scenario IDs named in a task's text, ranges like `IDS-001..007` expanded.

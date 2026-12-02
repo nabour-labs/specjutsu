@@ -34,8 +34,11 @@ sj spec archive <change>
 
 It merges the change's deltas into `<spec_root>/specs/` and moves the folder to
 `changes/archive/<date>-<change>/`. It refuses while `sj spec validate` fails or a task is
-open. Fix the cause rather than passing `--force`. If the project archives after merge
-instead, do this step on the default branch once the PR has merged.
+open. Fix the cause rather than passing `--force`. `sj spec validate` and `sj verify` already
+try the merge, so a refusal shows before the PR merges. Archive removes `[keep]` from the
+scenarios it writes; when the PR includes the archive, the gate still proves them as kept.
+If the project archives after merge instead, do this step on the default branch once the PR
+has merged.
 
 Run `sj spec validate` afterwards. The merged specs must be clean.
 
@@ -54,4 +57,4 @@ Run `sj spec validate` afterwards. The merged specs must be clean.
 If the user doesn't want a PR, offer the choices: merge locally, keep the branch for later,
 or discard it. Confirm before discarding anything, and never delete a branch with unmerged
 commits without a clear yes.
-<!-- specjutsu:generated 6bd135a329d142e1 -->
+<!-- specjutsu:generated e6dee962bbaadc5c -->

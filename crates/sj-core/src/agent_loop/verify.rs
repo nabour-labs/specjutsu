@@ -8,7 +8,7 @@ use serde::Serialize;
 use super::{
     classification, default_base, not_property, targets, why_unproven_against_base, Ledger,
 };
-use crate::authoring::{self, check};
+use crate::authoring::{self, archive, check};
 use crate::gate;
 use crate::git::Git;
 use crate::ledger;
@@ -18,7 +18,7 @@ use crate::run::{self, Outcome, Scope};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Problem {
     /// `untested`, `not-property`, `failing`, `build-failed`, `unproven`, `orphan`, `baseline-added`,
-    /// `uncovered`, `unknown`, `clarify` or `gate`.
+    /// `uncovered`, `unknown`, `clarify`, `archive` or `gate`.
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -204,6 +204,15 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                     rel(&c.dir.join(&q.file), root),
                     q.line
                 ),
+            ));
+        }
+        // LOOP-059: a merge archive would refuse. Unlike `sj spec validate`, a delta file with
+        // another error is tried too, as verify doesn't report format errors.
+        for p in archive::dry_run(&spec_root, c)? {
+            r.problems.push(problem(
+                "archive",
+                None,
+                format!("archive {}: {} ({})", c.name, p.message, rel(&p.file, root)),
             ));
         }
     }
