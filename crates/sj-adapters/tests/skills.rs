@@ -1121,62 +1121,121 @@ fn skill_027_sj_clarify_reads_no_scenario_tasks_for_hidden_decisions() {
 // spec: SKILL-028
 #[test]
 fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
-    let (_, text) = sj_adapters::claude::SKILLS
+    let (_, skill) = sj_adapters::claude::SKILLS
         .iter()
         .find(|(name, _)| *name == "sj-apply")
         .unwrap();
-    let start = text
-        .find("\n## Tasks with no scenario")
-        .expect("sj-apply has no `Tasks with no scenario` section");
-    let rest = &text[start + 1..];
-    let end = rest
-        .find("\n## ")
-        .expect("sj-apply has no section after tasks with no scenario");
-    // Phrases match across line breaks.
-    let section = rest[..end].split_whitespace().collect::<Vec<_>>().join(" ");
-    for want in [
-        "Always review a `(no-scenario: …)` task that edits source files, whatever its stated reason",
-        "the task line in place of scenario text",
-        "Review any other only if it changes behaviour or files other than its stated kind.",
-    ] {
-        assert!(section.contains(want), "section lacks {want}: {section}");
-    }
-
-    let (_, _, prompt) = sj_adapters::claude::REFERENCES
-        .iter()
-        .find(|(skill, file, _)| *skill == "sj-apply" && *file == "task-reviewer-prompt.md")
-        .unwrap();
-    // The text between two headings or list items of the prompt, on one line.
-    let between = |from: &str, to: &str| {
-        let start = prompt
-            .find(from)
-            .unwrap_or_else(|| panic!("the prompt lacks {from}"));
-        let rest = &prompt[start..];
-        let end = rest
-            .find(to)
-            .unwrap_or_else(|| panic!("the prompt lacks {to} after {from}"));
-        rest[..end].split_whitespace().collect::<Vec<_>>().join(" ")
+    let reference = |name: &str| {
+        let (_, _, text) = sj_adapters::claude::REFERENCES
+            .iter()
+            .find(|(skill, file, _)| *skill == "sj-apply" && *file == name)
+            .unwrap();
+        *text
     };
-    for (from, to, want) in [
+    // The text from `from` up to `to`, with line breaks collapsed; empty if either is missing.
+    let between = |text: &str, from: &str, to: &str| {
+        let rest = text.find(from).map_or("", |start| &text[start..]);
+        let part = rest.find(to).map_or("", |end| &rest[..end]);
+        part.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let mut missing = Vec::new();
+
+    let reviewer = reference("task-reviewer-prompt.md");
+    let re_review = reference("re-review-prompt.md");
+    let implementer = reference("implementer-prompt.md");
+    let placeholder = "<scenarios from sj next, or the task line if the task has none>";
+    for (text, from, to, wants) in [
         (
+            *skill,
+            "## Tasks with no scenario",
+            "## Final review",
+            &[
+                "Dispatch a `(no-scenario: …)` task without the test steps",
+                "Do it yourself only if it edits no source files.",
+                "Run it on its own, not in a `[P]` batch.",
+                "Always review a `(no-scenario: …)` task that edits source files, whatever its stated reason",
+                "the task line in place of scenario text",
+                "Review any other only if it changes behaviour or files other than its stated kind.",
+                "For a decision the code should keep that no scenario describes, stop: add the scenario with `sj-propose`, name it in the task in place of `(no-scenario: …)`, revert that code and redo the task from step 1.",
+            ][..],
+        ),
+        (
+            reviewer,
             "You are reviewing",
             "## Gather the evidence",
-            "If the task has no scenario, work from the task line instead",
+            &[
+                "If the task has no scenario, work from the task line instead",
+                placeholder,
+            ],
         ),
         (
+            reviewer,
+            "## Gather the evidence",
+            "## Check, in this order",
+            &["If the task has no scenario, read the change's `specs/` and `<spec_root>/specs/` for one that describes a decision before you report it."],
+        ),
+        (
+            reviewer,
             "1. **The test proves",
             "2. **Evidence",
-            "With no scenario, skip this step",
+            &["With no scenario, skip this step"],
         ),
         (
+            reviewer,
+            "2. **Evidence",
+            "3. **Scope",
+            &["With no scenario, a problem line the diff causes, such as `unspecified change`, is a finding."],
+        ),
+        (
+            reviewer,
             "3. **Scope",
             "4. **Principles",
-            "With no scenario, report any decision the diff makes that no scenario describes as a \
-             finding: which source wins, a default or fallback order, a branch on an environment \
-             variable or flag.",
+            &[
+                "Behaviour that neither a scenario nor the task line describes",
+                "With no scenario, report any decision the diff makes that no scenario describes as a finding: which source wins, a default or fallback order, a branch on an environment variable or flag.",
+            ],
+        ),
+        (
+            re_review,
+            "**Scenario text",
+            "**Earlier findings",
+            &[placeholder],
+        ),
+        (
+            re_review,
+            "2. Read the new diff",
+            "3. Don't reopen",
+            &[
+                "behaviour that neither a scenario nor the task line describes",
+                "With no scenario, also report a decision no scenario in the change's `specs/` or `<spec_root>/specs/` describes",
+            ],
+        ),
+        (
+            implementer,
+            "## A task with no scenario",
+            "## Rules",
+            &[
+                "The task line is your requirements.",
+                "Skip the test steps (2 and 3)",
+                "Put the task number in the commit message.",
+                "Don't make a decision no scenario describes (which source wins, a default or fallback order, a branch on an environment variable or flag): report `BLOCKED` and name it.",
+            ],
         ),
     ] {
-        let part = between(from, to);
-        assert!(part.contains(want), "prompt lacks {want}: {part}");
+        let part = between(text, from, to);
+        for want in wants {
+            if !part.contains(want) {
+                missing.push(format!("{from}: {want}"));
+            }
+        }
     }
+    assert!(
+        missing.is_empty(),
+        "missing:
+{}",
+        missing.join(
+            "
+"
+        )
+    );
 }
