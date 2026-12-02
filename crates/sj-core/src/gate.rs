@@ -1003,6 +1003,9 @@ pub struct Prepared {
     pub baseline: Baseline,
     /// Entries of the head baseline that the base baseline doesn't list.
     pub baseline_added: BTreeSet<BaselineEntry>,
+    /// IDs of `[keep]` scenarios at head, by the change's version of each (GATE-039), including
+    /// those a change archived since the merge base marks (GATE-079).
+    pub keep: BTreeSet<String>,
     /// IDs of FOR ALL scenarios at head, by the change's version of each (GATE-063).
     pub property: BTreeSet<String>,
 }
@@ -1065,13 +1068,27 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     } else {
         BTreeSet::new()
     };
+    let archived_keep = archived_keep(&head_spec_root, &base_root, &base_paths)?;
+    let head_specs = head_spec_root.join("specs");
     let mut head_fps = Vec::new();
     // Scenarios without an ID: new text fails, text already on base only counts (GATE-024/025).
     let mut unidentified = Vec::new();
     let mut unidentified_known = 0;
     for file in spec::discover_spec_files(&head_spec_root)? {
         let content = std::fs::read_to_string(&file)?;
-        head_fps.extend(spec::fingerprints(&content));
+        let mut fps = spec::fingerprints(&content);
+        // GATE-079: archiving took the marker off; an open change's copy is read as it is.
+        if file.starts_with(&head_specs) {
+            for f in &mut fps {
+                if let Some(a) = archived_keep
+                    .iter()
+                    .find(|a| a.id == f.id && drops_keep(a, f))
+                {
+                    *f = a.clone();
+                }
+            }
+        }
+        head_fps.extend(fps);
         for (s, text) in spec::scenario_texts(&file, &content) {
             if s.id.is_some() {
                 continue;
@@ -1103,6 +1120,16 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
             *c = Change::Unchanged;
         }
     }
+
+    // Judged by each ID's last copy, as `classify`.
+    let keep = head_fps
+        .iter()
+        .map(|f| (&f.id, f.keep))
+        .collect::<BTreeMap<_, _>>()
+        .into_iter()
+        .filter(|(_, keep)| *keep)
+        .map(|(id, _)| id.clone())
+        .collect();
 
     let scenarios = spec::load_scenarios(&head_spec_root)?;
     let scan = testscan::scan_project(root, config)?;
@@ -1158,6 +1185,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         exemptions,
         baseline,
         baseline_added,
+        keep,
         property,
     })
 }
@@ -1202,6 +1230,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         exemptions,
         baseline,
         baseline_added,
+        keep,
         property,
     } = prepare(root, &opts.spec_root, &config, &opts.base)?;
 
@@ -1210,8 +1239,6 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         .filter(|(_, c)| matches!(c, Change::Added | Change::Modified | Change::Implemented))
         .map(|(id, _)| id)
         .collect();
-    // GATE-039: keep scenarios at head.
-    let keep: BTreeSet<String> = spec::keep_ids(&root.join(&opts.spec_root))?;
     let refactor = exemptions.iter().any(|e| e.kind == "refactor");
     let skip_red = refactor || exemptions.iter().any(|e| e.kind == "spike");
     let touches_impl = changed_files.iter().any(|f| classifier.is_impl(f));
@@ -1504,6 +1531,33 @@ fn under_root(root: &str, name: &str) -> String {
         "" | "." => name.to_string(),
         r => format!("{r}/{name}"),
     }
+}
+
+/// The `[keep]` scenarios of the archived changes at head that the merge base, whose spec root is
+/// `base_root`, doesn't have (GATE-079).
+fn archived_keep(
+    head_spec_root: &Path,
+    base_root: &str,
+    base_paths: &[String],
+) -> Result<Vec<Fingerprint>> {
+    let archive = head_spec_root.join("changes/archive");
+    let mut out = Vec::new();
+    if !archive.is_dir() {
+        return Ok(out);
+    }
+    for entry in std::fs::read_dir(&archive)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let on_base = under_root(base_root, &format!("changes/archive/{name}/"));
+        if base_paths.iter().any(|p| p.starts_with(&on_base)) {
+            continue;
+        }
+        for file in crate::authoring::spec_files(&entry.path().join("specs"))? {
+            let fps = spec::fingerprints(&std::fs::read_to_string(&file)?);
+            out.extend(fps.into_iter().filter(|f| f.keep));
+        }
+    }
+    Ok(out)
 }
 
 /// Scenario IDs that already had a linked test at `rev`, read from git objects.
