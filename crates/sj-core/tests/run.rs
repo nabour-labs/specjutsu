@@ -162,3 +162,26 @@ fn run_009_not_a_cargo_project_is_an_error() {
         .unwrap();
     assert!(err.to_string().contains("no Cargo.toml"), "{err}");
 }
+
+#[test]
+fn run_018_failures_in_two_test_binaries_are_both_reported() {
+    let repo = Repo::with_lib("");
+    repo.write("tests/a.rs", "#[test]\nfn a_fails() { panic!(\"a\"); }\n");
+    repo.write("tests/z.rs", "#[test]\nfn z_fails() { panic!(\"z\"); }\n");
+    let run = run_tests(repo.path(), spec_root(), &Scope::All).unwrap();
+    assert!(!run.pass && !run.build_failed);
+    assert_eq!(names(&run), ["a_fails", "z_fails"]);
+    assert_eq!((run.passed, run.failed), (0, 2));
+}
+
+#[test]
+fn run_019_unmapped_failure_the_filter_matches_does_not_fail_a_scenario_run() {
+    let repo = fixture();
+    repo.write(
+        "tests/math.rs",
+        "#[test]\nfn foo_001_adds() {}\n\n#[test]\nfn xfoo_001_adds() { panic!(\"unrelated\"); }\n\n#[test]\nfn foo_002_subtracts() {}\n",
+    );
+    let run = run_tests(repo.path(), spec_root(), &Scope::Scenario("FOO-001".into())).unwrap();
+    assert!(run.pass);
+    assert_eq!(names(&run), ["foo_001_adds"]);
+}
