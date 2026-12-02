@@ -1066,3 +1066,30 @@ fn skill_025_sj_clarify_asks_whether_outside_contracts_are_confirmed() {
         "sj-clarify does not name `[assumed]`"
     );
 }
+
+// spec: SKILL-026
+#[test]
+fn skill_026_sj_propose_refuses_no_scenario_for_a_decision() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-propose")
+        .unwrap();
+    let start = text
+        .find("\n## 5. tasks.md")
+        .expect("sj-propose has no `5. tasks.md` section");
+    let rest = &text[start + 1..];
+    let end = rest
+        .find("\n## 6.")
+        .expect("sj-propose has no section after tasks.md");
+    // Phrases match across line breaks.
+    let section = rest[..end].split_whitespace().collect::<Vec<_>>().join(" ");
+    for want in [
+        "task that makes a decision is never `(no-scenario: …)`",
+        "which source wins",
+        "fallback order",
+        "environment variable or flag",
+        "the dev server prefers the export when both are set",
+    ] {
+        assert!(section.contains(want), "section lacks {want}: {section}");
+    }
+}
