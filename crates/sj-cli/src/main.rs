@@ -525,6 +525,14 @@ fn run() -> Result<ExitCode> {
                 println!("{}", report.summary);
                 for f in &report.failures {
                     println!("fail    {f}");
+                    if let Some(fix) = report.fixes.get(f) {
+                        if !fix.hint.is_empty() {
+                            println!("        fix: {}", fix.hint);
+                        }
+                        if !fix.allow.is_empty() {
+                            println!("        {}", fix.allow);
+                        }
+                    }
                 }
                 for w in &report.warnings {
                     println!("warn    {w}");

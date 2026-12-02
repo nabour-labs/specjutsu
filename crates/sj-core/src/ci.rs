@@ -209,28 +209,7 @@ pub const AUDIT_MARKER: &str = "<!-- specjutsu:audit -->";
 
 /// The one-line fix hint for an audit finding's kind.
 pub fn audit_hint(kind: &str) -> &'static str {
-    match kind {
-        "removed-test" => {
-            "restore the test, or allow the removal with a `Specjutsu-Allow:` trailer and a reason"
-        }
-        "skipped-test" => {
-            "remove the skip marker, or allow it with a `Specjutsu-Allow:` trailer and a reason"
-        }
-        "focused-test" => "remove .only; it stops every other test in the file from running",
-        "weakened-test" => "restore the assertions the test lost, or allow it with a reason",
-        "assertion-free-test" => "assert the behaviour the test exercises",
-        "rewritten-expectation" => {
-            "check the new expected value comes from the spec, not from the code's output"
-        }
-        "unknown-package" => {
-            "no such package on the registry; check the name before installing anything"
-        }
-        "new-package" => "first published recently; check it is the package you meant",
-        "allow without reason" => {
-            "add a reason after a dash: `Specjutsu-Allow: <kind> <target> — <reason>`"
-        }
-        _ => "",
-    }
+    crate::audit::hint(kind)
 }
 
 /// Render an audit result as a PR comment body of at most [`MAX_BYTES`] bytes.

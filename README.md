@@ -535,12 +535,27 @@ in Rust; `expect(` and `assert(` in JS/TS; `assert`, `pytest.raises` and
 assert_helpers = ["assert_snapshot", "expect_json"]
 ```
 
-When a finding is intended, allow it in a commit trailer with a reason. The audit
-then lists it as `allowed` instead of failing:
+Each failure is followed by how to fix it. For a removed, skipped or weakened test,
+the next line is a trailer you can paste:
+
+```text
+audit: fail — 1 problem
+fail    removed-test tests/test_export.py › test_legacy_export
+        fix: restore the test, or allow the removal with a `Specjutsu-Allow:` trailer and a reason
+        Specjutsu-Allow: removed-test tests/test_export.py › test_legacy_export — <reason>
+```
+
+When a finding is intended, for example a test deleted because its requirement was
+reversed, put that trailer in a commit message on the branch and replace `<reason>`.
+The audit then lists the finding as `allowed` instead of failing:
 
 ```text
 Specjutsu-Allow: removed-test tests/test_export.py › test_legacy_export — legacy export removed in #212
 ```
+
+A trailer that still says `<reason>`, or has no reason, fails as `allow without reason`.
+In `--json`, each finding carries `hint` and, where a trailer applies, `allow`; the
+gate's JSON has the same pair under `fixes`, keyed by the failure line.
 
 `--registry` is the only part that uses the network. Without it the audit makes
 no requests, and an unreachable registry only warns. `sj gate` runs the test
