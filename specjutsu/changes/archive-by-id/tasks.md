@@ -7,7 +7,7 @@ Files: crates/sj-core/src/authoring/archive.rs, crates/sj-core/src/authoring/blo
 
 ## 2. Gate
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/spec.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [ ] 2.1 Dropping the keep marker is unchanged (GATE-078)
+- [x] 2.1 Dropping the keep marker is unchanged (GATE-078)
 - [ ] 2.2 Read the keep marker from changes archived on the branch (GATE-079, GATE-080)
 
 ## 3. Dry run
