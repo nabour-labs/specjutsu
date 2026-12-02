@@ -22,6 +22,11 @@ Add a question for each outside contract the change relies on (an API, a file fo
 another team's service): ask whether it has been confirmed against a real sample. If not,
 mark the scenarios that depend on it `[assumed]`.
 
+Read each `(no-scenario: …)` task in the change for a hidden decision: which source wins, a
+default or fallback order, a branch on an environment variable or flag. Add a scenario for
+each one, name it in the task and remove the task's `(no-scenario: …)`. If the user hasn't
+made the decision, add a question for it.
+
 ## 2. Ask, one at a time
 
 For each question:
