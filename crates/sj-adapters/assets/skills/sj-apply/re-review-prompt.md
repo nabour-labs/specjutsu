@@ -11,7 +11,7 @@ implementer's account of what it changed.
 
 **Scenario text:**
 
-<scenarios from sj next>
+<scenarios from sj next, or the task line if the task has none>
 
 **Earlier findings, as the reviewer wrote them:**
 
@@ -29,7 +29,9 @@ sj verify <change>
 1. For each earlier finding, read the code it names and decide: `fixed` or `not fixed`,
    with one line of evidence (`file:line`, or the `sj verify` line).
 2. Read the new diff for new problems it introduces: a weaker assertion, a removed test,
-   behaviour no scenario describes, or a fix in the wrong place.
+   behaviour that neither a scenario nor the task line describes, or a fix in the wrong
+   place. With no scenario, also report a decision no scenario in the change's `specs/` or
+   `<spec_root>/specs/` describes, even if the task line asks for it.
 3. Don't reopen the parts of the task the earlier review accepted unless the new diff
    touches them.
 

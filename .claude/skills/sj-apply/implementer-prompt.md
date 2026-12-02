@@ -32,6 +32,14 @@ output below is your requirements. Use the scenario's values exactly as written.
 6. **Check yourself.** Read your own diff once: does every line serve the scenario? Remove
    what doesn't.
 
+## A task with no scenario
+
+For a `(no-scenario: …)` task, the steps above change. The task line is your requirements.
+Skip the test steps (2 and 3); in step 4 make the change and run the package's tests, with
+no `sj test <ID>`. Put the task number in the commit message. Don't make a decision no
+scenario describes (which source wins, a default or fallback order, a branch on an
+environment variable or flag): report `BLOCKED` and name it.
+
 ## Rules
 
 - Never run `sj task done`. The controller closes the task after review.
@@ -45,11 +53,12 @@ output below is your requirements. Use the scenario's values exactly as written.
 
 Reply with exactly one status line, then the details:
 
-- `DONE`: commits made, and the last `sj test <ID>` summary line.
+- `DONE`: commits made, and the last `sj test <ID>` summary line (with no scenario, the
+  package tests' summary line).
 - `DONE_WITH_CONCERNS`: as DONE, plus each concern (a doubt about correctness, scope, or
   something you noticed but didn't change).
 - `NEEDS_CONTEXT`: the specific question, and what you checked before asking.
 - `BLOCKED`: what stops you, what you tried, and what would unblock it.
 
 Keep the report short. The reviewer reads the code, not your report.
-<!-- specjutsu:generated 501396123afbde23 -->
+<!-- specjutsu:generated d56c032ab02b2098 -->
