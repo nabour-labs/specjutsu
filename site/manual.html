@@ -596,7 +596,7 @@ Specjutsu-Exempt: chore — bump dependencies</pre>
       </div>
       <div class="cmd">
         <h3>sj test [scope]</h3>
-        <p>Run every suite and print failures only. A green run is one line; each failure shows its scenario IDs and the first 20 lines of output. A compile error is <code>build failed</code>, never an empty run. Records the run in the ledger.</p>
+        <p>Run every suite and print failures only. A green run is one line; each failure shows its scenario IDs and the first 20 lines of output. Cargo suites run with <code>--no-fail-fast</code>, so a failing test binary doesn't hide failures in later ones. A compile error is <code>build failed</code>, never an empty run. Records the run in the ledger.</p>
         <dl>
           <dt>scope</dt><dd>A scenario ID (<code>AUTH-003</code>), a package (<code>apps/api</code>) or one suite (<code>apps/app:playwright</code>). Omit to run everything.</dd>
           <dt>--no-ledger</dt><dd>Don't record this run.</dd>
