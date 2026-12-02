@@ -135,6 +135,26 @@ pub fn classification<'a>(
     (prep.mb != head).then_some(&prep.changes)
 }
 
+/// The classification and the gate's trace report, as [`classify_against_base`] returns them.
+pub type Classified = (
+    Option<BTreeMap<String, crate::gate::Change>>,
+    Option<crate::trace::Report>,
+);
+
+/// Each scenario's change against the merge-base with the default branch (never `--base`), as
+/// the gate sees it, `None` without one or when the merge-base is HEAD (LOOP-036); and the
+/// gate's trace report, `None` without a default branch. Shared by `sj task done` and the
+/// pre-edit hook (ADAPT-048).
+pub fn classify_against_base(root: &Path, spec_root: &Path) -> Result<Classified> {
+    let Some(base) = default_base(root, None) else {
+        return Ok((None, None));
+    };
+    let config = crate::config::load(root)?;
+    let rel = spec_root.strip_prefix(root).unwrap_or(spec_root);
+    let prep = crate::gate::prepare(root, rel, &config, &base)?;
+    Ok((classification(root, &prep).cloned(), Some(prep.report)))
+}
+
 /// `not-property` lines for `id` when it is a FOR ALL scenario whose tests are all example
 /// tests and is in the gate's scope: added, modified or implemented in `changes`, or any
 /// scenario without a classification (GATE-063). Shared by `sj verify` (LOOP-038) and

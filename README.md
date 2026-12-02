@@ -1401,8 +1401,12 @@ valid. The hooks call `sj` from `PATH`:
   `NotebookEdit`. It always allows tests, specs, docs and other non-source
   files. For a source file, in `guided` and `strict` modes, it blocks the edit
   until each scenario of the active task has a red run in the ledger:
-  `write a failing test for AUTH-005 first (sj test AUTH-005)`. In `advisory`
-  mode it only warns. If the hook itself fails, it warns and allows the edit,
+  `write a failing test for AUTH-005 first (sj test AUTH-005)`. Like `sj verify`
+  and `sj task done`, it asks only for scenarios that can have one: a `[keep]`
+  scenario, or one the gate classifies as unchanged or implemented against the
+  merge-base with the default branch (such as a `## MODIFIED` copy whose text
+  didn't change), needs no red run. Without a merge-base, every other scenario
+  needs one. In `advisory` mode it only warns. If the hook itself fails, it warns and allows the edit,
   so it never blocks work. CI's gate is the backstop for edits it can't see,
   such as shell redirects.
 
