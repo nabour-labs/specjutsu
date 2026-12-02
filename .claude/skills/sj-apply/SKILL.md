@@ -9,8 +9,8 @@ The ledger proves the order: a failing `sj test` run before a passing one on dif
 code, checked again by CI on the base branch. It can't prove the test is any good, or that
 the code does only what the scenario says. That's for the reviewer.
 
-You are the controller: hand out tasks, judge the reviews and close tasks. Don't write the
-code.
+You are the controller. Don't write the code; hand out tasks, judge the reviews and close
+tasks. Keep your context for that.
 
 ## The loop, one task at a time
 
@@ -21,17 +21,17 @@ sj next <change>
 git rev-parse HEAD  # BASE: the commit before this task
 ```
 
-Its output is the task brief: the task, its scenarios, the files changed so far, the
-principles file and the test commands. Don't add the change folder, earlier tasks' history
+Its output is the task brief: the task, its scenarios' full text, the files changed so far,
+principles file and test commands. Don't add the change folder, earlier tasks' history
 or your own summary.
 
 ### 2. Dispatch the implementer
 
 Start a new subagent with `implementer-prompt.md`, `writing-good-tests.md`, the `sj next`
 output, and only the interfaces or decisions from earlier tasks it can't see in the code.
-It records red with `sj test <ID>`, makes it pass, refactors, and commits
-`test(<ID>): red` and `feat(<ID>): green`. A `**FOR ALL**` scenario needs a property test:
-`proptest` (Rust), `Hypothesis` (Python) or `fast-check` (TS/JS); without
+It writes the failing test, records red with `sj test <ID>`, makes it pass, refactors, and
+commits `test(<ID>): red` and `feat(<ID>): green`. A `**FOR ALL**` scenario needs
+a property test: `proptest` (Rust), `Hypothesis` (Python) or `fast-check` (TS/JS); without
 one the gate fails it as `not-property`. It reports one status:
 
 - `DONE`: go to review.
@@ -72,16 +72,17 @@ the next round; don't drop it quietly.
 
 ### 5. Close the task
 
-Only after `APPROVED`, a judgment, check the evidence yourself, then close the task:
+Only after `APPROVED` (if reviewed), check the evidence yourself: `APPROVED` is a judgment,
+`sj verify` is the evidence.
 
 ```bash
-sj verify <change>   # no problem line for its scenarios, or with none, from its diff
-                     # (such as `unspecified change`)
+# no problem line for its scenarios, or with none, from its diff (like `unspecified change`)
+sj verify <change>
 sj task done <change> <task-number>
 ```
 
-The implementer never runs `sj task done`. In strict mode it refuses until each scenario is proven, and
-names what's missing. Don't edit the checkbox by hand.
+The implementer never runs `sj task done`. In strict mode it refuses until each scenario is
+proven, and names what's missing. Don't edit the checkbox by hand.
 
 ## Parallel tasks
 
@@ -109,31 +110,31 @@ the task from step 1.
 
 When every task is done, start a fresh subagent with `sj-review` over the change
 (`git diff <base>...HEAD`). Send its blocking and should-fix findings to an implementer
-and a fresh re-reviewer, as in the fix loop. Tell the user any
-finding you won't fix, and why. Then continue with `sj-verify`.
+and a fresh re-reviewer, as in the fix loop; there is no task to close. Put to the
+user any finding you won't fix, and why. Then continue with `sj-verify`.
 
 ## Rationalizations
 
 | Thought | Reality |
 | --- | --- |
-| "The task is small, skip the reviewer." | Small tasks hide the test that asserts nothing. Review it. |
-| "I watched the implementer, I can review it." | You saw its reasoning; the reviewer must not. |
-| "The ledger says proven, so it's right." | The ledger proves order, not that the test checks the THEN. |
-| "The implementer says all tests pass." | A report is not evidence. The reviewer runs `sj verify`. |
-| "One more round will fix it." | After 3 rounds the disagreement is the user's to settle. |
+| "The task is small, skip the reviewer." | Small tasks hide tests that assert nothing. Review it. |
+| "I watched the work, I can review it." | You saw its reasoning; the reviewer must not. |
+| "The ledger says proven, so it's right." | It proves order, not that the test checks the THEN. |
+| "The implementer says tests pass." | A report is not evidence. The reviewer runs `sj verify`. |
+| "One more round will fix it." | After 3 rounds the user settles it. |
 
 ## Red flags
 
 Stop and go back to the loop if:
 
-- You're writing implementation code yourself.
-- You're about to run `sj task done` without an `APPROVED` from a fresh reviewer, except
-  as in Tasks with no scenario.
-- A reviewer prompt you wrote contains the implementer's summary or "don't flag".
+- You're writing implementation code.
+- You're about to run `sj task done` without a fresh reviewer's `APPROVED`, except as
+  in Tasks with no scenario.
+- Your reviewer prompt contains the implementer's summary or "don't flag".
 - You're on round 4 of a fix loop.
 - A test you didn't touch fails. Use `sj-debug`.
-- The scenario turns out wrong, incomplete or missing. Fix the spec first with
+- The scenario is wrong, incomplete or missing. Fix the spec first with
   `sj-propose`; don't implement behaviour no scenario describes.
-- Code that needs no scenario (a refactor, a build script) needs an exemption line in the
-  proposal. Ask the user before adding one.
-<!-- specjutsu:generated ce8927270868f801 -->
+- Code with no scenario (a refactor, a build script) needs an exemption line in the
+  proposal. Ask the user first.
+<!-- specjutsu:generated 5176438e6b922190 -->

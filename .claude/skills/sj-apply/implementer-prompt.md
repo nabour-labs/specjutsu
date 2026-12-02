@@ -37,8 +37,9 @@ output below is your requirements. Use the scenario's values exactly as written.
 For a `(no-scenario: …)` task, the steps above change. The task line is your requirements.
 Skip the test steps (2 and 3); in step 4 make the change and run the package's tests, with
 no `sj test <ID>`. Put the task number in the commit message. Don't make a decision no
-scenario describes (which source wins, a default or fallback order, a branch on an
-environment variable or flag): report `BLOCKED` and name it.
+scenario in the change's `specs/` or `<spec_root>/specs/` describes (which source wins, a
+default or fallback order, a branch on an environment variable or flag): report `BLOCKED`
+and name it.
 
 ## Rules
 
@@ -61,4 +62,4 @@ Reply with exactly one status line, then the details:
 - `BLOCKED`: what stops you, what you tried, and what would unblock it.
 
 Keep the report short. The reviewer reads the code, not your report.
-<!-- specjutsu:generated d56c032ab02b2098 -->
+<!-- specjutsu:generated 58f2b5c2fe8cafea -->

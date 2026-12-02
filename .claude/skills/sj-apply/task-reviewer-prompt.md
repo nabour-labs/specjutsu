@@ -47,8 +47,9 @@ report it.
 3. **Scope.** Every changed line is needed by the scenario or task line. Behaviour that
    neither a scenario nor the task line describes, speculative options, and edits to
    unrelated files are findings. With no scenario, report any decision the diff makes that
-   no scenario describes as a finding: which source wins, a default or fallback order, a
-   branch on an environment variable or flag. Report it even if the task line asks for it.
+   no scenario describes as a blocking finding: which source wins, a default or fallback
+   order, a branch on an environment variable or flag. Report it even if the task line asks
+   for it.
 4. **Principles.** Each principle holds for this diff, or the deviation is recorded under
    `## Principles` in the change's design.md with a reason.
 5. **Correctness.** Error paths, edge values from the scenario or task line, resource cleanup,
@@ -68,4 +69,4 @@ blocking | should-fix | nit   path/to/file.rs:42   what is wrong   the fix
 - `APPROVED` only if there are none; nits may remain.
 - If you couldn't check something from the evidence (for example, the code on `<BASE>`),
   say so in a line starting `cannot verify:`. Don't approve around it.
-<!-- specjutsu:generated e40089bea82a259d -->
+<!-- specjutsu:generated b3cef48268ddaf30 -->
