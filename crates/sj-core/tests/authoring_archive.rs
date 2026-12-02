@@ -407,6 +407,13 @@ fn spec_080_an_added_keep_scenario_is_archived_without_its_marker() {
     let again = merge(Some(&text), DELTA, "pay", "c").unwrap();
     assert_eq!(again.text, text);
     assert_eq!(again.added, 0);
+
+    // So does one an older archive wrote with its marker.
+    let marked = text.replacen("PAY-013 Refunds", "PAY-013 [keep] Refunds", 1);
+    assert_ne!(marked, text);
+    let again = merge(Some(&marked), DELTA, "pay", "c").unwrap();
+    assert_eq!(again.text, marked);
+    assert_eq!(again.added, 0);
 }
 
 #[test]

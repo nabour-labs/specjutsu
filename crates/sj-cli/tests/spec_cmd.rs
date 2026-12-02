@@ -247,6 +247,68 @@ fn spec_006_a_task_without_a_scenario_id_is_reported() {
         ));
 }
 
+/// `auth` with AUTH-001 and AUTH-002 under `Login`, and a change `drop-login` whose MODIFIED
+/// `name` has only AUTH-001.
+fn drops_a_scenario(name: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    put(
+        dir.path(),
+        "openspec/specs/auth/spec.md",
+        "# auth Specification\n\n## Purpose\nSign users in with a password.\n\n## Requirements\n\n### Requirement: Login\nThe system SHALL log in.\n\n\
+         #### Scenario: AUTH-001 Valid login\n- **WHEN** a\n- **THEN** b\n\n\
+         #### Scenario: AUTH-002 Wrong password\n- **WHEN** c\n- **THEN** d\n",
+    );
+    put(
+        dir.path(),
+        "openspec/changes/drop-login/specs/auth/spec.md",
+        &format!(
+            "## MODIFIED Requirements\n\n### Requirement: {name}\nThe system SHALL log in.\n\n#### Scenario: AUTH-001 Valid login\n- **WHEN** a\n- **THEN** b2\n"
+        ),
+    );
+    put(
+        dir.path(),
+        "openspec/changes/drop-login/tasks.md",
+        "# Tasks\n\n- [ ] 1.1 Login (AUTH-001)\n",
+    );
+    dir
+}
+
+#[test]
+fn spec_081_a_merge_that_archive_would_refuse_fails_validate() {
+    let dir = drops_a_scenario("Login");
+    let before = snapshot(dir.path());
+    for args in [&["validate"][..], &["validate", "drop-login"]] {
+        sj(dir.path(), args).assert().code(1).stdout(
+            "validate: 1 error, 0 warnings\n\
+             fail    auth: MODIFIED failed for header \"### Requirement: Login\" - current spec contains scenario(s) not present in the modified block: \"AUTH-002 Wrong password\" (openspec/changes/drop-login/specs/auth/spec.md)\n",
+        );
+    }
+    assert_eq!(snapshot(dir.path()), before);
+}
+
+// Regression: edges of SPEC-081 that base already passed, so they carry no scenario ID.
+#[test]
+fn regression_a_delta_with_another_error_is_reported_once() {
+    let dir = drops_a_scenario("Login flow");
+    sj(dir.path(), &["validate", "drop-login"])
+        .assert()
+        .code(1)
+        .stdout(
+            "validate: 1 error, 0 warnings\n\
+             fail    MODIFIED requirement not found: Login flow (openspec/changes/drop-login/specs/auth/spec.md:3)\n",
+        );
+}
+
+#[test]
+fn regression_another_changes_refused_merge_is_out_of_scope() {
+    let dir = drops_a_scenario("Login");
+    with_change(dir.path(), "- **THEN** it is replaced\n");
+    sj(dir.path(), &["validate", "add-refresh"])
+        .assert()
+        .success()
+        .stdout("validate: ok\n");
+}
+
 // ---------- check ----------
 
 #[test]
@@ -628,16 +690,15 @@ fn spec_047_different_ids_on_a_copy_and_its_original_are_a_warning() {
         "STAFF-100 Role change is recorded",
         "STAFF-057 Role change is recorded",
     );
-    let warning = "validate: 0 errors, 1 warning\n\
-         warn    STAFF-057 Role change is recorded: specs/staff/spec.md has this scenario as STAFF-100; give the delta copy STAFF-100 (openspec/changes/audit-roles/specs/staff/spec.md:6)\n";
     sj(dir.path(), &["validate", "audit-roles"])
         .assert()
-        .code(0)
-        .stdout(warning);
-    sj(dir.path(), &["validate", "audit-roles", "--strict"])
-        .assert()
         .code(1)
-        .stdout(warning);
+        .stdout(predicate::str::contains(
+            "warn    STAFF-057 Role change is recorded: specs/staff/spec.md has this scenario as STAFF-100; give the delta copy STAFF-100 (openspec/changes/audit-roles/specs/staff/spec.md:6)\n",
+        ))
+        .stdout(predicate::str::contains(
+            "not present in the modified block: \"STAFF-100 Role change is recorded\" (openspec/changes/audit-roles/specs/staff/spec.md)\n",
+        ));
 }
 
 /// The delta of `audit-roles` with `body` under `## RENAMED` / `## MODIFIED` sections.
@@ -673,7 +734,8 @@ fn regression_no_different_id_warning_when_the_block_already_uses_the_originals_
         .stdout("validate: ok\n");
 }
 
-// Regression: SPEC-047 through a RENAMED requirement, which matches by its old name.
+// Regression: SPEC-047 through a RENAMED requirement, which matches by its old name. Archive
+// would drop the original here too, so validate exits 1.
 #[test]
 fn regression_a_renamed_requirement_gets_the_different_id_warning() {
     let dir = project();
@@ -693,9 +755,12 @@ fn regression_a_renamed_requirement_gets_the_different_id_warning() {
     );
     sj(dir.path(), &["validate", "audit-roles"])
         .assert()
-        .code(0)
+        .code(1)
         .stdout(predicate::str::contains(
             "warn    STAFF-057 Role change is recorded: specs/staff/spec.md has this scenario as STAFF-100; give the delta copy STAFF-100 (openspec/changes/audit-roles/specs/staff/spec.md:10)\n",
+        ))
+        .stdout(predicate::str::contains(
+            "not present in the modified block: \"STAFF-100 Role change is recorded\"",
         ));
 }
 
