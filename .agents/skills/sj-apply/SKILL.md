@@ -97,8 +97,10 @@ fix loop, and you close each task yourself. Run one batch at a time.
 
 ## Tasks with no scenario
 
-A `(no-scenario: docs)` task has nothing to prove red. Do it, or dispatch it, without the
-test steps. Review it only if it changes behaviour or files other than its stated kind.
+Do or dispatch a `(no-scenario: docs)` task without the test steps. Always review a
+`(no-scenario: …)` task that edits source files, whatever its stated reason: give the
+reviewer the task line in place of scenario text. Review any other only if it changes
+behaviour or files other than its stated kind.
 
 ## Final review
 
@@ -130,4 +132,4 @@ Stop and go back to the loop if you notice any of these:
   implement behaviour no scenario describes.
 - Code that needs no scenario (a refactor, a build script) needs an exemption line in the
   proposal. Ask the user before adding one.
-<!-- specjutsu:generated 23280722ee6b3b33 -->
+<!-- specjutsu:generated 5013493003f07003 -->

@@ -97,8 +97,10 @@ fix loop, and you close each task yourself. Run one batch at a time.
 
 ## Tasks with no scenario
 
-A `(no-scenario: docs)` task has nothing to prove red. Do it, or dispatch it, without the
-test steps. Review it only if it changes behaviour or files other than its stated kind.
+Do or dispatch a `(no-scenario: docs)` task without the test steps. Always review a
+`(no-scenario: …)` task that edits source files, whatever its stated reason: give the
+reviewer the task line in place of scenario text. Review any other only if it changes
+behaviour or files other than its stated kind.
 
 ## Final review
 
