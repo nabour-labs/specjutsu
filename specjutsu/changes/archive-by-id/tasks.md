@@ -12,11 +12,16 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/spec.rs, crates/sj-core/te
 
 ## 3. Dry run
 Files: crates/sj-core/src/authoring/*.rs, crates/sj-core/src/agent_loop/verify.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [ ] 3.1 Validate reports what archive would refuse (SPEC-081, SPEC-047)
-- [ ] 3.2 Verify reports what archive would refuse (LOOP-059)
-- [ ] 3.3 Copied scenarios of the edited requirements still pass (SPEC-044..046, SPEC-076, SPEC-077, GATE-076, GATE-077)
+- [x] 3.1 Validate reports what archive would refuse (SPEC-081, SPEC-047)
+- [x] 3.2 Verify reports what archive would refuse (LOOP-059)
+- [x] 3.3 Copied scenarios of the edited requirements still pass (SPEC-044..046, SPEC-076, SPEC-077, GATE-076, GATE-077)
 
 ## 4. Docs
 Files: README.md, CHANGELOG.md, site/manual.html, skills/**, .claude/skills/**, .agents/skills/**, crates/sj-adapters/assets/**
-- [ ] 4.1 README, manual and changelog: archive matching, keep markers, the new errors (no-scenario: docs)
-- [ ] 4.2 sj-propose: keep every scenario ID; sj-finish: what archive does to keep (no-scenario: docs)
+- [x] 4.1 README, manual and changelog: archive matching, keep markers, the new errors (no-scenario: docs)
+- [x] 4.2 sj-propose: keep every scenario ID; sj-finish: what archive does to keep (no-scenario: docs)
+
+## 5. Review fixes
+Files: crates/sj-core/src/authoring/*.rs, crates/sj-core/src/gate.rs, crates/sj-core/src/git.rs, crates/sj-core/src/agent_loop/verify.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**, README.md, CHANGELOG.md, site/manual.html
+- [x] 5.1 Final review findings (SPEC-044, SPEC-082, GATE-078, GATE-079)
+- [x] 5.2 Copied scenarios of the archive requirement still pass (SPEC-008..011)
