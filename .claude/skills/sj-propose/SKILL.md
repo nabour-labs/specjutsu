@@ -5,7 +5,7 @@ description: Use when a direction is agreed and needs to become a change — a p
 
 # Turn a direction into a change
 
-Everything lands in one change folder, and it is checked by `sj` before you hand it back.
+Everything lands in one change folder, checked by `sj` before you hand it back.
 
 ## 1. Scaffold
 
@@ -13,8 +13,8 @@ Everything lands in one change folder, and it is checked by `sj` before you hand
 sj spec new <change-name>      # kebab-case, e.g. add-oauth-login
 ```
 
-It prints `next <PREFIX>-<NNN>` for every prefix in use. Use those numbers for new scenarios
-and never reuse an ID. To revise an existing open change, skip this step and edit its files.
+It prints `next <PREFIX>-<NNN>` for every prefix in use. Use those for new scenarios
+and never reuse an ID. To revise an open change, skip this step and edit its files.
 
 ## 2. proposal.md
 
@@ -22,8 +22,8 @@ and never reuse an ID. To revise an existing open change, skip this step and edi
 - **What Changes:** one bullet per change. Mark breaking ones **BREAKING**.
 - **Capabilities:** the new and modified capability folders.
 - **Impact:** code, APIs and dependencies touched.
-- **Exemptions:** a change with no behaviour to test (pure refactor, docs, config) says so on
-  its own line: `Exempt: refactor — <reason>`. Kinds are refactor, docs, config, chore and spike.
+- **Exemptions:** a change with no behaviour to test says so on its own line:
+  `Exempt: refactor — <reason>`. Kinds are refactor, docs, config, chore and spike.
 
 ## 3. Delta specs
 
@@ -32,14 +32,14 @@ One file per capability: `changes/<change>/specs/<capability>/spec.md`, using on
 - `## ADDED Requirements`
 - `## MODIFIED Requirements`: copy the whole current requirement, then edit it. Keep every
   scenario name it had. Copy scenarios whose behaviour doesn't change word for word: an
-  unchanged scenario needs only a passing test. When you have to reword one whose behaviour
+  unchanged scenario needs only a passing test. When you must reword one whose behaviour
   stays the same, mark it `[keep]` (`#### Scenario: SEL-001 [keep] …`): its test must pass
-  on base and head, so it needs no red run. Leave `[keep]` off the scenarios that really
-  change; those must fail first.
+  on base and head, so it needs no red run. Leave `[keep]` off scenarios that really change;
+  those must fail first.
 - `## REMOVED Requirements`: each with `**Reason**` and `**Migration**`.
 - `## RENAMED Requirements`: `FROM:` and `TO:` lines.
 
-Each requirement is `### Requirement: <name>`, then a sentence using SHALL or MUST, then at
+Each requirement is `### Requirement: <name>`, a sentence using SHALL or MUST, then at
 least one scenario:
 
 ```markdown
@@ -51,8 +51,8 @@ least one scenario:
 A good scenario is one observable behaviour that one test can prove, with concrete values,
 not "works correctly". Write questions you can't answer as `[NEEDS CLARIFICATION: …]`.
 
-When a behaviour must hold for every input, not just one example, put a FOR ALL step before
-WHEN. Its tests must then include a property test:
+When a behaviour must hold for every input, put a FOR ALL step before WHEN. Its tests must
+include a property test:
 
 ```markdown
 #### Scenario: PAY-020 Refund never exceeds the charge
@@ -76,7 +76,7 @@ make it `[keep]` until then.
 ## 4. design.md
 
 Context, Goals / Non-Goals, Decisions (each with the alternative you rejected), and
-Risks / Trade-offs. Keep it to what a reviewer needs to judge the approach.
+Risks / Trade-offs. Keep it to what a reviewer needs.
 
 **Principles:** if `<spec_root>/principles.md` exists, check the design against each
 principle. Record every deviation under `## Principles` in design.md: which principle, what
@@ -96,16 +96,19 @@ Files: src/auth/**, tests/auth/**
 
 - Every task names the scenario IDs it proves (ranges like `AUTH-005..007` work), or says
   `(no-scenario: <reason>)`.
+- A task that makes a decision is never `(no-scenario: …)`: which source wins, a fallback
+  order, an environment variable or flag. Give it a scenario, e.g. `the dev server prefers
+  the export when both are set`. Plain docs, manifests and pure moves need none.
 - Every added or modified scenario is named by some task.
-- Give each group a `Files:` line of comma-separated globs naming the files its tasks may
-  touch. The change folder and the tasks' linked tests are always in scope. `sj watch`
-  prints `⚠ out of scope` for an edit outside them, and `sj next` shows the line to the agent.
-- Mark `[P]` on tasks that can run in parallel with their neighbours.
-  `sj next --parallel` confirms that their tests don't share files.
+- Give each group a `Files:` line of comma-separated globs its tasks may touch. The change
+  folder and the tasks' linked tests are always in scope. `sj watch` prints
+  `⚠ out of scope` for other edits, and `sj next` shows the line to the agent.
+- Mark `[P]` on tasks that can run in parallel with neighbours.
+  `sj next --parallel` confirms their tests don't share files.
 - Order tasks so each one builds on finished work.
 
-Delegate: once the scenarios are written, drafting tasks.md from them is mechanical and fine
-for a cheaper model or subagent.
+Delegate: once the scenarios are written, drafting tasks.md is fine for a cheaper model or
+subagent.
 
 ## 6. Check it
 
@@ -114,28 +117,27 @@ sj spec validate <change>      # format, IDs, WHEN/THEN, SHALL, delta structure,
 sj spec check <change>         # uncovered scenarios, unknown IDs, open questions
 ```
 
-Fix everything they report. Both must be clean before you hand the change back, except
+Fix everything they report. Both must be clean before you hand it back, except
 `clarify` lines, which go to `sj-clarify` with the user. Then show the user the proposal and
 the scenario list (`sj status <change>`), not the whole folder.
 
 ## From existing tests
 
-When a project has tests but no scenarios for them, draft the scenarios from the tests
-instead of writing them from scratch.
+When a project has tests without scenarios, draft them from the tests.
 
 ```bash
 sj spec infer <paths> [--capability <name>]          # dry run: the drafts and counts
 sj spec infer <paths> [--capability <name>] --write  # writes changes/infer-<capability>/
 ```
 
-- Run it without `--write` first. Narrow the paths to one area a reviewer can judge.
+- Run without `--write` first. Narrow the paths to one area a reviewer can judge.
 - `--write` creates `changes/infer-<capability>/` (or `--change <name>`) and adds a
   `spec:` comment above each test.
 - For each scenario, open the test at the file and line its marker names. Replace both
   `[NEEDS CLARIFICATION: …]` markers with a concrete WHEN and THEN that the test proves,
-  using the test's own values. Rename the heading or merge requirements if the drafted
-  names are weak.
+  using the test's own values. Rename headings or merge requirements if the drafted names
+  are weak.
 - Run `sj spec check <change>` until no `clarify` lines remain, then go on as for any
-  change. These markers are answered from the test, not with sj-clarify. The scenarios
+  change. Answer them from the test, not with sj-clarify. The scenarios
   are `[keep]`, so their tests must pass on base and head: don't change the test bodies.
-<!-- specjutsu:generated 1b742741d109e678 -->
+<!-- specjutsu:generated 07ecec98d6162935 -->
