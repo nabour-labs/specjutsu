@@ -110,8 +110,9 @@ pub struct Detailed {
 /// Most build-error lines kept from cargo's stderr.
 pub const BUILD_ERROR_CAP: usize = 40;
 
-/// Build with `cargo test --no-run <cargo_args>`, then run `cargo test <cargo_args> -- <filters>`.
-/// A failed build is reported as such instead of as an empty run.
+/// Build with `cargo test --no-run <cargo_args>`, then run
+/// `cargo test --no-fail-fast <cargo_args> -- <filters>`, so a failing test binary doesn't stop
+/// the ones after it. A failed build is reported as such instead of as an empty run.
 pub fn cargo_test_detailed(dir: &Path, cargo_args: &[&str], filters: &[&str]) -> Result<Detailed> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let build = Command::new(&cargo)
@@ -130,7 +131,7 @@ pub fn cargo_test_detailed(dir: &Path, cargo_args: &[&str], filters: &[&str]) ->
         });
     }
     let out = Command::new(&cargo)
-        .args(["test", "--color", "never"])
+        .args(["test", "--no-fail-fast", "--color", "never"])
         .args(cargo_args)
         .arg("--")
         .args(filters)

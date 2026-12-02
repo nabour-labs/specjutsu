@@ -1158,7 +1158,8 @@ written, and listed after `principles.md`'s, each under its file name.
 
 `sj test` runs every suite in `specjutsu.toml` (or `cargo test` when there is
 none) and prints one summary line when everything passes. When something fails, it lists each failing test with its scenario IDs
-and the first 20 lines of its output. A compile error is reported as
+and the first 20 lines of its output. Cargo suites run with `--no-fail-fast`, so a failing
+test binary doesn't hide failures in later ones. A compile error is reported as
 `build failed` with the compiler's error lines, never as an empty run. Exit
 codes match the gate: 0 pass, 1 fail, 2 error. Pass `--json` for tools.
 
