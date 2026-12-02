@@ -448,6 +448,26 @@ pub fn scenario_names(raw: &str) -> Vec<String> {
     out
 }
 
+/// `raw` with `[keep]` removed from its scenario headings, those in fenced code excepted.
+pub fn without_keep(raw: &str) -> String {
+    static R: OnceLock<Regex> = OnceLock::new();
+    let heading = re(
+        &R,
+        r"^(####\s+Scenario:\s*(?:[A-Z][A-Z0-9]*-[0-9]+\s+)?)\[keep\]\s+",
+    );
+    let lines: Vec<&str> = raw.split('\n').collect();
+    let mask = fence_mask(&lines);
+    let mut out: Vec<String> = Vec::new();
+    for (line, fenced) in lines.iter().zip(mask) {
+        out.push(if fenced {
+            line.to_string()
+        } else {
+            heading.replace(line, "$1").into_owned()
+        });
+    }
+    out.join("\n")
+}
+
 /// Scenario IDs named in a task's text, ranges like `IDS-001..007` expanded.
 pub fn task_ids(text: &str) -> Vec<String> {
     static R: OnceLock<Regex> = OnceLock::new();

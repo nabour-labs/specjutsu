@@ -175,6 +175,14 @@ fn dropped(current: &str, incoming: &str) -> Vec<String> {
     missing.map(|(title, _)| title).collect()
 }
 
+/// A delta's block as archive writes it: without `[keep]` (SPEC-043, SPEC-080).
+fn written(b: &Block) -> Block {
+    Block {
+        raw: blocks::without_keep(&b.raw),
+        ..b.clone()
+    }
+}
+
 /// Apply one delta file to its target spec (`None` for a new capability).
 pub fn merge(target: Option<&str>, delta: &str, capability: &str, change: &str) -> Result<Merged> {
     let delta = blocks::normalize(delta);
@@ -345,7 +353,7 @@ pub fn merge(target: Option<&str>, delta: &str, capability: &str, change: &str) 
             );
         };
         // A scenario carried in with or without `[keep]` (SPEC-043) or `[assumed]` (SPEC-077)
-        // is the same scenario; the change's copy is what gets written.
+        // is the same scenario; the change's copy is what gets written, without `[keep]`.
         let missing: Vec<String> = dropped(&cur.raw, &b.raw)
             .into_iter()
             .map(|n| format!("\"{n}\""))
@@ -358,15 +366,18 @@ pub fn merge(target: Option<&str>, delta: &str, capability: &str, change: &str) 
                 missing.join(", ")
             );
         }
-        if cur.raw.trim() != b.raw.trim() {
+        let written = written(b);
+        if cur.raw.trim() != written.raw.trim() {
             m.modified += 1;
         }
-        current.insert(b.name.clone(), b.clone());
+        current.insert(b.name.clone(), written);
     }
     let mut appended: Vec<Block> = Vec::new();
     for b in &plan.added {
+        let written = written(b);
         if let Some(existing) = current.get(&b.name) {
-            if existing.raw.trim() == b.raw.trim() {
+            // Already there: as it would be written, or with the delta's markers (older archives).
+            if [written.raw.trim(), b.raw.trim()].contains(&existing.raw.trim()) {
                 continue;
             }
             bail!(
@@ -381,8 +392,8 @@ pub fn merge(target: Option<&str>, delta: &str, capability: &str, change: &str) 
                 b.name
             );
         }
-        current.insert(b.name.clone(), b.clone());
-        appended.push(b.clone());
+        current.insert(b.name.clone(), written.clone());
+        appended.push(written);
         m.added += 1;
     }
 
