@@ -326,6 +326,11 @@ The system SHALL reject tokens older than 24 hours.
 - <span class="c-k">**FOR ALL**</span> charges and refund requests
 - <span class="c-k">**WHEN**</span> a refund is issued
 - <span class="c-k">**THEN**</span> the refunded total is at most the charge</pre>
+      <p id="assumed">A scenario that depends on an outside system's contract (an API, an export format, another team's service) that nobody has checked against a real sample is marked <code>[assumed]</code> after its ID, in place of <code>[keep]</code>; a heading carries at most one marker, and any other bracketed word is an error.</p>
+<pre class="code"><span class="c-k">#### Scenario:</span> <span class="c-s">MYOS-003</span> [assumed] Feed lists items by SKU
+- <span class="c-k">**WHEN**</span> the MyOS export is imported
+- <span class="c-k">**THEN**</span> each row becomes an item keyed by its SKU</pre>
+      <p><code>sj verify</code> prints <code>warn    assumed MYOS-003 (contract not confirmed against a real sample)</code> for every assumed scenario in <code>specs/</code> and open changes, sorted by ID, before the <code>verify:</code> line. It is a warning: verify still prints <code>verify: ok</code>. <code>sj status</code> adds an <code>assumed: &lt;N&gt; (&lt;ID&gt;, …)</code> line. To confirm one, record a real sample as a fixture, test the scenario against it, then copy its requirement under <code>## MODIFIED Requirements</code> without <code>[assumed]</code>, name and steps unchanged. The gate and verify leave the marker out of a scenario's text, so this needs no red run: the test only has to pass.</p>
       <p>Existing specs don't need editing by hand. <code>sj ids --write</code> adds IDs to every scenario without one, changing only the headings. Prefixes come from the capability folder (<code>user-auth</code> → <code>USERAUTH</code>) unless you map them under <code>[ids.prefixes]</code>, and a delta copy in an open change gets the same ID as its spec. <code>sj ids --write staff</code> limits the write to one capability.</p>
 
       <h3>Tests point at scenarios</h3>
@@ -682,7 +687,7 @@ total  3  1500  54000  97%  ~13125 tokens saved</pre>
       </div>
       <div class="cmd">
         <h3>sj spec archive &lt;change&gt;…</h3>
-        <p>Merge the deltas into <code>specs/</code> (same bytes as <code>openspec archive</code>) and move the change to <code>changes/archive/YYYY-MM-DD-&lt;change&gt;/</code>. Several names archive together, in name order: if any one is refused, nothing is written and every problem is listed. Two changes that modify, remove or rename the same requirement are refused.</p>
+        <p>Merge the deltas into <code>specs/</code> (same bytes as <code>openspec archive</code>; an ADDED scenario keeps its <code>[assumed]</code> marker, and a MODIFIED copy without it removes it) and move the change to <code>changes/archive/YYYY-MM-DD-&lt;change&gt;/</code>. Several names archive together, in name order: if any one is refused, nothing is written and every problem is listed. Two changes that modify, remove or rename the same requirement are refused.</p>
         <dl><dt>--all-done</dt><dd>Archive every open change with at least one task and all of them done; <code>nothing to archive</code> when there are none.</dd><dt>--force</dt><dd>Archive despite validation errors and open tasks. Conflicts between changes are refused anyway.</dd></dl>
       </div>
       <div class="cmd" id="cmd-spec-infer">
@@ -695,7 +700,7 @@ total  3  1500  54000  97%  ~13125 tokens saved</pre>
       <h3>Agent loop</h3>
       <div class="cmd">
         <h3>sj status [change]</h3>
-        <p>At most five lines per open change: tasks done, scenarios by evidence (proven, green-unproven, red, untested), and the next task.</p>
+        <p>At most five lines per open change: tasks done, scenarios by evidence (proven, green-unproven, red, untested), and the next task. When any scenario is <a href="#assumed"><code>[assumed]</code></a>, one project-wide line <code>assumed: &lt;N&gt; (&lt;ID&gt;, …)</code> follows the change blocks, even with no open changes; <code>--json</code> is unchanged.</p>
       </div>
       <div class="cmd">
         <h3>sj view</h3>
@@ -733,7 +738,7 @@ Files: src/auth/**, tests/auth/**
       </div>
       <div class="cmd">
         <h3>sj verify [change]</h3>
-        <p>The local check before a PR: the change's scenario tests, unproven scenarios, FOR ALL scenarios with only example tests (<code>not-property &lt;ID&gt; &lt;test&gt;</code>, as in the gate; a red-then-green example test doesn't prove them), orphans, <code>sj spec check</code> problems, and the gate's rules against the merge-base, without red-on-base. The gate's <a href="#baseline">baseline</a> rules apply too: orphans the base's baseline lists aren't problems, and entries the branch adds without a <code>config</code> exemption are <code>baseline-added &lt;entry&gt;</code> problems.</p>
+        <p>The local check before a PR: the change's scenario tests, unproven scenarios, FOR ALL scenarios with only example tests (<code>not-property &lt;ID&gt; &lt;test&gt;</code>, as in the gate; a red-then-green example test doesn't prove them), orphans, <code>sj spec check</code> problems, and the gate's rules against the merge-base, without red-on-base. It prints a <code>warn    assumed &lt;ID&gt; (contract not confirmed against a real sample)</code> line for each <a href="#assumed"><code>[assumed]</code></a> scenario before <code>verify: ok</code>; warnings don't fail it, and <code>--json</code> lists them under <code>assumed</code>. The gate's <a href="#baseline">baseline</a> rules apply too: orphans the base's baseline lists aren't problems, and entries the branch adds without a <code>config</code> exemption are <code>baseline-added &lt;entry&gt;</code> problems.</p>
         <p>Scenarios are classified against the merge-base as the gate does, and only added and modified ones need a red run. Unchanged scenarios, such as one copied without edits into a MODIFIED requirement, and implemented ones need only a passing latest run; their tests still run and a failure is still reported. A scenario reworded in a MODIFIED requirement counts as modified; when its behaviour stays the same, mark it <code>[keep]</code> so it needs a test that passes on base and head instead of a red run. An implemented scenario with no red-before-green in the ledger doesn't count as covering a source change, so a change that only adds its test and edits source gets <code>unspecified change</code>. On the default branch itself (the merge-base is HEAD), every scenario needs a red run.</p>
         <dl><dt>--base &lt;ref&gt;</dt><dd>Base to compare against.</dd></dl>
       </div>

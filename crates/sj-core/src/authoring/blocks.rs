@@ -163,7 +163,7 @@ pub fn blocks_in(lines: &[&str], mask: &[bool], range: Range<usize>) -> Vec<Bloc
 pub struct Scenario {
     pub id: Option<String>,
     pub name: String,
-    /// The `[word]` between the ID and the name, if any (`keep` is the only valid one).
+    /// The `[word]` between the ID and the name, if any (`keep` and `assumed` are the valid ones).
     pub marker: Option<String>,
     pub line: usize,
     pub has_when: bool,

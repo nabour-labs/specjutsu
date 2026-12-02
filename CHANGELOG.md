@@ -6,6 +6,16 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Scenario headings accept an `[assumed]` marker after the ID, next to `[keep]`, for
+  behaviour that rests on an outside system's contract nobody has checked against a real
+  sample. `sj verify` prints `warn    assumed <ID> (contract not confirmed against a real
+  sample)` for each one before the `verify:` line (still `verify: ok`; `--json` has an
+  `assumed` array), `sj status` prints an `assumed: <N> (<ID>, …)` line, and `sj spec
+  show --json` reports `"assumed"`. The gate and verify leave the marker out of a
+  scenario's text, so confirming a contract (copy it into a MODIFIED requirement without
+  the marker) needs no red run. `sj spec archive` keeps or drops the marker accordingly.
+
 ### Fixed
 - The pre-edit hook (`sj hook claude pre-edit`, `sj hook check-edit` and the other
   agents' hooks) no longer blocks source edits for a scenario the gate classifies as

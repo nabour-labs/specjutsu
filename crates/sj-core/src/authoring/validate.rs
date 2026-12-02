@@ -285,7 +285,11 @@ fn check_block(
                 }
             }
         }
-        if let Some(m) = s.marker.as_deref().filter(|m| *m != crate::spec::KEEP) {
+        if let Some(m) = s
+            .marker
+            .as_deref()
+            .filter(|m| ![crate::spec::KEEP, crate::spec::ASSUMED].contains(m))
+        {
             r.err(format!("unknown scenario marker [{m}]"), file, s.line);
         }
         if !s.has_when {
