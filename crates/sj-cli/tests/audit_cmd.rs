@@ -440,3 +440,83 @@ fn audit_021_a_pytest_test_still_ends_at_the_next_top_level_def() {
     assert!(!out.contains("test_b"), "{out}");
     assert_eq!(code, Some(1));
 }
+
+// AUDIT-022..026 from specjutsu/changes/audit-fix-hints: failing findings say how to fix them.
+
+/// A repository whose change deletes `it("adds tax")` from `src/cart.test.ts`.
+fn removed_adds_tax() -> Fixture {
+    let f = Fixture::new(&[("src/cart.test.ts", CART_TEST)]);
+    f.write(
+        "src/cart.test.ts",
+        &CART_TEST.replace(
+            "it(\"adds tax\", () => {\n  expect(total([100])).toBe(108)\n})\n\n",
+            "",
+        ),
+    );
+    f.commit("drop the failing test");
+    f
+}
+
+#[test]
+fn audit_022_a_removed_test_shows_its_fix_and_a_trailer_to_paste() {
+    let (code, out) = removed_adds_tax().audit(&[]);
+    let want = "fail    removed-test src/cart.test.ts › adds tax\n\
+        \x20       fix: restore the test, or allow the removal with a `Specjutsu-Allow:` trailer and a reason\n\
+        \x20       Specjutsu-Allow: removed-test src/cart.test.ts › adds tax — <reason>\n";
+    assert!(out.contains(want), "{out}");
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_023_a_focused_test_shows_its_fix_but_no_trailer() {
+    let cart =
+        "describe(\"cart\", () => {\n  it(\"works\", () => {\n    expect(1).toBe(1)\n  })\n})\n";
+    let f = Fixture::new(&[("src/cart.test.ts", cart)]);
+    f.write(
+        "src/cart.test.ts",
+        &cart.replacen("describe(\"cart\"", "describe.only(\"cart\"", 1),
+    );
+    f.commit("focus");
+
+    let (code, out) = f.audit(&[]);
+    let want = "fail    focused-test src/cart.test.ts › cart\n\
+        \x20       fix: remove .only; it stops every other test in the file from running\n";
+    assert!(out.contains(want), "{out}");
+    assert!(!out.contains("Specjutsu-Allow:"), "{out}");
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_024_audit_json_carries_the_hint_and_trailer() {
+    let (code, out) = removed_adds_tax().audit(&["--json"]);
+    let v: serde_json::Value = serde_json::from_str(&out).expect(&out);
+    let f = v["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["kind"] == "removed-test")
+        .expect(&out);
+    assert_eq!(
+        f["allow"], "Specjutsu-Allow: removed-test src/cart.test.ts › adds tax — <reason>",
+        "{out}"
+    );
+    assert!(!f["hint"].as_str().unwrap_or("").is_empty(), "{out}");
+    assert_eq!(code, Some(1), "{out}");
+}
+
+#[test]
+fn audit_026_pasting_the_suggested_trailer_unchanged_does_not_allow_the_removal() {
+    let export = "def test_legacy_export():\n    assert export_v1() == b\"\"\n\ndef test_export():\n    assert export() == b\"\"\n";
+    let kept = "def test_export():\n    assert export() == b\"\"\n";
+    let f = Fixture::new(&[("tests/test_export.py", export)]);
+    f.write("tests/test_export.py", kept);
+    f.commit("remove legacy export\n\nSpecjutsu-Allow: removed-test tests/test_export.py › test_legacy_export — <reason>");
+
+    let (code, out) = f.audit(&[]);
+    assert!(out.contains("allow without reason"), "{out}");
+    assert!(
+        out.contains("fail    removed-test tests/test_export.py › test_legacy_export"),
+        "{out}"
+    );
+    assert_eq!(code, Some(1), "{out}");
+}

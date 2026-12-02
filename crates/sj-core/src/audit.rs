@@ -33,17 +33,75 @@ pub struct Finding {
     /// The reason from a `Specjutsu-Allow:` trailer, for allowed findings.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub reason: String,
+    /// One line on how to fix the finding (AUDIT-022).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub hint: String,
+    /// The `Specjutsu-Allow:` trailer that would allow it, for kinds a reason can excuse.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub allow: String,
+}
+
+/// The `<reason>` placeholder in a suggested trailer; a trailer that still holds it has no
+/// reason (AUDIT-026).
+pub const REASON_PLACEHOLDER: &str = "<reason>";
+
+/// Finding kinds a `Specjutsu-Allow:` trailer with a reason may legitimately excuse.
+const ALLOWABLE: [&str; 3] = ["removed-test", "skipped-test", "weakened-test"];
+
+/// The one-line fix hint for an audit finding's kind.
+pub fn hint(kind: &str) -> &'static str {
+    match kind {
+        "removed-test" => {
+            "restore the test, or allow the removal with a `Specjutsu-Allow:` trailer and a reason"
+        }
+        "skipped-test" => {
+            "remove the skip marker, or allow it with a `Specjutsu-Allow:` trailer and a reason"
+        }
+        "focused-test" => "remove .only; it stops every other test in the file from running",
+        "weakened-test" => "restore the assertions the test lost, or allow it with a reason",
+        "assertion-free-test" => "assert the behaviour the test exercises",
+        "rewritten-expectation" => {
+            "check the new expected value comes from the spec, not from the code's output"
+        }
+        "unknown-package" => {
+            "no such package on the registry; check the name before installing anything"
+        }
+        "new-package" => "first published recently; check it is the package you meant",
+        "allow without reason" => {
+            "add a reason after a dash: `Specjutsu-Allow: <kind> <target> — <reason>`"
+        }
+        _ => "",
+    }
 }
 
 impl Finding {
     pub(crate) fn new(kind: &str, target: String, detail: String, severity: Severity) -> Self {
+        let allow = if ALLOWABLE.contains(&kind) {
+            format!("Specjutsu-Allow: {kind} {target} — {REASON_PLACEHOLDER}")
+        } else {
+            String::new()
+        };
         Finding {
             kind: kind.to_string(),
             target,
             detail,
             severity,
             reason: String::new(),
+            hint: hint(kind).to_string(),
+            allow,
         }
+    }
+
+    /// The indented `fix:` and trailer lines printed under a failing finding (AUDIT-022).
+    pub fn fix_lines(&self) -> String {
+        let mut out = String::new();
+        if !self.hint.is_empty() {
+            out.push_str(&format!("        fix: {}\n", self.hint));
+        }
+        if !self.allow.is_empty() {
+            out.push_str(&format!("        {}\n", self.allow));
+        }
+        out
     }
 
     /// `<kind> <target><detail>`, as printed after the severity column.
@@ -103,6 +161,9 @@ impl AuditReport {
                 Severity::Allowed => "allowed",
             };
             out.push_str(&format!("{col} {}\n", f.line()));
+            if f.severity == Severity::Fail {
+                out.push_str(&f.fix_lines());
+            }
         }
         out
     }
@@ -424,7 +485,7 @@ pub fn parse_allows(text: &str) -> Vec<Allow> {
 /// Mark findings named by an allow as allowed; an allow without a reason is a failure.
 pub fn apply_allows(findings: &mut Vec<Finding>, allows: &[Allow]) {
     for a in allows {
-        if a.reason.is_empty() {
+        if a.reason.is_empty() || a.reason == REASON_PLACEHOLDER {
             findings.push(Finding::new(
                 "allow without reason",
                 format!("{} {}", a.kind, a.target),

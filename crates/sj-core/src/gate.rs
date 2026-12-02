@@ -337,12 +337,23 @@ pub struct GateReport {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub info: Vec<String>,
     pub exemptions: Vec<String>,
+    /// How to fix each audit failure, keyed by its line in `failures` (AUDIT-025).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub fixes: BTreeMap<String, Fix>,
     pub proven: Vec<Proven>,
     /// Every scenario whose classification is not `unchanged`, with its kind.
     pub changes: BTreeMap<String, Change>,
     /// One row per added, modified or implemented scenario, for `--format markdown`.
     #[serde(skip)]
     pub rows: Vec<Row>,
+}
+
+/// The fix for one audit failure in the gate.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Fix {
+    pub hint: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub allow: String,
 }
 
 /// A changed scenario's evidence: `untested`, the first failure kind of its tests (e.g.
@@ -1436,7 +1447,18 @@ pub fn merge_audit(gate: &mut GateReport, audit: &crate::audit::AuditReport) {
     let before = gate.failures.len();
     for f in &audit.findings {
         match f.severity {
-            Severity::Fail => gate.failures.push(f.line()),
+            Severity::Fail => {
+                gate.failures.push(f.line());
+                if !f.hint.is_empty() || !f.allow.is_empty() {
+                    gate.fixes.insert(
+                        f.line(),
+                        Fix {
+                            hint: f.hint.clone(),
+                            allow: f.allow.clone(),
+                        },
+                    );
+                }
+            }
             Severity::Warn => gate.warnings.push(f.line()),
             Severity::Allowed => gate.exemptions.push(format!("allowed {}", f.line())),
         }
