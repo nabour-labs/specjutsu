@@ -1025,3 +1025,44 @@ fn skill_023_sj_propose_shows_a_files_line_under_a_task_group() {
         assert!(section.contains(want), "section lacks {want}: {section}");
     }
 }
+
+// spec: SKILL-024
+#[test]
+fn skill_024_sj_propose_explains_the_assumed_marker() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-propose")
+        .unwrap();
+    assert!(
+        text.lines().any(|l| {
+            l.strip_prefix("#### Scenario: ")
+                .and_then(|rest| rest.split_once(' '))
+                .is_some_and(|(_, after_id)| after_id.starts_with("[assumed] "))
+        }),
+        "sj-propose shows no `#### Scenario:` heading with `[assumed]` after the ID"
+    );
+    for want in ["fixture", "real sample", "sj verify"] {
+        assert!(text.contains(want), "sj-propose lacks {want}");
+    }
+}
+
+// spec: SKILL-025
+#[test]
+fn skill_025_sj_clarify_asks_whether_outside_contracts_are_confirmed() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-clarify")
+        .unwrap();
+    assert!(
+        text.contains("outside contract"),
+        "sj-clarify does not mention outside contracts"
+    );
+    assert!(
+        text.contains("ask whether it has been confirmed"),
+        "sj-clarify does not ask whether each outside contract is confirmed"
+    );
+    assert!(
+        text.contains("`[assumed]`"),
+        "sj-clarify does not name `[assumed]`"
+    );
+}

@@ -743,7 +743,7 @@ wrote 2 IDs to 1 file
   a requirement the same change renames by its old name. It works
   the other way too: a `specs/` scenario without an ID takes the ID its copy in an
   open change's MODIFIED requirement already has, matched by capability,
-  requirement and scenario name, ignoring IDs and `[keep]`. A requirement the same
+  requirement and scenario name, ignoring IDs, `[keep]` and `[assumed]`. A requirement the same
   change renames (`## RENAMED Requirements`) matches by its old name. The original
   gets a new number instead, with a `note:` line, when another scenario already
   uses that ID or when copies in two open changes disagree:
@@ -870,7 +870,7 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   - A MODIFIED, REMOVED or RENAMED name that the current spec doesn't have.
   - A task that names no scenario ID. Mark tasks that cover none with
     `(no-scenario: <reason>)`, for example docs.
-  - A scenario marker other than `[keep]`.
+  - A scenario marker other than `[keep]` or `[assumed]`.
   - A `FOR ALL` step after the WHEN step: `PAY-021 FOR ALL step must come before
     WHEN (<file>:<line>)`.
   - A [`Files:` line](#watching-the-agent) with no globs (`Files line has no
@@ -939,6 +939,40 @@ change breaks it. The PR comment lists kept scenarios under **Kept behaviour**.
 Expected and Unchanged Behaviour sections and a `Kind: bug` line, which makes
 `sj spec check` ask for both kinds of scenario. The `sj-debug` skill writes
 bug fixes this way.
+
+### Assumed contracts
+
+Some behaviour depends on an outside system's contract: an API, an export format,
+another team's service. A scenario can pass its tests while the contract it describes
+was only guessed. Mark such a scenario `[assumed]` after the ID, in place of `[keep]`
+(a heading carries at most one marker) until the contract is checked against a real
+sample:
+
+```markdown
+#### Scenario: MYOS-003 [assumed] Feed lists items by SKU
+- **WHEN** the MyOS export is imported
+- **THEN** each row becomes an item keyed by its SKU
+```
+
+`sj verify` prints `warn    assumed MYOS-003 (contract not confirmed against a real
+sample)` for every assumed scenario in `specs/` and open changes (an open change's copy
+wins), sorted by ID, in every mode. It is a warning, not a problem: verify still prints
+`verify: ok`. `sj status` adds one `assumed: <N> (<ID>, …)` line, `sj verify --json`
+lists the IDs under `assumed`, and `sj spec show --json` reports `"assumed": true` per
+scenario.
+
+To confirm one, record a real sample as a fixture and test the scenario against it.
+Then copy its requirement under `## MODIFIED Requirements` without `[assumed]`, with
+the name and steps unchanged. The gate and verify leave the marker out of a scenario's
+text, so adding or dropping it alone keeps the scenario unchanged and needs no red run:
+the test only has to pass. `sj spec archive` keeps the marker of an ADDED scenario in
+`specs/`, and a MODIFIED copy without it removes the marker. The `sj-propose` skill says
+when to mark a scenario and how to confirm it, and `sj-clarify` asks whether each outside
+contract is confirmed.
+
+A heading carries one marker, so a scenario that is already `[keep]` can't also be
+`[assumed]`: swapping the markers counts as a modification and asks for a red run. Leave
+such scenarios as they are, or write the assumption into a new scenario.
 
 ### Property scenarios
 
@@ -1149,6 +1183,10 @@ takes `--json`, except `sj task done`.
   **proven** means red-before-green in the ledger with a passing latest run.
   **green-unproven** passed but was never seen failing. **red** means the latest
   run failed. **untested** means nothing is recorded.
+
+  After the change blocks, one project-wide line `assumed: <N> (<ID>, …)` lists the
+  scenarios marked [`[assumed]`](#assumed-contracts), also with no open changes or with
+  `sj status <change>`. `sj status --json` is unchanged.
 - **`sj next [<change>]`** prints the first open task, the full WHEN/THEN text
   of each scenario it names, the files changed since the merge-base,
   `<spec_root>/principles.md` when there is one, and a `sj test <ID>` command
@@ -1185,7 +1223,9 @@ takes `--json`, except `sj task done`.
   orphans the base's baseline lists aren't problems, and entries the branch adds
   without a `config` exemption are `baseline-added <entry>` problems. Red-on-base
   stays in CI. It prints `verify: ok` or one line per problem, and exits 1 when
-  there are any.
+  there are any. Before that line it prints a `warn    assumed <ID> (contract not
+  confirmed against a real sample)` line for each [`[assumed]`](#assumed-contracts)
+  scenario; warnings don't change the result, and `--json` lists them under `assumed`.
 
   Both `sj verify` and `sj task done` classify each scenario against the
   merge-base the way the gate does, and need a red run only for **added** and

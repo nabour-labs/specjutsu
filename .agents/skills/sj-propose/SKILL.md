@@ -31,7 +31,11 @@ One file per capability: `changes/<change>/specs/<capability>/spec.md`, using on
 
 - `## ADDED Requirements`
 - `## MODIFIED Requirements`: copy the whole current requirement, then edit it. Keep every
-  scenario name it had.
+  scenario name it had. Copy scenarios whose behaviour doesn't change word for word: an
+  unchanged scenario needs only a passing test. When you have to reword one whose behaviour
+  stays the same, mark it `[keep]` (`#### Scenario: SEL-001 [keep] …`): its test must pass
+  on base and head, so it needs no red run. Leave `[keep]` off the scenarios that really
+  change; those must fail first.
 - `## REMOVED Requirements`: each with `**Reason**` and `**Migration**`.
 - `## RENAMED Requirements`: `FROM:` and `TO:` lines.
 
@@ -56,6 +60,18 @@ WHEN. Its tests must then include a property test:
 - **WHEN** a refund is issued
 - **THEN** the refunded total is at most the charge
 ```
+
+When a behaviour relies on an outside contract (an API, a file format) not yet checked
+against a real sample, mark the scenario `[assumed]`:
+
+```markdown
+#### Scenario: PAY-021 [assumed] Refunds arrive as JSON
+```
+
+`sj verify` warns on each but still passes. To confirm one, test it against a real sample
+saved as a fixture, then copy its requirement under `## MODIFIED Requirements` without
+`[assumed]`, steps unchanged; it needs no red run. A heading holds one marker, so don't
+make it `[keep]` until then.
 
 ## 4. design.md
 
@@ -122,4 +138,4 @@ sj spec infer <paths> [--capability <name>] --write  # writes changes/infer-<cap
 - Run `sj spec check <change>` until no `clarify` lines remain, then go on as for any
   change. These markers are answered from the test, not with sj-clarify. The scenarios
   are `[keep]`, so their tests must pass on base and head: don't change the test bodies.
-<!-- specjutsu:generated 018eada52698d37f -->
+<!-- specjutsu:generated 1b742741d109e678 -->
