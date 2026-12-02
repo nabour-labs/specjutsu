@@ -132,6 +132,40 @@ fn gate_002_moving_a_scenario_between_files_is_not_a_change() {
     assert_eq!(got["AUTH-001"], Change::Unchanged);
 }
 
+#[test]
+fn gate_078_only_dropping_the_parsed_keep_marker_is_unchanged() {
+    let spec = |title: &str, then: &str| {
+        fingerprints(&format!(
+            "#### Scenario: PAY-012 {title}\n- **WHEN** a\n- **THEN** {then}\n"
+        ))
+    };
+    let change = |base: &str, head: &str, then: &str| {
+        classify(&spec(base, "approved"), &spec(head, then))["PAY-012"]
+    };
+    assert_eq!(
+        change("[keep] Refunds", "Refunds", "approved"),
+        Change::Unchanged
+    );
+    // A changed step or name is still a modification.
+    assert_eq!(
+        change("[keep] Refunds", "Refunds", "denied"),
+        Change::Modified
+    );
+    assert_eq!(
+        change("[keep] Refunds", "Returns", "approved"),
+        Change::Modified
+    );
+    // After another marker, `[keep]` is the name's own text.
+    assert_eq!(
+        change("[assumed] [keep] Refunds", "Refunds", "approved"),
+        Change::Modified
+    );
+    assert_eq!(
+        change("[keep] [keep] Refunds", "[keep] Refunds", "approved"),
+        Change::Modified
+    );
+}
+
 // ---------- rules (pure) ----------
 
 #[test]
