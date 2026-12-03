@@ -229,20 +229,87 @@ pub fn count_assertions(file: &str, text: &str, above: &[&str], helpers: &[Strin
     n
 }
 
+/// `text` without the test's own name and without whitespace, so a moved or renamed test with
+/// the same body has the same key.
+fn body_key(name: &str, text: &str) -> String {
+    let last = name.rsplit([' ', ':']).next().unwrap_or(name);
+    let own = name.rsplit(" > ").next().unwrap_or(name);
+    text.replace(own, "")
+        .replace(last, "")
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect()
+}
+
+/// The key that tells an untouched test (GATE-081/082): the body key of the test's text with
+/// the attributes and decorators directly above it, comments left out. Two tests with the same
+/// key differ at most in whitespace, comments and their names.
+pub fn untouched_key(t: &TestFn, content: &str) -> String {
+    let lines: Vec<&str> = content.lines().collect();
+    let start = t.line.saturating_sub(1).min(lines.len());
+    let end = t.end_line.max(t.line).min(lines.len());
+    let mut above = attributes_above(&lines, start);
+    above.retain(|l| !is_comment(l));
+    above.reverse();
+    above.extend(&lines[start..end]);
+    body_key(&t.name, &above.join("\n"))
+}
+
+/// A line comment: `//` (Rust, JS) or `#` that does not open a Rust attribute (Python).
+fn is_comment(line: &str) -> bool {
+    let l = line.trim();
+    l.starts_with("//") || (l.starts_with('#') && !l.starts_with("#[") && !l.starts_with("#!["))
+}
+
+/// The lines directly above the declaration on line index `start`, nearest first: attributes,
+/// decorators and comments, including attributes and decorators that span several lines.
+fn attributes_above<'a>(lines: &[&'a str], start: usize) -> Vec<&'a str> {
+    let opens = |l: &str| l.chars().filter(|c| matches!(c, '(' | '[')).count() as isize;
+    let closes = |l: &str| l.chars().filter(|c| matches!(c, ')' | ']')).count() as isize;
+    let starts_attribute = |l: &str| {
+        let l = l.trim();
+        l.starts_with('@') || l.starts_with("#[")
+    };
+    let mut out = Vec::new();
+    // Lines of a multi-line attribute read so far, and its unclosed brackets.
+    let mut pending: Vec<&str> = Vec::new();
+    let mut depth = 0;
+    for &l in lines[..start].iter().rev() {
+        if depth > 0 {
+            pending.push(l);
+            depth += closes(l) - opens(l);
+            if depth <= 0 {
+                if !starts_attribute(l) {
+                    break;
+                }
+                out.append(&mut pending);
+                depth = 0;
+            }
+            continue;
+        }
+        if l.trim().is_empty() {
+            break;
+        }
+        let balance = closes(l) - opens(l);
+        if is_comment(l) || (starts_attribute(l) && balance <= 0) {
+            out.push(l);
+        } else if balance > 0 {
+            pending.push(l);
+            depth = balance;
+        } else {
+            break;
+        }
+    }
+    out
+}
+
 impl AuditTest {
     fn from(t: &TestFn, content: &str, helpers: &[String]) -> Self {
         let lines: Vec<&str> = content.lines().collect();
         let start = t.line.saturating_sub(1).min(lines.len());
         let end = t.end_line.max(t.line).min(lines.len());
         let text = lines[start..end].join("\n");
-        let last = t.name.rsplit([' ', ':']).next().unwrap_or(&t.name);
-        let own = t.name.rsplit(" > ").next().unwrap_or(&t.name);
-        let body_key: String = text
-            .replace(own, "")
-            .replace(last, "")
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
+        let body_key = body_key(&t.name, &text);
         // Attributes and decorators directly above the declaration (Rust `#[ignore]`).
         let above: Vec<&str> = lines[..start]
             .iter()
