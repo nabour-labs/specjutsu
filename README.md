@@ -428,6 +428,19 @@ change, even when a test then fails at head, so a change that also edits source 
 needs a scenario that is red on base, or an exemption, or it fails as
 `unspecified change`.
 
+A **modified** scenario can keep tests that still pass on base, as long as the change
+left them alone. When a reworded scenario's behaviour only partly changes, its new or
+edited test fails on base and its old tests may still pass there. The gate accepts such
+an old test when it is **untouched**: base links a test to the same scenario with the same
+text, including the attributes and decorators directly above it, ignoring whitespace,
+comments above it and the test's name. So a renamed test is untouched, and one with an
+extra assertion or new `@pytest.mark.parametrize` values is not. At least one other test
+of the scenario, not untouched, must be red on base. The gate lists each accepted test as
+`info    green-on-base AUTH-005 auth_005_refreshes (untouched; AUTH-005 is proven by
+auth_005_rejects_expired)`. Everything else still fails as `green-on-base`: an edited
+or newly linked test that passes on base, a modified scenario whose tests all pass on
+base, and any test of an added scenario that passes on base.
+
 When a package declares `sources`, only changed files matching them need a scenario,
 and files elsewhere in that package don't. A top-level `non_source = ["infra/**"]`
 adds globs to the built-in non-source list.
@@ -984,6 +997,11 @@ change is archived in the same pull request, the gate reads the marker from the 
 change and still proves PAY-013 as kept. Dropping `[keep]` alone, with the name and steps
 the same, leaves a scenario unchanged; adding it counts as a modification.
 
+A scenario reworded in a MODIFIED requirement counts as modified, so it needs a red run.
+When its behaviour stays the same, mark it `[keep]`. When its behaviour partly changes,
+leave `[keep]` off and add a test for the new part that fails on base; its untouched
+tests may still pass there (see [How the gate works](#how-the-gate-works)).
+
 `sj spec new fix-small-refunds --bug` writes a proposal with Current,
 Expected and Unchanged Behaviour sections and a `Kind: bug` line, which makes
 `sj spec check` ask for both kinds of scenario. The `sj-debug` skill writes
@@ -1212,6 +1230,17 @@ counterexample of a scenario's latest red record after the status, as
 the entry's `counterexample`. A later red record without one clears it. Ledger
 lines written before counterexamples existed still load. Pass `--no-ledger` to skip recording.
 
+`sj gate --base <base>` records its red-on-base proof there too, so a scenario added after
+its code needs no faked red run. For each scenario it proves `red:assert` or
+`red:compile`, it appends a `failed` or `build-failed` record per test that was red on
+base, holding the merge-base's tree hash and a `base` field with the merge-base commit,
+then a `passed` record per test on the working tree. It does so whether or not the rest
+of the gate passes. It records nothing when there is no default branch, when the base is
+older than the branch point (so `sj gate --base main~5` can't fake a red run), or when
+git doesn't ignore `.specjutsu/ledger/`, as in a bare CI checkout. A failed write is a
+warning, `proof not recorded: …`, and doesn't change the gate's result. Records without
+`base` load as before.
+
 ## The agent loop
 
 These commands answer the agent's questions (where am I, what next, am I done)
@@ -1248,7 +1277,8 @@ takes `--json`, except `sj task done`.
   file.
 - **`sj task done <change> <task>`** checks that task's box and changes no
   other byte. In `strict` mode it refuses, exiting 1, unless every scenario the
-  task names is proven: `unproven AUTH-005 (no red run recorded)`. It also
+  task names is proven: `unproven AUTH-005 (no red run recorded)`, with a `fix:`
+  line under it as `sj verify` prints it. It also
   refuses a FOR ALL scenario whose tests are all example tests, even after
   red-before-green: `not-property <ID> <test>`, as `sj verify` prints it. In
   `guided` and `advisory` modes it checks the box and prints the same lines as
@@ -1274,7 +1304,8 @@ takes `--json`, except `sj task done`.
   the delta has another error; open tasks don't count), and the gate's unspecified-change, exemption and trace baseline rules against the merge-base:
   orphans the base's baseline lists aren't problems, and entries the branch adds
   without a `config` exemption are `baseline-added <entry>` problems. Red-on-base
-  stays in CI. It prints `verify: ok` or one line per problem, and exits 1 when
+  stays in the gate: verify never runs the base code, but accepts the proof `sj gate`
+  [recorded](#test-runs-and-the-evidence-ledger). It prints `verify: ok` or one line per problem, and exits 1 when
   there are any. Before that line it prints a `warn    assumed <ID> (contract not
   confirmed against a real sample)` line for each [`[assumed]`](#assumed-contracts)
   scenario; warnings don't change the result, and `--json` lists them under `assumed`.
@@ -1291,6 +1322,19 @@ takes `--json`, except `sj task done`.
   only adds such a test and edits `src/lib.rs` gets `unspecified change`. On the
   default branch itself (the merge-base is HEAD), with no merge-base, or when
   `sj task done` can't classify, every scenario needs a red run.
+
+  Under each `unproven` line whose scenario's latest run passed, both print how to fix it:
+
+  ```
+  unproven AUTH-006 (no red run recorded)
+          fix: run sj gate --base main to prove it on the base code, or mark it [keep] if its behaviour is unchanged
+  ```
+
+  `<base>` is the base they judge against. Run the gate when the behaviour is new, such
+  as a scenario added after its code; it records the red run, and verify then passes.
+  Mark the scenario `[keep]` when its behaviour didn't change. `sj verify --json` gives
+  the same text, without `fix: `, as the problem's `hint`. There is no `fix:` line when
+  there is no merge-base or it is HEAD, since the gate has nothing to compare against.
 
 `sj next` and `sj verify` compare against `--base`, or else the first of
 `origin/HEAD`, `origin/main`, `origin/master`, `main` and `master` that exists.
