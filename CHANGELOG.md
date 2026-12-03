@@ -24,6 +24,11 @@ All notable changes are recorded here. The format follows
   final report of `sj migrate --write` runs validate, so it lists these refusals too.
 
 ### Changed
+- The skills no longer let a decision hide in a `(no-scenario: …)` task. `sj-propose` says
+  a task that picks which source wins, a default or fallback order, or a branch on an
+  environment variable or flag needs a scenario, `sj-clarify` reads such tasks for hidden
+  decisions, and `sj-apply` always sends a `(no-scenario: …)` task that edits source files
+  to a fresh reviewer. Run `sj update` to get the new skill text.
 - The `sj-apply` skill's `writing-good-tests.md` covers infrastructure scenarios: prove
   them by asserting the synthesized template (CDK `Template.fromStack` with
   `hasResourceProperties`, or `terraform show -json` of a plan made inside the test)
