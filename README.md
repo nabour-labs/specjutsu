@@ -1295,8 +1295,9 @@ takes `--json`, except `sj task done`.
   confirmed against a real sample)` line for each [`[assumed]`](#assumed-contracts)
   scenario, and a `warn    slow <ID> <test> <secs>s (over <N>s)` line for each checked
   scenario whose test's latest ledger record took at least
-  [`slow_after`](#test-runs-and-the-evidence-ledger) seconds (only the latest record counts,
-  so a test made fast stops warning at once). Warnings don't change the result: `--json`
+  [`slow_after`](#test-runs-and-the-evidence-ledger) seconds (only the latest record of a
+  test this run ran for the scenario counts, so a test made fast, renamed or deleted stops
+  warning at once). Warnings don't change the result: `--json`
   lists them under `assumed` and `slow` (each slow entry with its `id`, `test` and `ms`;
   `slow` is left out when empty).
 

@@ -1,4 +1,4 @@
-//! LOOP-060 and LOOP-061 from specjutsu/changes/slow-tests: `sj verify` warns about a scenario
+//! LOOP-060, LOOP-061 and LOOP-062 from specjutsu/changes/slow-tests: `sj verify` warns about a scenario
 //! whose test's latest ledger record is over the slow threshold, without counting it as a
 //! problem.
 //!
