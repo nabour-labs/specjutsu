@@ -8,7 +8,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/audit.rs, crates/sj-core/t
 
 ## 2. The gate's proof
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ledger.rs, crates/sj-core/src/git.rs, crates/sj-core/src/agent_loop/**, crates/sj-cli/src/main.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [ ] 2.1 Record the scenarios the gate proves (LEDGER-016..019)
+- [ ] 2.1 Record the scenarios the gate proves (LEDGER-016..020)
 - [ ] 2.2 Verify and task done accept the recorded proof (LOOP-060)
 - [ ] 2.3 Fix lines in verify and task done (LOOP-061..063)
 

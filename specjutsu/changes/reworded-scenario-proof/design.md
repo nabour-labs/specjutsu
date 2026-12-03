@@ -48,10 +48,12 @@ failing to compile on base makes all its tests `red:compile`, and running base f
    with no change: a red record, then a passed one on a different tree. Rejected: verify running
    base itself (slow, and the loop spec says it SHALL NOT), and a hint alone (the user would still
    have no command that satisfies verify).
-6. **Only bases at or after the branch point count.** `sj gate --base <old commit>` makes most
+6. **Only where git ignores the ledger.** `sj init` ignores `.specjutsu/ledger/`. Elsewhere,
+   such as a bare CI checkout, writing it would leave an untracked file (GATE-010).
+7. **Only bases at or after the branch point count.** `sj gate --base <old commit>` makes most
    tests `red:compile`, so recording it would be an easy fake. A stacked branch, whose base is
    newer than its merge-base with the default branch, still counts.
-7. **The `fix:` line offers both ways out**, gate or `[keep]`, in the format the audit uses
+8. **The `fix:` line offers both ways out**, gate or `[keep]`, in the format the audit uses
    (AUDIT-022).
 
 ## Risks / Trade-offs
