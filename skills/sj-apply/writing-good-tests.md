@@ -67,6 +67,40 @@ fn auth_005_refreshes_a_token_expiring_in_5_minutes() {
 }
 ```
 
+## Infrastructure scenarios
+
+A scenario about deployed resources is proven by the synthesized template, not by a
+deploy. Synthesize, then assert the properties the scenario names. Don't snapshot the whole
+template: a snapshot goes red on any unrelated change and proves nothing about the THEN.
+
+For CDK, load the stack with `Template.fromStack` and assert with `hasResourceProperties`:
+
+```ts
+// spec: INFRA-003 the uploads bucket blocks public access
+const template = Template.fromStack(new StorageStack(new App(), "Storage"));
+template.hasResourceProperties("AWS::S3::Bucket", {
+  PublicAccessBlockConfiguration: { BlockPublicAcls: true, RestrictPublicBuckets: true },
+});
+```
+
+For Terraform, save a plan with `terraform plan -out=tfplan`, read it as JSON with
+`terraform show -json`, and assert the resource's values:
+
+```python
+plan = json.loads(subprocess.check_output(["terraform", "show", "-json", "tfplan"]))
+block = next(r for r in plan["planned_values"]["root_module"]["resources"]
+             if r["address"] == "aws_s3_bucket_public_access_block.uploads")
+assert block["values"]["block_public_acls"] is True
+```
+
+Other tools follow the same pattern: synthesize, then assert.
+
+Behaviour that only a live deployment shows, such as a request through the real gateway,
+can't run against base code. Put its test in a suite with `red_on_base = "skip"` and a
+`reason`, such as `reason = "needs staging API"`. The gate then reports a new test there as
+`unverifiable` unless it runs with `--allow-unverifiable`. Run `sj test <ID>` where the
+deployment is reachable, so it can record red and green.
+
 ## Make it pass with the least code
 
 - Write only what the failing test needs. No options, settings or branches no scenario asks
