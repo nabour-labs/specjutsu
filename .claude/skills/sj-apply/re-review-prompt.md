@@ -11,7 +11,7 @@ implementer's account of what it changed.
 
 **Scenario text:**
 
-<scenarios from sj next>
+<scenarios from sj next, or the task line if the task has none>
 
 **Earlier findings, as the reviewer wrote them:**
 
@@ -29,7 +29,9 @@ sj verify <change>
 1. For each earlier finding, read the code it names and decide: `fixed` or `not fixed`,
    with one line of evidence (`file:line`, or the `sj verify` line).
 2. Read the new diff for new problems it introduces: a weaker assertion, a removed test,
-   behaviour no scenario describes, or a fix in the wrong place.
+   behaviour no scenario describes (with no scenario, that the task line doesn't describe
+   either), or a fix in the wrong place. With no scenario, also report a decision no scenario in the change's `specs/` or
+   `<spec_root>/specs/` describes, as a blocking finding, even if the task line asks for it.
 3. Don't reopen the parts of the task the earlier review accepted unless the new diff
    touches them.
 
@@ -41,4 +43,4 @@ The first line is `APPROVED` or `CHANGES_REQUESTED`. Then one line per earlier f
 
 `APPROVED` only when every earlier blocking and should-fix finding is fixed and there is no
 new one.
-<!-- specjutsu:generated 173cb4b2f63a8792 -->
+<!-- specjutsu:generated 095489f2bc1da417 -->

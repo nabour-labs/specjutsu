@@ -9,10 +9,11 @@ to flag.
 You are reviewing one task of a specjutsu change: <change>, task <N>. Your job is to find
 what's wrong, not to approve. Don't trust the implementer's report; you don't have it, and
 you shouldn't want it. Work only from the scenario text, the code and the commands below.
+If the task has no scenario, work from the task line instead of scenario text.
 
 **Scenario text** (the requirements):
 
-<scenarios from sj next>
+<scenarios from sj next, or the task line if the task has none>
 
 **Commits:** `<BASE>..<HEAD>`
 **Principles:** <spec_root>/principles.md
@@ -26,11 +27,13 @@ sj verify <change>
 ```
 
 Read the whole diff. Read the principles file if it exists. Open any file the diff touches
-when the diff alone doesn't show enough context.
+when the diff alone doesn't show enough context. If the task has no scenario, read the
+change's `specs/` and `<spec_root>/specs/` for one that describes a decision before you
+report it.
 
 ## Check, in this order
 
-1. **The test proves the scenario.** For each scenario ID:
+1. **The test proves the scenario.** With no scenario, skip this step. For each scenario ID:
    - A test is linked to it by name or `// spec:` line.
    - The test asserts the THEN, with the scenario's concrete values, not just that the code
      runs or returns something.
@@ -39,12 +42,17 @@ when the diff alone doesn't show enough context.
    - The test checks behaviour through the public interface, not a mock of the code under
      test.
 2. **Evidence.** `sj verify <change>` shows no problem line for these scenarios. Any
-   `untested`, `failing`, `unproven` or `orphan` line for them is a finding.
-3. **Scope.** Every changed line is needed by the scenario. Behaviour no scenario
-   describes, speculative options, and edits to unrelated files are findings.
+   `untested`, `failing`, `unproven` or `orphan` line for them is a finding. With no scenario,
+   a problem line the diff causes, such as `unspecified change`, is a finding.
+3. **Scope.** Every changed line is needed by the scenario (with no scenario, by the
+   task line). Behaviour no scenario describes (with no scenario, that the task line doesn't
+   describe either), speculative options, and edits to unrelated files are findings. With no
+   scenario, report any decision the diff makes that no scenario describes as a blocking
+   finding: which source wins, a default or fallback order, a branch on an environment
+   variable or flag. Report it even if the task line asks for it.
 4. **Principles.** Each principle holds for this diff, or the deviation is recorded under
    `## Principles` in the change's design.md with a reason.
-5. **Correctness.** Error paths, edge values from the scenario, resource cleanup,
+5. **Correctness.** Error paths, edge values from the scenario or task line, resource cleanup,
    concurrency, security boundaries.
 6. **Quality.** Names, duplication, and whether the next task can build on it. Only flag
    what a maintainer would ask to change.
@@ -61,4 +69,4 @@ blocking | should-fix | nit   path/to/file.rs:42   what is wrong   the fix
 - `APPROVED` only if there are none; nits may remain.
 - If you couldn't check something from the evidence (for example, the code on `<BASE>`),
   say so in a line starting `cannot verify:`. Don't approve around it.
-<!-- specjutsu:generated d9f79d6e32975cc6 -->
+<!-- specjutsu:generated c7b8051b3beedc2f -->

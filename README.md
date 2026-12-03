@@ -895,7 +895,9 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   - A REMOVED requirement without `**Reason**` and `**Migration**`.
   - A MODIFIED, REMOVED or RENAMED name that the current spec doesn't have.
   - A task that names no scenario ID. Mark tasks that cover none with
-    `(no-scenario: <reason>)`, for example docs.
+    `(no-scenario: <reason>)`, for example docs. A task that makes a decision (which
+    source wins, a default or fallback order, a branch on an environment variable or
+    flag) needs a scenario; validate can't tell, so the [skills](#skills) check it.
   - A scenario marker other than `[keep]` or `[assumed]`.
   - A `FOR ALL` step after the WHEN step: `PAY-021 FOR ALL step must come before
     WHEN (<file>:<line>)`.
@@ -1377,7 +1379,7 @@ spec folders and logs:
 | --- | --- | --- |
 | `sj-explore` | brainstorm and think an idea through before specifying it: go wide, then narrow to two or three options | Superpowers brainstorming, OpenSpec explore |
 | `sj-propose` | write the proposal, delta specs, design and tasks, or draft scenarios from existing tests with `sj spec infer` | Superpowers writing-plans; OpenSpec propose, update; Spec Kit specify, plan, tasks, analyze |
-| `sj-clarify` | resolve `[NEEDS CLARIFICATION]` markers with the user | Spec Kit clarify |
+| `sj-clarify` | resolve `[NEEDS CLARIFICATION]` markers with the user, and find decisions hidden in `(no-scenario: …)` tasks | Spec Kit clarify |
 | `sj-principles` | create or amend `<spec_root>/principles.md` | Spec Kit constitution |
 | `sj-apply` | implement tasks test-first, each by an implementer subagent and checked by a fresh reviewer subagent, in parallel where `[P]` allows | Superpowers TDD, executing-plans, subagent and parallel-agent skills; OpenSpec apply; Spec Kit implement |
 | `sj-debug` | find a bug's root cause in four phases, capture it as a failing scenario test, then fix it | Superpowers systematic-debugging |
@@ -1398,6 +1400,11 @@ implementer's report, checks the scenario, the diff and `sj verify`, and answers
 `APPROVED` or `CHANGES_REQUESTED`. Fixes go to a fresh re-reviewer, for at most 3 rounds
 before the user decides. Only the main agent runs `sj task done`, and the change ends
 with a whole-change `sj-review` in a fresh subagent.
+
+A `(no-scenario: …)` task skips the test steps and runs on its own, not in a `[P]` batch.
+One that edits source files always gets the reviewer, who works from the task line and
+reports any decision no scenario describes as a blocking finding. To keep such a decision,
+add its scenario, revert that code and redo the task.
 
 A skill keeps its `SKILL.md` short and loads the detail from reference files next to it
 only at the step that needs it:
