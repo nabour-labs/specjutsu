@@ -606,20 +606,22 @@ pub fn evaluate(input: &Input) -> GateReport {
                     continue;
                 }
             }
-            let accepted_by = proof.filter(|_| input.untouched.contains(&key));
+            // GATE-081/082: an untouched test of a modified scenario proven by another. A proof
+            // exists only for a modified scenario without [keep].
+            if let (Some(Red::Green), Some(by)) = (red, proof) {
+                if input.untouched.contains(&key) {
+                    r.info.push(format!(
+                        "green-on-base {what} (untouched; {id} is proven by {by})"
+                    ));
+                    continue;
+                }
+            }
             match red {
                 // GATE-039/040: a keep test must pass on base; failing there means the
                 // scenario describes new behaviour.
                 Some(Red::Green) if keep => {}
                 // GATE-059: an implemented scenario's test may link existing behaviour.
                 Some(Red::Green) if implemented => green_on_base = true,
-                // GATE-081/082: an untouched test of a modified scenario proven by another.
-                Some(Red::Green) if accepted_by.is_some() => {
-                    r.info.push(format!(
-                        "green-on-base {what} (untouched; {id} is proven by {})",
-                        accepted_by.unwrap_or_default()
-                    ));
-                }
                 Some(Red::Assert | Red::Compile) if keep => {
                     ok = false;
                     r.failures.push(format!(

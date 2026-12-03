@@ -243,7 +243,7 @@ fn body_key(name: &str, text: &str) -> String {
 
 /// The key that tells an untouched test (GATE-081/082): the body key of the test's text with
 /// the attributes and decorators directly above it, comments left out. Two tests with the same
-/// key differ at most in whitespace, comments and their names.
+/// key differ at most in whitespace, comments above them and their names.
 pub fn untouched_key(t: &TestFn, content: &str) -> String {
     let lines: Vec<&str> = content.lines().collect();
     let start = t.line.saturating_sub(1).min(lines.len());

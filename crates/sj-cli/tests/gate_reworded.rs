@@ -17,8 +17,7 @@ const OLD_SPEC: &str = "## Requirements\n\n### Requirement: Refresh\nThe system 
 const NEW_SPEC: &str = "## MODIFIED Requirements\n\n### Requirement: Refresh\nThe system SHALL refresh tokens.\n\n\
                         #### Scenario: AUTH-005 Refreshes a token\n- **WHEN** a token is refreshed\n- **THEN** a new token is issued, unless the token has expired\n";
 
-const REFRESHES: &str =
-    "#[test]\nfn auth_005_refreshes() {\n    assert!(demo::refresh(10));\n}\n";
+const REFRESHES: &str = "#[test]\nfn auth_005_refreshes() {\n    assert!(demo::refresh(10));\n}\n";
 const REJECTS: &str =
     "\n#[test]\nfn auth_005_rejects_expired() {\n    assert!(!demo::refresh(0));\n}\n";
 
