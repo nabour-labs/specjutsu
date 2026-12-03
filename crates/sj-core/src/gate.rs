@@ -1290,9 +1290,11 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     let touches_impl = changed_files.iter().any(|f| classifier.is_impl(f));
     let full_suite = refactor || (!exemptions.is_empty() && touches_impl);
     let need_head = !targets.is_empty() || full_suite;
+    // Whether red-on-base runs: only then can the gate record proof.
+    let red_runs = !skip_red && !targets.is_empty();
     // LEDGER-016: the tree the head tests run on, hashed before they run, and only when
-    // red-on-base runs, since only then can the gate record proof.
-    let head_tree = (!skip_red && !targets.is_empty()).then(|| git.worktree_tree_hash());
+    // `red_runs`.
+    let head_tree = red_runs.then(|| git.worktree_tree_hash());
 
     // Target tests, by the suite that runs them: (package index, suite index) → (ID, test).
     let mut by_suite: BTreeMap<(usize, usize), Vec<(String, testscan::TestFn)>> = BTreeMap::new();
@@ -1397,7 +1399,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     let mut base_messages = BTreeMap::new();
     let mut changed_helpers = Vec::new();
     let mut reasons = BTreeMap::new();
-    if !skip_red && !targets.is_empty() {
+    if red_runs {
         for (id, name, file) in &cargo_jobs {
             if !is_test_file(file) {
                 base.insert((id.clone(), name.clone()), Red::Unverifiable);
@@ -1543,7 +1545,7 @@ fn record_proof(
     if ids.is_empty() {
         return Ok(());
     }
-    // Hashed whenever red-on-base ran, so present for every red proof.
+    // Hashed exactly when red-on-base ran (`red_runs`), so present for every red proof.
     let Some(head_tree) = head_tree else {
         return Ok(());
     };
