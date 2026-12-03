@@ -12,5 +12,5 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/src/**, crates/sj-cli/tes
 
 ## 3. Skills and docs
 Files: crates/sj-adapters/assets/skills/sj-apply/**, crates/sj-adapters/tests/**, skills/sj-apply/**, .claude/skills/sj-apply/**, .agents/skills/sj-apply/**, README.md, site/manual.html, CHANGELOG.md
-- [ ] 3.1 [P] writing-good-tests.md says to keep tests fast (SKILL-031)
+- [x] 3.1 [P] writing-good-tests.md says to keep tests fast (SKILL-031)
 - [x] 3.2 [P] Document `slow_after`, the `slow` lines and the Cargo gap in the README and manual; CHANGELOG entry (no-scenario: docs)
