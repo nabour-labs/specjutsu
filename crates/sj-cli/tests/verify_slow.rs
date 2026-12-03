@@ -20,9 +20,13 @@ const SLOW: &str =
 const TEST_FILE: &str = "// spec: AUTO-007\nit(\"auto_007 holds the window\", () => {})\n";
 
 fn report(time: &str, body: &str) -> String {
+    report_named("auto_007 holds the window", time, body)
+}
+
+fn report_named(name: &str, time: &str, body: &str) -> String {
     format!(
         "<testsuites><testsuite name=\"src/window.test.ts\">\
-         <testcase classname=\"src/window.test.ts\" name=\"auto_007 holds the window\" \
+         <testcase classname=\"src/window.test.ts\" name=\"{name}\" \
          time=\"{time}\">{body}</testcase></testsuite></testsuites>"
     )
 }
@@ -150,5 +154,30 @@ fn loop_061_only_the_latest_record_counts() {
     assert!(out.status.success(), "{out:?}");
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(!stdout.contains("slow"), "{stdout}");
+    assert_eq!(stdout, "verify: ok\n");
+}
+
+#[test]
+fn loop_062_a_renamed_slow_test_stops_warning() {
+    let repo = repo();
+    prove(&repo, "31.204");
+    // The old name's latest record is slow, so the missing line below is down to the rename.
+    let out = sj(&repo, &["verify", "autorun-window"]);
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains(SLOW),
+        "{out:?}"
+    );
+    repo.write(
+        "app/src/window.test.ts",
+        "// spec: AUTO-007\nit(\"auto_007 keeps the window open\", () => {})\n",
+    );
+    repo.write(
+        "app/report.src.xml",
+        &report_named("auto_007 keeps the window open", "0.12", ""),
+    );
+
+    let out = sj(&repo, &["verify", "autorun-window"]);
+    assert!(out.status.success(), "{out:?}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
     assert_eq!(stdout, "verify: ok\n");
 }
