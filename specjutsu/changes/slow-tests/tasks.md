@@ -9,6 +9,7 @@ Files: crates/sj-runners/**, crates/sj-core/src/ledger.rs, crates/sj-core/src/ru
 ## 2. Warn in verify
 Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/src/**, crates/sj-cli/tests/**
 - [x] 2.1 `sj verify` warns about slow scenarios (LOOP-060, LOOP-061)
+- [ ] 2.2 A test that no longer runs for a scenario never warns (LOOP-062)
 
 ## 3. Skills and docs
 Files: crates/sj-adapters/assets/skills/sj-apply/**, crates/sj-adapters/tests/**, skills/sj-apply/**, .claude/skills/sj-apply/**, .agents/skills/sj-apply/**, README.md, site/manual.html, CHANGELOG.md

@@ -20,7 +20,7 @@ JUnit reports, which every non-Cargo suite writes, give each `<testcase>` a `tim
 - **Time from the runner, not measured by `sj`.** `sj` runs a suite as one process, so it can't time tests itself; the JUnit `time` is the only per-test figure. Rejected: timing the whole run, which can't say which scenario is slow.
 - **Optional `ms` field, same ledger format version.** Old records load, and readers that don't know `ms` ignore it. Rejected: bumping the format version, which would need a migration for no gain.
 - **A parametrised test's time is the sum of its cases.** Several JUnit cases that join into one traced test (`.each`, parametrize) add their times: the cost the user pays on every run is the whole test's, so 100 cases of 60 ms is as slow as one case of 6 s. Rejected: the slowest case, which hides that cost.
-- **Latest record only, in `sj verify`.** A test made fast should stop warning at once. Rejected: an average, which keeps warning after the fix.
+- **Latest record only, in `sj verify`.** A test made fast should stop warning at once, and only tests this verify run ran for the scenario count, so a renamed or deleted test stops warning too. Rejected: an average, which keeps warning after the fix.
 - **A warning, never a problem.** Slow is a cost, not a wrong result; failing on it would push agents to raise thresholds instead of fixing tests.
 - **Default 5 seconds.** Long enough that ordinary integration tests stay quiet, short enough that a 30-second wait shows.
 - **Guidance in `writing-good-tests.md`.** Every implementer reads it before writing a test. The fuller waiting techniques stay in `sj-debug/condition-based-waiting.md`.
