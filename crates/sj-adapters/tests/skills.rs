@@ -1112,9 +1112,23 @@ fn skill_027_sj_clarify_reads_no_scenario_tasks_for_hidden_decisions() {
     let section = rest[..end].split_whitespace().collect::<Vec<_>>().join(" ");
     for want in [
         "Read each `(no-scenario: …)` task in the change for a hidden decision",
-        "Add a scenario for each one",
+        "Add a scenario for each one that no scenario already describes, without an ID as in step 3 (`sj ids --write`)",
+        "If the user hasn't made the decision, put a `[NEEDS CLARIFICATION: …]` marker in its scenario",
     ] {
         assert!(section.contains(want), "section lacks {want}: {section}");
+    }
+    let description = text
+        .lines()
+        .find(|l| l.starts_with("description:"))
+        .expect("sj-clarify has no description");
+    for want in [
+        "Use when a change has open questions",
+        "or when any of its tasks is marked `no-scenario`",
+    ] {
+        assert!(
+            description.contains(want),
+            "description lacks {want}: {description}"
+        );
     }
 }
 
@@ -1191,7 +1205,8 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
             "3. **Scope",
             "4. **Principles",
             &[
-                "Behaviour that neither a scenario nor the task line describes",
+                "Every changed line is needed by the scenario (with no scenario, by the task line).",
+                "Behaviour no scenario describes (with no scenario, that the task line doesn't describe either)",
                 "With no scenario, report any decision the diff makes that no scenario describes as a blocking finding: which source wins, a default or fallback order, a branch on an environment variable or flag.",
             ],
         ),
@@ -1206,7 +1221,7 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
             "2. Read the new diff",
             "3. Don't reopen",
             &[
-                "behaviour that neither a scenario nor the task line describes",
+                "behaviour no scenario describes (with no scenario, that the task line doesn't describe either)",
                 "With no scenario, also report a decision no scenario in the change's `specs/` or `<spec_root>/specs/` describes, as a blocking finding",
             ],
         ),
