@@ -4,7 +4,7 @@
 Files: crates/sj-runners/**, crates/sj-core/src/ledger.rs, crates/sj-core/src/run/**, crates/sj-core/src/config.rs, crates/sj-cli/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**, crates/sj-runners/tests/**
 - [ ] 1.1 Parse the JUnit time and keep it in the ledger (LEDGER-016, LEDGER-017)
 - [ ] 1.2 The `[test] slow_after` setting (CONF-043)
-- [ ] 1.3 `sj test` lists slow tests and gives `ms` in JSON (RUN-005, RUN-020, RUN-021)
+- [ ] 1.3 `sj test` lists slow tests and gives `ms` in JSON (RUN-005..007, RUN-020, RUN-021)
 
 ## 2. Warn in verify
 Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/src/**, crates/sj-cli/tests/**
