@@ -100,26 +100,6 @@ impl Ledger {
         }
     }
 
-    /// Each test with a record naming `id`, in the order first seen, with the time of its
-    /// latest record; a test whose latest record has no time is left out (LOOP-061).
-    pub fn latest_ms(&self, id: &str) -> Vec<(&str, u64)> {
-        let mut latest: Vec<(&str, Option<u64>)> = Vec::new();
-        for r in self
-            .records
-            .iter()
-            .filter(|r| r.ids.iter().any(|i| i == id))
-        {
-            match latest.iter_mut().find(|(t, _)| *t == r.test) {
-                Some(entry) => entry.1 = r.ms,
-                None => latest.push((&r.test, r.ms)),
-            }
-        }
-        latest
-            .into_iter()
-            .filter_map(|(t, ms)| ms.map(|ms| (t, ms)))
-            .collect()
-    }
-
     /// Why `id` is not proven, or `None` when it is.
     pub fn why_unproven(&self, id: &str) -> Option<String> {
         let s = match self.status.get(id) {
