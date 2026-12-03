@@ -1262,6 +1262,8 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         .iter()
         .any(|p| p.suites.iter().any(|s| s.runner == Runner::Cargo));
     let git = Git::new(root);
+    // LEDGER-016: the tree the head tests run on, hashed before they run.
+    let head_tree = git.worktree_tree_hash();
     let Prepared {
         mb,
         spec_root,
@@ -1348,6 +1350,8 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     let mut head_other = BTreeMap::new();
     let mut head_failing = Vec::new();
     let mut head_build_failed = Vec::new();
+    // Each non-Cargo test's path as `sj test` records it, keyed like `head_other`.
+    let mut head_paths = BTreeMap::new();
     if need_head {
         for (pi, pkg) in config.packages.iter().enumerate() {
             for (si, s) in pkg.suites.iter().enumerate() {
@@ -1378,10 +1382,9 @@ pub fn run(opts: &Options) -> Result<GateReport> {
                     }
                     if let Some(i) = j.test {
                         let t = &traced[i];
-                        head_other.insert(
-                            (t.file.to_string_lossy().replace('\\', "/"), t.name.clone()),
-                            outcome,
-                        );
+                        let key = (t.file.to_string_lossy().replace('\\', "/"), t.name.clone());
+                        head_paths.insert(key.clone(), j.path.clone());
+                        head_other.insert(key, outcome);
                     }
                 }
             }
@@ -1460,7 +1463,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         }
     }
 
-    let mut gate = evaluate(&Input {
+    let input = Input {
         changes,
         trace: report,
         changed_files,
@@ -1485,7 +1488,8 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         base_messages,
         changed_helpers,
         untouched,
-    });
+    };
+    let mut gate = evaluate(&input);
     // AUDIT-013: the audit's test checks (never the registry ones) over the same range.
     let audit = crate::audit::run(&crate::audit::Options {
         root: root.to_path_buf(),
@@ -1500,7 +1504,115 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         base: opts.base.clone(),
     })?;
     merge_drift(&mut gate, &drift);
+    // LEDGER-019: a proof that can't be written is a warning; the gate's result stands.
+    if let Err(e) = record_proof(
+        root,
+        &git,
+        &mb,
+        head_tree,
+        &input,
+        &gate.proven,
+        &head_paths,
+    ) {
+        gate.warnings.push(format!("proof not recorded: {e:#}"));
+    }
     Ok(gate)
+}
+
+/// Append the red-on-base proof of each scenario proven `red:assert` or `red:compile` to the
+/// ledger: a red record per test that was red on base, on the merge-base's tree, then a passed
+/// record per test that passed at head, on `head_tree` (LEDGER-016). Nothing is recorded
+/// without a default branch, or when `mb` is older than the branch point (LEDGER-018).
+fn record_proof(
+    root: &Path,
+    git: &Git,
+    mb: &str,
+    head_tree: Result<String>,
+    input: &Input,
+    proven: &[Proven],
+    head_paths: &BTreeMap<(String, String), String>,
+) -> Result<()> {
+    use crate::ledger::{self, LedgerResult, Record};
+    let ids: BTreeSet<&str> = proven
+        .iter()
+        .filter(|p| matches!(p.red, Red::Assert | Red::Compile))
+        .map(|p| p.id.as_str())
+        .collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let Some(default) = crate::agent_loop::default_base(root, None) else {
+        return Ok(());
+    };
+    let branch_point = git.merge_base(&git.resolve(&default)?, &git.resolve("HEAD")?)?;
+    if branch_point != mb && !git.is_ancestor(&branch_point, mb)? {
+        return Ok(());
+    }
+    let base_tree = git.run(&["rev-parse", &format!("{mb}^{{tree}}")])?;
+    let base_tree = base_tree.trim();
+    let head_tree = head_tree?;
+    let ts = ledger::now_ms();
+    let run = format!("{ts}-{}", std::process::id());
+    let record = |test: &str, id: &str, result, tree: &str, base: Option<&str>| Record {
+        v: ledger::FORMAT,
+        run: run.clone(),
+        ts,
+        tree: tree.to_string(),
+        test: test.to_string(),
+        ids: vec![id.to_string()],
+        result,
+        counterexample: None,
+        base: base.map(str::to_string),
+    };
+    let (mut red, mut passed) = (Vec::new(), Vec::new());
+    for m in input
+        .trace
+        .mapped
+        .iter()
+        .filter(|m| ids.contains(m.id.as_str()))
+    {
+        for t in &m.tests {
+            // The test's result at head and its path as `sj test` records it.
+            let (outcome, path) = if is_cargo(t) {
+                let suffix = format!("::{}", t.name);
+                let found = input.head_run.as_ref().and_then(|run| {
+                    run.results
+                        .iter()
+                        .find(|r| r.path == t.name || r.path.ends_with(&suffix))
+                });
+                (found.map(|r| r.outcome), found.map(|r| r.path.as_str()))
+            } else {
+                let key = test_key(t);
+                (
+                    input.head_other.get(&key).copied(),
+                    head_paths.get(&key).map(String::as_str),
+                )
+            };
+            let path = path.unwrap_or(&t.name);
+            match input.base.get(&(m.id.clone(), t.name.clone())) {
+                Some(Red::Assert) => red.push(record(
+                    path,
+                    &m.id,
+                    LedgerResult::Failed,
+                    base_tree,
+                    Some(mb),
+                )),
+                Some(Red::Compile) => red.push(record(
+                    path,
+                    &m.id,
+                    LedgerResult::BuildFailed,
+                    base_tree,
+                    Some(mb),
+                )),
+                _ => {}
+            }
+            if outcome == Some(Outcome::Passed) {
+                passed.push(record(path, &m.id, LedgerResult::Passed, &head_tree, None));
+            }
+        }
+    }
+    red.extend(passed);
+    ledger::append(root, &red)
 }
 
 /// Add drift findings to a gate report by severity.

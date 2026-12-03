@@ -10,7 +10,8 @@ use support::Repo;
 
 const REFRESH_OLD: &str = "pub fn refresh(ttl: i32) -> bool { let _ = ttl; true }\n";
 const REFRESH_NEW: &str = "pub fn refresh(ttl: i32) -> bool { ttl > 0 }\n";
-const REJECTS: &str = "#[test]\nfn auth_006_rejects_expired() {\n    assert!(!demo::refresh(0));\n}\n";
+const REJECTS: &str =
+    "#[test]\nfn auth_006_rejects_expired() {\n    assert!(!demo::refresh(0));\n}\n";
 
 fn sj(repo: &Repo, cmd: &str) -> Command {
     let mut c = Command::cargo_bin("sj").unwrap();

@@ -94,6 +94,23 @@ impl Git {
         Ok(self.run(&["merge-base", a, b])?.trim().to_string())
     }
 
+    /// Whether commit `a` is an ancestor of commit `b` (or the same commit).
+    pub fn is_ancestor(&self, a: &str, b: &str) -> Result<bool> {
+        let out = Command::new("git")
+            .args(["merge-base", "--is-ancestor", a, b])
+            .current_dir(&self.root)
+            .output()
+            .context("running git (is it installed and on PATH?)")?;
+        match out.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => bail!(
+                "git merge-base --is-ancestor {a} {b} failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+        }
+    }
+
     /// Files that differ between `base` and the working tree, plus untracked files (repo-relative).
     pub fn changed_files(&self, base: &str) -> Result<Vec<String>> {
         let mut files: Vec<String> = self
