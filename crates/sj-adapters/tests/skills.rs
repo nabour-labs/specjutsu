@@ -1302,3 +1302,35 @@ fn skill_030_deploy_only_behaviour_goes_in_a_skipped_suite() {
         );
     }
 }
+
+// spec: SKILL-031
+#[test]
+fn skill_031_writing_good_tests_says_to_keep_tests_fast() {
+    let (_, _, text) = sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(skill, file, _)| *skill == "sj-apply" && *file == "writing-good-tests.md")
+        .unwrap();
+    let start = text
+        .find("\n## Keep tests fast\n")
+        .expect("writing-good-tests.md has no `## Keep tests fast` section");
+    let rest = &text[start + 1..];
+    let section = match rest[3..].find("\n## ") {
+        Some(end) => &rest[..end + 3],
+        None => rest,
+    };
+    let section = section
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    for want in [
+        "inject a clock or scheduler and advance it",
+        "never raise a timeout to make a test pass",
+        "`slow_after`",
+    ] {
+        assert!(
+            section.contains(want),
+            "the fast tests section lacks {want:?}: {section}"
+        );
+    }
+}
