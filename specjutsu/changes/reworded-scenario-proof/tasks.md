@@ -2,7 +2,7 @@
 
 ## 1. Red-on-base for modified scenarios
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/audit.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [ ] 1.1 Find untouched tests and accept them beside a red one (GATE-081, GATE-082)
+- [x] 1.1 Find untouched tests and accept them beside a red one (GATE-081, GATE-082)
 - [ ] 1.2 Tests for what must still fail (GATE-083..088)
 - [ ] 1.3 Copied scenarios of the edited requirement still pass (GATE-007..011)
 
