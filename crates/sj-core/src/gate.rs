@@ -1262,8 +1262,6 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         .iter()
         .any(|p| p.suites.iter().any(|s| s.runner == Runner::Cargo));
     let git = Git::new(root);
-    // LEDGER-016: the tree the head tests run on, hashed before they run.
-    let head_tree = git.worktree_tree_hash();
     let Prepared {
         mb,
         spec_root,
@@ -1292,6 +1290,9 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     let touches_impl = changed_files.iter().any(|f| classifier.is_impl(f));
     let full_suite = refactor || (!exemptions.is_empty() && touches_impl);
     let need_head = !targets.is_empty() || full_suite;
+    // LEDGER-016: the tree the head tests run on, hashed before they run, and only when
+    // red-on-base runs, since only then can the gate record proof.
+    let head_tree = (!skip_red && !targets.is_empty()).then(|| git.worktree_tree_hash());
 
     // Target tests, by the suite that runs them: (package index, suite index) → (ID, test).
     let mut by_suite: BTreeMap<(usize, usize), Vec<(String, testscan::TestFn)>> = BTreeMap::new();
@@ -1528,7 +1529,7 @@ fn record_proof(
     root: &Path,
     git: &Git,
     mb: &str,
-    head_tree: Result<String>,
+    head_tree: Option<Result<String>>,
     input: &Input,
     proven: &[Proven],
     head_paths: &BTreeMap<(String, String), String>,
@@ -1542,6 +1543,10 @@ fn record_proof(
     if ids.is_empty() {
         return Ok(());
     }
+    // Hashed whenever red-on-base ran, so present for every red proof.
+    let Some(head_tree) = head_tree else {
+        return Ok(());
+    };
     let Some(default) = crate::agent_loop::default_base(root, None) else {
         return Ok(());
     };
