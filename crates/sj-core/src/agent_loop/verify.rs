@@ -6,7 +6,8 @@ use anyhow::{bail, Result};
 use serde::Serialize;
 
 use super::{
-    classification, default_base, not_property, targets, why_unproven_against_base, Ledger,
+    classification, default_base, fix_hint, not_property, targets, why_unproven_against_base,
+    Ledger,
 };
 use crate::authoring::{self, archive, check};
 use crate::gate;
@@ -23,6 +24,9 @@ pub struct Problem {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub message: String,
+    /// How to fix it, for an unproven scenario the gate can prove (LOOP-061).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -55,6 +59,7 @@ fn problem(kind: &'static str, id: Option<&str>, message: String) -> Problem {
         kind,
         id: id.map(str::to_string),
         message,
+        hint: None,
     }
 }
 
@@ -149,11 +154,10 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     let keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
     for id in &passing {
         if let Some(why) = why_unproven_against_base(&ledger, &keep, classified, id) {
-            r.problems.push(problem(
-                "unproven",
-                Some(id),
-                format!("unproven {id} ({why})"),
-            ));
+            r.problems.push(Problem {
+                hint: fix_hint(&ledger, classified, &base, id),
+                ..problem("unproven", Some(id), format!("unproven {id} ({why})"))
+            });
         }
     }
 

@@ -200,6 +200,26 @@ pub fn why_unproven_against_base(
     (needs_red || !green).then_some(why)
 }
 
+/// How to prove an unproven `id` judged against `base`: run the gate there, or mark it `[keep]`.
+/// Only when its latest run passed and `changes`, the merge-base classification, exists: without
+/// a merge-base, or when it is HEAD, the gate has nothing to compare against (LOOP-061..063).
+pub fn fix_hint(
+    ledger: &Ledger,
+    changes: Option<&BTreeMap<String, crate::gate::Change>>,
+    base: &str,
+    id: &str,
+) -> Option<String> {
+    let green = ledger
+        .status(id)
+        .is_some_and(|s| s.latest == LedgerResult::Passed);
+    (changes.is_some() && green).then(|| {
+        format!(
+            "run sj gate --base {base} to prove it on the base code, or mark it [keep] if its \
+             behaviour is unchanged"
+        )
+    })
+}
+
 /// The base to compare against: `flag`, else the first of `origin/HEAD`, `origin/main`,
 /// `origin/master`, `main` and `master` that resolves. `None` outside a git repository or when
 /// nothing resolves.
