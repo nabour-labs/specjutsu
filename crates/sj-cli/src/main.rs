@@ -1467,13 +1467,13 @@ fn test_cmd(
             .collect();
         slow.sort_by(|a, b| b.1.cmp(&a.1));
         for (t, ms) in slow {
-            // A JUnit test's path is `<file>::<name>`; the line names the test as its runner does.
-            let name = t.path.split_once("::").map_or(t.path.as_str(), |(_, n)| n);
-            let secs = ms as f64 / 1000.0;
+            // Tenths of a second, halves rounded up.
+            let tenths = (ms + 50) / 100;
+            let secs = format!("{}.{}", tenths / 10, tenths % 10);
             if t.ids.is_empty() {
-                writeln!(out, "slow    {name} {secs:.1}s")?;
+                writeln!(out, "slow    {} {secs}s", t.path)?;
             } else {
-                writeln!(out, "slow    {name} ({}) {secs:.1}s", t.ids.join(", "))?;
+                writeln!(out, "slow    {} ({}) {secs}s", t.path, t.ids.join(", "))?;
             }
         }
         for t in run
