@@ -76,17 +76,28 @@ template: a snapshot goes red on any unrelated change and proves nothing about t
 For CDK, load the stack with `Template.fromStack` and assert with `hasResourceProperties`:
 
 ```ts
-// spec: INFRA-003 the uploads bucket blocks public access
+import { App } from "aws-cdk-lib";
+import { Template } from "aws-cdk-lib/assertions";
+
+// spec: INFRA-003 a bucket in the stack blocks all public access
 const template = Template.fromStack(new StorageStack(new App(), "Storage"));
 template.hasResourceProperties("AWS::S3::Bucket", {
-  PublicAccessBlockConfiguration: { BlockPublicAcls: true, RestrictPublicBuckets: true },
+  PublicAccessBlockConfiguration: {
+    BlockPublicAcls: true, BlockPublicPolicy: true,
+    IgnorePublicAcls: true, RestrictPublicBuckets: true,
+  },
 });
 ```
 
-For Terraform, save a plan with `terraform plan -out=tfplan`, read it as JSON with
-`terraform show -json`, and assert the resource's values:
+For Terraform, run `terraform plan -out=tfplan` inside the test, so it plans the code it
+is checked against, then read the plan as JSON with `terraform show -json` and assert the
+resource's values. `terraform init` and the provider credentials must be available where
+the test runs.
 
 ```python
+import json, subprocess
+
+subprocess.check_call(["terraform", "plan", "-out=tfplan"])
 plan = json.loads(subprocess.check_output(["terraform", "show", "-json", "tfplan"]))
 block = next(r for r in plan["planned_values"]["root_module"]["resources"]
              if r["address"] == "aws_s3_bucket_public_access_block.uploads")
@@ -134,4 +145,4 @@ deployment is reachable, so it can record red and green.
 - The test would still pass if you deleted the code you just wrote.
 - The test asserts a mock was called, and nothing else.
 - You changed an assertion to match what the code does instead of what the scenario says.
-<!-- specjutsu:generated 75d7c55946c57646 -->
+<!-- specjutsu:generated c2d6038c406d0fe6 -->
