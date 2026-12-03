@@ -2263,6 +2263,16 @@ fn verify_cmd(
                 "warn    assumed {id} (contract not confirmed against a real sample)"
             )?;
         }
+        for s in &r.slow {
+            writeln!(
+                out,
+                "warn    slow {} {} {}s (over {}s)",
+                s.id,
+                s.test,
+                sj_core::run::format_secs(s.ms),
+                r.slow_after
+            )?;
+        }
         if r.ok {
             writeln!(out, "verify: ok")?;
         } else {

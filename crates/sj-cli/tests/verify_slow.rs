@@ -13,7 +13,9 @@ mod support;
 use assert_cmd::Command;
 use support::Repo;
 
-const SLOW: &str = "warn    slow AUTO-007 auto_007 holds the window 31.2s (over 5s)";
+// The ledger names a vitest test by its file and name, as `sj test` prints it (RUN-020).
+const SLOW: &str =
+    "warn    slow AUTO-007 app/src/window.test.ts::auto_007 holds the window 31.2s (over 5s)";
 
 const TEST_FILE: &str = "// spec: AUTO-007\nit(\"auto_007 holds the window\", () => {})\n";
 
@@ -92,7 +94,10 @@ fn sj(repo: &Repo, args: &[&str]) -> std::process::Output {
 /// Record AUTO-007 red, then green on a later tree with the runner reporting `time` seconds.
 fn prove(repo: &Repo, time: &str) {
     repo.write("app/src/window.test.ts", TEST_FILE);
-    repo.write("app/report.src.xml", &report("0.1", "<failure>red</failure>"));
+    repo.write(
+        "app/report.src.xml",
+        &report("0.1", "<failure>red</failure>"),
+    );
     repo.commit("red");
     assert_eq!(sj(repo, &["test", "AUTO-007"]).status.code(), Some(1));
     repo.write("app/src/window.ts", "export const open = 2;\n");
@@ -122,7 +127,7 @@ fn loop_060_verify_warns_about_a_slow_scenario_and_still_passes() {
         json["slow"],
         serde_json::json!([{
             "id": "AUTO-007",
-            "test": "auto_007 holds the window",
+            "test": "app/src/window.test.ts::auto_007 holds the window",
             "ms": 31204
         }]),
         "{json}"
@@ -135,7 +140,10 @@ fn loop_061_only_the_latest_record_counts() {
     prove(&repo, "31.204");
     // The earlier record is slow, so the missing line below is down to the latest one.
     let out = sj(&repo, &["verify", "autorun-window"]);
-    assert!(String::from_utf8_lossy(&out.stdout).contains(SLOW), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains(SLOW),
+        "{out:?}"
+    );
     repo.write("app/report.src.xml", &report("0.120", ""));
 
     let out = sj(&repo, &["verify", "autorun-window"]);
