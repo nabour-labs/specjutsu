@@ -4,7 +4,29 @@
 //! wherever `pwsh` is installed, which includes every GitHub-hosted runner.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::sync::RwLock;
+
+/// Tests in this file run in parallel threads, and some write a script and then run it. A
+/// process started by one thread briefly inherits every open file of the test binary, so it
+/// can hold another thread's half-written script open for writing; running that script then
+/// fails with "Text file busy" (ETXTBSY) and `sh` silently falls back to the next match on
+/// PATH, such as the real `uname`. Writing an executable takes this lock exclusively and
+/// starting a process takes it shared, so no process starts while an executable is open.
+static EXEC_LOCK: RwLock<()> = RwLock::new(());
+
+/// `cmd.output()`, but starting the process under [`EXEC_LOCK`]. `spawn` returns once the
+/// child has exec'd and dropped the inherited files, so the lock is released before waiting.
+fn run(cmd: &mut Command) -> std::io::Result<Output> {
+    let child = {
+        let _shared = EXEC_LOCK.read().unwrap_or_else(|e| e.into_inner());
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?
+    };
+    child.wait_with_output()
+}
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -24,17 +46,15 @@ mod sh {
     use std::os::unix::fs::PermissionsExt;
 
     pub fn write_exe(path: &Path, content: &str) {
+        let _exclusive = EXEC_LOCK.write().unwrap_or_else(|e| e.into_inner());
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, content).unwrap();
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 
     pub fn sha256(path: &Path) -> String {
-        let out = Command::new("shasum")
-            .args(["-a", "256"])
-            .arg(path)
-            .output()
-            .or_else(|_| Command::new("sha256sum").arg(path).output())
+        let out = run(Command::new("shasum").args(["-a", "256"]).arg(path))
+            .or_else(|_| run(Command::new("sha256sum").arg(path)))
             .unwrap();
         stdout(&out).split_whitespace().next().unwrap().to_string()
     }
@@ -47,15 +67,15 @@ mod sh {
         let dir = t.join("release").join(sub);
         std::fs::create_dir_all(&dir).unwrap();
         let asset = format!("sj-{target}.tar.gz");
-        assert!(Command::new("tar")
+        assert!(run(Command::new("tar")
             .arg("-czf")
             .arg(dir.join(&asset))
             .arg("-C")
             .arg(t.join("pkg"))
-            .arg(format!("sj-{target}"))
-            .status()
-            .unwrap()
-            .success());
+            .arg(format!("sj-{target}")))
+        .unwrap()
+        .status
+        .success());
         let sum = if tamper {
             "0".repeat(64)
         } else {
@@ -94,7 +114,7 @@ mod sh {
         if let Some(v) = version {
             cmd.env("SJ_VERSION", v);
         }
-        cmd.output().unwrap()
+        run(&mut cmd).unwrap()
     }
 }
 
@@ -137,7 +157,7 @@ fn dist_002_sj_version_pins_the_release() {
     );
     let out = sh::install(t, "Linux", "x86_64", Some("0.4.0"));
     assert!(out.status.success(), "{}{}", stdout(&out), stderr(&out));
-    let ran = Command::new(t.join("bin/sj")).output().unwrap();
+    let ran = run(&mut Command::new(t.join("bin/sj"))).unwrap();
     assert_eq!(stdout(&ran).trim(), "sj 0.4.0");
 }
 
@@ -215,7 +235,7 @@ fn pwsh(args: &[&str], envs: &[(&str, &Path)], extra: &[(&str, &str)]) -> Output
     for (k, v) in extra {
         cmd.env(k, v);
     }
-    cmd.output().unwrap_or_else(|e| {
+    run(&mut cmd).unwrap_or_else(|e| {
         panic!("pwsh not found ({e}); install PowerShell 7 to run the install.ps1 tests")
     })
 }
@@ -317,12 +337,11 @@ fn homebrew(t: &Path, skip: Option<&str>) -> Output {
         .collect();
     let file = t.join("SHA256SUMS");
     std::fs::write(&file, sums).unwrap();
-    Command::new("sh")
+    run(Command::new("sh")
         .arg(repo_root().join("scripts/release/homebrew.sh"))
         .arg("0.5.0")
-        .arg(&file)
-        .output()
-        .unwrap()
+        .arg(&file))
+    .unwrap()
 }
 
 #[cfg(unix)]
