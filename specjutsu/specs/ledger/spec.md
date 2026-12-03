@@ -138,6 +138,6 @@ test or a `build-failed` record. Records without `ms` SHALL still be read.
 - **WHEN** `sj test` runs a vitest suite whose JUnit report gives test `auto_007 holds the window` a `time` of `31.204`
 - **THEN** that test's ledger record has `"ms": 31204`
 
-#### Scenario: LEDGER-022 A Cargo test has no time, and old records still load
+#### Scenario: LEDGER-022 [keep] A Cargo test has no time, and old records still load
 - **WHEN** `sj test` runs a Cargo test, and the ledger also holds a record written before this change, with no `ms`
 - **THEN** the new Cargo record has no `ms` field, and `sj ledger` reads both records

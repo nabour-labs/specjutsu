@@ -33,7 +33,7 @@ Run a project's tests through `sj` with output small enough for an agent to read
 ### Requirement: Output shows failures only
 By default `sj test` SHALL print one summary line, then for each failing test only: its name, the scenario IDs it maps to, and a short excerpt of its failure output. Passing and ignored tests SHALL be counted in the summary but not listed, except for the `slow` lines of RUN-020.
 
-#### Scenario: RUN-005 All passing prints a single line
+#### Scenario: RUN-005 [keep] All passing prints a single line
 - **WHEN** every test that ran passes and none is slow
 - **THEN** the output is one summary line with the passed and ignored counts and no per-test lines
 

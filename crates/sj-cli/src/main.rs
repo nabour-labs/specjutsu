@@ -1474,7 +1474,7 @@ fn test_cmd(
             .iter()
             .filter_map(|t| t.ms.filter(|&ms| config.is_slow(ms)).map(|ms| (t, ms)))
             .collect();
-        slow.sort_by(|a, b| b.1.cmp(&a.1));
+        slow.sort_by_key(|a| std::cmp::Reverse(a.1));
         for (t, ms) in slow {
             let secs = sj_core::run::format_secs(ms);
             if t.ids.is_empty() {
