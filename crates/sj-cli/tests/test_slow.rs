@@ -104,8 +104,8 @@ fn run_020_tests_over_the_threshold_are_listed_slowest_first_after_the_summary()
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
         "test: pass — 3 passed\n\
-         slow    auto_007 holds the window (AUTO-007) 31.2s\n\
-         slow    auto_008 opens the window (AUTO-008) 6.0s\n"
+         slow    app/src/window.test.ts::auto_007 holds the window (AUTO-007) 31.2s\n\
+         slow    app/src/window.test.ts::auto_008 opens the window (AUTO-008) 6.0s\n"
     );
 }
 
@@ -116,7 +116,7 @@ fn run_020_a_slow_test_without_ids_and_a_slow_failing_test_come_before_the_failu
         &report(&[
             testcase(
                 "auto_007 holds the window",
-                "7.3",
+                "7.250",
                 "<failure message=\"timed out\">timed out</failure>",
             ),
             testcase("auto_008 opens the window", "0.1", ""),
@@ -129,8 +129,8 @@ fn run_020_a_slow_test_without_ids_and_a_slow_failing_test_come_before_the_failu
     assert!(
         stdout.starts_with(
             "test: fail — 1 failed, 2 passed\n\
-             slow    auto_009 closes it 12.0s\n\
-             slow    auto_007 holds the window (AUTO-007) 7.3s\n\
+             slow    app/src/window.test.ts::auto_009 closes it 12.0s\n\
+             slow    app/src/window.test.ts::auto_007 holds the window (AUTO-007) 7.3s\n\
              fail    app/src/window.test.ts::auto_007 holds the window  AUTO-007\n"
         ),
         "{stdout}"
