@@ -1236,7 +1236,7 @@ its code needs no faked red run. For each scenario it proves `red:assert` or
 base, holding the merge-base's tree hash and a `base` field with the merge-base commit,
 then a `passed` record per test on the working tree. It does so whether or not the rest
 of the gate passes. It records nothing when there is no default branch, when the base is
-older than the branch point (so `sj gate --base main~5` can't fake a red run), or when
+older than the branch point (so `sj gate --base main~5` can't stand in for the branch point), or when
 git doesn't ignore `.specjutsu/ledger/`, as in a bare CI checkout. A failed write is a
 warning, `proof not recorded: …`, and doesn't change the gate's result. Records without
 `base` load as before.

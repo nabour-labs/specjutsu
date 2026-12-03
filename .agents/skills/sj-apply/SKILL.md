@@ -37,8 +37,8 @@ one the gate fails it as `not-property`. It reports one status:
 - `DONE_WITH_CONCERNS`: read the concerns. If one is about correctness or scope, settle it
   before review; otherwise pass it to the reviewer.
 - `NEEDS_CONTEXT`: answer it fully, then send it back to the same implementer. If the test
-  passed as the code predates the scenario, have it commit and run
-  `sj gate --base <base>` to record red on base.
+  passed because code came first, have it commit and run
+  `sj gate --base <default branch>` to record red on base.
 - `BLOCKED`: if the scenario is wrong, stop and fix the spec with `sj-propose`. If the task
   is too big, split it in tasks.md. Otherwise tell the user.
 
@@ -138,4 +138,4 @@ Stop and go back to the loop if:
   `sj-propose`; don't implement behaviour no scenario describes.
 - Code with no scenario (a refactor, a build script) needs an exemption line in the
   proposal. Ask the user first.
-<!-- specjutsu:generated c85a57463a8dcd61 -->
+<!-- specjutsu:generated 9ac4bfbc4e57315d -->

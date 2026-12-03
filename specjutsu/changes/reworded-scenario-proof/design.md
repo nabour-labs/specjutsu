@@ -69,5 +69,19 @@ failing to compile on base makes all its tests `red:compile`, and running base f
 - [`sj watch` prints the base run as a failed and then a passed line] -> Accepted. The passed
   record comes last, so the stuck count restarts.
 - [`archive-by-id` (merged) reworked `prepare` and `run` in gate.rs] -> This change builds on it.
+- [A test edited only trivially (a comment in its body) that is `red:compile` because its file
+  gained a test calling new code can prove a modified scenario, and so excuse its untouched
+  tests] -> Accepted. Requiring `red:assert` would refuse the usual honest case, a new test
+  calling a new function (GATE-009), and the rule that a file failing to compile makes all its
+  tests red is out of scope. The `info` lines name the proving test for reviewers.
+- [The branch-point check stops an old base, not a broken commit on the branch] -> A base on the
+  branch whose build fails makes its tests `red:compile`, as a broken `sj test` run would. The
+  ledger is local and the CI gate runs base again.
 - [CI gates this repository with the pinned sj 0.6.1, without this rule] -> Keep this change's
   own scenarios within the old rule.
+
+## Principles
+
+- **Commit the failing test first (test(ID): red), then the code.** LOOP-060 needed no new code:
+  the gate's recording (LEDGER-016) already made it pass, so its test has no red commit. It is
+  red on base, which the gate checks, and it is the case this change is about.
