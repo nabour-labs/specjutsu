@@ -24,6 +24,29 @@ All notable changes are recorded here. The format follows
   final report of `sj migrate --write` runs validate, so it lists these refusals too.
 
 ### Changed
+- The gate accepts a test of a **modified** scenario that passes on base when the change
+  left it untouched: base links a test to the same scenario with the same text, including
+  the attributes and decorators above it, ignoring whitespace, comments above it and the
+  test's name. Another test of the scenario, not untouched, must be red on base. Each
+  accepted test is listed as `info    green-on-base <ID> <test> (untouched; <ID> is
+  proven by <red test>)`. A reworded scenario whose behaviour only partly changes no
+  longer forces you to untag or edit its passing tests. Edited and newly linked tests,
+  modified scenarios whose tests all pass on base, and added scenarios still fail as
+  `green-on-base`.
+- `sj gate --base` records its red-on-base proof in `.specjutsu/ledger/runs.jsonl`: for
+  each scenario proven `red:assert` or `red:compile`, a red record per test with the
+  merge-base's tree hash and a new optional `base` field, then a `passed` record per test
+  on the working tree. `sj verify` and `sj task done` accept it, so a scenario added after
+  its code can be proven. It records only when there is a default branch, the base is at
+  or after the branch point, and git ignores `.specjutsu/ledger/`; a failed write is a
+  `proof not recorded: …` warning. Older records load as before.
+- `sj verify` and `sj task done` print an indented `fix: run sj gate --base <base> to
+  prove it on the base code, or mark it [keep] if its behaviour is unchanged` line under
+  each `unproven` line whose latest run passed; `sj verify --json` gives it as the problem's
+  `hint`. There is no fix line when the merge-base is HEAD or missing.
+- The sj-propose skill says when to leave `[keep]` off a reworded scenario, sj-apply says
+  to run `sj gate --base <base>` for a scenario added after its code, and sj-verify
+  explains the `fix:` line. Run `sj update` to get the new skill text.
 - The skills no longer let a decision hide in a `(no-scenario: …)` task. `sj-propose` says
   a task that picks which source wins, a default or fallback order, or a branch on an
   environment variable or flag needs a scenario, `sj-clarify` reads such tasks for hidden

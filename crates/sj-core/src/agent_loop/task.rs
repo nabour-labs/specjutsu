@@ -13,6 +13,8 @@ use crate::config::Mode;
 pub struct Unproven {
     pub id: String,
     pub why: String,
+    /// How to prove it, when the gate can (LOOP-062).
+    pub hint: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,6 +103,10 @@ pub fn done(
     } else {
         (None, None)
     };
+    // The base `classify_against_base` judged against, when it classified.
+    let base = changes
+        .as_ref()
+        .and_then(|_| super::default_base(root, None));
     let mut unproven = Vec::new();
     for id in &ids {
         if unproven.iter().any(|u: &Unproven| &u.id == id) {
@@ -110,6 +116,9 @@ pub fn done(
             unproven.push(Unproven {
                 id: id.clone(),
                 why,
+                hint: base
+                    .as_deref()
+                    .and_then(|b| super::fix_hint(&ledger, changes.as_ref(), b, id)),
             });
         }
     }

@@ -41,6 +41,7 @@ fn rec(id: &str, tree: &str, result: LedgerResult) -> Record {
         ids: vec![id.into()],
         result,
         counterexample: None,
+        base: None,
     }
 }
 

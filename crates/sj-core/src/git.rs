@@ -94,6 +94,34 @@ impl Git {
         Ok(self.run(&["merge-base", a, b])?.trim().to_string())
     }
 
+    /// Whether commit `a` is an ancestor of commit `b` (or the same commit).
+    pub fn is_ancestor(&self, a: &str, b: &str) -> Result<bool> {
+        self.run_yes_no(&["merge-base", "--is-ancestor", a, b])
+    }
+
+    /// Whether git ignores `path` (repo-relative); the path need not exist.
+    pub fn is_ignored(&self, path: &str) -> Result<bool> {
+        self.run_yes_no(&["check-ignore", "-q", path])
+    }
+
+    /// Run a git command that answers by exit code: 0 is yes, 1 is no, anything else an error.
+    fn run_yes_no(&self, args: &[&str]) -> Result<bool> {
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(&self.root)
+            .output()
+            .context("running git (is it installed and on PATH?)")?;
+        match out.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => bail!(
+                "git {} failed: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+        }
+    }
+
     /// Files that differ between `base` and the working tree, plus untracked files (repo-relative).
     pub fn changed_files(&self, base: &str) -> Result<Vec<String>> {
         let mut files: Vec<String> = self

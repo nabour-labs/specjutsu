@@ -64,6 +64,10 @@ pub struct Record {
     /// The input a failing property test printed; absent on older and example-test records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counterexample: Option<String>,
+    /// The merge-base commit of the `sj gate` run that recorded this red-on-base result;
+    /// absent on `sj test` records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
 }
 
 /// `<root>/.specjutsu/ledger/runs.jsonl`.
@@ -84,6 +88,7 @@ pub fn records_for(run: &TestRun, run_id: &str, ts: u64, tree: &str) -> Vec<Reco
         ids: ids.to_vec(),
         result,
         counterexample: counterexample.cloned(),
+        base: None,
     };
     if run.build_failed {
         run.selected

@@ -10,7 +10,7 @@ code, checked again by CI on the base branch. It can't prove the test is any goo
 the code does only what the scenario says. That's for the reviewer.
 
 You are the controller. Don't write the code; hand out tasks, judge the reviews and close
-tasks. Keep your context for that.
+tasks.
 
 ## The loop, one task at a time
 
@@ -21,9 +21,8 @@ sj next <change>
 git rev-parse HEAD  # BASE: the commit before this task
 ```
 
-Its output is the task brief: the task, its scenarios' full text, the files changed so far,
-principles file and test commands. Don't add the change folder, earlier tasks' history
-or your own summary.
+Its output is the task brief. Don't add the change folder, earlier tasks' history or your
+own summary.
 
 ### 2. Dispatch the implementer
 
@@ -37,7 +36,9 @@ one the gate fails it as `not-property`. It reports one status:
 - `DONE`: go to review.
 - `DONE_WITH_CONCERNS`: read the concerns. If one is about correctness or scope, settle it
   before review; otherwise pass it to the reviewer.
-- `NEEDS_CONTEXT`: answer it fully, then send it back to the same implementer.
+- `NEEDS_CONTEXT`: answer it fully, then send it back to the same implementer. If the test
+  passed because code came first, have it commit and run
+  `sj gate --base <default branch>` to record red on base.
 - `BLOCKED`: if the scenario is wrong, stop and fix the spec with `sj-propose`. If the task
   is too big, split it in tasks.md. Otherwise tell the user.
 
@@ -67,7 +68,7 @@ The first review is round 1. If the third still says `CHANGES_REQUESTED`, stop a
 3 rounds without approval. Tell the user the open findings and what each side says. Don't
 close the task or start the next one.
 
-If you think a finding is wrong, check it against the scenario and the code, and say why in
+If you think a finding is wrong, check it against the scenario and code and say why in
 the next round; don't drop it quietly.
 
 ### 5. Close the task

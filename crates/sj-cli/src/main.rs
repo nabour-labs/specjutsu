@@ -2253,6 +2253,9 @@ fn verify_cmd(
             writeln!(out, "verify: {}", plural(r.problems.len(), "problem"))?;
             for p in &r.problems {
                 writeln!(out, "{}", p.message)?;
+                if let Some(h) = &p.hint {
+                    writeln!(out, "        fix: {h}")?;
+                }
             }
         }
     }
@@ -2283,6 +2286,9 @@ fn task_done_cmd(change: &str, task: &str, args: &SpecArgs) -> Result<ExitCode> 
             }
             for u in &warnings {
                 println!("warn    unproven {} ({})", u.id, u.why);
+                if let Some(h) = &u.hint {
+                    println!("        fix: {h}");
+                }
             }
             for l in &not_property {
                 println!("warn    {l}");
@@ -2306,6 +2312,9 @@ fn task_done_cmd(change: &str, task: &str, args: &SpecArgs) -> Result<ExitCode> 
             }
             for u in &unproven {
                 println!("unproven {} ({})", u.id, u.why);
+                if let Some(h) = &u.hint {
+                    println!("        fix: {h}");
+                }
             }
             for l in &not_property {
                 println!("{l}");
