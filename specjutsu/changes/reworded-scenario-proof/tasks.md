@@ -14,5 +14,5 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ledger.rs, crates/sj-core/
 
 ## 3. Docs
 Files: README.md, CHANGELOG.md, site/manual.html, skills/**, .claude/skills/**, .agents/skills/**, crates/sj-adapters/assets/**
-- [ ] 3.1 README, manual and changelog: untouched tests, the recorded proof, fix lines (no-scenario: docs)
-- [ ] 3.2 sj-propose, sj-apply and sj-verify: when to reword without `[keep]`, and running the gate for late scenarios (no-scenario: docs)
+- [x] 3.1 README, manual and changelog: untouched tests, the recorded proof, fix lines (no-scenario: docs)
+- [x] 3.2 sj-propose, sj-apply and sj-verify: when to reword without `[keep]`, and running the gate for late scenarios (no-scenario: docs)
