@@ -7,7 +7,7 @@ The refusal is right: a scenario with no test is unproven. What's missing is gui
 ## What Changes
 
 - `writing-good-tests.md` (read by every `sj-apply` implementer) gets a section on infrastructure: assert the synthesized template (CDK `Template.fromStack` with `hasResourceProperties`, or `terraform show -json` of a plan), prefer property assertions to whole-template snapshots, and put a behaviour that needs a live deployment in a suite with `red_on_base = "skip"` and a `reason`.
-- The README gets an infrastructure section with the same advice and a `specjutsu.toml` example.
+- The README's red-on-base section and the manual get the same advice, next to the existing `red_on_base = "skip"` example.
 
 No command, flag or output changes. A deploy-time scenario class that strict mode would accept without a red run is out of scope until users show infra scenarios a template assertion can't prove.
 

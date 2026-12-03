@@ -6,14 +6,6 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
-### Changed
-- The `sj-apply` skill's `writing-good-tests.md` covers infrastructure scenarios: prove
-  them by asserting the synthesized template (CDK `Template.fromStack` with
-  `hasResourceProperties`, or `terraform show -json` of a plan made inside the test)
-  rather than a whole-template snapshot, and put behaviour only a live deployment shows
-  in a `red_on_base = "skip"` suite, running `sj test` where the deployment is reachable.
-  Run `sj update` to get the new text.
-
 ### Added
 - Scenario headings accept an `[assumed]` marker after the ID, next to `[keep]`, for
   behaviour that rests on an outside system's contract nobody has checked against a real
@@ -32,6 +24,12 @@ All notable changes are recorded here. The format follows
   final report of `sj migrate --write` runs validate, so it lists these refusals too.
 
 ### Changed
+- The `sj-apply` skill's `writing-good-tests.md` covers infrastructure scenarios: prove
+  them by asserting the synthesized template (CDK `Template.fromStack` with
+  `hasResourceProperties`, or `terraform show -json` of a plan made inside the test)
+  rather than a whole-template snapshot, and put behaviour only a live deployment shows
+  in a `red_on_base = "skip"` suite, running `sj test` where the deployment is reachable.
+  Run `sj update` to get the new text.
 - **Breaking:** a MODIFIED copy that gives a scenario a different ID from its original is
   now a `sj spec validate` error as well as a warning, and so is any other delta that
   archive would refuse. Archive already refused them, and its exit codes are the same: 2
