@@ -34,6 +34,7 @@ fn record(ts: u64, result: LedgerResult) -> Record {
         ids: vec!["AUTH-005".to_string()],
         result,
         counterexample: None,
+        ms: None,
         base: None,
     }
 }

@@ -22,6 +22,15 @@ All notable changes are recorded here. The format follows
   reported until that one is archived. `sj spec archive a b` still accepts `b` when only
   the merge needs `a` first, such as `a` REMOVES and `b` ADDS the same requirement. The
   final report of `sj migrate --write` runs validate, so it lists these refusals too.
+- `sj test` reports slow tests: after the summary it prints `slow    <test> (<IDs>) <secs>s`
+  for each test that took at least `[test] slow_after` seconds (a new `specjutsu.toml`
+  setting, whole seconds, at least 1, default 5), slowest first, and `--json` gives each
+  test's time as `ms`. `sj verify` prints `warn    slow <ID> <test> <secs>s (over <N>s)`
+  for each checked scenario whose test's latest ledger record is slow; it is a warning,
+  so `verify: ok` still holds, and `--json` lists them under `slow`. Ledger records keep
+  the time as an optional `ms` field (the format version is unchanged; a parametrised
+  test's time is the sum of its cases). Times come from the runners' JUnit reports:
+  stable Cargo libtest reports no per-test time, so Cargo tests are never listed as slow.
 
 ### Changed
 - The gate accepts a test of a **modified** scenario that passes on base when the change
@@ -57,6 +66,10 @@ All notable changes are recorded here. The format follows
   `hasResourceProperties`, or `terraform show -json` of a plan made inside the test)
   rather than a whole-template snapshot, and put behaviour only a live deployment shows
   in a `red_on_base = "skip"` suite, running `sj test` where the deployment is reachable.
+  Run `sj update` to get the new text.
+- The `sj-apply` skill's `writing-good-tests.md` has a section on keeping tests fast:
+  inject a clock or scheduler and advance it instead of waiting, never raise a timeout to
+  make a test pass, and `slow_after` says when `sj test` and `sj verify` call a test slow.
   Run `sj update` to get the new text.
 - **Breaking:** a MODIFIED copy that gives a scenario a different ID from its original is
   now a `sj spec validate` error as well as a warning, and so is any other delta that

@@ -83,6 +83,13 @@ pub fn excerpt(text: &str, limit: usize) -> Excerpt {
     }
 }
 
+/// `ms` milliseconds as seconds to one decimal place, halves rounded up: 31204 is `31.2`,
+/// 7250 is `7.3` (RUN-020).
+pub fn format_secs(ms: u64) -> String {
+    let tenths = (ms + 50) / 100;
+    format!("{}.{}", tenths / 10, tenths % 10)
+}
+
 /// One test that ran.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TestCase {
@@ -95,6 +102,9 @@ pub struct TestCase {
     /// The input a failing property test printed (LEDGER-013).
     #[serde(skip)]
     pub counterexample: Option<String>,
+    /// Milliseconds the runner reported for the test; `None` for Cargo, which reports none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ms: Option<u64>,
 }
 
 /// The outcome of `sj test`, independent of the runner.
@@ -415,6 +425,7 @@ pub fn run_tests(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun
                         .and_then(crate::counterexample::counterexample)
                 })
                 .flatten(),
+                ms: j.ms,
             });
         }
         sr.pass = failed == 0 && sr.build_errors.is_empty() && (scenario_scope || res.exit_ok);
@@ -495,6 +506,7 @@ fn run_cargo(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun> {
             counterexample: failure
                 .filter(|_| sel.property.contains(name))
                 .and_then(|t| crate::counterexample::counterexample(t)),
+            ms: None,
         });
     }
     // With a post-filter, a dropped unrelated failure must not fail the run.

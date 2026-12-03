@@ -125,3 +125,19 @@ fn run_011_a_message_repeated_in_the_body_appears_once() {
     assert_eq!(cases[0].message, "boom");
     assert_eq!(cases[1].message, "short\nlonger body text");
 }
+
+// LEDGER-021: a case's `time` (seconds) in whole milliseconds; none when missing or unparsable.
+#[test]
+fn ledger_021_case_time_is_kept_in_whole_milliseconds() {
+    let cases = parse(
+        "<testsuite>\
+         <testcase classname=\"src/window.test.ts\" name=\"auto_007 holds the window\" time=\"31.204\"/>\
+         <testcase classname=\"src/window.test.ts\" name=\"untimed\"/>\
+         <testcase classname=\"src/window.test.ts\" name=\"garbled\" time=\"soon\"/>\
+         </testsuite>",
+    )
+    .unwrap();
+    assert_eq!(case(&cases, "auto_007 holds the window").ms, Some(31204));
+    assert_eq!(case(&cases, "untimed").ms, None);
+    assert_eq!(case(&cases, "garbled").ms, None);
+}

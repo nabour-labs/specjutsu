@@ -17,6 +17,7 @@ fn case(path: &str, ids: &[&str], result: Outcome) -> TestCase {
         ids: ids.iter().map(|s| s.to_string()).collect(),
         excerpt: None,
         counterexample: None,
+        ms: None,
     }
 }
 
@@ -41,6 +42,7 @@ fn rec(id: &str, tree: &str, result: LedgerResult) -> Record {
         ids: vec![id.into()],
         result,
         counterexample: None,
+        ms: None,
         base: None,
     }
 }

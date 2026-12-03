@@ -64,6 +64,9 @@ pub struct Record {
     /// The input a failing property test printed; absent on older and example-test records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counterexample: Option<String>,
+    /// The test's time in whole milliseconds, when the runner reported one (LEDGER-021).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<u64>,
     /// The merge-base commit of the `sj gate` run that recorded this red-on-base result;
     /// absent on `sj test` records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -79,30 +82,42 @@ pub fn path(root: &Path) -> PathBuf {
 /// scope selected; a package or workspace build failure is not evidence for any one scenario.
 /// When only some suites failed to build, their selected tests are recorded alongside the rest.
 pub fn records_for(run: &TestRun, run_id: &str, ts: u64, tree: &str) -> Vec<Record> {
-    let make = |test: &str, ids: &[String], result, counterexample: Option<&String>| Record {
-        v: FORMAT,
-        run: run_id.to_string(),
-        ts,
-        tree: tree.to_string(),
-        test: test.to_string(),
-        ids: ids.to_vec(),
-        result,
-        counterexample: counterexample.cloned(),
-        base: None,
-    };
+    let make =
+        |test: &str, ids: &[String], result, counterexample: Option<&String>, ms: Option<u64>| {
+            Record {
+                v: FORMAT,
+                run: run_id.to_string(),
+                ts,
+                tree: tree.to_string(),
+                test: test.to_string(),
+                ids: ids.to_vec(),
+                result,
+                counterexample: counterexample.cloned(),
+                ms,
+                base: None,
+            }
+        };
     if run.build_failed {
         run.selected
             .iter()
-            .map(|(name, ids)| make(name, ids, LedgerResult::BuildFailed, None))
+            .map(|(name, ids)| make(name, ids, LedgerResult::BuildFailed, None, None))
             .collect()
     } else {
         run.tests
             .iter()
-            .map(|t| make(&t.path, &t.ids, t.result.into(), t.counterexample.as_ref()))
+            .map(|t| {
+                make(
+                    &t.path,
+                    &t.ids,
+                    t.result.into(),
+                    t.counterexample.as_ref(),
+                    t.ms,
+                )
+            })
             .chain(
                 run.partial_build_failed
                     .iter()
-                    .map(|(name, ids)| make(name, ids, LedgerResult::BuildFailed, None)),
+                    .map(|(name, ids)| make(name, ids, LedgerResult::BuildFailed, None, None)),
             )
             .collect()
     }

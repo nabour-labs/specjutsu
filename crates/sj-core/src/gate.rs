@@ -1574,6 +1574,7 @@ fn record_proof(
         ids: vec![id.to_string()],
         result,
         counterexample: None,
+        ms: None,
         base: base.map(str::to_string),
     };
     let (mut red, mut passed) = (Vec::new(), Vec::new());

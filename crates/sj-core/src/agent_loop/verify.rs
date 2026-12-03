@@ -41,9 +41,24 @@ pub struct VerifyReport {
     /// warned about, never a problem (LOOP-055, LOOP-056).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub assumed: Vec<String>,
+    /// Tests verify ran for the checked scenarios whose latest ledger record is at least
+    /// `slow_after` seconds; warned about, never a problem (LOOP-064, LOOP-066).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub slow: Vec<Slow>,
+    /// `[test] slow_after`, in seconds.
+    #[serde(skip)]
+    pub slow_after: u32,
     /// Combined stdout and stderr of every runner process verify started.
     #[serde(skip)]
     pub raw_bytes: u64,
+}
+
+/// A slow test of a checked scenario, from its latest ledger record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Slow {
+    pub id: String,
+    pub test: String,
+    pub ms: u64,
 }
 
 pub struct Options {
@@ -116,6 +131,17 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         r.raw_bytes += run.raw_bytes;
         if let Err(e) = ledger::record(root, &run) {
             r.warnings.push(format!("run not recorded: {e:#}"));
+        }
+        // The run just recorded is each test's latest record, and only the tests that still
+        // run for the scenario count (LOOP-065, LOOP-066).
+        for t in &run.tests {
+            if let Some(ms) = t.ms.filter(|&ms| config.is_slow(ms)) {
+                r.slow.push(Slow {
+                    id: id.clone(),
+                    test: t.path.clone(),
+                    ms,
+                });
+            }
         }
         if run.build_failed {
             r.problems.push(problem(
@@ -247,6 +273,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     }
 
     r.assumed = crate::spec::assumed_ids(&scenarios).into_iter().collect();
+    r.slow_after = config.test_slow_after;
     r.ok = r.problems.is_empty();
     Ok(r)
 }

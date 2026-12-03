@@ -67,6 +67,16 @@ fn auth_005_refreshes_a_token_expiring_in_5_minutes() {
 }
 ```
 
+## Keep tests fast
+
+- Don't wait for real time. Inject a clock or scheduler and advance it: test a retry after
+  30 seconds by moving the clock 30 seconds, not by sleeping.
+- Never raise a timeout to make a test pass. A test that needs more time is waiting on
+  something; find it.
+- `sj test` and `sj verify` list a test that takes at least `slow_after` seconds (`[test]`
+  in the config, default 5) as slow: a warning, not a failure. Cargo reports no per-test
+  time, so its tests are never listed.
+
 ## Infrastructure scenarios
 
 A scenario about deployed resources is proven by the synthesized template, not by a

@@ -557,8 +557,8 @@ fn run() -> Result<ExitCode> {
             json,
             no_ledger,
         } => {
-            let spec_root = spec_root_for(&root, spec_root)?;
-            test_cmd(scope, root, spec_root, json, no_ledger)
+            let (config, spec_root) = config_and_spec_root(&root, spec_root)?;
+            test_cmd(scope, root, spec_root, &config, json, no_ledger)
         }
         Command::Init {
             root,
@@ -1394,14 +1394,24 @@ fn adopt_cmd(root: &Path, dry_run: bool, force: bool) -> Result<ExitCode> {
 
 /// Load the project file (failing on a bad one) and pick the spec root: the flag, then the file.
 fn spec_root_for(root: &Path, flag: Option<PathBuf>) -> Result<PathBuf> {
+    Ok(config_and_spec_root(root, flag)?.1)
+}
+
+/// The project file, loaded as [`spec_root_for`] loads it, and the spec root it picks.
+fn config_and_spec_root(
+    root: &Path,
+    flag: Option<PathBuf>,
+) -> Result<(sj_core::config::Config, PathBuf)> {
     let config = sj_core::config::load(root)?;
-    Ok(flag.unwrap_or_else(|| PathBuf::from(config.spec_root)))
+    let spec_root = flag.unwrap_or_else(|| PathBuf::from(&config.spec_root));
+    Ok((config, spec_root))
 }
 
 fn test_cmd(
     scope: Option<String>,
     root: PathBuf,
     spec_root: PathBuf,
+    config: &sj_core::config::Config,
     json: bool,
     no_ledger: bool,
 ) -> Result<ExitCode> {
@@ -1459,6 +1469,20 @@ fn test_cmd(
             String::new()
         };
         writeln!(out, "test: {verdict} — {}{suffix}", counts.join(", "))?;
+        let mut slow: Vec<(&sj_core::run::TestCase, u64)> = run
+            .tests
+            .iter()
+            .filter_map(|t| t.ms.filter(|&ms| config.is_slow(ms)).map(|ms| (t, ms)))
+            .collect();
+        slow.sort_by_key(|a| std::cmp::Reverse(a.1));
+        for (t, ms) in slow {
+            let secs = sj_core::run::format_secs(ms);
+            if t.ids.is_empty() {
+                writeln!(out, "slow    {} {secs}s", t.path)?;
+            } else {
+                writeln!(out, "slow    {} ({}) {secs}s", t.path, t.ids.join(", "))?;
+            }
+        }
         for t in run
             .tests
             .iter()
@@ -2245,6 +2269,16 @@ fn verify_cmd(
             writeln!(
                 out,
                 "warn    assumed {id} (contract not confirmed against a real sample)"
+            )?;
+        }
+        for s in &r.slow {
+            writeln!(
+                out,
+                "warn    slow {} {} {}s (over {}s)",
+                s.id,
+                s.test,
+                sj_core::run::format_secs(s.ms),
+                r.slow_after
             )?;
         }
         if r.ok {

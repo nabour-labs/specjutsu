@@ -23,6 +23,8 @@ pub struct Case {
     /// The failure's text, preceded by its `message` attribute when the text doesn't already
     /// contain it; empty unless failed.
     pub message: String,
+    /// The `time` attribute in whole milliseconds; `None` when it is missing or unparsable.
+    pub ms: Option<u64>,
 }
 
 /// Every test case in a report. A report that is truncated, empty or has no `<testsuite>` is an
@@ -131,6 +133,7 @@ fn start_case(e: &BytesStart) -> Result<Case> {
         line: None,
         outcome: CaseOutcome::Passed,
         message: String::new(),
+        ms: None,
     };
     for a in e.attributes() {
         let a = a.context("invalid attribute in JUnit XML")?;
@@ -140,10 +143,17 @@ fn start_case(e: &BytesStart) -> Result<Case> {
             b"name" => c.name = v,
             b"file" => c.file = Some(v),
             b"line" => c.line = v.parse().ok(),
+            b"time" => c.ms = millis(&v),
             _ => {}
         }
     }
     Ok(c)
+}
+
+/// Seconds as a decimal string (`31.204`) in whole milliseconds (`31204`).
+fn millis(secs: &str) -> Option<u64> {
+    let secs: f64 = secs.trim().parse().ok()?;
+    (secs.is_finite() && secs >= 0.0).then(|| (secs * 1000.0).round() as u64)
 }
 
 fn fail(c: &mut Case, e: &BytesStart, attr: &mut String) -> Result<()> {

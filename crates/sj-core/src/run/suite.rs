@@ -295,6 +295,8 @@ pub struct Joined {
     pub path: String,
     pub outcome: JoinedOutcome,
     pub message: Option<String>,
+    /// Milliseconds the runner reported, summed over every case joined into this result.
+    pub ms: Option<u64>,
 }
 
 /// One title segment of a traced test: exact, or a pattern for `.each` placeholders.
@@ -362,7 +364,8 @@ pub fn match_cases(
         }
     }
 
-    let mut results: BTreeMap<usize, (JoinedOutcome, Option<String>)> = BTreeMap::new();
+    let mut results: BTreeMap<usize, (JoinedOutcome, Option<String>, Option<u64>)> =
+        BTreeMap::new();
     let mut loose: Vec<Joined> = Vec::new();
     let mut file_errors: Vec<(Vec<String>, String)> = Vec::new();
 
@@ -407,17 +410,27 @@ pub fn match_cases(
         });
         let message = (outcome == JoinedOutcome::Failed).then(|| c.message.clone());
         match hit {
-            Some(i) => {
-                let e = results.entry(i).or_insert((outcome, message.clone()));
-                if rank(outcome) > rank(e.0) {
-                    *e = (outcome, message);
+            Some(i) => match results.entry(i) {
+                std::collections::btree_map::Entry::Vacant(v) => {
+                    v.insert((outcome, message, c.ms));
                 }
-            }
+                std::collections::btree_map::Entry::Occupied(mut o) => {
+                    let e = o.get_mut();
+                    if rank(outcome) > rank(e.0) {
+                        (e.0, e.1) = (outcome, message);
+                    }
+                    e.2 = match (e.2, c.ms) {
+                        (Some(a), Some(b)) => Some(a + b),
+                        (a, b) => a.or(b),
+                    };
+                }
+            },
             None => loose.push(Joined {
                 test: None,
                 path: format!("{}::{}", c.file.as_deref().unwrap_or(&c.classname), c.name),
                 outcome,
                 message,
+                ms: c.ms,
             }),
         }
     }
@@ -430,12 +443,13 @@ pub fn match_cases(
             t.file.to_string_lossy().replace('\\', "/"),
             t.name
         );
-        if let Some((outcome, message)) = results.remove(&i) {
+        if let Some((outcome, message, ms)) = results.remove(&i) {
             out.push(Joined {
                 test: Some(i),
                 path,
                 outcome,
                 message,
+                ms,
             });
             continue;
         }
@@ -450,6 +464,7 @@ pub fn match_cases(
                 path,
                 outcome: JoinedOutcome::BuildFailed,
                 message: Some(file_errors[k].1.clone()),
+                ms: None,
             });
         }
     }
@@ -461,6 +476,7 @@ pub fn match_cases(
                 path: file.join("/"),
                 outcome: JoinedOutcome::BuildFailed,
                 message: Some(message),
+                ms: None,
             });
         }
     }
