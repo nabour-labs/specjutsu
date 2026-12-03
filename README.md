@@ -383,6 +383,17 @@ A new test in a skipped suite fails as `unverifiable CHAT-002 sends a message
 is never skipped. A test file that fails to load on base, for example because it
 imports a function that doesn't exist yet, counts as `red:compile`.
 
+Infrastructure scenarios rarely need a skipped suite. A scenario about deployed
+resources ("the uploads bucket blocks all public access") is proven by the synthesized
+template, which runs against base code like any other test: load the stack with CDK's
+`Template.fromStack` and assert with `hasResourceProperties`, or run `terraform plan`
+inside the test and assert on `terraform show -json`. Assert the properties the scenario
+names rather than snapshot the whole template. Keep `red_on_base = "skip"` for behaviour
+only a live deployment shows. Run `sj test <ID>` where that deployment is reachable:
+record red against it before the change, deploy, then record green, so strict mode has a
+red and a green run to accept. A connection error is not a red. The `sj-apply` skill's
+`writing-good-tests.md` gives both examples.
+
 A test can also fail to load on base because it imports a test helper the change
 added or modified but the gate didn't overlay. That shows nothing about the old code, so the
 gate fails it as `not-overlaid STAFF-073 lists admins (apps/api/src/testing/admin.ts;
