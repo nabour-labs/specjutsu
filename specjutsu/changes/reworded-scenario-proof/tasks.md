@@ -10,7 +10,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/audit.rs, crates/sj-core/t
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ledger.rs, crates/sj-core/src/git.rs, crates/sj-core/src/agent_loop/**, crates/sj-cli/src/main.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
 - [x] 2.1 Record the scenarios the gate proves (LEDGER-016..020)
 - [x] 2.2 Verify and task done accept the recorded proof (LOOP-060)
-- [ ] 2.3 Fix lines in verify and task done (LOOP-061..063)
+- [x] 2.3 Fix lines in verify and task done (LOOP-061..063)
 
 ## 3. Docs
 Files: README.md, CHANGELOG.md, site/manual.html, skills/**, .claude/skills/**, .agents/skills/**, crates/sj-adapters/assets/**
