@@ -94,7 +94,8 @@ For Terraform, the test runs `terraform plan -input=false -out=tfplan` itself, s
 the code it is checked against, then reads the plan with `terraform show -json` and asserts
 the resource's values. `terraform init` and the provider credentials must be available
 where the test runs; on the gate's base checkout, give the suite
-`setup = "terraform init -input=false"`.
+`setup = "terraform -chdir=infra/storage init -input=false"` (setup runs in the
+package directory).
 
 ```python
 import json, subprocess

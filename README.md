@@ -389,8 +389,9 @@ template, which runs against base code like any other test: load the stack with 
 `Template.fromStack` and assert with `hasResourceProperties`, or run `terraform plan`
 inside the test and assert on `terraform show -json`. Assert the properties the scenario
 names rather than snapshot the whole template. Keep `red_on_base = "skip"` for behaviour
-only a live deployment shows, and run `sj test <ID>` where that deployment is reachable,
-so strict mode has a red and a green run to accept. The `sj-apply` skill's
+only a live deployment shows. Run `sj test <ID>` where that deployment is reachable:
+record red against it before the change, deploy, then record green, so strict mode has a
+red and a green run to accept. A connection error is not a red. The `sj-apply` skill's
 `writing-good-tests.md` gives both examples.
 
 A test can also fail to load on base because it imports a test helper the change

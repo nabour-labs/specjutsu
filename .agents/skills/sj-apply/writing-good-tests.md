@@ -94,7 +94,8 @@ For Terraform, the test runs `terraform plan -input=false -out=tfplan` itself, s
 the code it is checked against, then reads the plan with `terraform show -json` and asserts
 the resource's values. `terraform init` and the provider credentials must be available
 where the test runs; on the gate's base checkout, give the suite
-`setup = "terraform init -input=false"`.
+`setup = "terraform -chdir=infra/storage init -input=false"` (setup runs in the
+package directory).
 
 ```python
 import json, subprocess
@@ -154,4 +155,4 @@ record green. A connection error is not a red.
 - The test would still pass if you deleted the code you just wrote.
 - The test asserts a mock was called, and nothing else.
 - You changed an assertion to match what the code does instead of what the scenario says.
-<!-- specjutsu:generated 2b9592d6556ba188 -->
+<!-- specjutsu:generated 4e1737369b67ada3 -->
