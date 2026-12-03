@@ -6,6 +6,14 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The `sj-apply` skill's `writing-good-tests.md` covers infrastructure scenarios: prove
+  them by asserting the synthesized template (CDK `Template.fromStack` with
+  `hasResourceProperties`, or `terraform show -json` of a plan made inside the test)
+  rather than a whole-template snapshot, and put behaviour only a live deployment shows
+  in a `red_on_base = "skip"` suite, running `sj test` where the deployment is reachable.
+  Run `sj update` to get the new text.
+
 ### Added
 - Scenario headings accept an `[assumed]` marker after the ID, next to `[keep]`, for
   behaviour that rests on an outside system's contract nobody has checked against a real

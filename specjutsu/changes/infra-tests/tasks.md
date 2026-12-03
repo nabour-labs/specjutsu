@@ -6,4 +6,4 @@ Files: crates/sj-adapters/assets/skills/sj-apply/**, crates/sj-adapters/tests/**
 
 ## 2. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 2.1 README infrastructure section, the manual if it covers testing advice, and the CHANGELOG entry (no-scenario: docs)
+- [x] 2.1 README infrastructure section, the manual if it covers testing advice, and the CHANGELOG entry (no-scenario: docs)
