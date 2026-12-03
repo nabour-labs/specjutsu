@@ -3,8 +3,10 @@
 ### Requirement: sj test reports slow tests
 After its summary line, `sj test` SHALL print one line `slow    <test> (<IDs>) <secs>s` for
 each test that ran and took at least the slow threshold, slowest first, naming the test as
-its `fail` line does, with the time in seconds to one decimal place. A test with no reported time SHALL never be listed. `sj test
---json` SHALL give each test's time as `ms`, and leave it out when the runner reports none.
+its `fail` line does, with the time in seconds to one decimal place. The ` (<IDs>)` part
+SHALL be left out for a test with no IDs. A test with no reported time SHALL never be
+listed. `sj test --json` SHALL give each test's time as `ms`, and leave it out when the
+runner reports none.
 
 #### Scenario: RUN-020 A test over the threshold is listed as slow
 - **WHEN** the slow threshold is 5 seconds and a vitest run of `app/src/window.test.ts` reports `auto_007 holds the window` (AUTO-007) at 31.2 s, `auto_008 opens the window` (AUTO-008) at 6.0 s and `auto_009 closes it` at 0.4 s, all passing
