@@ -133,3 +133,18 @@ fn ledger_019_unwritable_ledger_does_not_change_the_gate_result() {
         ))
         .stdout(predicate::str::contains("warn    proof not recorded"));
 }
+
+#[test]
+fn ledger_020_gate_does_not_write_a_ledger_git_would_show() {
+    // The fixture's `.gitignore` lists only `target/` and `Cargo.lock`.
+    let repo = branch_off(Repo::with_lib(REFRESH_OLD), REJECTS);
+    sj(&repo, "gate")
+        .args(["--base", "main"])
+        .assert()
+        .success()
+        .stdout(predicate::str::starts_with(
+            "gate: pass — 1 scenario proven (1 red:assert)\n",
+        ));
+    assert!(!repo.path().join(".specjutsu/ledger").exists());
+    assert_eq!(repo.git(&["status", "--porcelain"]), "");
+}
