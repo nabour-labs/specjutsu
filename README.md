@@ -198,7 +198,7 @@ sj trace            # map scenario IDs in specjutsu/ to tests; list gaps
 sj trace --json     # machine-readable
 sj trace --write-baseline  # record today's gaps and orphans; later runs list only new ones
 sj gate --base origin/main   # CI: changed scenarios tested, red on base, green on head
-sj test             # run the tests; print failures only; record the run
+sj test             # run the tests; print failures and slow tests only; record the run
 sj test GATE-004    # run only the tests mapped to one scenario (or pass a package name)
 sj ledger           # per scenario: latest result, red-before-green proven or not
 sj gain             # bytes sj printed vs the raw output it replaced, per command
@@ -1170,11 +1170,26 @@ written, and listed after `principles.md`'s, each under its file name.
 ## Test runs and the evidence ledger
 
 `sj test` runs every suite in `specjutsu.toml` (or `cargo test` when there is
-none) and prints one summary line when everything passes. When something fails, it lists each failing test with its scenario IDs
+none) and prints one summary line when everything passes and nothing is slow. When something fails, it lists each failing test with its scenario IDs
 and the first 20 lines of its output. Cargo suites run with `--no-fail-fast`, so a failing
 test binary doesn't hide failures in later ones. A compile error is reported as
 `build failed` with the compiler's error lines, never as an empty run. Exit
 codes match the gate: 0 pass, 1 fail, 2 error. Pass `--json` for tools.
+
+After the summary, `sj test` prints one `slow` line for each test that took at least
+`slow_after` seconds, slowest first, with the time to one decimal place and the scenario
+IDs when the test has any:
+
+```
+slow    app/src/window.test.ts::auto_007 holds the window (AUTO-007) 31.2s
+```
+
+`[test] slow_after` in `specjutsu.toml` sets the threshold, whole seconds, at least 1
+(default 5); any other value is a config error, `test.slow_after must be a whole number of
+seconds, at least 1`. In `--json` each test has its time as `ms`. Times come from the
+runner's JUnit report (vitest, Jest, pytest, Playwright, `junit` suites); a parametrised
+test's time is the sum of its cases. **Cargo tests are never listed as slow:** stable
+libtest reports no per-test time, so in a Cargo suite no `slow` line doesn't mean fast.
 
 Scopes work across runners:
 
@@ -1203,7 +1218,8 @@ the summary names the suites that failed.
 
 Each run appends one line per test to `.specjutsu/ledger/runs.jsonl`
 (gitignored, local only). Each line holds the run ID, the time, the git tree hash
-of the working tree, the test, its scenario IDs and the result. `sj ledger`
+of the working tree, the test, its scenario IDs and the result, and the test's time in
+milliseconds as `ms` when the runner reports one (never for Cargo). `sj ledger`
 reads it back. A scenario is **proven** when a failing run was recorded before
 a passing one, on different code. When a property test fails, `sj test` stores
 the counterexample it printed on the `failed` record. `sj ledger` shows the
@@ -1277,7 +1293,12 @@ takes `--json`, except `sj task done`.
   stays in CI. It prints `verify: ok` or one line per problem, and exits 1 when
   there are any. Before that line it prints a `warn    assumed <ID> (contract not
   confirmed against a real sample)` line for each [`[assumed]`](#assumed-contracts)
-  scenario; warnings don't change the result, and `--json` lists them under `assumed`.
+  scenario, and a `warn    slow <ID> <test> <secs>s (over <N>s)` line for each checked
+  scenario whose test's latest ledger record took at least
+  [`slow_after`](#test-runs-and-the-evidence-ledger) seconds (only the latest record counts,
+  so a test made fast stops warning at once). Warnings don't change the result: `--json`
+  lists them under `assumed` and `slow` (each slow entry with its `id`, `test` and `ms`;
+  `slow` is left out when empty).
 
   Both `sj verify` and `sj task done` classify each scenario against the
   merge-base the way the gate does, and need a red run only for **added** and
