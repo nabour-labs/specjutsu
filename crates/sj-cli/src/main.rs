@@ -1459,6 +1459,23 @@ fn test_cmd(
             String::new()
         };
         writeln!(out, "test: {verdict} — {}{suffix}", counts.join(", "))?;
+        let config = sj_core::config::load(&root)?;
+        let mut slow: Vec<(&sj_core::run::TestCase, u64)> = run
+            .tests
+            .iter()
+            .filter_map(|t| t.ms.filter(|&ms| config.is_slow(ms)).map(|ms| (t, ms)))
+            .collect();
+        slow.sort_by(|a, b| b.1.cmp(&a.1));
+        for (t, ms) in slow {
+            // A JUnit test's path is `<file>::<name>`; the line names the test as its runner does.
+            let name = t.path.split_once("::").map_or(t.path.as_str(), |(_, n)| n);
+            let secs = ms as f64 / 1000.0;
+            if t.ids.is_empty() {
+                writeln!(out, "slow    {name} {secs:.1}s")?;
+            } else {
+                writeln!(out, "slow    {name} ({}) {secs:.1}s", t.ids.join(", "))?;
+            }
+        }
         for t in run
             .tests
             .iter()

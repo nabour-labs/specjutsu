@@ -390,6 +390,12 @@ pub fn load(root: &Path) -> Result<Config> {
 }
 
 impl Config {
+    /// Whether a test that took `ms` milliseconds is slow: at least `[test] slow_after`
+    /// seconds (RUN-020).
+    pub fn is_slow(&self, ms: u64) -> bool {
+        ms >= u64::from(self.test_slow_after) * 1000
+    }
+
     /// The configuration of a repository that has no project file: spec root from
     /// [`default_spec_root`], mode
     /// `guided`, and one root package with a `cargo` suite when a root `Cargo.toml` exists.

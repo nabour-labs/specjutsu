@@ -96,7 +96,7 @@ pub struct TestCase {
     #[serde(skip)]
     pub counterexample: Option<String>,
     /// Milliseconds the runner reported for the test; `None` for Cargo, which reports none.
-    #[serde(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub ms: Option<u64>,
 }
 
