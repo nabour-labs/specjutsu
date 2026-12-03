@@ -372,11 +372,13 @@ fn conf_043_slow_after_sets_the_threshold_and_rejects_bad_values() {
     let c = load_text("schema = 1\n\n[test]\nslow_after = 10\n").unwrap();
     assert_eq!(c.test_slow_after, 10);
 
-    let e = err_text("schema = 1\n\n[test]\nslow_after = 0\n");
-    assert!(
-        e.contains("test.slow_after must be a whole number of seconds, at least 1"),
-        "{e}"
-    );
+    for bad in ["0", "\"5\"", "2.5"] {
+        let e = err_text(&format!("schema = 1\n\n[test]\nslow_after = {bad}\n"));
+        assert!(
+            e.contains("test.slow_after must be a whole number of seconds, at least 1"),
+            "{bad}: {e}"
+        );
+    }
 
     let c = load_text("schema = 1\n").unwrap();
     assert_eq!(c.test_slow_after, 5);

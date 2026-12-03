@@ -557,8 +557,8 @@ fn run() -> Result<ExitCode> {
             json,
             no_ledger,
         } => {
-            let spec_root = spec_root_for(&root, spec_root)?;
-            test_cmd(scope, root, spec_root, json, no_ledger)
+            let (config, spec_root) = config_and_spec_root(&root, spec_root)?;
+            test_cmd(scope, root, spec_root, &config, json, no_ledger)
         }
         Command::Init {
             root,
@@ -1394,14 +1394,24 @@ fn adopt_cmd(root: &Path, dry_run: bool, force: bool) -> Result<ExitCode> {
 
 /// Load the project file (failing on a bad one) and pick the spec root: the flag, then the file.
 fn spec_root_for(root: &Path, flag: Option<PathBuf>) -> Result<PathBuf> {
+    Ok(config_and_spec_root(root, flag)?.1)
+}
+
+/// The project file, loaded as [`spec_root_for`] loads it, and the spec root it picks.
+fn config_and_spec_root(
+    root: &Path,
+    flag: Option<PathBuf>,
+) -> Result<(sj_core::config::Config, PathBuf)> {
     let config = sj_core::config::load(root)?;
-    Ok(flag.unwrap_or_else(|| PathBuf::from(config.spec_root)))
+    let spec_root = flag.unwrap_or_else(|| PathBuf::from(&config.spec_root));
+    Ok((config, spec_root))
 }
 
 fn test_cmd(
     scope: Option<String>,
     root: PathBuf,
     spec_root: PathBuf,
+    config: &sj_core::config::Config,
     json: bool,
     no_ledger: bool,
 ) -> Result<ExitCode> {
@@ -1409,8 +1419,6 @@ fn test_cmd(
     use sj_core::run::{run_tests, Scope};
     use std::fmt::Write as _;
 
-    // Loaded before the run, so a bad project file stops it before any test runs.
-    let config = sj_core::config::load(&root)?;
     let run = run_tests(&root, &spec_root, &Scope::parse(scope.as_deref()))?;
     // The ledger's answer settles "in a git repository" for the gain record too.
     let record_gain = !no_ledger
