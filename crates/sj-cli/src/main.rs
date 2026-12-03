@@ -1409,6 +1409,8 @@ fn test_cmd(
     use sj_core::run::{run_tests, Scope};
     use std::fmt::Write as _;
 
+    // Loaded before the run, so a bad project file stops it before any test runs.
+    let config = sj_core::config::load(&root)?;
     let run = run_tests(&root, &spec_root, &Scope::parse(scope.as_deref()))?;
     // The ledger's answer settles "in a git repository" for the gain record too.
     let record_gain = !no_ledger
@@ -1459,7 +1461,6 @@ fn test_cmd(
             String::new()
         };
         writeln!(out, "test: {verdict} — {}{suffix}", counts.join(", "))?;
-        let config = sj_core::config::load(&root)?;
         let mut slow: Vec<(&sj_core::run::TestCase, u64)> = run
             .tests
             .iter()
@@ -1467,9 +1468,7 @@ fn test_cmd(
             .collect();
         slow.sort_by(|a, b| b.1.cmp(&a.1));
         for (t, ms) in slow {
-            // Tenths of a second, halves rounded up.
-            let tenths = (ms + 50) / 100;
-            let secs = format!("{}.{}", tenths / 10, tenths % 10);
+            let secs = sj_core::run::format_secs(ms);
             if t.ids.is_empty() {
                 writeln!(out, "slow    {} {secs}s", t.path)?;
             } else {

@@ -83,6 +83,13 @@ pub fn excerpt(text: &str, limit: usize) -> Excerpt {
     }
 }
 
+/// `ms` milliseconds as seconds to one decimal place, halves rounded up: 31204 is `31.2`,
+/// 7250 is `7.3` (RUN-020).
+pub fn format_secs(ms: u64) -> String {
+    let tenths = (ms + 50) / 100;
+    format!("{}.{}", tenths / 10, tenths % 10)
+}
+
 /// One test that ran.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TestCase {

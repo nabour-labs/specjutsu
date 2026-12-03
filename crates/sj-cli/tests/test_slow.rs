@@ -138,6 +138,25 @@ fn run_020_a_slow_test_without_ids_and_a_slow_failing_test_come_before_the_failu
 }
 
 #[test]
+fn run_020_a_test_at_exactly_the_threshold_is_slow() {
+    let repo = vitest_repo(
+        THREE_TESTS,
+        &report(&[
+            testcase("auto_007 holds the window", "5.000", ""),
+            testcase("auto_008 opens the window", "4.999", ""),
+            testcase("auto_009 closes it", "0.4", ""),
+        ]),
+    );
+    let out = sj_test(&repo, &[]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "test: pass — 3 passed\n\
+         slow    app/src/window.test.ts::auto_007 holds the window (AUTO-007) 5.0s\n"
+    );
+}
+
+#[test]
 fn run_021_json_gives_a_vitest_tests_ms_and_none_for_a_cargo_test() {
     let repo = Repo::with_lib("");
     repo.write(
