@@ -461,9 +461,6 @@ fn gate_061_a_cargo_assert_suite_rejects_a_compile_red() {
 #[test]
 fn gate_010_only_test_files_are_overlaid_and_head_is_untouched() {
     let repo = Repo::with_lib(ADD_BUG);
-    // As `sj init` writes it: the gate records its proof in the ledger (LEDGER-016).
-    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/ledger/\n");
-    repo.commit("chore: ignore the ledger");
     repo.branch("feature");
     repo.add_change("fix-add", &[("MATH-001", "Add numbers")]);
     repo.write("tests/math.rs", ADD_TEST);

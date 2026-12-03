@@ -1522,7 +1522,8 @@ pub fn run(opts: &Options) -> Result<GateReport> {
 /// Append the red-on-base proof of each scenario proven `red:assert` or `red:compile` to the
 /// ledger: a red record per test that was red on base, on the merge-base's tree, then a passed
 /// record per test that passed at head, on `head_tree` (LEDGER-016). Nothing is recorded
-/// without a default branch, or when `mb` is older than the branch point (LEDGER-018).
+/// without a default branch, when `mb` is older than the branch point (LEDGER-018), or when git
+/// doesn't ignore the ledger (LEDGER-020).
 fn record_proof(
     root: &Path,
     git: &Git,
@@ -1546,6 +1547,10 @@ fn record_proof(
     };
     let branch_point = git.merge_base(&git.resolve(&default)?, &git.resolve("HEAD")?)?;
     if branch_point != mb && !git.is_ancestor(&branch_point, mb)? {
+        return Ok(());
+    }
+    // LEDGER-020: never leave a file in the head checkout that git would show.
+    if !git.is_ignored(".specjutsu/ledger/runs.jsonl")? {
         return Ok(());
     }
     let base_tree = git.run(&["rev-parse", &format!("{mb}^{{tree}}")])?;

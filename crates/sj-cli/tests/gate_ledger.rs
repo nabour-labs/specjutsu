@@ -1,4 +1,4 @@
-//! LEDGER-016..019 (specjutsu/changes/reworded-scenario-proof): `sj gate --base` records the
+//! LEDGER-016..020 (specjutsu/changes/reworded-scenario-proof): `sj gate --base` records the
 //! scenarios it proves red-on-base in the ledger.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
@@ -19,16 +19,29 @@ fn sj(repo: &Repo, cmd: &str) -> Command {
     c
 }
 
-/// A repo whose `main` has `src/lib.rs` = `lib`, on a branch `feature` that adds AUTH-006,
-/// rewrites `refresh` and adds `tests/auth.rs` = `test`.
-fn feature(lib: &str, test: &str) -> Repo {
+/// A repo on `main` with `src/lib.rs` = `lib` whose `.gitignore` lists the ledger, as
+/// `sj init` writes it.
+fn ignoring_ledger(lib: &str) -> Repo {
     let repo = Repo::with_lib(lib);
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/ledger/\n");
+    repo.commit("chore: ignore the ledger");
+    repo
+}
+
+/// `repo` on a new branch `feature` that adds AUTH-006, rewrites `refresh` and adds
+/// `tests/auth.rs` = `test`.
+fn branch_off(repo: Repo, test: &str) -> Repo {
     repo.branch("feature");
     repo.add_change("auth", &[("AUTH-006", "Rejects expired tokens")]);
     repo.write("src/lib.rs", REFRESH_NEW);
     repo.write("tests/auth.rs", test);
     repo.commit("feat(AUTH-006): reject expired tokens");
     repo
+}
+
+/// A repo whose `main` (ignoring the ledger) has `src/lib.rs` = `lib`, branched as `branch_off`.
+fn feature(lib: &str, test: &str) -> Repo {
+    branch_off(ignoring_ledger(lib), test)
 }
 
 fn no_records(repo: &Repo) {
@@ -83,7 +96,7 @@ fn ledger_017_scenario_the_gate_does_not_prove_is_not_recorded() {
 
 #[test]
 fn ledger_018_base_older_than_the_branch_point_records_nothing() {
-    let repo = Repo::with_lib(REFRESH_OLD);
+    let repo = ignoring_ledger(REFRESH_OLD);
     repo.write("README.md", "demo\n");
     repo.commit("docs: readme");
     repo.branch("feature");
