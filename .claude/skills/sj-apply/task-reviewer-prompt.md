@@ -44,12 +44,12 @@ report it.
 2. **Evidence.** `sj verify <change>` shows no problem line for these scenarios. Any
    `untested`, `failing`, `unproven` or `orphan` line for them is a finding. With no scenario,
    a problem line the diff causes, such as `unspecified change`, is a finding.
-3. **Scope.** Every changed line is needed by the scenario or task line. Behaviour that
-   neither a scenario nor the task line describes, speculative options, and edits to
-   unrelated files are findings. With no scenario, report any decision the diff makes that
-   no scenario describes as a blocking finding: which source wins, a default or fallback
-   order, a branch on an environment variable or flag. Report it even if the task line asks
-   for it.
+3. **Scope.** Every changed line is needed by the scenario (with no scenario, by the
+   task line). Behaviour no scenario describes (with no scenario, that the task line doesn't
+   describe either), speculative options, and edits to unrelated files are findings. With no
+   scenario, report any decision the diff makes that no scenario describes as a blocking
+   finding: which source wins, a default or fallback order, a branch on an environment
+   variable or flag. Report it even if the task line asks for it.
 4. **Principles.** Each principle holds for this diff, or the deviation is recorded under
    `## Principles` in the change's design.md with a reason.
 5. **Correctness.** Error paths, edge values from the scenario or task line, resource cleanup,
@@ -69,4 +69,4 @@ blocking | should-fix | nit   path/to/file.rs:42   what is wrong   the fix
 - `APPROVED` only if there are none; nits may remain.
 - If you couldn't check something from the evidence (for example, the code on `<BASE>`),
   say so in a line starting `cannot verify:`. Don't approve around it.
-<!-- specjutsu:generated b3cef48268ddaf30 -->
+<!-- specjutsu:generated c7b8051b3beedc2f -->

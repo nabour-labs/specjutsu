@@ -1,6 +1,6 @@
 ---
 name: sj-clarify
-description: Use when a change has open questions — `[NEEDS CLARIFICATION]` markers, vague scenarios, or `sj spec check` reporting clarify lines — and they must be resolved with the user before implementation starts.
+description: Use when a change has open questions — `[NEEDS CLARIFICATION]` markers, vague scenarios, or `sj spec check` reporting clarify lines — and they must be resolved with the user before implementation starts, or when any of its tasks is marked `no-scenario` and must be read for a hidden decision.
 ---
 
 # Resolve a change's open questions
@@ -24,8 +24,10 @@ mark the scenarios that depend on it `[assumed]`.
 
 Read each `(no-scenario: …)` task in the change for a hidden decision: which source wins, a
 default or fallback order, a branch on an environment variable or flag. Add a scenario for
-each one, name it in the task and remove the task's `(no-scenario: …)`. If the user hasn't
-made the decision, add a question for it.
+each one that no scenario already describes, without an ID as in step 3 (`sj ids --write`).
+Name the scenario in the task and remove the task's `(no-scenario: …)`. If the user hasn't
+made the decision, put a `[NEEDS CLARIFICATION: …]` marker in its scenario and add a question
+for it.
 
 ## 2. Ask, one at a time
 

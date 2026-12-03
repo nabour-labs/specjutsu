@@ -29,8 +29,8 @@ sj verify <change>
 1. For each earlier finding, read the code it names and decide: `fixed` or `not fixed`,
    with one line of evidence (`file:line`, or the `sj verify` line).
 2. Read the new diff for new problems it introduces: a weaker assertion, a removed test,
-   behaviour that neither a scenario nor the task line describes, or a fix in the wrong
-   place. With no scenario, also report a decision no scenario in the change's `specs/` or
+   behaviour no scenario describes (with no scenario, that the task line doesn't describe
+   either), or a fix in the wrong place. With no scenario, also report a decision no scenario in the change's `specs/` or
    `<spec_root>/specs/` describes, as a blocking finding, even if the task line asks for it.
 3. Don't reopen the parts of the task the earlier review accepted unless the new diff
    touches them.
