@@ -6,7 +6,8 @@ use anyhow::{bail, Result};
 use serde::Serialize;
 
 use super::{
-    classification, default_base, not_property, targets, why_unproven_against_base, Ledger,
+    classification, default_base, fix_hint, not_property, targets, why_unproven_against_base,
+    Ledger,
 };
 use crate::authoring::{self, archive, check};
 use crate::gate;
@@ -23,6 +24,9 @@ pub struct Problem {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub message: String,
+    /// How to fix it, for an unproven scenario the gate can prove (LOOP-061).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -38,7 +42,7 @@ pub struct VerifyReport {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub assumed: Vec<String>,
     /// Tests verify ran for the checked scenarios whose latest ledger record is at least
-    /// `slow_after` seconds; warned about, never a problem (LOOP-060, LOOP-062).
+    /// `slow_after` seconds; warned about, never a problem (LOOP-064, LOOP-066).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub slow: Vec<Slow>,
     /// `[test] slow_after`, in seconds.
@@ -70,6 +74,7 @@ fn problem(kind: &'static str, id: Option<&str>, message: String) -> Problem {
         kind,
         id: id.map(str::to_string),
         message,
+        hint: None,
     }
 }
 
@@ -128,7 +133,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
             r.warnings.push(format!("run not recorded: {e:#}"));
         }
         // The run just recorded is each test's latest record, and only the tests that still
-        // run for the scenario count (LOOP-061, LOOP-062).
+        // run for the scenario count (LOOP-065, LOOP-066).
         for t in &run.tests {
             if let Some(ms) = t.ms.filter(|&ms| config.is_slow(ms)) {
                 r.slow.push(Slow {
@@ -175,11 +180,10 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     let keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
     for id in &passing {
         if let Some(why) = why_unproven_against_base(&ledger, &keep, classified, id) {
-            r.problems.push(problem(
-                "unproven",
-                Some(id),
-                format!("unproven {id} ({why})"),
-            ));
+            r.problems.push(Problem {
+                hint: fix_hint(&ledger, classified, &base, id),
+                ..problem("unproven", Some(id), format!("unproven {id} ({why})"))
+            });
         }
     }
 

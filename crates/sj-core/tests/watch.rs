@@ -35,6 +35,7 @@ fn record(ts: u64, result: LedgerResult) -> Record {
         result,
         counterexample: None,
         ms: None,
+        base: None,
     }
 }
 

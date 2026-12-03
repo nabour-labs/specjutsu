@@ -168,6 +168,9 @@ pub struct Input {
     /// Files the change added or modified in a helper folder ([`crate::config::HELPER_DIRS`])
     /// that were not overlaid on base (GATE-056/062).
     pub changed_helpers: Vec<String>,
+    /// Tests of modified scenarios that base already has, linked to the same scenario with the
+    /// same text, keyed like `base` (GATE-081/082).
+    pub untouched: BTreeSet<(String, String)>,
 }
 
 /// `<ID> <name>`, or just the name when it already starts with the ID (JS and Python names
@@ -308,6 +311,29 @@ fn counterexample_of(input: &Input, id: &str, tests: &[trace::TestRef]) -> Optio
             input: found,
         })
     })
+}
+
+/// The first evidence test of scenario `id` that is not untouched and is red on base as its
+/// suite requires, so it proves the scenario beside untouched green tests (GATE-081).
+fn proving_test<'a>(input: &Input, id: &str, tests: &'a [trace::TestRef]) -> Option<&'a str> {
+    tests
+        .iter()
+        .filter(|t| is_evidence(input, id, t))
+        .find(|t| {
+            let key = (id.to_string(), t.name.clone());
+            !input.untouched.contains(&key)
+                && match input.base.get(&key) {
+                    Some(Red::Assert) => true,
+                    Some(Red::Compile) => {
+                        !input.assert_only.contains(&key)
+                            && !input.base_messages.get(&key).is_some_and(|msg| {
+                                missing_helper(t, msg, &input.changed_helpers).is_some()
+                            })
+                    }
+                    _ => false,
+                }
+        })
+        .map(|t| t.name.as_str())
 }
 
 fn is_cargo(t: &trace::TestRef) -> bool {
@@ -532,6 +558,11 @@ pub fn evaluate(input: &Input) -> GateReport {
             continue;
         }
         let implemented = input.changes.get(*id) == Some(&Change::Implemented);
+        let proof = if input.changes.get(*id) == Some(&Change::Modified) && !keep {
+            proving_test(input, id, &m.tests)
+        } else {
+            None
+        };
         let mut ok = true;
         let mut weakest: Option<Red> = None;
         let mut green_on_base = false;
@@ -571,6 +602,16 @@ pub fn evaluate(input: &Input) -> GateReport {
                     ok = false;
                     r.failures.push(format!(
                         "not-overlaid {what} ({file}; add it to the suite's support globs)"
+                    ));
+                    continue;
+                }
+            }
+            // GATE-081/082: an untouched test of a modified scenario proven by another. A proof
+            // exists only for a modified scenario without [keep].
+            if let (Some(Red::Green), Some(by)) = (red, proof) {
+                if input.untouched.contains(&key) {
+                    r.info.push(format!(
+                        "green-on-base {what} (untouched; {id} is proven by {by})"
                     ));
                     continue;
                 }
@@ -1008,6 +1049,8 @@ pub struct Prepared {
     pub keep: BTreeSet<String>,
     /// IDs of FOR ALL scenarios at head, by the change's version of each (GATE-063).
     pub property: BTreeSet<String>,
+    /// (ID, test) of modified scenarios' tests that are untouched since base (GATE-081/082).
+    pub untouched: BTreeSet<(String, String)>,
 }
 
 /// Gather the gate's inputs against the merge-base of `base` and `HEAD`, without running tests.
@@ -1137,14 +1180,15 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     let property = spec::property_ids(&scenarios);
 
     // GATE-023: unchanged scenarios that gain their first test are in scope.
-    let base_mapped = base_mapped_ids(&git, root, config, &mb, &base_root)?;
+    let base_mapped = base_mapped_tests(&git, root, config, &mb, &base_root)?;
     for m in &report.mapped {
         if let Some(c) = changes.get_mut(&m.id) {
-            if *c == Change::Unchanged && !base_mapped.contains(&m.id) {
+            if *c == Change::Unchanged && !base_mapped.contains_key(&m.id) {
                 *c = Change::Implemented;
             }
         }
     }
+    let untouched = untouched_tests(root, &changes, &report, &scan.tests, &base_mapped);
     let mut changed_files = git.changed_files(&mb)?;
     // GATE-044: files leaving the base spec root are spec files, not source.
     if base_root != spec_root {
@@ -1187,6 +1231,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         baseline_added,
         keep,
         property,
+        untouched,
     })
 }
 
@@ -1232,6 +1277,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         baseline_added,
         keep,
         property,
+        untouched,
     } = prepare(root, &opts.spec_root, &config, &opts.base)?;
 
     let targets: Vec<&String> = changes
@@ -1244,6 +1290,11 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     let touches_impl = changed_files.iter().any(|f| classifier.is_impl(f));
     let full_suite = refactor || (!exemptions.is_empty() && touches_impl);
     let need_head = !targets.is_empty() || full_suite;
+    // Whether red-on-base runs: only then can the gate record proof.
+    let red_runs = !skip_red && !targets.is_empty();
+    // LEDGER-016: the tree the head tests run on, hashed before they run, and only when
+    // `red_runs`.
+    let head_tree = red_runs.then(|| git.worktree_tree_hash());
 
     // Target tests, by the suite that runs them: (package index, suite index) → (ID, test).
     let mut by_suite: BTreeMap<(usize, usize), Vec<(String, testscan::TestFn)>> = BTreeMap::new();
@@ -1302,6 +1353,8 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     let mut head_other = BTreeMap::new();
     let mut head_failing = Vec::new();
     let mut head_build_failed = Vec::new();
+    // Each non-Cargo test's path as `sj test` records it, keyed like `head_other`.
+    let mut head_paths = BTreeMap::new();
     if need_head {
         for (pi, pkg) in config.packages.iter().enumerate() {
             for (si, s) in pkg.suites.iter().enumerate() {
@@ -1332,10 +1385,9 @@ pub fn run(opts: &Options) -> Result<GateReport> {
                     }
                     if let Some(i) = j.test {
                         let t = &traced[i];
-                        head_other.insert(
-                            (t.file.to_string_lossy().replace('\\', "/"), t.name.clone()),
-                            outcome,
-                        );
+                        let key = (t.file.to_string_lossy().replace('\\', "/"), t.name.clone());
+                        head_paths.insert(key.clone(), j.path.clone());
+                        head_other.insert(key, outcome);
                     }
                 }
             }
@@ -1347,7 +1399,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     let mut base_messages = BTreeMap::new();
     let mut changed_helpers = Vec::new();
     let mut reasons = BTreeMap::new();
-    if !skip_red && !targets.is_empty() {
+    if red_runs {
         for (id, name, file) in &cargo_jobs {
             if !is_test_file(file) {
                 base.insert((id.clone(), name.clone()), Red::Unverifiable);
@@ -1414,7 +1466,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         }
     }
 
-    let mut gate = evaluate(&Input {
+    let input = Input {
         changes,
         trace: report,
         changed_files,
@@ -1438,7 +1490,9 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         baseline_added,
         base_messages,
         changed_helpers,
-    });
+        untouched,
+    };
+    let mut gate = evaluate(&input);
     // AUDIT-013: the audit's test checks (never the registry ones) over the same range.
     let audit = crate::audit::run(&crate::audit::Options {
         root: root.to_path_buf(),
@@ -1453,7 +1507,125 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         base: opts.base.clone(),
     })?;
     merge_drift(&mut gate, &drift);
+    // LEDGER-019: a proof that can't be written is a warning; the gate's result stands.
+    if let Err(e) = record_proof(
+        root,
+        &git,
+        &mb,
+        head_tree,
+        &input,
+        &gate.proven,
+        &head_paths,
+    ) {
+        gate.warnings.push(format!("proof not recorded: {e:#}"));
+    }
     Ok(gate)
+}
+
+/// Append the red-on-base proof of each scenario proven `red:assert` or `red:compile` to the
+/// ledger: a red record per test that was red on base, on the merge-base's tree, then a passed
+/// record per test that passed at head, on `head_tree` (LEDGER-016). Nothing is recorded
+/// without a default branch, when `mb` is older than the branch point (LEDGER-018), or when git
+/// doesn't ignore the ledger (LEDGER-020).
+fn record_proof(
+    root: &Path,
+    git: &Git,
+    mb: &str,
+    head_tree: Option<Result<String>>,
+    input: &Input,
+    proven: &[Proven],
+    head_paths: &BTreeMap<(String, String), String>,
+) -> Result<()> {
+    use crate::ledger::{self, LedgerResult, Record};
+    let ids: BTreeSet<&str> = proven
+        .iter()
+        .filter(|p| matches!(p.red, Red::Assert | Red::Compile))
+        .map(|p| p.id.as_str())
+        .collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    // Hashed exactly when red-on-base ran (`red_runs`), so present for every red proof.
+    let Some(head_tree) = head_tree else {
+        return Ok(());
+    };
+    let Some(default) = crate::agent_loop::default_base(root, None) else {
+        return Ok(());
+    };
+    let branch_point = git.merge_base(&git.resolve(&default)?, &git.resolve("HEAD")?)?;
+    if branch_point != mb && !git.is_ancestor(&branch_point, mb)? {
+        return Ok(());
+    }
+    // LEDGER-020: never leave a file in the head checkout that git would show.
+    if !git.is_ignored(".specjutsu/ledger/runs.jsonl")? {
+        return Ok(());
+    }
+    let base_tree = git.run(&["rev-parse", &format!("{mb}^{{tree}}")])?;
+    let base_tree = base_tree.trim();
+    let head_tree = head_tree?;
+    let ts = ledger::now_ms();
+    let run = format!("{ts}-{}", std::process::id());
+    let record = |test: &str, id: &str, result, tree: &str, base: Option<&str>| Record {
+        v: ledger::FORMAT,
+        run: run.clone(),
+        ts,
+        tree: tree.to_string(),
+        test: test.to_string(),
+        ids: vec![id.to_string()],
+        result,
+        counterexample: None,
+        ms: None,
+        base: base.map(str::to_string),
+    };
+    let (mut red, mut passed) = (Vec::new(), Vec::new());
+    for m in input
+        .trace
+        .mapped
+        .iter()
+        .filter(|m| ids.contains(m.id.as_str()))
+    {
+        for t in &m.tests {
+            // The test's result at head and its path as `sj test` records it.
+            let (outcome, path) = if is_cargo(t) {
+                let suffix = format!("::{}", t.name);
+                let found = input.head_run.as_ref().and_then(|run| {
+                    run.results
+                        .iter()
+                        .find(|r| r.path == t.name || r.path.ends_with(&suffix))
+                });
+                (found.map(|r| r.outcome), found.map(|r| r.path.as_str()))
+            } else {
+                let key = test_key(t);
+                (
+                    input.head_other.get(&key).copied(),
+                    head_paths.get(&key).map(String::as_str),
+                )
+            };
+            let path = path.unwrap_or(&t.name);
+            match input.base.get(&(m.id.clone(), t.name.clone())) {
+                Some(Red::Assert) => red.push(record(
+                    path,
+                    &m.id,
+                    LedgerResult::Failed,
+                    base_tree,
+                    Some(mb),
+                )),
+                Some(Red::Compile) => red.push(record(
+                    path,
+                    &m.id,
+                    LedgerResult::BuildFailed,
+                    base_tree,
+                    Some(mb),
+                )),
+                _ => {}
+            }
+            if outcome == Some(Outcome::Passed) {
+                passed.push(record(path, &m.id, LedgerResult::Passed, &head_tree, None));
+            }
+        }
+    }
+    red.extend(passed);
+    ledger::append(root, &red)
 }
 
 /// Add drift findings to a gate report by severity.
@@ -1587,13 +1759,15 @@ fn base_spec_root(git: &Git, rev: &str, head: &str, paths: &[String]) -> String 
     }
 }
 
-fn base_mapped_ids(
+/// The untouched-test keys ([`crate::audit::untouched_key`]) of the tests base links to each
+/// scenario ID, for the IDs base tests.
+fn base_mapped_tests(
     git: &Git,
     root: &Path,
     config: &Config,
     rev: &str,
     spec_root: &str,
-) -> Result<BTreeSet<String>> {
+) -> Result<BTreeMap<String, BTreeSet<String>>> {
     let mut scenarios = Vec::new();
     let paths = git.ls_tree(rev)?;
     for path in &paths {
@@ -1604,12 +1778,66 @@ fn base_mapped_ids(
             ));
         }
     }
-    let tests = testscan::scan_listed(root, config, &paths, |p| git.show(rev, p))?;
-    Ok(trace::build_report(&scenarios, &tests)
-        .mapped
-        .into_iter()
-        .map(|m| m.id)
-        .collect())
+    let mut contents: BTreeMap<String, String> = BTreeMap::new();
+    let tests = testscan::scan_listed(root, config, &paths, |p| {
+        let text = git.show(rev, p)?;
+        contents.insert(p.to_string(), text.clone());
+        Ok(text)
+    })?;
+    let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for m in trace::build_report(&scenarios, &tests).mapped {
+        let keys = out.entry(m.id).or_default();
+        for t in &m.tests {
+            let rel = t.file.to_string_lossy().replace('\\', "/");
+            if let (Some(full), Some(content)) = (scanned(&tests, t), contents.get(&rel)) {
+                keys.insert(crate::audit::untouched_key(full, content));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The scanned test behind a trace entry.
+fn scanned<'a>(tests: &'a [testscan::TestFn], t: &trace::TestRef) -> Option<&'a testscan::TestFn> {
+    tests
+        .iter()
+        .find(|x| x.file == t.file && x.name == t.name && x.line == t.line)
+}
+
+/// (ID, test) for each test of a modified scenario whose untouched-test key matches a test base
+/// links to the same ID (GATE-081/082).
+fn untouched_tests(
+    root: &Path,
+    changes: &BTreeMap<String, Change>,
+    report: &Report,
+    tests: &[testscan::TestFn],
+    base: &BTreeMap<String, BTreeSet<String>>,
+) -> BTreeSet<(String, String)> {
+    let mut contents: BTreeMap<PathBuf, Option<String>> = BTreeMap::new();
+    let mut out = BTreeSet::new();
+    for m in &report.mapped {
+        let Some(keys) = base.get(&m.id) else {
+            continue;
+        };
+        if changes.get(&m.id) != Some(&Change::Modified) {
+            continue;
+        }
+        for t in &m.tests {
+            let Some(full) = scanned(tests, t) else {
+                continue;
+            };
+            let content = contents
+                .entry(t.file.clone())
+                .or_insert_with(|| std::fs::read_to_string(root.join(&t.file)).ok());
+            if content
+                .as_deref()
+                .is_some_and(|c| keys.contains(&crate::audit::untouched_key(full, c)))
+            {
+                out.insert((m.id.clone(), t.name.clone()));
+            }
+        }
+    }
+    out
 }
 
 /// Base results and failure messages, keyed by (scenario ID, test name).

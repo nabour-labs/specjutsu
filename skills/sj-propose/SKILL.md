@@ -5,7 +5,7 @@ description: Use when a direction is agreed and needs to become a change — a p
 
 # Turn a direction into a change
 
-Everything lands in one change folder, checked by `sj` before you hand it back.
+Everything lands in one change folder.
 
 ## 1. Scaffold
 
@@ -31,11 +31,11 @@ One file per capability: `changes/<change>/specs/<capability>/spec.md`, using on
 
 - `## ADDED Requirements`
 - `## MODIFIED Requirements`: copy the whole current requirement, then edit it. Keep every
-  scenario ID; titles may be reworded. Copy scenarios whose behaviour doesn't change word
-  for word: an unchanged scenario needs only a passing test. To reword one whose behaviour
-  stays the same, mark it `[keep]` (`#### Scenario: SEL-001 [keep] …`): its test must pass
-  on base and head, with no red run. Leave `[keep]` off scenarios that really change; those
-  must fail first.
+  scenario ID; titles may be reworded. Copy a scenario whose behaviour doesn't change word
+  for word: it needs only a passing test. Reworded with the same behaviour, mark it `[keep]`
+  (`#### Scenario: SEL-001 [keep] …`): its tests must pass on base and head. Leave `[keep]`
+  off one that changes, even partly, and add a test that fails on base. Its untouched
+  tests may still pass there (a rename is fine); a test you edit or newly link must fail.
 - `## REMOVED Requirements`: each with `**Reason**` and `**Migration**`.
 - `## RENAMED Requirements`: `FROM:` and `TO:` lines.
 
@@ -107,13 +107,12 @@ Files: src/auth/**, tests/auth/**
   `sj next --parallel` confirms their tests don't share files.
 - Order tasks so each builds on finished work.
 
-Delegate: once the scenarios are written, drafting tasks.md is fine for a cheaper model or
-subagent.
+Delegate: once the scenarios are written, a cheaper model or subagent can draft tasks.md.
 
 ## 6. Check it
 
 ```bash
-sj spec validate <change>      # format, IDs, WHEN/THEN, SHALL, delta structure, task IDs
+sj spec validate <change>      # format, IDs, WHEN/THEN, SHALL, deltas, tasks
 sj spec check <change>         # uncovered scenarios, unknown IDs, open questions
 ```
 
@@ -126,7 +125,7 @@ scenario list (`sj status <change>`), not the whole folder.
 When a project has tests without scenarios, draft the scenarios from them.
 
 ```bash
-sj spec infer <paths> [--capability <name>]  # dry run: the drafts and counts
+sj spec infer <paths> [--capability <name>]  # dry run: drafts and counts
 sj spec infer <paths> [--capability <name>] --write
 ```
 

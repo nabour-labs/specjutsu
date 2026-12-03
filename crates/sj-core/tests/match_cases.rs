@@ -162,9 +162,9 @@ fn run_011_same_title_in_another_file_does_not_match() {
     assert!(joined.iter().all(|j| j.test.is_none()));
 }
 
-// LEDGER-016: cases folded into one traced test add their times; with no time, none.
+// LEDGER-021: cases folded into one traced test add their times; with no time, none.
 #[test]
-fn ledger_016_cases_joined_into_one_test_add_their_times() {
+fn ledger_021_cases_joined_into_one_test_add_their_times() {
     let cases = parse(
         "<testsuite name=\"src/window.test.ts\">\
          <testcase classname=\"src/window.test.ts\" name=\"case 1\" time=\"1.5\"/>\

@@ -43,6 +43,7 @@ fn rec(id: &str, tree: &str, result: LedgerResult) -> Record {
         result,
         counterexample: None,
         ms: None,
+        base: None,
     }
 }
 

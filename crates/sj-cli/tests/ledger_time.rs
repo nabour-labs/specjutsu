@@ -1,4 +1,4 @@
-//! LEDGER-016 and LEDGER-017 from specjutsu/changes/slow-tests: a test's time on its ledger
+//! LEDGER-021 and LEDGER-022 from specjutsu/changes/slow-tests: a test's time on its ledger
 //! record, when the runner reports one.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
@@ -61,7 +61,7 @@ fn vitest_repo(report: &str) -> Repo {
 
 #[cfg(unix)]
 #[test]
-fn ledger_016_a_junit_tests_time_is_recorded_in_whole_milliseconds() {
+fn ledger_021_a_junit_tests_time_is_recorded_in_whole_milliseconds() {
     let repo = vitest_repo(
         "<testsuites><testsuite name=\"src/window.test.ts\">\
          <testcase classname=\"src/window.test.ts\" name=\"auto_007 holds the window\" time=\"31.204\"></testcase>\
@@ -90,7 +90,7 @@ fn ledger_016_a_junit_tests_time_is_recorded_in_whole_milliseconds() {
 }
 
 #[test]
-fn ledger_017_a_cargo_test_has_no_time_and_old_records_still_load() {
+fn ledger_022_a_cargo_test_has_no_time_and_old_records_still_load() {
     let repo = Repo::with_lib("pub fn one() -> u32 { 1 }\n");
     repo.write(
         "openspec/specs/foo/spec.md",

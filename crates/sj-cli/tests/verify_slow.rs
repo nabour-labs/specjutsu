@@ -1,4 +1,4 @@
-//! LOOP-060, LOOP-061 and LOOP-062 from specjutsu/changes/slow-tests: `sj verify` warns about a scenario
+//! LOOP-064, LOOP-065 and LOOP-066 from specjutsu/changes/slow-tests: `sj verify` warns about a scenario
 //! whose test's latest ledger record is over the slow threshold, without counting it as a
 //! problem.
 //!
@@ -112,7 +112,7 @@ fn prove(repo: &Repo, time: &str) {
 }
 
 #[test]
-fn loop_060_verify_warns_about_a_slow_scenario_and_still_passes() {
+fn loop_064_verify_warns_about_a_slow_scenario_and_still_passes() {
     let repo = repo();
     prove(&repo, "31.204");
 
@@ -139,7 +139,7 @@ fn loop_060_verify_warns_about_a_slow_scenario_and_still_passes() {
 }
 
 #[test]
-fn loop_061_only_the_latest_record_counts() {
+fn loop_065_only_the_latest_record_counts() {
     let repo = repo();
     prove(&repo, "31.204");
     // The earlier record is slow, so the missing line below is down to the latest one.
@@ -158,7 +158,7 @@ fn loop_061_only_the_latest_record_counts() {
 }
 
 #[test]
-fn loop_062_a_renamed_slow_test_stops_warning() {
+fn loop_066_a_renamed_slow_test_stops_warning() {
     let repo = repo();
     prove(&repo, "31.204");
     // The old name's latest record is slow, so the missing line below is down to the rename.
