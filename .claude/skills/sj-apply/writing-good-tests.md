@@ -79,29 +79,37 @@ For CDK, load the stack with `Template.fromStack` and assert with `hasResourcePr
 import { App } from "aws-cdk-lib";
 import { Template } from "aws-cdk-lib/assertions";
 
-// spec: INFRA-003 a bucket in the stack blocks all public access
-const template = Template.fromStack(new StorageStack(new App(), "Storage"));
-template.hasResourceProperties("AWS::S3::Bucket", {
-  PublicAccessBlockConfiguration: {
-    BlockPublicAcls: true, BlockPublicPolicy: true,
-    IgnorePublicAcls: true, RestrictPublicBuckets: true,
-  },
+test("INFRA-003 a bucket in the stack blocks all public access", () => {
+  const template = Template.fromStack(new StorageStack(new App(), "Storage"));
+  template.hasResourceProperties("AWS::S3::Bucket", {
+    PublicAccessBlockConfiguration: {
+      BlockPublicAcls: true, BlockPublicPolicy: true,
+      IgnorePublicAcls: true, RestrictPublicBuckets: true,
+    },
+  });
 });
 ```
 
-For Terraform, run `terraform plan -out=tfplan` inside the test, so it plans the code it
-is checked against, then read the plan as JSON with `terraform show -json` and assert the
-resource's values. `terraform init` and the provider credentials must be available where
-the test runs.
+For Terraform, the test runs `terraform plan -input=false -out=tfplan` itself, so it plans
+the code it is checked against, then reads the plan with `terraform show -json` and asserts
+the resource's values. `terraform init` and the provider credentials must be available
+where the test runs; on the gate's base checkout, give the suite
+`setup = "terraform init -input=false"`.
 
 ```python
 import json, subprocess
 
-subprocess.check_call(["terraform", "plan", "-out=tfplan"])
-plan = json.loads(subprocess.check_output(["terraform", "show", "-json", "tfplan"]))
-block = next(r for r in plan["planned_values"]["root_module"]["resources"]
-             if r["address"] == "aws_s3_bucket_public_access_block.uploads")
-assert block["values"]["block_public_acls"] is True
+MODULE = "infra/storage"
+
+def test_infra_004_uploads_bucket_blocks_public_acls():
+    subprocess.check_call(
+        ["terraform", "plan", "-input=false", "-out=tfplan"], cwd=MODULE)
+    plan = json.loads(subprocess.check_output(
+        ["terraform", "show", "-json", "tfplan"], cwd=MODULE))
+    block = next((r for r in plan["planned_values"]["root_module"]["resources"]
+                  if r["address"] == "aws_s3_bucket_public_access_block.uploads"), None)
+    assert block is not None
+    assert block["values"]["block_public_acls"] is True
 ```
 
 Other tools follow the same pattern: synthesize, then assert.
@@ -110,7 +118,8 @@ Behaviour that only a live deployment shows, such as a request through the real 
 can't run against base code. Put its test in a suite with `red_on_base = "skip"` and a
 `reason`, such as `reason = "needs staging API"`. The gate then reports a new test there as
 `unverifiable` unless it runs with `--allow-unverifiable`. Run `sj test <ID>` where the
-deployment is reachable, so it can record red and green.
+deployment is reachable: record red against the deployment before the change, deploy, then
+record green. A connection error is not a red.
 
 ## Make it pass with the least code
 
@@ -145,4 +154,4 @@ deployment is reachable, so it can record red and green.
 - The test would still pass if you deleted the code you just wrote.
 - The test asserts a mock was called, and nothing else.
 - You changed an assertion to match what the code does instead of what the scenario says.
-<!-- specjutsu:generated c2d6038c406d0fe6 -->
+<!-- specjutsu:generated 2b9592d6556ba188 -->
