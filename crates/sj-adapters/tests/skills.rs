@@ -1132,6 +1132,46 @@ fn skill_027_sj_clarify_reads_no_scenario_tasks_for_hidden_decisions() {
     }
 }
 
+/// The `## Infrastructure scenarios` section of `sj-apply/writing-good-tests.md`, lowercased
+/// with its whitespace collapsed, so a match doesn't depend on line wrapping.
+fn infrastructure_section() -> String {
+    let (_, _, text) = sj_adapters::claude::REFERENCES
+        .iter()
+        .find(|(skill, file, _)| *skill == "sj-apply" && *file == "writing-good-tests.md")
+        .unwrap();
+    let start = text
+        .find("\n## Infrastructure scenarios\n")
+        .expect("writing-good-tests.md has no `## Infrastructure scenarios` section");
+    let rest = &text[start + 1..];
+    let section = match rest[3..].find("\n## ") {
+        Some(end) => &rest[..end + 3],
+        None => rest,
+    };
+    section
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+// spec: SKILL-029
+#[test]
+fn skill_029_infra_scenarios_are_proven_by_template_assertions() {
+    let section = infrastructure_section();
+    for want in [
+        "`template.fromstack`",
+        "`hasresourceproperties`",
+        "`terraform show -json`",
+        "assert the properties the scenario names",
+        "don't snapshot the whole template",
+    ] {
+        assert!(
+            section.contains(want),
+            "the infrastructure section lacks {want:?}: {section}"
+        );
+    }
+}
+
 // spec: SKILL-028
 #[test]
 fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
@@ -1245,4 +1285,20 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
         }
     }
     assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
+
+// spec: SKILL-030
+#[test]
+fn skill_030_deploy_only_behaviour_goes_in_a_skipped_suite() {
+    let section = infrastructure_section();
+    for want in [
+        "put its test in a suite with `red_on_base = \"skip\"` and a `reason`",
+        "reports a new test there as `unverifiable` unless it runs with `--allow-unverifiable`",
+        "run `sj test <id>` where the deployment is reachable",
+    ] {
+        assert!(
+            section.contains(want),
+            "the infrastructure section lacks {want:?}: {section}"
+        );
+    }
 }

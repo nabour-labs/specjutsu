@@ -262,6 +262,8 @@ pub struct Fingerprint {
     pub id: String,
     /// Heading name plus step lines, whitespace-collapsed, blank lines dropped.
     pub text: String,
+    /// The heading carries `[keep]`, so `text` opens with the marker.
+    pub keep: bool,
 }
 
 /// Every scenario in one spec file with its normalised text: heading name plus step lines,
@@ -271,7 +273,8 @@ pub fn scenario_texts(file: &Path, content: &str) -> Vec<(Scenario, String)> {
     parse_scenarios(file, content)
         .into_iter()
         .map(|s| {
-            // `[keep]` is part of the text: adding or dropping it modifies a scenario (GATE-077).
+            // `[keep]` is part of the text: adding it modifies a scenario (GATE-077). The gate
+            // forgives dropping it (GATE-078).
             // `[assumed]` deliberately isn't: dropping it once the contract is proven leaves the
             // scenario unchanged (GATE-076).
             let shown = if s.keep {
@@ -300,7 +303,10 @@ pub fn scenario_texts(file: &Path, content: &str) -> Vec<(Scenario, String)> {
 pub fn fingerprints(content: &str) -> Vec<Fingerprint> {
     scenario_texts(Path::new(""), content)
         .into_iter()
-        .filter_map(|(s, text)| s.id.map(|id| Fingerprint { id, text }))
+        .filter_map(|(s, text)| {
+            let keep = s.keep;
+            s.id.map(|id| Fingerprint { id, text, keep })
+        })
         .collect()
 }
 

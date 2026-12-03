@@ -2,7 +2,10 @@
 //!
 //! The merge reimplements OpenSpec 1.14.0's `buildUpdatedSpec` (specs-apply.js, MIT) so both
 //! tools write the same files: RENAMED, then REMOVED, MODIFIED and ADDED, then a rebuild with
-//! one blank line between blocks and blank runs collapsed outside fences.
+//! one blank line between blocks and blank runs collapsed outside fences. Two differences:
+//! `[keep]` is dropped from ADDED and MODIFIED scenario headings, and a MODIFIED block's
+//! scenarios match the current ones by ID, or by name when the current one has no ID, and
+//! only `#### Scenario:` headings count as copies of a scenario.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -12,7 +15,7 @@ use anyhow::{bail, Context, Result};
 use regex::Regex;
 
 use super::blocks::{self, Block};
-use super::validate::{validate, Problem};
+use super::validate::{validate_format, Problem};
 use super::{find_change, read, spec_files, tasks};
 
 pub struct Options {
@@ -139,16 +142,67 @@ fn fold(name: &str) -> String {
         .join(" ")
 }
 
-/// A scenario name with a `[keep]` or `[assumed]` marker after its ID removed: `AUTH-002
-/// [keep] Wrong password` → `AUTH-002 Wrong password`. Any other text is left as is.
-fn without_marker(name: &str) -> String {
-    let (id, rest) = match name.split_once(char::is_whitespace) {
-        Some((id, rest)) => (id, rest.trim_start()),
-        None => return name.to_string(),
-    };
-    match crate::spec::split_marker(rest) {
-        (Some(crate::spec::KEEP | crate::spec::ASSUMED), tail) => format!("{id} {tail}"),
-        _ => name.to_string(),
+/// A scenario title's ID, and its name without a `[keep]` or `[assumed]` marker.
+fn identity(title: &str) -> (Option<&str>, &str) {
+    let (id, name) = blocks::split_id(title);
+    match crate::spec::split_marker(name) {
+        (Some(crate::spec::KEEP | crate::spec::ASSUMED), tail) => (id, tail),
+        _ => (id, name),
+    }
+}
+
+/// How a current heading finds its copy in a MODIFIED block.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Match {
+    Id,
+    Name,
+    Title,
+}
+
+/// The scenarios of `current` that `incoming` does not carry: one with an ID is matched by that
+/// ID, one without by its name (SPEC-078, SPEC-079), and only by a `#### Scenario:` heading
+/// (SPEC-082). Another `####` heading of `current` matches any heading by its whole title. Each
+/// incoming heading stands for one.
+fn dropped(current: &str, incoming: &str) -> Vec<String> {
+    let current = blocks::scenario_names(current);
+    let incoming = blocks::scenario_names(incoming);
+    let mut free: Vec<_> = incoming.iter().map(|(t, s)| (identity(t), *s)).collect();
+    let mut kept = vec![false; current.len()];
+    // Strictest first, so a same-named scenario without an ID, or another heading, can't take
+    // another's copy.
+    for pass in [Match::Id, Match::Name, Match::Title] {
+        for ((title, scenario), kept) in current.iter().zip(&mut kept) {
+            let (id, name) = identity(title);
+            let by = match (scenario, id) {
+                (true, Some(_)) => Match::Id,
+                (true, None) => Match::Name,
+                (false, _) => Match::Title,
+            };
+            if by != pass {
+                continue;
+            }
+            let copy = free
+                .iter()
+                .position(|((f_id, f_name), f_scenario)| match by {
+                    Match::Id => *f_scenario && *f_id == id,
+                    Match::Name => *f_scenario && *f_name == name,
+                    Match::Title => *f_id == id && *f_name == name,
+                });
+            if let Some(i) = copy {
+                free.remove(i);
+                *kept = true;
+            }
+        }
+    }
+    let missing = current.into_iter().zip(kept).filter(|(_, kept)| !kept);
+    missing.map(|((title, _), _)| title).collect()
+}
+
+/// A delta's block as archive writes it: without `[keep]` (SPEC-043, SPEC-080).
+fn written(b: &Block) -> Block {
+    Block {
+        raw: blocks::without_keep(&b.raw),
+        ..b.clone()
     }
 }
 
@@ -322,14 +376,9 @@ pub fn merge(target: Option<&str>, delta: &str, capability: &str, change: &str) 
             );
         };
         // A scenario carried in with or without `[keep]` (SPEC-043) or `[assumed]` (SPEC-077)
-        // is the same scenario; the change's copy is what gets written.
-        let incoming: Vec<String> = blocks::scenario_names(&b.raw)
-            .iter()
-            .map(|n| without_marker(n))
-            .collect();
-        let missing: Vec<String> = blocks::scenario_names(&cur.raw)
+        // is the same scenario; the change's copy is what gets written, without `[keep]`.
+        let missing: Vec<String> = dropped(&cur.raw, &b.raw)
             .into_iter()
-            .filter(|n| !incoming.contains(&without_marker(n)))
             .map(|n| format!("\"{n}\""))
             .collect();
         if !missing.is_empty() {
@@ -340,15 +389,18 @@ pub fn merge(target: Option<&str>, delta: &str, capability: &str, change: &str) 
                 missing.join(", ")
             );
         }
-        if cur.raw.trim() != b.raw.trim() {
+        let written = written(b);
+        if cur.raw.trim() != written.raw.trim() {
             m.modified += 1;
         }
-        current.insert(b.name.clone(), b.clone());
+        current.insert(b.name.clone(), written);
     }
     let mut appended: Vec<Block> = Vec::new();
     for b in &plan.added {
+        let written = written(b);
         if let Some(existing) = current.get(&b.name) {
-            if existing.raw.trim() == b.raw.trim() {
+            // Already there: as it would be written, or with the delta's markers (older archives).
+            if [written.raw.trim(), b.raw.trim()].contains(&existing.raw.trim()) {
                 continue;
             }
             bail!(
@@ -363,8 +415,8 @@ pub fn merge(target: Option<&str>, delta: &str, capability: &str, change: &str) 
                 b.name
             );
         }
-        current.insert(b.name.clone(), b.clone());
-        appended.push(b.clone());
+        current.insert(b.name.clone(), written.clone());
+        appended.push(written);
         m.added += 1;
     }
 
@@ -440,7 +492,7 @@ pub struct Archived {
 }
 
 fn refusals(spec_root: &Path, change: &str, dir: &Path) -> Result<Vec<Problem>> {
-    let mut reasons = validate(spec_root, Some(change))?.errors;
+    let mut reasons = validate_format(spec_root, Some(change))?.errors;
     let tasks_file = dir.join("tasks.md");
     for t in tasks(&tasks_file)? {
         if !t.done {
@@ -452,6 +504,35 @@ fn refusals(spec_root: &Path, change: &str, dir: &Path) -> Result<Vec<Problem>> 
         }
     }
     Ok(reasons)
+}
+
+/// The capability a delta file is for, and its folder relative to `specs/`.
+fn capability<'a>(delta_dir: &Path, file: &'a Path) -> Result<(String, &'a Path)> {
+    let rel = file
+        .parent()
+        .and_then(|p| p.strip_prefix(delta_dir).ok())
+        .context("delta spec outside the change's specs folder")?;
+    Ok((rel.to_string_lossy().replace('\\', "/"), rel))
+}
+
+/// Merge each delta of `c` against `specs/` on disk without writing: one problem per delta file
+/// that archive would refuse (SPEC-081).
+pub fn dry_run(spec_root: &Path, c: &super::Change) -> Result<Vec<Problem>> {
+    let delta_dir = c.dir.join("specs");
+    let mut out = Vec::new();
+    for file in spec_files(&delta_dir)? {
+        let (capability, rel) = capability(&delta_dir, &file)?;
+        let target = spec_root.join("specs").join(rel).join("spec.md");
+        let current = target.is_file().then(|| read(&target)).transpose()?;
+        if let Err(e) = merge(current.as_deref(), &read(&file)?, &capability, &c.name) {
+            out.push(Problem {
+                message: format!("{e:#}"),
+                file,
+                line: 0,
+            });
+        }
+    }
+    Ok(out)
 }
 
 /// The requirements a delta edits in place: MODIFIED, REMOVED and RENAMED (by its old name),
@@ -476,12 +557,7 @@ fn conflicts(found: &[(&str, super::Change)]) -> Result<Vec<Problem>> {
     for (_, c) in found {
         let delta_dir = c.dir.join("specs");
         for file in spec_files(&delta_dir)? {
-            let capability = file
-                .parent()
-                .and_then(|p| p.strip_prefix(&delta_dir).ok())
-                .context("delta spec outside the change's specs folder")?
-                .to_string_lossy()
-                .replace('\\', "/");
+            let (capability, _) = capability(&delta_dir, &file)?;
             for (name, line) in edited(&read(&file)?) {
                 let key = (capability.clone(), fold(&name));
                 match owner.get(&key) {
@@ -556,11 +632,7 @@ pub fn plan(spec_root: &Path, changes: &[&str], opts: &Options) -> Result<Planne
         let delta_dir = c.dir.join("specs");
         let mut writes = Vec::new();
         for file in spec_files(&delta_dir)? {
-            let rel = file
-                .parent()
-                .and_then(|p| p.strip_prefix(&delta_dir).ok())
-                .context("delta spec outside the change's specs folder")?;
-            let capability = rel.to_string_lossy().replace('\\', "/");
+            let (capability, rel) = capability(&delta_dir, &file)?;
             let target = spec_root.join("specs").join(rel).join("spec.md");
             let current = match texts.get(&target) {
                 Some(t) => Some(t.clone()),

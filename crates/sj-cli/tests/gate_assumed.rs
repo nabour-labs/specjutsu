@@ -1,4 +1,4 @@
-//! GATE-076..077 (specjutsu/changes/assumed-contracts): which scenario markers change a fingerprint.
+//! GATE-076..078 (specjutsu/changes/assumed-contracts, archive-by-id): which scenario markers change a fingerprint.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
 mod support;
@@ -103,4 +103,61 @@ fn gate_077_adding_a_keep_marker_still_modifies_a_scenario() {
         "PAY-012 [keep] Refunds under $100 auto-approve",
     );
     assert_eq!(v["changes"]["PAY-012"], "modified", "{v}");
+}
+
+#[test]
+fn gate_078_dropping_the_keep_marker_leaves_a_scenario_unchanged() {
+    // As in GATE-076: PAY-012's test passes on base, so a `modified` PAY-012 would fail
+    // `green-on-base PAY-012`, and the modified PAY-013 proves the file is parsed at head.
+    const STEPS: &str = "- **WHEN** a refund of $99 is requested\n- **THEN** it is approved\n";
+    let file = |pay_012: &str, pay_013: &str| {
+        format!(
+            "# pay Specification\n\n## Purpose\nPay.\n\n## Requirements\n\n\
+             ### Requirement: Refunds\nThe system SHALL refund.\n\n\
+             #### Scenario: {pay_012}\n{STEPS}\n#### Scenario: {pay_013}\n{STEPS}"
+        )
+    };
+    let repo = Repo::with_lib("pub fn add(a: i32, b: i32) -> i32 { a - b }\n");
+    repo.write(
+        "openspec/specs/pay/spec.md",
+        &file(
+            "PAY-012 [keep] Refunds under $100 auto-approve",
+            "PAY-013 Refunds are added",
+        ),
+    );
+    repo.write(
+        "tests/refunds.rs",
+        "#[test]\nfn pay_012_refunds_under_100_auto_approve() { assert_eq!(1 + 1, 2); }\n",
+    );
+    repo.commit("spec");
+    repo.branch("feature");
+    repo.write(
+        "openspec/specs/pay/spec.md",
+        &file(
+            "PAY-012 Refunds under $100 auto-approve",
+            "PAY-013 Refunds are added together",
+        ),
+    );
+    repo.write(
+        "src/lib.rs",
+        "pub fn add(a: i32, b: i32) -> i32 { a + b }\n",
+    );
+    repo.write(
+        "tests/totals.rs",
+        "#[test]\nfn pay_013_refunds_are_added() { assert_eq!(demo::add(2, 2), 4); }\n",
+    );
+    repo.commit("spec: drop [keep], fix totals");
+    let v = gate_json(&repo);
+
+    assert_eq!(v["changes"]["PAY-013"], "modified", "{v}");
+    // `changes` lists every scenario that is not `unchanged`.
+    assert!(v["changes"].get("PAY-012").is_none(), "{v}");
+    let failures = v["failures"].as_array().unwrap();
+    assert!(
+        !failures
+            .iter()
+            .any(|f| f.as_str().unwrap().contains("PAY-012")),
+        "{v}"
+    );
+    assert_eq!(v["pass"], true, "{v}");
 }

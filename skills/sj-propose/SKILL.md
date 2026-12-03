@@ -31,11 +31,11 @@ One file per capability: `changes/<change>/specs/<capability>/spec.md`, using on
 
 - `## ADDED Requirements`
 - `## MODIFIED Requirements`: copy the whole current requirement, then edit it. Keep every
-  scenario name it had. Copy scenarios whose behaviour doesn't change word for word: an
-  unchanged scenario needs only a passing test. When you must reword one whose behaviour
+  scenario ID; titles may be reworded. Copy scenarios whose behaviour doesn't change word
+  for word: an unchanged scenario needs only a passing test. To reword one whose behaviour
   stays the same, mark it `[keep]` (`#### Scenario: SEL-001 [keep] …`): its test must pass
-  on base and head, so it needs no red run. Leave `[keep]` off scenarios that really change;
-  those must fail first.
+  on base and head, with no red run. Leave `[keep]` off scenarios that really change; those
+  must fail first.
 - `## REMOVED Requirements`: each with `**Reason**` and `**Migration**`.
 - `## RENAMED Requirements`: `FROM:` and `TO:` lines.
 

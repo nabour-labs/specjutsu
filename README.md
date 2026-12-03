@@ -383,6 +383,17 @@ A new test in a skipped suite fails as `unverifiable CHAT-002 sends a message
 is never skipped. A test file that fails to load on base, for example because it
 imports a function that doesn't exist yet, counts as `red:compile`.
 
+Infrastructure scenarios rarely need a skipped suite. A scenario about deployed
+resources ("the uploads bucket blocks all public access") is proven by the synthesized
+template, which runs against base code like any other test: load the stack with CDK's
+`Template.fromStack` and assert with `hasResourceProperties`, or run `terraform plan`
+inside the test and assert on `terraform show -json`. Assert the properties the scenario
+names rather than snapshot the whole template. Keep `red_on_base = "skip"` for behaviour
+only a live deployment shows. Run `sj test <ID>` where that deployment is reachable:
+record red against it before the change, deploy, then record green, so strict mode has a
+red and a green run to accept. A connection error is not a red. The `sj-apply` skill's
+`writing-good-tests.md` gives both examples.
+
 A test can also fail to load on base because it imports a test helper the change
 added or modified but the gate didn't overlay. That shows nothing about the old code, so the
 gate fails it as `not-overlaid STAFF-073 lists admins (apps/api/src/testing/admin.ts;
@@ -893,6 +904,16 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   - A [`Files:` line](#watching-the-agent) with no globs (`Files line has no
     globs`), or one not directly under a group heading (`Files line must be
     directly under a group heading`).
+  - A delta that `sj spec archive` would refuse to merge, with archive's own message:
+    `current spec contains scenario(s) not present in the modified block: "AUTH-002
+    Wrong password"`. A delta file with another error isn't merged.
+
+  The merge is tried for each change by itself, against `specs/` on disk, and writes
+  nothing. A change that only merges after another open change is reported until that one
+  is archived. `sj spec archive a b` merges in the order given, so it accepts `b` when only
+  the merge needs `a` first: `a` REMOVES a requirement and `b` ADDS one of the same name.
+  The other checks still read `specs/` as it is, so a `b` that MODIFIES a requirement `a`
+  ADDS is refused until `a` is archived.
 
   A scenario in a MODIFIED requirement whose original in `specs/` has no ID gets
   a hint, since OpenSpec matches scenarios by full name and would read the copy as
@@ -901,7 +922,8 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   first`; without one, the missing-ID error ends with `; run sj ids --write staff
   first`. When both have IDs and they differ, the same tools see two scenarios, so
   validate warns `STAFF-057 Role change is recorded: specs/staff/spec.md has this
-  scenario as STAFF-100; give the delta copy STAFF-100`.
+  scenario as STAFF-100; give the delta copy STAFF-100`. Archive would drop STAFF-100, so
+  that refusal is an error too.
 
   It exits 1 on errors. `--strict` also fails on warnings, such as a placeholder
   Purpose.
@@ -909,22 +931,27 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   AUTH-006`), tasks naming IDs nobody defines, and every
   `[NEEDS CLARIFICATION: …]` marker outside code. For a bug change it also
   fails when no scenario reproduces the bug, and warns when none is `[keep]`.
-- **`sj spec archive <change>`** refuses while validation fails or a task is
-  open, unless you pass `--force`. Then it applies RENAMED, REMOVED, MODIFIED and
+- **`sj spec archive <change>`** refuses with exit 1 while validate's checks other than
+  the merge fail or a task is open, unless you pass `--force`. A delta that doesn't merge
+  stops it with exit 2, before anything is written. Otherwise it applies RENAMED, REMOVED, MODIFIED and
   ADDED requirements to `specs/` and moves the change to
   `changes/archive/YYYY-MM-DD-<change>/`. A new capability gets the delta's
   `## Purpose`.
 
-  The merge follows `openspec archive` 1.14.0 rule for rule, and writes the same
-  bytes. Like OpenSpec, it writes LF line endings and one blank line between
-  requirements. A MODIFIED block that would drop a scenario is an error. Nothing
-  is written unless every delta merges.
+  The merge follows `openspec archive` 1.14.0, except in two places. The scenarios of a
+  MODIFIED block match the current ones by ID, so a title can be reworded; a current
+  scenario without an ID matches by name, so a copy that gains its ID matches too. Only
+  a `#### Scenario:` heading counts as a scenario's copy, not another `####` heading. And
+  `[keep]` is dropped from ADDED and MODIFIED scenario headings. Like OpenSpec, it writes
+  LF line endings and one blank line between requirements. A MODIFIED block that would
+  drop a scenario is an error. Nothing is written unless every delta merges.
 
   It takes several names, `sj spec archive add-oauth-login fix-token-expiry`, or
   `--all-done` for every open change with at least one task and all of them done
   (it prints `nothing to archive` when there are none). The changes are archived
-  in name order as one operation: if any one is refused, nothing is written and
-  each problem is listed. Two changes whose deltas modify, remove or rename the
+  as one operation, in the order given (`--all-done`: name order): if any one is
+  refused, nothing is written and each problem is listed. A merge that fails stops at
+  the first one. Two changes whose deltas modify, remove or rename the
   same requirement are refused even with `--force`; archive one, then rebase the
   other's delta.
 - **`sj spec infer <path>...`** drafts a `[keep]` scenario for every untraced test
@@ -951,6 +978,11 @@ PAY-013's test must do the opposite: pass on base and at head. The gate records
 it as `green:keep`, and fails with `keep-red-on-base` when the test fails on
 base (it describes new behaviour, so drop the marker) or `keep-broken` when the
 change breaks it. The PR comment lists kept scenarios under **Kept behaviour**.
+
+The marker says what one change must not alter, so `sj spec archive` removes it. When the
+change is archived in the same pull request, the gate reads the marker from the archived
+change and still proves PAY-013 as kept. Dropping `[keep]` alone, with the name and steps
+the same, leaves a scenario unchanged; adding it counts as a modification.
 
 `sj spec new fix-small-refunds --bug` writes a proposal with Current,
 Expected and Unchanged Behaviour sections and a `Kind: bug` line, which makes
@@ -988,8 +1020,8 @@ when to mark a scenario and how to confirm it, and `sj-clarify` asks whether eac
 contract is confirmed.
 
 A heading carries one marker, so a scenario that is already `[keep]` can't also be
-`[assumed]`: swapping the markers counts as a modification and asks for a red run. Leave
-such scenarios as they are, or write the assumption into a new scenario.
+`[assumed]`, and replacing `[assumed]` with `[keep]` counts as a modification. Leave such
+scenarios as they are, or write the assumption into a new scenario.
 
 ### Property scenarios
 
@@ -1139,7 +1171,8 @@ written, and listed after `principles.md`'s, each under its file name.
 
 `sj test` runs every suite in `specjutsu.toml` (or `cargo test` when there is
 none) and prints one summary line when everything passes. When something fails, it lists each failing test with its scenario IDs
-and the first 20 lines of its output. A compile error is reported as
+and the first 20 lines of its output. Cargo suites run with `--no-fail-fast`, so a failing
+test binary doesn't hide failures in later ones. A compile error is reported as
 `build failed` with the compiler's error lines, never as an empty run. Exit
 codes match the gate: 0 pass, 1 fail, 2 error. Pass `--json` for tools.
 
@@ -1235,8 +1268,10 @@ takes `--json`, except `sj task done`.
   change's scenario tests (recording them), and reports untested and failing
   scenarios, unproven ones, FOR ALL scenarios with only example tests
   (`not-property <ID> <test>`, as in the gate; a red-then-green example test
-  doesn't prove them), orphans, `sj spec check` problems, and the gate's
-  unspecified-change, exemption and trace baseline rules against the merge-base:
+  doesn't prove them), orphans, `sj spec check` problems, deltas `sj spec archive`
+  would refuse (`archive <change>: <reason> (<file>)`, kind `archive` in `--json`, each
+  tried by itself as in [`sj spec validate`](#writing-and-archiving-changes), but even when
+  the delta has another error; open tasks don't count), and the gate's unspecified-change, exemption and trace baseline rules against the merge-base:
   orphans the base's baseline lists aren't problems, and entries the branch adds
   without a `config` exemption are `baseline-added <entry>` problems. Red-on-base
   stays in CI. It prints `verify: ok` or one line per problem, and exits 1 when
@@ -1687,7 +1722,10 @@ two in step:
 - **Give a capability IDs before modifying it.** Run `sj ids --write <capability>`
   and commit it on its own. Otherwise a MODIFIED copy with an ID doesn't match its
   original by name, `openspec validate --strict` reads it as a dropped scenario plus
-  a new one, and `sj spec validate` says to run the same command.
+  a new one, and `sj spec validate` says to run the same command. A copy with a
+  different ID from its original is a `sj spec validate` error, since archive would drop
+  the original. `sj spec archive` accepts a reworded title under the same ID, which
+  `openspec archive` refuses.
 - **Declare test helper folders as `support`.** `sj adopt` does this for the
   folders it knows; add any other helper path by hand, or the gate fails tests that
   import it as `not-overlaid`. Support files aren't source and are overlaid on base,

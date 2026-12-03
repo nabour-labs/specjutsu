@@ -15,6 +15,13 @@ All notable changes are recorded here. The format follows
   show --json` reports `"assumed"`. The gate and verify leave the marker out of a
   scenario's text, so confirming a contract (copy it into a MODIFIED requirement without
   the marker) needs no red run. `sj spec archive` keeps or drops the marker accordingly.
+- `sj spec validate` runs archive's merge without writing and reports a refusal as an
+  error with the delta's path. `sj verify` reports it as `archive <change>: <reason>
+  (<file>)`, kind `archive` in `--json`; open tasks don't count. Each change is checked
+  against `specs/` on disk by itself, so one that only merges after another open change is
+  reported until that one is archived. `sj spec archive a b` still accepts `b` when only
+  the merge needs `a` first, such as `a` REMOVES and `b` ADDS the same requirement. The
+  final report of `sj migrate --write` runs validate, so it lists these refusals too.
 
 ### Changed
 - The skills no longer let a decision hide in a `(no-scenario: …)` task. `sj-propose` says
@@ -22,6 +29,30 @@ All notable changes are recorded here. The format follows
   environment variable or flag needs a scenario, `sj-clarify` reads such tasks for hidden
   decisions, and `sj-apply` always sends a `(no-scenario: …)` task that edits source files
   to a fresh reviewer. Run `sj update` to get the new skill text.
+- The `sj-apply` skill's `writing-good-tests.md` covers infrastructure scenarios: prove
+  them by asserting the synthesized template (CDK `Template.fromStack` with
+  `hasResourceProperties`, or `terraform show -json` of a plan made inside the test)
+  rather than a whole-template snapshot, and put behaviour only a live deployment shows
+  in a `red_on_base = "skip"` suite, running `sj test` where the deployment is reachable.
+  Run `sj update` to get the new text.
+- **Breaking:** a MODIFIED copy that gives a scenario a different ID from its original is
+  now a `sj spec validate` error as well as a warning, and so is any other delta that
+  archive would refuse. Archive already refused them, and its exit codes are the same: 2
+  for a delta that doesn't merge, 1 for a format problem or an open task.
+- `sj spec archive` matches the scenarios of a MODIFIED requirement by ID, so a reworded
+  title archives; `openspec archive` refuses it. A scenario without an ID in `specs/`
+  matches by name, so a copy that gains its ID matches too. Only a `#### Scenario:` heading
+  counts as a copy: a plain `#### AUTH-002 Wrong password` no longer stands for the
+  scenario, which archive used to lose.
+- `sj spec archive` writes ADDED and MODIFIED scenarios without `[keep]`. The gate still
+  proves such a scenario as `green:keep` when its change is archived in the same pull
+  request, and dropping `[keep]` from a scenario with the same name and steps leaves it
+  unchanged (adding it is still a modification). **Upgrade the `sj` that runs the CI gate
+  together with the local one:** an older gate asks for red runs when `[keep]` disappears
+  from `specs/`.
+- The sj-propose skill says to keep every scenario ID of a MODIFIED requirement (titles may
+  be reworded), sj-finish says what archive does to `[keep]`, and sj-verify lists the
+  `archive` problem.
 
 ### Fixed
 - The pre-edit hook (`sj hook claude pre-edit`, `sj hook check-edit` and the other
@@ -29,6 +60,8 @@ All notable changes are recorded here. The format follows
   unchanged or implemented against the merge-base, such as a `## MODIFIED` copy whose
   text didn't change. Such a scenario can never have a red run; `sj verify` and
   `sj task done` already accepted it.
+- `sj test` runs Cargo tests with `--no-fail-fast`, so a failing test binary no longer
+  stops the ones after it and hides their failures.
 
 ## [0.6.2] - 2026-12-01
 

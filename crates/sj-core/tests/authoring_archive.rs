@@ -356,11 +356,18 @@ fn spec_043_a_keep_marker_in_a_modified_block_matches_the_unmarked_scenario() {
     assert!(
         merged
             .text
-            .contains("#### Scenario: AUTH-002 [keep] Wrong password\n"),
+            .contains("#### Scenario: AUTH-002 Wrong password\n"),
         "{}",
         merged.text
     );
+    assert!(!merged.text.contains("[keep]"), "{}", merged.text);
     assert_eq!(merged.modified, 1);
+
+    // A copy that differs only by the marker writes the current text: nothing is modified.
+    let same = delta.replace("**THEN** b2", "**THEN** b");
+    let merged = merge(Some(AUTH), &same, "auth", "c").unwrap();
+    assert_eq!(merged.text, AUTH);
+    assert_eq!(merged.modified, 0);
 
     // The other way round: the main spec has the marker, the delta drops it.
     let marked = AUTH.replace("AUTH-002 Wrong password", "AUTH-002 [keep] Wrong password");
@@ -376,6 +383,40 @@ fn spec_043_a_keep_marker_in_a_modified_block_matches_the_unmarked_scenario() {
 }
 
 #[test]
+fn spec_080_an_added_keep_scenario_is_archived_without_its_marker() {
+    const DELTA: &str =
+        "## ADDED Requirements\n\n### Requirement: Refunds\nThe system SHALL refund.\n\n\
+#### Scenario: PAY-013 [keep] Refunds over $100 need approval\n- **WHEN** a\n- **THEN** b\n\n\
+```md\n#### Scenario: PAY-013 [keep] Refunds over $100 need approval\n```\n";
+    let main = AUTH
+        .replace("# auth", "# pay")
+        .replace("AUTH-", "PAY-")
+        .replace("PAY-003 Logout", "PAY-003 [keep] Logout");
+    let text = archive_over("pay", &main, DELTA, "PAY-013");
+    let written =
+        "#### Scenario: PAY-013 Refunds over $100 need approval\n- **WHEN** a\n- **THEN** b\n\n\
+```md\n#### Scenario: PAY-013 [keep] Refunds over $100 need approval\n```\n";
+    assert!(text.contains(written), "{text}");
+    // A requirement the delta doesn't touch keeps its marker.
+    assert!(
+        text.contains("#### Scenario: PAY-003 [keep] Logout\n"),
+        "{text}"
+    );
+
+    // Adding the same block again finds its stripped copy and changes nothing.
+    let again = merge(Some(&text), DELTA, "pay", "c").unwrap();
+    assert_eq!(again.text, text);
+    assert_eq!(again.added, 0);
+
+    // So does one an older archive wrote with its marker.
+    let marked = text.replacen("PAY-013 Refunds", "PAY-013 [keep] Refunds", 1);
+    assert_ne!(marked, text);
+    let again = merge(Some(&marked), DELTA, "pay", "c").unwrap();
+    assert_eq!(again.text, marked);
+    assert_eq!(again.added, 0);
+}
+
+#[test]
 fn spec_044_a_modified_block_that_drops_a_scenario_is_still_refused() {
     let e = merge_err("## MODIFIED Requirements\n\n### Requirement: Login\nThe system SHALL log in.\n\n#### Scenario: AUTH-001 Valid login\n- **WHEN** a\n- **THEN** b\n");
     assert!(
@@ -384,6 +425,172 @@ fn spec_044_a_modified_block_that_drops_a_scenario_is_still_refused() {
         ),
         "{e}"
     );
+}
+
+#[test]
+fn spec_044_a_heading_that_is_not_a_scenario_does_not_stand_for_one() {
+    let login = "## MODIFIED Requirements\n\n### Requirement: Login\nThe system SHALL log in.\n\n\
+#### Scenario: AUTH-001 Valid login\n- **WHEN** a\n- **THEN** b\n\n";
+    let wrong_password = "#### Scenario: AUTH-002 Wrong password\n- **WHEN** c\n- **THEN** d\n\n";
+
+    let e = merge_err(&format!(
+        "{login}#### AUTH-002 was removed, see the proposal\nNo longer needed.\n"
+    ));
+    assert!(
+        e.contains("not present in the modified block: \"AUTH-002 Wrong password\""),
+        "{e}"
+    );
+
+    // Nor does a scenario stand for another heading: that one matches by its whole title.
+    for (title, scenario) in [
+        ("AUTH-009 Notes", "AUTH-009 Locked out"),
+        ("Notes", "AUTH-009 Notes"),
+    ] {
+        let notes = format!("#### {title}\nSee the runbook.\n\n");
+        let main = AUTH.replace(wrong_password, &format!("{wrong_password}{notes}"));
+        assert_ne!(main, AUTH);
+        let delta = format!(
+            "{login}{wrong_password}#### Scenario: {scenario}\n- **WHEN** e\n- **THEN** f\n"
+        );
+        let e = merge(Some(&main), &delta, "auth", "c").unwrap_err();
+        assert!(
+            e.to_string()
+                .contains(&format!("not present in the modified block: \"{title}\"")),
+            "{e}"
+        );
+        let delta = format!("{login}{wrong_password}{notes}");
+        merge(Some(&main), &delta, "auth", "c").unwrap();
+    }
+}
+
+#[test]
+fn spec_082_a_plain_heading_with_a_scenarios_title_is_not_its_copy() {
+    let e = merge_err(
+        "## MODIFIED Requirements\n\n### Requirement: Login\nThe system SHALL log in.\n\n\
+#### Scenario: AUTH-001 Valid login\n- **WHEN** a\n- **THEN** b\n\n\
+#### AUTH-002 Wrong password\n- **WHEN** c\n- **THEN** d\n",
+    );
+    assert!(
+        e.contains(
+            "current spec contains scenario(s) not present in the modified block: \"AUTH-002 Wrong password\""
+        ),
+        "{e}"
+    );
+
+    // Nor without an ID.
+    let delta = STAFF_DELTA.replace("Scenario: STAFF-057 Role", "Role");
+    let e = merge(Some(STAFF), &delta, "staff", "c").unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("not present in the modified block: \"Role change is recorded\""),
+        "{e}"
+    );
+
+    // A plain heading listed first doesn't take the copy of the scenario that shares its title.
+    let scenario = "#### Scenario: Role change is recorded\n";
+    let plain = "#### Role change is recorded\nSee the runbook.\n\n";
+    let main = STAFF.replace(scenario, &format!("{plain}{scenario}"));
+    assert_ne!(main, STAFF);
+    let delta = format!("{}\n{plain}", STAFF_DELTA.replace("STAFF-057 ", ""));
+    merge(Some(&main), &delta, "staff", "c").unwrap();
+}
+
+// ---------- matching MODIFIED scenarios by ID, else by name ----------
+
+/// Archive change `reword`, whose delta for `capability` is `delta`, over `main`; return the
+/// written capability spec.
+fn archive_over(capability: &str, main: &str, delta: &str, ids: &str) -> String {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("openspec");
+    let put = |rel: &str, text: &str| {
+        let p = root.join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    };
+    put(&format!("specs/{capability}/spec.md"), main);
+    put("changes/reword/proposal.md", "## Why\n\nClearer names.\n");
+    put(
+        "changes/reword/tasks.md",
+        &format!("# Tasks\n\n- [x] 1.1 Reword ({ids})\n"),
+    );
+    put(&format!("changes/reword/specs/{capability}/spec.md"), delta);
+    let outcome = archive(&root, "reword", &opts()).unwrap();
+    assert!(matches!(outcome, Outcome::Archived { .. }), "{outcome:?}");
+    std::fs::read_to_string(root.join(format!("specs/{capability}/spec.md"))).unwrap()
+}
+
+#[test]
+fn spec_078_a_renamed_scenario_with_the_same_id_is_archived() {
+    let delta = "## MODIFIED Requirements\n\n### Requirement: Login\nThe system SHALL log in.\n\n\
+#### Scenario: AUTH-001 Valid login\n- **WHEN** a\n- **THEN** b\n\n\
+#### Scenario: AUTH-002 Password is wrong\n- **WHEN** c\n- **THEN** d\n";
+    let text = archive_over("auth", AUTH, delta, "AUTH-001, AUTH-002");
+    assert!(
+        text.contains("#### Scenario: AUTH-002 Password is wrong\n"),
+        "{text}"
+    );
+    assert!(!text.contains("Wrong password"), "{text}");
+}
+
+const STAFF: &str = "# staff Specification\n\n## Purpose\nStaff.\n\n## Requirements\n\n\
+### Requirement: Role changes are audited\nThe system SHALL audit role changes.\n\n\
+#### Scenario: Role change is recorded\n- **WHEN** a role changes\n- **THEN** it is recorded\n";
+
+const STAFF_DELTA: &str = "## MODIFIED Requirements\n\n### Requirement: Role changes are audited\n\
+The system SHALL audit role changes.\n\n\
+#### Scenario: STAFF-057 Role change is recorded\n- **WHEN** a role changes\n- **THEN** it is recorded\n";
+
+#[test]
+fn spec_079_a_scenario_that_gains_its_id_in_the_change_is_archived() {
+    let text = archive_over("staff", STAFF, STAFF_DELTA, "STAFF-057");
+    assert_eq!(text.matches("Role change is recorded").count(), 1, "{text}");
+    assert!(
+        text.contains("#### Scenario: STAFF-057 Role change is recorded\n"),
+        "{text}"
+    );
+}
+
+#[test]
+fn spec_044_a_copy_with_a_different_id_still_drops_the_original() {
+    let main = STAFF.replace("Role change is", "STAFF-100 Role change is");
+    let e = merge(Some(&main), STAFF_DELTA, "staff", "c").unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("not present in the modified block: \"STAFF-100 Role change is recorded\""),
+        "{e}"
+    );
+}
+
+#[test]
+fn spec_044_one_copy_does_not_stand_for_two_originals() {
+    // The second original shares the name; with or without an ID on the first, one is lost.
+    for first in [
+        "Role change is recorded",
+        "STAFF-057 Role change is recorded",
+    ] {
+        let main = format!(
+            "{}\n#### Scenario: Role change is recorded\n- **WHEN** a role is removed\n- **THEN** it is recorded\n",
+            STAFF.replace("Role change is recorded", first)
+        );
+        let e = merge(Some(&main), STAFF_DELTA, "staff", "c").unwrap_err();
+        assert!(
+            e.to_string()
+                .contains("not present in the modified block: \"Role change is recorded\""),
+            "{e}"
+        );
+    }
+
+    // With a copy for each, an original without an ID doesn't take STAFF-057's copy, even when
+    // it is listed first.
+    let main = format!(
+        "{STAFF}\n#### Scenario: STAFF-057 Role change is recorded\n- **WHEN** a role is removed\n- **THEN** it is recorded\n"
+    );
+    let delta = format!(
+        "{STAFF_DELTA}\n#### Scenario: Role change is recorded\n- **WHEN** a role changes\n- **THEN** it is recorded\n"
+    );
+    let merged = merge(Some(&main), &delta, "staff", "c").unwrap();
+    let copies = merged.text.matches("Role change is recorded").count();
+    assert_eq!(copies, 2, "{}", merged.text);
 }
 
 // ---------- [assumed] markers ----------
