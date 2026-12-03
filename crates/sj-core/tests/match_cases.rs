@@ -161,3 +161,24 @@ fn run_011_same_title_in_another_file_does_not_match() {
     let joined = match_cases(Runner::Vitest, &tests, &cases);
     assert!(joined.iter().all(|j| j.test.is_none()));
 }
+
+// LEDGER-016: cases folded into one traced test add their times; with no time, none.
+#[test]
+fn ledger_016_cases_joined_into_one_test_add_their_times() {
+    let cases = parse(
+        "<testsuite name=\"src/window.test.ts\">\
+         <testcase classname=\"src/window.test.ts\" name=\"case 1\" time=\"1.5\"/>\
+         <testcase classname=\"src/window.test.ts\" name=\"case 2\" time=\"2.25\"/>\
+         <testcase classname=\"src/window.test.ts\" name=\"auto_007 holds the window\"/>\
+         </testsuite>",
+    )
+    .unwrap();
+    let tests = traced(
+        "app/src/window.test.ts",
+        &["case %i", "auto_007 holds the window"],
+    );
+    let joined = match_cases(Runner::Vitest, &tests, &cases);
+    let ms = |i: usize| joined.iter().find(|j| j.test == Some(i)).unwrap().ms;
+    assert_eq!(ms(0), Some(3750));
+    assert_eq!(ms(1), None);
+}
