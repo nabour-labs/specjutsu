@@ -9,6 +9,6 @@ SHALL print no such line. The hint SHALL NOT be a problem and SHALL NOT change t
 - **WHEN** `claude` and `antigravity` are installed and `sj doctor` runs with no other problem
 - **THEN** it prints `claude: hook`, then `antigravity: hook`, then `hint    remove an adapter with sj init --remove-agents <agent>`, and exits 0
 
-#### Scenario: ADAPT-051 No hint without an adapter
+#### Scenario: ADAPT-051 [keep] No hint without an adapter
 - **WHEN** no agent adapter is installed and `sj doctor` runs
 - **THEN** it prints no line starting with `hint`
