@@ -1163,7 +1163,11 @@ fn spec_083_an_unmapped_capability_keeps_the_prefix_its_ids_use() {
          ### Requirement: Draft\nThe system SHALL draft scenarios.\n\n\
          #### Scenario: SPEC-012 Draft a scenario\n- **WHEN** a test is untraced\n- **THEN** a scenario is drafted\n",
     );
-    put(r, "tests/authoring.rs", "#[test]\nfn drafts_a_scenario() {}\n");
+    put(
+        r,
+        "tests/authoring.rs",
+        "#[test]\nfn drafts_a_scenario() {}\n",
+    );
 
     let out = sj(r, &["tests/authoring.rs", "--capability", "authoring"])
         .output()
