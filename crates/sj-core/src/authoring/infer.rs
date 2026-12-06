@@ -80,8 +80,11 @@ pub fn dry_run(
         Some(c) => c.to_string(),
         None => capability_from_folders(&selected)?,
     };
-    ids::check_prefix_free(spec_root, &config.id_prefixes, &capability)?;
-    let prefix = ids::prefix_for(&config.id_prefixes, &capability);
+    // Configured prefix first, then the one the capability's IDs use, then the folder name
+    // (SPEC-083).
+    let prefixes = ids::effective_prefixes(spec_root, &config.id_prefixes)?;
+    ids::check_prefix_free(spec_root, &prefixes, &capability)?;
+    let prefix = ids::prefix_for(&prefixes, &capability);
     if prefix.is_empty() {
         bail!(
             "capability `{capability}` has no letters to make a prefix; \
