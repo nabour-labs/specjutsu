@@ -62,3 +62,7 @@ written.
 #### Scenario: SPEC-083 An unmapped capability keeps the prefix its IDs use
 - **WHEN** there is no `[ids.prefixes]` entry for `authoring`, `specs/authoring/spec.md` ends at SPEC-012, and `sj spec infer tests/authoring.rs --capability authoring` runs
 - **THEN** the first draft is `SPEC-013`, not `AUTHORING-001`
+
+#### Scenario: SPEC-084 An inferred capability cannot take a reused prefix
+- **WHEN** every scenario in `specs/skills/spec.md` has an ID (SKILL-001), neither `skills` nor `skill` is in `[ids.prefixes]`, and `sj spec infer tests/skill.rs --capability skill` runs, whose derived prefix is `SKILL`
+- **THEN** it exits 2 naming `skill`, `skills` and the prefix, and writes nothing

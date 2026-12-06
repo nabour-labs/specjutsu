@@ -26,3 +26,11 @@ A scenario's prefix SHALL be chosen in this order: the prefix `[ids.prefixes]` i
 #### Scenario: IDS-026 A reused prefix still collides
 - **WHEN** `specs/skills/spec.md` holds SKILL-001 and a scenario without an ID, `specs/skill/spec.md` has scenarios without IDs, and neither is in `[ids.prefixes]`
 - **THEN** `sj ids --write` changes no file and exits 2 naming `skill` and `skills`
+
+#### Scenario: IDS-027 A fully numbered capability's reused prefix is taken
+- **WHEN** every scenario in `specs/skills/spec.md` has an ID (SKILL-001), `specs/skill/spec.md` has scenarios without IDs, and neither is in `[ids.prefixes]`
+- **THEN** `sj ids --write` changes no file and exits 2 naming `skill` and `skills`
+
+#### Scenario: IDS-028 A tie between prefixes picks the alphabetically first
+- **WHEN** there is no `[ids.prefixes]` entry for `skills`, and `specs/skills/spec.md` holds SKILL-001 and SK-001 and a scenario without an ID
+- **THEN** `sj ids --write` gives it `SK-002`

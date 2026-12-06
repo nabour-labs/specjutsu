@@ -18,3 +18,5 @@
 
 - [A project relied on folder-derived prefixes for capabilities whose existing IDs differ] -> Their new IDs change prefix. That split was the bug; `[ids.prefixes]` still overrides.
 - [A reused prefix collides with another folder's derived one] -> Same exit 2 as today, naming both (IDS-026).
+- [A capability's IDs mostly use a prefix `[ids.prefixes]` maps to another capability, e.g. after scenarios moved] -> It now exits 2 with a collision instead of quietly taking its folder-derived prefix; the message says to map one.
+- ["Most used" counts every occurrence, so delta copies and archived changes weigh in] -> Same counting `sj ids prefixes` uses, so the two never disagree.
