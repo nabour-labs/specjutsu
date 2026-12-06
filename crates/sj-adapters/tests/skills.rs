@@ -1334,3 +1334,26 @@ fn skill_031_writing_good_tests_says_to_keep_tests_fast() {
         );
     }
 }
+
+// spec: SKILL-032
+#[test]
+fn skill_032_sj_finish_says_to_remove_agent_made_and_archive_worktrees() {
+    let (_, text) = sj_adapters::claude::SKILLS
+        .iter()
+        .find(|(name, _)| *name == "sj-finish")
+        .unwrap();
+    let text = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    for want in [
+        "every worktree and branch",
+        "used to archive",
+        "an agent tool created",
+        "`.claude/worktrees/",
+        "`git worktree list`",
+    ] {
+        assert!(text.contains(want), "sj-finish lacks {want:?}: {text}");
+    }
+}
