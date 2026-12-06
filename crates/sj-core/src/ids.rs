@@ -196,8 +196,21 @@ fn table_and_clashes(
             }
         }
     }
+    let kept = keep_used(configured, used, &folders);
+    let (mut table, clashes) = suggest(&kept, &folders);
+    table.retain(|cap, _| folders.contains(cap));
+    Ok((table, clashes))
+}
+
+/// `configured` plus, for each capability in `caps` without an entry there, the most used
+/// prefix among its IDs in `used` (the alphabetically first on a tie).
+fn keep_used<'a>(
+    configured: &BTreeMap<String, String>,
+    used: &BTreeMap<String, BTreeMap<String, usize>>,
+    caps: impl IntoIterator<Item = &'a String>,
+) -> BTreeMap<String, String> {
     let mut kept = configured.clone();
-    for cap in &folders {
+    for cap in caps {
         if kept.contains_key(cap) {
             continue;
         }
@@ -208,9 +221,19 @@ fn table_and_clashes(
             }
         }
     }
-    let (mut table, clashes) = suggest(&kept, &folders);
-    table.retain(|cap, _| folders.contains(cap));
-    Ok((table, clashes))
+    kept
+}
+
+/// The prefixes new IDs get: `configured`, plus for each capability without an entry there
+/// whose scenarios already carry IDs under the spec root (archive included) the most used
+/// prefix among them, the alphabetically first on a tie (IDS-024, IDS-025). A capability in
+/// neither falls back to [`derive_prefix`] through [`prefix_for`].
+pub fn effective_prefixes(
+    spec_root: &Path,
+    configured: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>> {
+    let used = prefix_use(spec_root)?;
+    Ok(keep_used(configured, &used, used.keys()))
 }
 
 /// Prefix use per capability, archive included: how many IDs carry each prefix.
@@ -530,6 +553,8 @@ pub fn plan_for(
     prefixes: &BTreeMap<String, String>,
     only: Option<&[String]>,
 ) -> Result<Vec<Assignment>> {
+    // A capability keeps the prefix its IDs already use (IDS-024, IDS-025).
+    let prefixes = &effective_prefixes(spec_root, prefixes)?;
     // Highest number ever used per prefix, archive included (IDS-006).
     let mut next = highest_numbers(spec_root)?;
 
@@ -768,6 +793,7 @@ pub fn check_prefixes_free(
         return Ok(());
     }
     let all = capability_folders(spec_root)?;
+    let prefixes = &effective_prefixes(spec_root, prefixes)?;
     for cap in &planned {
         prefix_free_among(&all, prefixes, cap)?;
     }

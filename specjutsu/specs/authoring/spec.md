@@ -316,7 +316,8 @@ that is not `tests`, `test`, `__tests__`, `spec`, `unit`, `integration`, `e2e` o
 case-insensitively), in kebab-case. All selected tests SHALL name the same capability: tests whose
 folders name different capabilities, or a test with no such folder above it, stop the run with
 exit 2 and a hint to pass `--capability`. Its prefix and numbering SHALL follow the `ids` rules: a
-configured `[ids.prefixes]` entry wins, numbers continue after the capability's current,
+configured `[ids.prefixes]` entry wins, then the prefix the capability's existing IDs
+use, then its folder name, numbers continue after the capability's current,
 open-change and archived IDs, a prefix that collides with another capability's stops the run with
 exit 2, and a capability with no letters to make a prefix stops the run with exit 2 as `sj ids`
 does. Numbering SHALL also continue after the highest number with that prefix in any scanned
@@ -367,6 +368,14 @@ written.
 #### Scenario: SPEC-064 A capability with no letters is refused
 - **WHEN** `sj spec infer tests/x.rs --capability 2024` runs
 - **THEN** it exits 2 with ``capability `2024` has no letters to make a prefix; map it in [ids.prefixes]``, and writes nothing
+
+#### Scenario: SPEC-083 An unmapped capability keeps the prefix its IDs use
+- **WHEN** there is no `[ids.prefixes]` entry for `authoring`, `specs/authoring/spec.md` ends at SPEC-012, and `sj spec infer tests/authoring.rs --capability authoring` runs
+- **THEN** the first draft is `SPEC-013`, not `AUTHORING-001`
+
+#### Scenario: SPEC-084 An inferred capability cannot take a reused prefix
+- **WHEN** every scenario in `specs/skills/spec.md` has an ID (SKILL-001), neither `skills` nor `skill` is in `[ids.prefixes]`, and `sj spec infer tests/skill.rs --capability skill` runs, whose derived prefix is `SKILL`
+- **THEN** it exits 2 naming `skill`, `skills` and the prefix, and writes nothing
 
 ### Requirement: An inferred change passes the gate as keep
 Once its markers are replaced, a change written by `sj spec infer` SHALL pass `sj gate` with every

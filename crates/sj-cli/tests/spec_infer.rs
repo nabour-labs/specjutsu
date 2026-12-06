@@ -1151,3 +1151,61 @@ fn spec_071_a_name_id_that_is_shared_or_was_used_before_is_refused() {
     commit_all(r);
     assert_name_id_refused!(r, "billing_015_revived", "BILLING-015");
 }
+
+#[test]
+fn spec_083_an_unmapped_capability_keeps_the_prefix_its_ids_use() {
+    let dir = project();
+    let r = dir.path();
+    put(
+        r,
+        "specjutsu/specs/authoring/spec.md",
+        "# authoring Specification\n\n## Purpose\nWrite specs.\n\n## Requirements\n\n\
+         ### Requirement: Draft\nThe system SHALL draft scenarios.\n\n\
+         #### Scenario: SPEC-012 Draft a scenario\n- **WHEN** a test is untraced\n- **THEN** a scenario is drafted\n",
+    );
+    put(
+        r,
+        "tests/authoring.rs",
+        "#[test]\nfn drafts_a_scenario() {}\n",
+    );
+
+    let out = sj(r, &["tests/authoring.rs", "--capability", "authoring"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        stdout.starts_with("SPEC-013 [keep] "),
+        "first draft is not SPEC-013: {stdout}"
+    );
+    assert!(!stdout.contains("AUTHORING-001"), "{stdout}");
+}
+
+#[test]
+fn spec_084_an_inferred_capability_cannot_take_a_reused_prefix() {
+    let dir = project();
+    let r = dir.path();
+    put(
+        r,
+        "specjutsu/specs/skills/spec.md",
+        "# skills Specification\n\n## Purpose\nShip skills.\n\n## Requirements\n\n\
+         ### Requirement: Ship\nThe system SHALL ship skills.\n\n\
+         #### Scenario: SKILL-001 Ship a skill\n- **WHEN** a skill is shipped\n- **THEN** it is installed\n",
+    );
+    put(r, "tests/skill.rs", "#[test]\nfn installs_a_skill() {}\n");
+    commit_all(r);
+
+    sj(r, &["tests/skill.rs", "--capability", "skill"])
+        .assert()
+        .code(2)
+        .stdout("")
+        .stderr(
+            predicate::str::contains("`skill`")
+                .and(predicate::str::contains("`skills`"))
+                .and(predicate::str::contains("SKILL")),
+        );
+    assert_eq!(
+        git(r, &["status", "--porcelain", "--untracked-files=all"]),
+        ""
+    );
+}

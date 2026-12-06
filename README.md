@@ -762,9 +762,12 @@ wrote 2 IDs to 1 file
 - **Only the headings change.** The ID goes before the scenario name, and every
   other byte, line endings included, stays as it was. Running it again changes
   nothing.
-- **Prefixes come from the capability folder:** its letters, uppercased
-  (`user-auth` → `USERAUTH`). Set your own in the project file, or let
-  `sj ids prefixes --write` do it (see [Short prefixes](#short-prefixes)):
+- **Prefixes come from the capability:** a capability whose scenarios already
+  carry IDs keeps the prefix they use (`skills` with `SKILL-031` gets
+  `SKILL-032`, not `SKILLS-001`; the most used one if they mix, alphabetically
+  first on a tie). Otherwise its folder's letters, uppercased (`user-auth` →
+  `USERAUTH`). A prefix you set in the project file wins over both, or let
+  `sj ids prefixes --write` set them (see [Short prefixes](#short-prefixes)):
 
   ```toml
   [ids.prefixes]
@@ -1137,7 +1140,8 @@ When there is nothing to draft it exits 2 with `no untraced tests under <paths>`
   different capabilities, or in no capability folder, exit 2 with a hint to pass
   `--capability`.
 - **IDs** follow the [ID rules](#adding-ids-to-existing-scenarios): an
-  `[ids.prefixes]` entry wins, numbering continues after the capability's current,
+  `[ids.prefixes]` entry wins, then the prefix the capability's IDs already use,
+  then its folder name; numbering continues after the capability's current,
   open-change and archived IDs and after any number a scanned test already carries
   with that prefix in its name or `spec:` comment, and a colliding prefix or a
   capability with no letters exits 2. A test whose name already carries an ID with
