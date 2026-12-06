@@ -214,3 +214,14 @@ takes at least `slow_after` seconds as slow.
 #### Scenario: SKILL-031 Writing good tests says to keep tests fast
 - **WHEN** the installed `sj-apply/writing-good-tests.md` is read
 - **THEN** it has a section on fast tests that says to inject a clock or scheduler and advance it, says never to raise a timeout to make a test pass, and names `slow_after`
+
+### Requirement: sj-finish removes every worktree the change used
+The installed `sj-finish` skill SHALL tell the agent, once the PR has merged, to remove every
+git worktree and local branch it used for the change: the change's own, one it used only to
+archive, and one an agent tool created, such as `.claude/worktrees/<name>`. It SHALL tell the
+agent to check `git worktree list` afterwards, so no copy of the project is left to show up in
+searches.
+
+#### Scenario: SKILL-032 sj-finish says to remove agent-made and archive worktrees
+- **WHEN** the installed `sj-finish/SKILL.md` is read
+- **THEN** it says to remove the worktree and branch used to archive and one an agent tool created, names `.claude/worktrees/`, and names `git worktree list`

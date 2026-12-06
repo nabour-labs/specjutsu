@@ -653,8 +653,12 @@ fn run() -> Result<ExitCode> {
             for p in &problems {
                 println!("{p}");
             }
-            for (agent, level) in sj_adapters::enforcement::levels(&root) {
+            let levels = sj_adapters::enforcement::levels(&root);
+            for (agent, level) in &levels {
                 println!("{agent}: {level}");
+            }
+            if !levels.is_empty() {
+                println!("hint    remove an adapter with sj init --remove-agents <agent>");
             }
             let mut skills = Vec::new();
             if sj_adapters::global::has_skills(&root) {

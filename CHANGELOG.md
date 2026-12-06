@@ -31,8 +31,17 @@ All notable changes are recorded here. The format follows
   the time as an optional `ms` field (the format version is unchanged; a parametrised
   test's time is the sum of its cases). Times come from the runners' JUnit reports:
   stable Cargo libtest reports no per-test time, so Cargo tests are never listed as slow.
+- `sj doctor` prints `hint    remove an adapter with sj init --remove-agents <agent>` after
+  its agent lines when at least one adapter is installed, so an unused hook, such as
+  Antigravity's in `.agents/hooks.json`, is easy to remove. The hint is not a problem and
+  doesn't change the exit code; with no adapter installed there is none.
 
 ### Changed
+- The `sj-finish` skill tells the agent, once the PR has merged, to remove every worktree
+  and local branch it used for the change, including one used only to archive and one an
+  agent tool created, such as `.claude/worktrees/<name>`, and to check `git worktree list`,
+  so no copy of the project is left to show up in searches. Run `sj update` to get the new
+  skill text.
 - The gate accepts a test of a **modified** scenario that passes on base when the change
   left it untouched: base links a test to the same scenario with the same text, including
   the attributes and decorators above it, ignoring whitespace, comments above it and the

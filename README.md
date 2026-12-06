@@ -1460,6 +1460,13 @@ done` and `sj verify`, explaining each step first. It refuses to start on a dirt
 working tree or when `sj-onboard-demo` already exists. At the end it deletes the
 change, the demo test and the demo code without archiving, so `specs/` is unchanged.
 
+`sj-finish` cleans up once the PR has merged: it tells the agent to remove every
+worktree and local branch it used for the change, including one used only to archive
+and one an agent tool created, such as `.claude/worktrees/<name>`, and to check
+`git worktree list` afterwards. Run `git worktree list` yourself now and then to spot
+leftovers: a forgotten worktree shows up in a plain `grep -r` as a second copy of the
+project (`sj` itself skips hidden folders, so its own commands don't see it).
+
 `sj-apply` runs every task as a loop. An implementer subagent gets the task's `sj next`
 output and does red, green and refactor. A fresh reviewer subagent, which never sees the
 implementer's report, checks the scenario, the diff and `sj verify`, and answers
@@ -1556,6 +1563,21 @@ sj init --remove-agents codex,cursor,cline
 sj init --agents claude,codex --global   # the skills only, in your home folder, for every project
 sj doctor                        # one line per installed agent: hook, instructions or hook missing
 ```
+
+To remove an adapter you don't use, pass its name to `sj init --remove-agents`: a
+comma-separated list with the same names as `--agents`; for example,
+`sj init --remove-agents antigravity` drops the Antigravity hook from `.agents/hooks.json`
+if you don't use Antigravity. When at least one adapter is
+installed, `sj doctor` prints a reminder after its agent lines:
+
+```text
+claude: hook
+antigravity: hook
+hint    remove an adapter with sj init --remove-agents <agent>
+```
+
+The hint is not a problem and doesn't change the exit code. With no adapter installed
+there is no hint.
 
 `sj init --agents` takes `claude`, `codex`, `cursor`, `cline`, `copilot`,
 `gemini`, `windsurf`, `kiro`, `antigravity`, `agents-md` and `auto`. `auto` picks

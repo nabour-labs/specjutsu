@@ -430,6 +430,7 @@ gate: pass — 1 scenario proven (1 red:assert)</pre>
           <p>After merging, fold the delta into current specs:</p>
 <pre class="code">sj spec archive add-token-expiry   <span class="c-m"># → changes/archive/YYYY-MM-DD-add-token-expiry/</span>
 sj spec archive --all-done         <span class="c-m"># every change whose tasks are all done, as one operation</span></pre>
+          <p>Then remove every worktree and local branch you used for the change, including one used only to archive and one an agent tool created, such as <code>.claude/worktrees/&lt;name&gt;</code>; <code>sj-finish</code> tells the agent to do this. Check with <code>git worktree list</code>: a leftover shows up in a plain <code>grep -r</code> as a second copy of the project, though <code>sj</code> itself skips hidden folders.</p>
         </li>
       </ol>
     </section>
@@ -458,7 +459,9 @@ sj init --remove-agents claude   <span class="c-m"># remove everything it added<
 <pre class="code">sj init --agents codex,cursor    <span class="c-m"># several at once; AGENTS.md is written once</span>
 sj init --agents auto            <span class="c-m"># the agents the repo already has files for</span>
 sj init --agents claude,codex --global  <span class="c-m"># the skills only, in your home folder</span>
-sj doctor                        <span class="c-m"># hook, instructions or hook missing, per agent</span></pre>
+sj doctor                        <span class="c-m"># hook, instructions or hook missing, per agent</span>
+sj init --remove-agents antigravity  <span class="c-m"># e.g. drop the Antigravity hook from .agents/hooks.json</span></pre>
+      <p><b>Removing an adapter.</b> <code>sj init --remove-agents &lt;list&gt;</code> takes the same comma-separated names as <code>--agents</code> and gives each file back byte for byte. When at least one adapter is installed, <code>sj doctor</code> ends its agent lines with <code>hint    remove an adapter with sj init --remove-agents &lt;agent&gt;</code>. The hint is not a problem and doesn't change the exit code; with no adapter installed there is none.</p>
       <p>Every agent but Claude Code gets a specjutsu block in <code>AGENTS.md</code> that names the <code>sj</code> commands of the loop. Gemini CLI gets <code>AGENTS.md</code> added to <code>context.fileName</code> so it reads the block; <code>GEMINI.md</code> stays in the list. Amp, Roo Code and other agents that read AGENTS.md get it with <code>--agents agents-md</code>.</p>
       <div class="tbl"><table>
         <thead><tr><th>Agent</th><th>Pre-edit hook</th><th>Level</th></tr></thead>
@@ -648,7 +651,7 @@ total  3  1500  54000  97%  ~13125 tokens saved</pre>
       </div>
       <div class="cmd">
         <h3>sj doctor</h3>
-        <p>Check the project file, packages, runner executables and spec folders, one problem per line, then one line per installed agent and a <code>skills:</code> line saying whether the skills are in the project, global or both. Never installs anything.</p>
+        <p>Check the project file, packages, runner executables and spec folders, one problem per line, then one line per installed agent and a <code>skills:</code> line saying whether the skills are in the project, global or both. When an adapter is installed, a <code>hint    remove an adapter with sj init --remove-agents &lt;agent&gt;</code> line follows the agent lines; it is not a problem and doesn't change the exit code. Never installs anything.</p>
       </div>
       <div class="cmd">
         <h3>sj update</h3>
