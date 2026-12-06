@@ -275,3 +275,16 @@ The pre-edit hook SHALL NOT require a red ledger record for a scenario named by 
 #### Scenario: ADAPT-049 [keep] An added scenario without a red run still blocks beside an unchanged one
 - **WHEN** mode is `strict`, the change copies AUTH-002 unchanged and adds AUTH-003, the active task names AUTH-002 and AUTH-003, the ledger has no red record for either, and the agent edits `src/lib.rs`
 - **THEN** the hook exits 2 with `write a failing test for AUTH-003 first (sj test AUTH-003)`
+
+### Requirement: sj doctor says how to remove an adapter
+When at least one agent adapter is installed, `sj doctor` SHALL print `hint    remove an adapter
+with sj init --remove-agents <agent>` once, after its agent lines. With no adapter installed it
+SHALL print no such line. The hint SHALL NOT be a problem and SHALL NOT change the exit code.
+
+#### Scenario: ADAPT-050 Doctor names the command that removes an adapter
+- **WHEN** `claude` and `antigravity` are installed and `sj doctor` runs with no other problem
+- **THEN** it prints `claude: hook`, then `antigravity: hook`, then `hint    remove an adapter with sj init --remove-agents <agent>`, and exits 0
+
+#### Scenario: ADAPT-051 [keep] No hint without an adapter
+- **WHEN** no agent adapter is installed and `sj doctor` runs
+- **THEN** it prints no line starting with `hint`
