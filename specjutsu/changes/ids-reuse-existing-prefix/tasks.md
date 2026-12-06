@@ -7,4 +7,4 @@ Files: crates/sj-core/src/ids.rs, crates/sj-core/src/authoring/infer.rs, crates/
 
 ## 2. Docs
 Files: README.md, site/manual.html
-- [ ] 2.1 README and manual describe the prefix order (no-scenario: docs)
+- [x] 2.1 README and manual describe the prefix order (no-scenario: docs)
