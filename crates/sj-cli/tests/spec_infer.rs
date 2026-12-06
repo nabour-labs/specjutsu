@@ -1180,3 +1180,32 @@ fn spec_083_an_unmapped_capability_keeps_the_prefix_its_ids_use() {
     );
     assert!(!stdout.contains("AUTHORING-001"), "{stdout}");
 }
+
+#[test]
+fn spec_084_an_inferred_capability_cannot_take_a_reused_prefix() {
+    let dir = project();
+    let r = dir.path();
+    put(
+        r,
+        "specjutsu/specs/skills/spec.md",
+        "# skills Specification\n\n## Purpose\nShip skills.\n\n## Requirements\n\n\
+         ### Requirement: Ship\nThe system SHALL ship skills.\n\n\
+         #### Scenario: SKILL-001 Ship a skill\n- **WHEN** a skill is shipped\n- **THEN** it is installed\n",
+    );
+    put(r, "tests/skill.rs", "#[test]\nfn installs_a_skill() {}\n");
+    commit_all(r);
+
+    sj(r, &["tests/skill.rs", "--capability", "skill"])
+        .assert()
+        .code(2)
+        .stdout("")
+        .stderr(
+            predicate::str::contains("`skill`")
+                .and(predicate::str::contains("`skills`"))
+                .and(predicate::str::contains("SKILL")),
+        );
+    assert_eq!(
+        git(r, &["status", "--porcelain", "--untracked-files=all"]),
+        ""
+    );
+}

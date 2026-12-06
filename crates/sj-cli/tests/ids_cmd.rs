@@ -966,3 +966,38 @@ fn ids_026_a_reused_prefix_still_collides() {
         .stderr(predicate::str::contains("`skill`").and(predicate::str::contains("`skills`")));
     assert_eq!(snapshot(dir.path()), before);
 }
+
+#[test]
+fn ids_027_a_fully_numbered_capabilitys_reused_prefix_is_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    put(
+        dir.path(),
+        "openspec/specs/skills/spec.md",
+        &scenarios(&["SKILL-001 One"]),
+    );
+    put(
+        dir.path(),
+        "openspec/specs/skill/spec.md",
+        &scenarios(&["One", "Two"]),
+    );
+    let before = snapshot(dir.path());
+    sj(dir.path())
+        .arg("--write")
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("`skill`").and(predicate::str::contains("`skills`")));
+    assert_eq!(snapshot(dir.path()), before);
+}
+
+#[test]
+fn ids_028_a_tie_between_prefixes_picks_the_alphabetically_first() {
+    let dir = tempfile::tempdir().unwrap();
+    put(
+        dir.path(),
+        "openspec/specs/skills/spec.md",
+        &scenarios(&["SKILL-001 One", "SK-001 Two", "Three"]),
+    );
+    sj(dir.path()).arg("--write").assert().code(0);
+    let written = read(dir.path(), "openspec/specs/skills/spec.md");
+    assert!(written.contains("#### Scenario: SK-002 Three"), "{written}");
+}
