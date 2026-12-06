@@ -14,8 +14,13 @@ several changes, give each its own git worktree:
 git worktree add ../<repo>-<change> -b spec/<change>
 ```
 
-Run `sj` commands from inside the worktree. Each has its own ledger. Remove the worktree after
-the PR merges: `git worktree remove ../<repo>-<change>`.
+Run `sj` commands from inside the worktree. Each has its own ledger.
+
+After the PR merges, remove every worktree and branch you used for the change: its own
+(`git worktree remove ../<repo>-<change>`), one you used to archive, and one an agent tool
+created, such as `.claude/worktrees/<name>`. Delete their local branches with
+`git branch -d`. Then check `git worktree list`: a copy left behind shows up in searches as
+a second copy of the project.
 
 ## 1. Verify
 
