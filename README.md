@@ -1562,11 +1562,12 @@ sj init --agents auto            # the agents whose files the repo already has
 sj init --remove-agents codex,cursor,cline
 sj init --agents claude,codex --global   # the skills only, in your home folder, for every project
 sj doctor                        # one line per installed agent: hook, instructions or hook missing
-sj init --remove-agents antigravity   # e.g. drop the Antigravity hook from .agents/hooks.json
 ```
 
 To remove an adapter you don't use, pass its name to `sj init --remove-agents`: a
-comma-separated list with the same names as `--agents`. When at least one adapter is
+comma-separated list with the same names as `--agents`; for example,
+`sj init --remove-agents antigravity` drops the Antigravity hook from `.agents/hooks.json`
+if you don't use Antigravity. When at least one adapter is
 installed, `sj doctor` prints a reminder after its agent lines:
 
 ```text

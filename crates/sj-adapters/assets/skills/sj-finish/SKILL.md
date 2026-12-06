@@ -59,7 +59,8 @@ used for the change: its own (`git worktree remove ../<repo>-<change>`), one you
 archive, and one an agent tool created, such as `.claude/worktrees/<name>`. Delete their
 local branches with `git branch -d`. If `remove` or `-d` refuses, check what is left
 (`git status` in the worktree, `git log origin/<default>..<branch>`) and ask before using
-`--force` or `-D`.
+`--force` or `-D`. After a squash or rebase merge `-d` always refuses; when `gh pr view`
+shows the PR merged, say so when you ask.
 
 Then check `git worktree list`: a copy left behind shows up in searches as a second copy of
 the project. Remove only the ones for this change; leave others' worktrees alone.

@@ -15,7 +15,7 @@ Non-Goals:
 
 - **One `hint` line after the agent lines, not a line per adapter.** The command is the same for every adapter. Rejected: `claude: hook (remove: sj init --remove-agents claude)` on every line, which doubles the output for a rarely needed command.
 - **`hint` is not a problem.** Exit code and `doctor: ok` are unchanged. Rejected: a warning, which suggests something is wrong.
-- **The cleanup goes in `sj-finish`'s "a branch per change" section**, where removal is already described, so the agent reads it beside the removal command. Rejected: a separate reference file for one paragraph.
+- **The cleanup is its own step, "4. After the PR merges", with a pointer from the "a branch per change" section.** The cleanup runs after the merge, not when the worktree is created, so an agent coming back after the merge finds it in the numbered steps. Rejected: a paragraph in the "a branch per change" section, which an agent following the steps after the merge can miss; and a separate reference file for one paragraph.
 
 ## Risks / Trade-offs
 
