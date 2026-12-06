@@ -14,13 +14,8 @@ several changes, give each its own git worktree:
 git worktree add ../<repo>-<change> -b spec/<change>
 ```
 
-Run `sj` commands from inside the worktree. Each has its own ledger.
-
-After the PR merges, remove every worktree and branch you used for the change: its own
-(`git worktree remove ../<repo>-<change>`), one you used to archive, and one an agent tool
-created, such as `.claude/worktrees/<name>`. Delete their local branches with
-`git branch -d`. Then check `git worktree list`: a copy left behind shows up in searches as
-a second copy of the project.
+Run `sj` commands from inside the worktree. Each has its own ledger. Remove it after the
+merge (step 4).
 
 ## 1. Verify
 
@@ -57,9 +52,21 @@ Run `sj spec validate` afterwards. The merged specs must be clean.
   red-on-base. If it fails, read its `fail` lines and fix the cause. Don't re-run hoping for
   a pass.
 
-## 4. Other endings
+## 4. After the PR merges
+
+From the main checkout, pull the default branch. Then remove every worktree and branch you
+used for the change: its own (`git worktree remove ../<repo>-<change>`), one you used to
+archive, and one an agent tool created, such as `.claude/worktrees/<name>`. Delete their
+local branches with `git branch -d`. If `remove` or `-d` refuses, check what is left
+(`git status` in the worktree, `git log origin/<default>..<branch>`) and ask before using
+`--force` or `-D`.
+
+Then check `git worktree list`: a copy left behind shows up in searches as a second copy of
+the project. Remove only the ones for this change; leave others' worktrees alone.
+
+## 5. Other endings
 
 If the user doesn't want a PR, offer the choices: merge locally, keep the branch for later,
 or discard it. Confirm before discarding anything, and never delete a branch with unmerged
 commits without a clear yes.
-<!-- specjutsu:generated 211dd023c74fa207 -->
+<!-- specjutsu:generated 5cb6616dbb5fe4f4 -->
