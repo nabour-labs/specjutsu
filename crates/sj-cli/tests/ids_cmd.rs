@@ -890,9 +890,8 @@ fn ids_023_a_numbered_capabilitys_prefix_is_taken() {
 
 /// One requirement with a scenario per title in `titles`.
 fn scenarios(titles: &[&str]) -> String {
-    let mut s = String::from(
-        "## Requirements\n\n### Requirement: Skills\nThe system SHALL ship skills.\n",
-    );
+    let mut s =
+        String::from("## Requirements\n\n### Requirement: Skills\nThe system SHALL ship skills.\n");
     for t in titles {
         s.push_str(&format!(
             "\n#### Scenario: {t}\n- **WHEN** it runs\n- **THEN** it works\n"
@@ -909,16 +908,24 @@ fn ids_024_a_capability_keeps_the_prefix_its_ids_already_use() {
         "openspec/specs/skills/spec.md",
         &scenarios(&["SKILL-001 One", "SKILL-002 Two", "SKILL-003 Three"]),
     );
-    let delta = "## ADDED Requirements\n\n### Requirement: More skills\nThe system SHALL ship more.\n\n\
+    let delta =
+        "## ADDED Requirements\n\n### Requirement: More skills\nThe system SHALL ship more.\n\n\
 #### Scenario: Four\n- **WHEN** it runs\n- **THEN** it works\n";
-    put(dir.path(), "openspec/changes/add/specs/skills/spec.md", delta);
+    put(
+        dir.path(),
+        "openspec/changes/add/specs/skills/spec.md",
+        delta,
+    );
     sj(dir.path()).assert().code(1).stdout(
         "1 scenario without an ID\n\
          SKILL-004 Four (openspec/changes/add/specs/skills/spec.md:6)\n",
     );
     sj(dir.path()).arg("--write").assert().code(0);
     let written = read(dir.path(), "openspec/changes/add/specs/skills/spec.md");
-    assert!(written.contains("#### Scenario: SKILL-004 Four"), "{written}");
+    assert!(
+        written.contains("#### Scenario: SKILL-004 Four"),
+        "{written}"
+    );
     assert!(!written.contains("SKILLS-001"), "{written}");
 }
 
@@ -932,7 +939,10 @@ fn ids_025_mixed_prefixes_reuse_the_most_used_one() {
     );
     sj(dir.path()).arg("--write").assert().code(0);
     let written = read(dir.path(), "openspec/specs/skills/spec.md");
-    assert!(written.contains("#### Scenario: SKILL-003 Four"), "{written}");
+    assert!(
+        written.contains("#### Scenario: SKILL-003 Four"),
+        "{written}"
+    );
 }
 
 #[test]
