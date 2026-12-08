@@ -1839,7 +1839,7 @@ two in step:
 | v0.5.1 | Trace baseline for gradual adoption, `sj ids prefixes`, `sj migrate --diff` and `--undo`; one-line installers, Homebrew and `cargo binstall`; `sj gain` |
 | v0.6 | Public token benchmark against the tools specjutsu replaces (`sj gain` is its local half: byte counts on your machine; the benchmark's agent runs and headline numbers live in a separate repo); `red_on_base = "assert"` and `green:linked` in the gate; `sj ids` for selected capabilities; brainstorming in `sj-explore` |
 | v0.6.1 | `sj spec infer` drafts `[keep]` scenarios from untraced tests; `FOR ALL` property scenarios that need a property test, with the shrunk counterexample as gate evidence; `sj watch` live feed with `Files:` scope lines and `[watch] stuck_after` |
-| v0.6.2 | sj-propose and sj-verify say to mark a reworded scenario whose behaviour is unchanged `[keep]` instead of faking a red run or adding an exemption |
+| v0.6.2 | `[assumed]` scenarios for unconfirmed outside contracts; slow tests in `sj test` and `sj verify` (`[test] slow_after`); `sj gate --base` records red-on-base proof in the ledger; reworded scenarios keep untouched tests green; `sj spec validate` reports archive refusals; `sj doctor` hint for removing adapters; skills cover hidden decisions in no-scenario tasks, infrastructure tests, fast tests and worktree cleanup; `sj ids` reuses a capability's existing prefix |
 | Beta | Opens once specjutsu has fully replaced OpenSpec and Superpowers in our own production monorepo |
 | v0.7 | Custom workflow schemas (OpenSpec `schema.yaml` read in place); spec stores and worksets for specs kept outside the code repo |
 
