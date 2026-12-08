@@ -6,6 +6,8 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-08
+
 ### Added
 - Scenario headings accept an `[assumed]` marker after the ID, next to `[keep]`, for
   behaviour that rests on an outside system's contract nobody has checked against a real
@@ -98,6 +100,9 @@ All notable changes are recorded here. The format follows
 - The sj-propose skill says to keep every scenario ID of a MODIFIED requirement (titles may
   be reworded), sj-finish says what archive does to `[keep]`, and sj-verify lists the
   `archive` problem.
+- The sj-propose and sj-verify skills, and the manual's `sj verify` section, now say to
+  mark a scenario reworded in a MODIFIED requirement `[keep]` when its behaviour doesn't
+  change, instead of faking a red run or adding an exemption.
 
 ### Fixed
 - The pre-edit hook (`sj hook claude pre-edit`, `sj hook check-edit` and the other
@@ -107,13 +112,6 @@ All notable changes are recorded here. The format follows
   `sj task done` already accepted it.
 - `sj test` runs Cargo tests with `--no-fail-fast`, so a failing test binary no longer
   stops the ones after it and hides their failures.
-
-## [0.6.2] - 2026-12-01
-
-### Changed
-- The sj-propose and sj-verify skills, and the manual's `sj verify` section, now say to
-  mark a scenario reworded in a MODIFIED requirement `[keep]` when its behaviour doesn't
-  change, instead of faking a red run or adding an exemption.
 
 ## [0.6.1] - 2026-11-29
 
