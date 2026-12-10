@@ -6,6 +6,17 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `sj test --verbose` prints each failing test's whole output instead of an excerpt.
+- The pre-edit hook warns `no active task gates this edit; run `sj next` to see the task`
+  when an implementation file is edited with no active task. It still allows the edit.
+
+### Changed
+- `sj spec check` and `sj verify` no longer report a `[keep]` scenario as `uncovered`.
+- A failure excerpt in `sj test` keeps the lines that state the failure (panic, assertion
+  or error message) even past the 20-line limit, so the `… N lines more` marker no longer
+  hides them.
+
 ## [0.6.2] - 2026-12-08
 
 ### Added
