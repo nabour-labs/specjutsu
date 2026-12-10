@@ -165,7 +165,9 @@ fn run_022_failure_message_past_the_limit_is_still_shown() {
     let out = String::from_utf8(out.stdout).unwrap();
     let (lines, omitted) = excerpt_of(&out);
     assert!(
-        lines.iter().any(|l| l.contains("assertion failed: left == right")),
+        lines
+            .iter()
+            .any(|l| l.contains("assertion failed: left == right")),
         "panic message missing:\n{out}"
     );
     assert!(omitted > 0, "expected a truncation marker:\n{out}");
@@ -186,6 +188,11 @@ fn run_023_verbose_prints_the_whole_failure_output() {
     for i in 0..21 {
         assert!(lines.contains(&format!("noise line {i}")), "{out}");
     }
-    assert!(lines.iter().any(|l| l.contains("assertion failed: left == right")), "{out}");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("assertion failed: left == right")),
+        "{out}"
+    );
     assert_eq!(lines.len(), 25, "{out}");
 }
