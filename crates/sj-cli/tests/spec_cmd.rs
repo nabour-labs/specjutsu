@@ -343,6 +343,19 @@ fn spec_007_a_covered_change_checks_clean() {
         .stdout("check: ok\n");
 }
 
+#[test]
+fn spec_085_a_keep_scenario_no_task_names_is_not_uncovered() {
+    let dir = project();
+    with_change(
+        dir.path(),
+        "- **THEN** it is replaced\n\n#### Scenario: AUTH-006 [keep] Rotate twice\n- **WHEN** again\n- **THEN** replaced again\n",
+    );
+    sj(dir.path(), &["check", "add-refresh"])
+        .assert()
+        .success()
+        .stdout("check: ok\n");
+}
+
 // ---------- archive ----------
 
 #[test]

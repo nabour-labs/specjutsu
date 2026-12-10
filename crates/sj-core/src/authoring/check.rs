@@ -110,6 +110,7 @@ pub fn check(spec_root: &Path, change: &str) -> Result<CheckReport> {
     let mut r = CheckReport::default();
 
     let mut change_ids: Vec<String> = Vec::new();
+    let mut kept: BTreeSet<String> = BTreeSet::new();
     let (mut keeps, mut normals) = (0usize, 0usize);
     for file in spec_files(&c.dir.join("specs"))? {
         for s in scenarios_of(&read(&file)?, true) {
@@ -119,6 +120,9 @@ pub fn check(spec_root: &Path, change: &str) -> Result<CheckReport> {
                 normals += 1;
             }
             if let Some(id) = s.id {
+                if s.marker.as_deref() == Some(crate::spec::KEEP) {
+                    kept.insert(id.clone());
+                }
                 if !change_ids.contains(&id) {
                     change_ids.push(id);
                 }
@@ -160,7 +164,7 @@ pub fn check(spec_root: &Path, change: &str) -> Result<CheckReport> {
     }
     r.uncovered = change_ids
         .into_iter()
-        .filter(|id| !named.contains(id))
+        .filter(|id| !named.contains(id) && !kept.contains(id))
         .collect();
 
     let mut files = Vec::new();
