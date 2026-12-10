@@ -207,3 +207,41 @@ fn adapt_009_a_hook_failure_never_blocks_work() {
     put(dir.path(), "specjutsu.toml", "schema = 99\n");
     hook(dir.path(), "session-start").assert().code(0);
 }
+
+/// A guided project whose only change has every task done, so no task is active.
+fn idle_project() -> tempfile::TempDir {
+    let dir = project("guided");
+    put(
+        dir.path(),
+        "openspec/changes/add-oauth-login/tasks.md",
+        "- [x] 1.1 Setup (no-scenario: setup)\n- [x] 2.1 Refresh tokens (AUTH-005)\n",
+    );
+    dir
+}
+
+#[test]
+fn adapt_052_editing_source_with_no_active_task_warns() {
+    let dir = idle_project();
+    hook(dir.path(), "pre-edit")
+        .write_stdin(edit(dir.path(), "apps/api/src/auth.ts"))
+        .assert()
+        .code(0)
+        .stdout(predicate::str::contains("no active task"))
+        .stdout(predicate::str::contains("sj next"));
+}
+
+#[test]
+fn adapt_053_test_and_spec_files_do_not_warn_without_a_task() {
+    let dir = idle_project();
+    for rel in [
+        "apps/api/src/auth.test.ts",
+        "openspec/changes/add-oauth-login/tasks.md",
+    ] {
+        hook(dir.path(), "pre-edit")
+            .write_stdin(edit(dir.path(), rel))
+            .assert()
+            .code(0)
+            .stdout("")
+            .stderr("");
+    }
+}

@@ -458,7 +458,7 @@ sj init --remove-agents claude   <span class="c-m"># remove everything it added<
         <thead><tr><th>Hook</th><th>What it does</th></tr></thead>
         <tbody>
           <tr><td><code>sj hook claude session-start</code></td><td>Prints the <code>sj status</code> lines and the active task, in at most 1,200 bytes.</td></tr>
-          <tr><td><code>sj hook claude pre-edit</code></td><td>Before <code>Edit</code>, <code>Write</code>, <code>MultiEdit</code> and <code>NotebookEdit</code> on a source file, blocks the edit until each scenario of the active task has a red run in the ledger, except <code>[keep]</code> scenarios and ones the gate classifies as unchanged or implemented against the merge-base. Tests, specs and docs are always allowed. <code>advisory</code> mode only warns.</td></tr>
+          <tr><td><code>sj hook claude pre-edit</code></td><td>Before <code>Edit</code>, <code>Write</code>, <code>MultiEdit</code> and <code>NotebookEdit</code> on a source file, blocks the edit until each scenario of the active task has a red run in the ledger, except <code>[keep]</code> scenarios and ones the gate classifies as unchanged or implemented against the merge-base. Tests, specs and docs are always allowed. <code>advisory</code> mode only warns. With no active task at all (no open change, or none with an open task) it allows the edit in every mode and warns <code>no active task gates this edit; run `sj next` to see the task</code>. The <code>claude</code> adapter prints that warning as plain stdout, which Claude Code does not document as reaching the model on an allowed call.</td></tr>
         </tbody>
       </table></div>
       <h3>Codex, Cursor, Cline, Copilot, Gemini CLI, Windsurf, Kiro, Antigravity and AGENTS.md</h3>
@@ -607,7 +607,7 @@ Specjutsu-Exempt: chore — bump dependencies</pre>
       </div>
       <div class="cmd">
         <h3>sj test [scope]</h3>
-        <p>Run every suite and print failures and slow tests only. A green run with no slow test is one line; each failure shows its scenario IDs and the first 20 lines of output. Cargo suites run with <code>--no-fail-fast</code>, so a failing test binary doesn't hide failures in later ones. A compile error is <code>build failed</code>, never an empty run. Records the run in the ledger.</p>
+        <p>Run every suite and print failures and slow tests only. A green run with no slow test is one line; each failure shows its scenario IDs and the first 20 lines of output, plus any later line that states the failure (a panic, assertion or error message with its expected and actual values); the <code>… N lines more</code> marker counts only the lines left out, and in <code>--json</code> the excerpt's <code>lines</code> may therefore not be a pure prefix of the output. <code>--verbose</code> prints each failing test's whole output instead of an excerpt. Cargo suites run with <code>--no-fail-fast</code>, so a failing test binary doesn't hide failures in later ones. A compile error is <code>build failed</code>, never an empty run. Records the run in the ledger.</p>
         <p id="slow-tests">After the summary it prints one <code>slow</code> line per test that took at least <code>slow_after</code> seconds, slowest first, with the time to one decimal place and the test's scenario IDs (left out when it has none). A test with no reported time is never listed.</p>
 <pre class="code">slow    app/src/window.test.ts::auto_007 holds the window (AUTO-007) 31.2s</pre>
         <p id="test-config"><code>[test] slow_after</code> in <code>specjutsu.toml</code> sets the threshold, whole seconds, at least 1 (default 5); any other value is a config error, <code>test.slow_after must be a whole number of seconds, at least 1</code>.</p>
@@ -702,7 +702,7 @@ total  3  1500  54000  97%  ~13125 tokens saved</pre>
       </div>
       <div class="cmd">
         <h3>sj spec check &lt;change&gt;</h3>
-        <p>Scenarios no task names, tasks naming unknown IDs, and <code>[NEEDS CLARIFICATION]</code> markers.</p>
+        <p>Scenarios no task names, tasks naming unknown IDs, and <code>[NEEDS CLARIFICATION]</code> markers. A scenario marked <code>[keep]</code> needs no task, so it is never reported as <code>uncovered</code>; <code>sj verify</code> inherits this. A kept scenario with no test is still reported as untested.</p>
       </div>
       <div class="cmd">
         <h3>sj spec archive &lt;change&gt;…</h3>

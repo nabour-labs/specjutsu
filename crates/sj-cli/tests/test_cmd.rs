@@ -135,3 +135,64 @@ fn ledger_007_outside_git_tests_run_and_recording_is_skipped() {
         ));
     assert!(!dir.path().join(".specjutsu").exists());
 }
+
+/// A failing test that prints `noise` plain lines, then panics with the RUN-022 message.
+fn long_failing(noise: usize) -> String {
+    format!(
+        "#[test]\nfn foo_001_adds() {{\n    for i in 0..{noise} {{ println!(\"noise line {{i}}\"); }}\n    panic!(\"assertion failed: left == right\");\n}}\n\n#[test]\nfn foo_002_subtracts() {{}}\n"
+    )
+}
+
+/// The indented excerpt lines under the `fail` line, and the count in the marker (0 if none).
+fn excerpt_of(out: &str) -> (Vec<String>, usize) {
+    let mut lines = Vec::new();
+    let mut omitted = 0;
+    for l in out.lines().filter(|l| l.starts_with("        ")) {
+        let t = l.trim();
+        if let Some(rest) = t.strip_prefix("… ") {
+            omitted = rest.split(' ').next().unwrap().parse().unwrap();
+        } else {
+            lines.push(t.to_string());
+        }
+    }
+    (lines, omitted)
+}
+
+#[test]
+fn run_022_failure_message_past_the_limit_is_still_shown() {
+    let repo = fixture(&long_failing(22));
+    let out = sj(repo.path()).output().unwrap();
+    let out = String::from_utf8(out.stdout).unwrap();
+    let (lines, omitted) = excerpt_of(&out);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("assertion failed: left == right")),
+        "panic message missing:\n{out}"
+    );
+    assert!(omitted > 0, "expected a truncation marker:\n{out}");
+    // 26 lines in all: 22 noise, the panic location, the message (line 24), a blank and cargo's note.
+    // The first 20 are shown, the message and location kept; the other 4 are counted.
+    assert_eq!(omitted, 4, "marker counts only left-out lines:\n{out}");
+    assert_eq!(lines.len(), 22, "{out}");
+}
+
+#[test]
+fn run_023_verbose_prints_the_whole_failure_output() {
+    let repo = fixture(&long_failing(21));
+    let out = sj(repo.path()).arg("--verbose").output().unwrap();
+    let out = String::from_utf8(out.stdout).unwrap();
+    let (lines, omitted) = excerpt_of(&out);
+    assert_eq!(omitted, 0, "{out}");
+    assert!(!out.contains("more line"), "{out}");
+    for i in 0..21 {
+        assert!(lines.contains(&format!("noise line {i}")), "{out}");
+    }
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("assertion failed: left == right")),
+        "{out}"
+    );
+    assert_eq!(lines.len(), 25, "{out}");
+}
