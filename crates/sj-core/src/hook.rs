@@ -167,7 +167,9 @@ pub fn decide(root: &Path, target: &str) -> Result<Decision> {
 
     let spec_root = root.join(&config.spec_root);
     let Some((_, task)) = next::pick(&spec_root, None)? else {
-        return Ok(Decision::Allow);
+        return Ok(Decision::Warn(vec![
+            "no active task gates this edit; run `sj next` to see the task".to_string(),
+        ]));
     };
     let mut ids: Vec<String> = Vec::new();
     for id in blocks::task_ids(&task.text) {
