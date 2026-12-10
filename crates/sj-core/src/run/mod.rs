@@ -75,12 +75,35 @@ pub struct Excerpt {
     pub omitted: usize,
 }
 
+/// The first `limit` lines, plus any later line that states the failure (RUN-022), in order.
+/// `omitted` counts only the lines left out.
 pub fn excerpt(text: &str, limit: usize) -> Excerpt {
     let all: Vec<&str> = text.lines().collect();
-    Excerpt {
-        lines: all.iter().take(limit).map(|l| l.to_string()).collect(),
-        omitted: all.len().saturating_sub(limit),
+    let mut lines: Vec<String> = all.iter().take(limit).map(|l| l.to_string()).collect();
+    let mut kept = lines.len();
+    for l in all.iter().skip(limit) {
+        if is_failure_line(l) {
+            lines.push(l.to_string());
+            kept += 1;
+        }
     }
+    Excerpt {
+        lines,
+        omitted: all.len() - kept,
+    }
+}
+
+/// Whether a line looks like a failure message: a panic, an assertion, its left/right values,
+/// an error, or an expected/received pair.
+fn is_failure_line(line: &str) -> bool {
+    let t = line.trim_start();
+    line.contains("panicked at")
+        || line.contains("assertion")
+        || t.starts_with("left:")
+        || t.starts_with("right:")
+        || line.contains("Error")
+        || line.contains("expected")
+        || line.contains("received")
 }
 
 /// `ms` milliseconds as seconds to one decimal place, halves rounded up: 31204 is `31.2`,
@@ -188,6 +211,17 @@ pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection
 
 /// Run every suite in `scope` and join the results to scenario IDs.
 pub fn run_tests(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun> {
+    run_tests_limited(root, spec_root, scope, EXCERPT_LINES)
+}
+
+/// As `run_tests`, with failure excerpts of `limit` leading lines (RUN-023: `usize::MAX`
+/// keeps the whole output).
+pub fn run_tests_limited(
+    root: &Path,
+    spec_root: &Path,
+    scope: &Scope,
+    limit: usize,
+) -> Result<TestRun> {
     let config = crate::config::load(root)?;
     if config.packages.iter().all(|p| p.suites.is_empty()) {
         bail!(
@@ -202,7 +236,7 @@ pub fn run_tests(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun
         .any(|s| s.runner != Runner::Cargo);
     if !has_non_cargo {
         // Cargo only: exactly today's behaviour.
-        let mut run = run_cargo(root, spec_root, scope)?;
+        let mut run = run_cargo(root, spec_root, scope, limit)?;
         let name = config
             .packages
             .iter()
@@ -313,7 +347,12 @@ pub fn run_tests(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun
         let s = &pkg.suites[si];
         let name = format!("{}:{}", pkg.path, s.runner.as_str());
         if s.runner == Runner::Cargo {
-            let sub = run_cargo(root, spec_root, cargo_scope.as_ref().unwrap_or(&Scope::All))?;
+            let sub = run_cargo(
+                root,
+                spec_root,
+                cargo_scope.as_ref().unwrap_or(&Scope::All),
+                limit,
+            )?;
             run.passed += sub.passed;
             run.failed += sub.failed;
             run.ignored += sub.ignored;
@@ -415,7 +454,7 @@ pub fn run_tests(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun
                 result,
                 ids: tids,
                 excerpt: (result == Outcome::Failed)
-                    .then(|| j.message.as_deref().map(|m| excerpt(m, EXCERPT_LINES)))
+                    .then(|| j.message.as_deref().map(|m| excerpt(m, limit)))
                     .flatten(),
                 counterexample: (result == Outcome::Failed
                     && j.test.is_some_and(|i| traced[i].property))
@@ -453,7 +492,7 @@ pub fn run_tests(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun
 }
 
 /// Run the Cargo suite at `root` (a Cargo project) and join results to scenario IDs.
-fn run_cargo(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun> {
+fn run_cargo(root: &Path, spec_root: &Path, scope: &Scope, limit: usize) -> Result<TestRun> {
     if !root.join("Cargo.toml").is_file() {
         bail!(
             "no Cargo.toml in {}; sj test supports Cargo projects only for now",
@@ -502,7 +541,7 @@ fn run_cargo(root: &Path, spec_root: &Path, scope: &Scope) -> Result<TestRun> {
             path: r.path.clone(),
             result: r.outcome,
             ids: sel.ids.get(name).cloned().unwrap_or_default(),
-            excerpt: failure.map(|t| excerpt(t, EXCERPT_LINES)),
+            excerpt: failure.map(|t| excerpt(t, limit)),
             counterexample: failure
                 .filter(|_| sel.property.contains(name))
                 .and_then(|t| crate::counterexample::counterexample(t)),

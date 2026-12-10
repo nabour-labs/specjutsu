@@ -109,6 +109,9 @@ enum Command {
         /// Do not write the run to the evidence ledger.
         #[arg(long)]
         no_ledger: bool,
+        /// Print the whole failure output of each failing test, not an excerpt.
+        #[arg(long)]
+        verbose: bool,
     },
     /// Start a project: write specjutsu.toml and create the spec folders.
     Init {
@@ -556,9 +559,10 @@ fn run() -> Result<ExitCode> {
             spec_root,
             json,
             no_ledger,
+            verbose,
         } => {
             let (config, spec_root) = config_and_spec_root(&root, spec_root)?;
-            test_cmd(scope, root, spec_root, &config, json, no_ledger)
+            test_cmd(scope, root, spec_root, &config, json, no_ledger, verbose)
         }
         Command::Init {
             root,
@@ -1418,12 +1422,18 @@ fn test_cmd(
     config: &sj_core::config::Config,
     json: bool,
     no_ledger: bool,
+    verbose: bool,
 ) -> Result<ExitCode> {
     use sj_core::ledger::{self, Recorded};
-    use sj_core::run::{run_tests, Scope};
+    use sj_core::run::{run_tests_limited, Scope};
     use std::fmt::Write as _;
 
-    let run = run_tests(&root, &spec_root, &Scope::parse(scope.as_deref()))?;
+    let limit = if verbose {
+        usize::MAX
+    } else {
+        sj_core::run::EXCERPT_LINES
+    };
+    let run = run_tests_limited(&root, &spec_root, &Scope::parse(scope.as_deref()), limit)?;
     // The ledger's answer settles "in a git repository" for the gain record too.
     let record_gain = !no_ledger
         && match ledger::record(&root, &run) {
