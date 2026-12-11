@@ -208,7 +208,7 @@ pub fn count_assertions(file: &str, text: &str, above: &[&str], helpers: &[Strin
     static PY: OnceLock<Regex> = OnceLock::new();
     let re = if file.ends_with(".rs") {
         RS.get_or_init(|| {
-            Regex::new(r"\b(?:debug_)?assert\w*!|\bpanic!|\.assert\s*\(\s*\)").unwrap()
+            Regex::new(r"\b(?:debug_|prop_)?assert\w*!|\bpanic!|\.assert\s*\(\s*\)").unwrap()
         })
     } else if file.ends_with(".py") {
         PY.get_or_init(|| {
