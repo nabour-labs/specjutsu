@@ -20,6 +20,10 @@ All notable changes are recorded here. The format follows
   `hookSpecificOutput.additionalContext` JSON on stdout, capped at 10,000 characters, so Claude
   Code passes it to the model. It was plain stdout, which Claude Code does not document as
   reaching the model. Blocks are unchanged.
+- `sj hook codex pre-edit` now prints each warning (`advisory` mode, and no active task) as
+  `hookSpecificOutput.additionalContext` JSON on stdout, naming its file and capped at 10,000
+  characters, so Codex passes it to the model. It was on stderr, which Codex documents only for
+  blocks. A block still prints only the deny object; `sj hook copilot pre-edit` is unchanged.
 - `sj spec check` and `sj verify` no longer report a `[keep]` scenario as `uncovered`.
 - A failure excerpt in `sj test` keeps the lines that state the failure (panic, assertion
   or error message) even past the 20-line limit, so the `… N lines more` marker no longer

@@ -19,7 +19,7 @@ it SHALL print only the deny object, as before. A patch with no warnings prints 
 - **THEN** stdout is a JSON object whose `hookSpecificOutput.additionalContext` contains `apps/api/src/auth.ts`, `no active task` and `sj next`, and the exit code is 0
 
 #### Scenario: ADAPT-060 [keep] A blocked file wins over warnings
-- **WHEN** a patch updates one file that is blocked (`apps/api/src/auth.ts`, AUTH-005 with no red run) and one that only warns, in `guided` mode
+- **WHEN** a patch updates one file that is blocked (`apps/api/src/auth.ts`, AUTH-005 with no red run, in a `guided` project) and, by absolute path, one in a second work tree whose mode is `advisory` and which only warns
 - **THEN** stdout is only the `permissionDecision` `deny` object naming `apps/api/src/auth.ts`, with no `additionalContext`
 
 #### Scenario: ADAPT-061 [keep] Copilot and clean allows are unchanged
