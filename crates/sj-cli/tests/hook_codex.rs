@@ -161,3 +161,35 @@ fn adapt_059_guided_no_active_task_warning_is_additional_context_json() {
     assert!(ctx.contains("sj next"), "{ctx}");
     assert!(h.get("permissionDecision").is_none());
 }
+
+#[test]
+fn adapt_060_a_blocked_file_wins_over_a_warning() {
+    // Guided mode has one warning source (no active task) and it is project-wide, so a
+    // block and a warn meet in one patch only across work trees: the second file lives in
+    // another git work tree whose config is advisory.
+    let dir = project_in("guided");
+    let other = project_in("advisory");
+    std::fs::create_dir(other.path().join(".git")).unwrap();
+    let warned = other.path().join("apps/api/src/auth.ts");
+
+    let patch = format!(
+        "*** Begin Patch\n\
+         *** Update File: apps/api/src/auth.ts\n@@\n-export const auth = 1\n+export const auth = 2\n\
+         *** Update File: {}\n@@\n-export const auth = 1\n+export const auth = 3\n\
+         *** End Patch\n",
+        warned.display()
+    );
+    let out = hook(dir.path(), "codex", &apply_patch(&patch))
+        .code(0)
+        .get_output()
+        .clone();
+    let v: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("stdout is one JSON object");
+    let h = &v["hookSpecificOutput"];
+    assert_eq!(h["hookEventName"], "PreToolUse", "{v}");
+    assert_eq!(h["permissionDecision"], "deny", "{v}");
+    let reason = h["permissionDecisionReason"].as_str().unwrap();
+    assert!(reason.contains("apps/api/src/auth.ts"), "{reason}");
+    assert!(h.get("additionalContext").is_none(), "{v}");
+    assert!(v.get("additionalContext").is_none(), "{v}");
+}
