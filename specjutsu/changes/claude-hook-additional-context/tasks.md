@@ -8,8 +8,8 @@ Files: crates/sj-cli/src/main.rs, crates/sj-core/src/hook.rs, crates/sj-cli/test
 
 ## 2. Other adapters
 Files: specjutsu/changes/claude-hook-additional-context/**
-- [ ] 2.1 Check each other adapter's host docs for whether exit-0 warnings reach the model and record it in design.md (no-scenario: investigation, results go in design.md)
+- [x] 2.1 Check each other adapter's host docs for whether exit-0 warnings reach the model and record it in design.md (no-scenario: investigation, results go in design.md)
 
 ## 3. Docs
 Files: site/manual.html, CHANGELOG.md
-- [ ] 3.1 Update the `sj hook claude pre-edit` row in site/manual.html (it says plain stdout) and add a CHANGELOG entry (no-scenario: docs)
+- [x] 3.1 Update the `sj hook claude pre-edit` row in site/manual.html (it says plain stdout) and add a CHANGELOG entry (no-scenario: docs)

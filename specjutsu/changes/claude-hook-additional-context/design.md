@@ -4,7 +4,7 @@
 `Decision::Warn` reason and exits 0. Per https://code.claude.com/docs/en/hooks, stderr of an
 exit-0 hook is never shown to Claude, and plain stdout on PreToolUse is not documented as reaching
 it. JSON `hookSpecificOutput.additionalContext` on an allowed call is. This was found by a docs
-check, not by observing a live session; the first task should confirm it if a live check is cheap.
+check, not by observing a live session; no live check was done.
 
 ## Goals / Non-Goals
 
@@ -15,9 +15,8 @@ check, not by observing a live session; the first task should confirm it if a li
 **Non-Goals:**
 - Block decisions (exit 2, stderr is documented to reach Claude).
 - Changing what warns or when.
-- Other adapters: codex, cursor, gemini, antigravity, copilot, windsurf, kiro, generic. Their host
-  docs were not verified. Task 2.1 records, per adapter, whether warnings currently reach the model,
-  and any adapter that needs a fix gets its own change.
+- Other adapters: codex, cursor, gemini, antigravity, copilot, windsurf, kiro, generic. Task 2.1 recorded, per
+  adapter, what their host docs say (see the last section); any adapter that needs a fix gets its own change.
 
 ## Decisions
 
@@ -48,3 +47,20 @@ check, not by observing a live session; the first task should confirm it if a li
 - Docs-only evidence: if Claude Code also surfaces plain stdout, this is harmless but redundant.
 - Hook errors (ADAPT-009) still go to stderr and stay invisible to the model; out of scope.
 - A host version that ignores `additionalContext` degrades to the current behaviour (silent).
+
+## Other adapters: what the host docs say (task 2.1)
+
+Researched on 2026-12-10 from the hosts' official docs through page summaries, so treat each as a
+secondary read. No code for these adapters changes in this change; each fix would be its own change.
+
+| Host | Allowed-call channel to the model for a pre-tool hook | Confidence |
+| --- | --- | --- |
+| Codex CLI | Documented: `hookSpecificOutput.additionalContext` on stdout (same shape as Claude). Plain stdout is ignored; stderr only counts with exit 2. Worth a follow-up change. | high |
+| Cursor | Not documented for `preToolUse`: `agent_message` is described for denials; `additional_context` exists only for post-tool and session-start events. | medium |
+| Gemini CLI | Not documented for BeforeTool; `additionalContext` is for AfterTool, BeforeAgent, SessionStart. | medium-high |
+| Antigravity | Not documented; only `{"decision":"allow"}` is shown. | medium |
+| Copilot | Not documented for `preToolUse`; `additionalContext` is for post-tool events. | medium-high |
+| Windsurf, Kiro | Could not verify (docs moved or silent on pre-tool allow). | n/a |
+
+Net: exit-0 stderr is not documented as reaching the model on any of them, so their warnings are
+probably invisible too. Codex is the clear next change; the rest need a live test first.
