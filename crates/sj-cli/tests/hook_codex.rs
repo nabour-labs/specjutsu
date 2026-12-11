@@ -163,6 +163,19 @@ fn adapt_059_guided_no_active_task_warning_is_additional_context_json() {
 }
 
 #[test]
+fn adapt_061_a_clean_allow_prints_nothing_for_codex() {
+    let dir = project_in("guided");
+    let patch = "*** Begin Patch\n\
+                 *** Add File: apps/api/src/auth.test.ts\n+test('z', () => {})\n\
+                 *** End Patch\n";
+    let out = hook(dir.path(), "codex", &apply_patch(patch))
+        .code(0)
+        .get_output()
+        .clone();
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "");
+}
+
+#[test]
 fn adapt_060_a_blocked_file_wins_over_a_warning() {
     // Guided mode has one warning source (no active task) and it is project-wide, so a
     // block and a warn meet in one patch only across work trees: the second file lives in
