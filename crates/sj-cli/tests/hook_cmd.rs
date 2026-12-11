@@ -287,3 +287,23 @@ fn adapt_055_guided_no_active_task_warning_is_additional_context_json() {
     assert!(ctx.contains("sj next"), "{ctx}");
     assert!(h.get("permissionDecision").is_none());
 }
+
+#[test]
+fn adapt_056_blocks_and_clean_allows_print_no_additional_context() {
+    // A block: exit 2, reason on stderr, nothing on stdout.
+    let dir = project("guided");
+    hook(dir.path(), "pre-edit")
+        .write_stdin(edit(dir.path(), "apps/api/src/auth.ts"))
+        .assert()
+        .code(2)
+        .stdout("")
+        .stderr(predicate::str::contains(
+            "write a failing test for AUTH-005 first (sj test AUTH-005)",
+        ));
+    // A clean allow of a test-file edit: exit 0, empty stdout.
+    hook(dir.path(), "pre-edit")
+        .write_stdin(edit(dir.path(), "apps/api/src/auth.test.ts"))
+        .assert()
+        .code(0)
+        .stdout("");
+}
