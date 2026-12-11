@@ -245,3 +245,45 @@ fn adapt_053_test_and_spec_files_do_not_warn_without_a_task() {
             .stderr("");
     }
 }
+
+fn stdout_json(out: &std::process::Output) -> serde_json::Value {
+    serde_json::from_slice(&out.stdout).expect("stdout is one JSON object")
+}
+
+#[test]
+fn adapt_054_advisory_warning_is_additional_context_json() {
+    let dir = project("advisory");
+    let out = hook(dir.path(), "pre-edit")
+        .write_stdin(edit(dir.path(), "apps/api/src/auth.ts"))
+        .assert()
+        .code(0)
+        .get_output()
+        .clone();
+    let v = stdout_json(&out);
+    let h = &v["hookSpecificOutput"];
+    assert_eq!(h["hookEventName"], "PreToolUse");
+    assert_eq!(
+        h["additionalContext"],
+        "specjutsu: write a failing test for AUTH-005 first (sj test AUTH-005)"
+    );
+    assert!(h.get("permissionDecision").is_none());
+    assert!(v.get("permissionDecision").is_none());
+}
+
+#[test]
+fn adapt_055_guided_no_active_task_warning_is_additional_context_json() {
+    let dir = idle_project();
+    let out = hook(dir.path(), "pre-edit")
+        .write_stdin(edit(dir.path(), "apps/api/src/auth.ts"))
+        .assert()
+        .code(0)
+        .get_output()
+        .clone();
+    let v = stdout_json(&out);
+    let h = &v["hookSpecificOutput"];
+    assert_eq!(h["hookEventName"], "PreToolUse");
+    let ctx = h["additionalContext"].as_str().unwrap();
+    assert!(ctx.contains("no active task"), "{ctx}");
+    assert!(ctx.contains("sj next"), "{ctx}");
+    assert!(h.get("permissionDecision").is_none());
+}
