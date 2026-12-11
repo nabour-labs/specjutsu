@@ -107,3 +107,82 @@ fn adapt_018_an_unreadable_hook_input_never_blocks() {
         .stdout("{\"permission\":\"allow\"}\n")
         .stderr(predicate::str::contains("no file path"));
 }
+
+/// The guided project with every task done, so no task is active and source edits warn.
+fn idle_project() -> tempfile::TempDir {
+    let dir = project();
+    put(
+        dir.path(),
+        "openspec/changes/add-oauth-login/tasks.md",
+        "- [x] 2.1 Refresh tokens (AUTH-005)\n",
+    );
+    dir
+}
+
+fn stdout_json(a: &assert_cmd::assert::Assert) -> serde_json::Value {
+    serde_json::from_slice(&a.get_output().stdout).expect("stdout is one JSON object")
+}
+
+// spec: ADAPT-058
+#[test]
+fn adapt_058_a_warned_patch_reaches_the_model_as_additional_context() {
+    let dir = idle_project();
+    let patch =
+        "*** Begin Patch\n*** Update File: apps/api/src/auth.ts\n@@\n-a\n+b\n*** End Patch\n";
+    let out = hook(dir.path(), "codex", &apply_patch(patch))
+        .code(0)
+        .stderr("");
+    let v = stdout_json(&out);
+    let h = &v["hookSpecificOutput"];
+    assert_eq!(h["hookEventName"], "PreToolUse", "{v}");
+    let ctx = h["additionalContext"].as_str().unwrap();
+    assert!(ctx.contains("specjutsu: apps/api/src/auth.ts:"), "{ctx}");
+    assert!(ctx.contains("no active task"), "{ctx}");
+    assert!(ctx.contains("sj next"), "{ctx}");
+    assert!(h.get("permissionDecision").is_none(), "{v}");
+}
+
+// spec: ADAPT-059
+#[test]
+fn adapt_059_several_warned_paths_share_one_object() {
+    let dir = idle_project();
+    let patch = "*** Begin Patch\n*** Update File: apps/api/src/auth.ts\n@@\n-a\n+b\n\
+                 *** Add File: apps/api/src/token.ts\n+x\n*** End Patch\n";
+    let out = hook(dir.path(), "codex", &apply_patch(patch))
+        .code(0)
+        .stderr("");
+    let v = stdout_json(&out);
+    let ctx = v["hookSpecificOutput"]["additionalContext"]
+        .as_str()
+        .unwrap();
+    let lines: Vec<&str> = ctx.lines().collect();
+    assert_eq!(lines.len(), 2, "{ctx}");
+    assert!(
+        lines[0].starts_with("specjutsu: apps/api/src/auth.ts:"),
+        "{ctx}"
+    );
+    assert!(
+        lines[1].starts_with("specjutsu: apps/api/src/token.ts:"),
+        "{ctx}"
+    );
+}
+
+// spec: ADAPT-060
+#[test]
+fn adapt_060_a_deny_or_a_clean_allow_prints_no_additional_context() {
+    let dir = project();
+    let root = dir.path();
+    let edit =
+        "*** Begin Patch\n*** Update File: apps/api/src/auth.ts\n@@\n-a\n+b\n*** End Patch\n";
+    let out = hook(root, "codex", &apply_patch(edit)).code(0);
+    let v = stdout_json(&out);
+    let h = &v["hookSpecificOutput"];
+    assert_eq!(h["permissionDecision"], "deny", "{v}");
+    assert!(h.get("additionalContext").is_none(), "{v}");
+
+    let clean = "*** Begin Patch\n*** Add File: apps/api/src/auth.test.ts\n+x\n*** End Patch\n";
+    hook(root, "codex", &apply_patch(clean))
+        .code(0)
+        .stdout("")
+        .stderr("");
+}

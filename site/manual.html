@@ -473,7 +473,7 @@ sj init --remove-agents antigravity  <span class="c-m"># e.g. drop the Antigravi
         <thead><tr><th>Agent</th><th>Pre-edit hook</th><th>Level</th></tr></thead>
         <tbody>
           <tr><td>Claude Code</td><td><code>PreToolUse</code> in <code>.claude/settings.json</code></td><td><code>hook</code></td></tr>
-          <tr><td>Codex</td><td><code>[[hooks.PreToolUse]]</code> for <code>apply_patch</code> edits in <code>.codex/config.toml</code>. Every file in the patch is checked. Trust it once with <code>/hooks</code>.</td><td><code>hook</code></td></tr>
+          <tr><td>Codex</td><td><code>[[hooks.PreToolUse]]</code> for <code>apply_patch</code> edits in <code>.codex/config.toml</code>. Every file in the patch is checked. Trust it once with <code>/hooks</code>. Warnings (<code>advisory</code> mode, or no active task) are printed as one <code>hookSpecificOutput.additionalContext</code> JSON object on stdout, one line per warned path, which is how Codex passes text to the model on an allowed call; a deny is unchanged.</td><td><code>hook</code></td></tr>
           <tr><td>Cursor</td><td><code>preToolUse</code> for <code>Write</code> and <code>Delete</code> in <code>.cursor/hooks.json</code></td><td><code>hook</code></td></tr>
           <tr><td>Cline</td><td>None: Cline's hooks are TypeScript plugins for its CLI only</td><td><code>instructions</code></td></tr>
           <tr><td>Copilot (CLI and cloud agent)</td><td><code>PreToolUse</code> for <code>Write</code>, <code>Edit</code>, <code>create</code> and <code>edit</code> in <code>.github/hooks/specjutsu.json</code>. Always exits 0; the cloud agent reads hooks from the default branch only.</td><td><code>hook</code></td></tr>
