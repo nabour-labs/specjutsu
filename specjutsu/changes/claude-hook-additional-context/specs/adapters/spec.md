@@ -17,7 +17,7 @@ SHALL be unchanged: a block prints no JSON, and a clean allow prints nothing.
 - **WHEN** mode is `guided`, no change has an open task, and the agent edits `apps/api/src/auth.ts`
 - **THEN** the hook exits 0 and stdout is a JSON object whose `hookSpecificOutput.additionalContext` contains `no active task` and `sj next`
 
-#### Scenario: ADAPT-056 A block and a clean allow print no additionalContext
+#### Scenario: ADAPT-056 [keep] A block and a clean allow print no additionalContext
 - **WHEN** the hook blocks an edit in `guided` mode, and separately allows a test-file edit with no warning
 - **THEN** the block exits 2 with the reason on stderr and nothing on stdout, and the clean allow exits 0 with empty stdout
 
