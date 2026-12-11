@@ -1029,9 +1029,7 @@ fn hook_cmd(agent: &str, event: &str, root: Option<PathBuf>) -> ExitCode {
             match decided {
                 Ok(Decision::Allow) => {}
                 Ok(Decision::Warn(reasons)) => {
-                    for r in reasons {
-                        println!("specjutsu: {r}");
-                    }
+                    println!("{}", hook::warn_output(&reasons));
                 }
                 Ok(Decision::Block(reasons)) => {
                     for r in reasons {

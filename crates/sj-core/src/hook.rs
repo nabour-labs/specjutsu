@@ -28,6 +28,32 @@ fn cut_line(line: &str, max: usize) -> String {
     format!("{}…", &line[..end])
 }
 
+/// Most characters the warning `additionalContext` holds.
+pub const CONTEXT_LIMIT: usize = 10_000;
+
+/// The PreToolUse JSON a warning is printed as: one object whose `additionalContext` is every
+/// reason on its own `specjutsu: ` line. No `permissionDecision`, so the edit is allowed as usual.
+pub fn warn_output(reasons: &[String]) -> String {
+    let context = reasons
+        .iter()
+        .map(|r| format!("specjutsu: {r}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let context = if context.chars().count() > CONTEXT_LIMIT {
+        let kept: String = context.chars().take(CONTEXT_LIMIT - 1).collect();
+        format!("{kept}…")
+    } else {
+        context
+    };
+    serde_json::json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "additionalContext": context,
+        }
+    })
+    .to_string()
+}
+
 fn join(lines: &[String]) -> String {
     lines.iter().map(|l| format!("{l}\n")).collect()
 }
