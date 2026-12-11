@@ -3,8 +3,8 @@
 ## 1. Claude hook
 Files: crates/sj-cli/src/main.rs, crates/sj-core/src/hook.rs, crates/sj-cli/tests/**
 - [x] 1.1 Emit additionalContext JSON for warnings (ADAPT-054, ADAPT-055)
-- [ ] 1.2 Leave blocks and clean allows unchanged (ADAPT-056)
-- [ ] 1.3 Cap the context at 10,000 characters (ADAPT-057)
+- [x] 1.2 Leave blocks and clean allows unchanged (ADAPT-056)
+- [x] 1.3 Cap the context at 10,000 characters (ADAPT-057)
 
 ## 2. Other adapters
 Files: specjutsu/changes/claude-hook-additional-context/**
