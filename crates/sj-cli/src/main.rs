@@ -990,6 +990,7 @@ fn hook_cmd(agent: &str, event: &str, root: Option<PathBuf>) -> ExitCode {
             sj_adapters::codex::targets,
             sj_adapters::codex::deny,
             true,
+            Some(hook::warn_output),
         );
     }
     if agent == "copilot" && event == "pre-edit" {
@@ -998,6 +999,7 @@ fn hook_cmd(agent: &str, event: &str, root: Option<PathBuf>) -> ExitCode {
             sj_adapters::copilot::targets,
             sj_adapters::copilot::deny,
             false,
+            None,
         );
     }
     if agent == "windsurf" && event == "pre-edit" {
@@ -1102,12 +1104,14 @@ fn decision_pre_edit(root: &Path, target: fn(&str) -> Result<String>) -> ExitCod
 /// `sj hook codex|copilot pre-edit`: print `deny` when any file the call touches is
 /// blocked; print nothing to allow. Each reason names its file when `name_files` is set or
 /// the call touches several files. Always exits 0. Unreadable input and
-/// internal errors allow, with a warning on stderr.
+/// internal errors allow, with a warning on stderr. With `warn_json` set, warnings from an
+/// otherwise allowed call print as that JSON instead of on stderr.
 fn patch_pre_edit(
     root: &Path,
     targets: fn(&str) -> Result<Vec<String>>,
     deny: fn(&[String]) -> String,
     name_files: bool,
+    warn_json: Option<fn(&[String]) -> String>,
 ) -> ExitCode {
     use sj_core::hook::{self, Decision};
     let mut input = String::new();
@@ -1122,12 +1126,17 @@ fn patch_pre_edit(
         }
     };
     let mut blocked = Vec::new();
+    let mut warnings = Vec::new();
     for path in &paths {
         match hook::decide(root, path) {
             Ok(Decision::Allow) => {}
             Ok(Decision::Warn(reasons)) => {
                 for r in reasons {
-                    eprintln!("specjutsu: {path}: {r}");
+                    if warn_json.is_some() {
+                        warnings.push(format!("{path}: {r}"));
+                    } else {
+                        eprintln!("specjutsu: {path}: {r}");
+                    }
                 }
             }
             Ok(Decision::Block(reasons)) => {
@@ -1142,6 +1151,8 @@ fn patch_pre_edit(
     }
     if !blocked.is_empty() {
         print!("{}", deny(&blocked));
+    } else if let Some(render) = warn_json.filter(|_| !warnings.is_empty()) {
+        println!("{}", render(&warnings));
     }
     ExitCode::SUCCESS
 }
