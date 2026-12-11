@@ -23,16 +23,16 @@ proptest! {
         let out = warn_output(&reasons);
         let v: serde_json::Value = serde_json::from_str(&out).expect("valid JSON");
         let ctx = v["hookSpecificOutput"]["additionalContext"].as_str().expect("string");
-        prop_assert!(ctx.chars().count() <= CAP);
+        assert!(ctx.chars().count() <= CAP);
         let full = reasons
             .iter()
             .map(|r| format!("specjutsu: {r}"))
             .collect::<Vec<_>>()
             .join("\n");
         if full.chars().count() <= CAP {
-            prop_assert_eq!(ctx, full.as_str());
+            assert_eq!(ctx, full.as_str());
         } else {
-            prop_assert!(ctx.ends_with('…'));
+            assert!(ctx.ends_with('…'));
         }
     }
 }
