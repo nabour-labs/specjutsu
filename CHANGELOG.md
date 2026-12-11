@@ -11,6 +11,10 @@ All notable changes are recorded here. The format follows
 - The pre-edit hook warns `no active task gates this edit; run `sj next` to see the task`
   when an implementation file is edited with no active task. It still allows the edit.
 
+### Fixed
+- `sj audit` and `sj gate` no longer report a Rust proptest as `assertion-free-test` when its body
+  asserts only with `prop_assert!`, `prop_assert_eq!` or `prop_assert_ne!`.
+
 ### Changed
 - `sj hook claude pre-edit` now prints each warning (`advisory` mode, and no active task) as
   `hookSpecificOutput.additionalContext` JSON on stdout, capped at 10,000 characters, so Claude

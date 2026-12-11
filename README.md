@@ -550,8 +550,8 @@ default globs (`*.rs` with `#[test]`, `*.test.ts`/`*.spec.js` and friends,
 | `unknown-package` | with `--registry`: an added dependency doesn't exist on crates.io, npm or PyPI | fail |
 | `new-package` | with `--registry`: an added dependency was first published under 30 days ago | warn |
 
-Assertions are counted per language: `assert*!`, `panic!` and `#[should_panic]`
-in Rust; `expect(` and `assert(` in JS/TS; `assert`, `pytest.raises` and
+Assertions are counted per language: `assert*!`, `prop_assert*!`, `panic!` and
+`#[should_panic]` in Rust; `expect(` and `assert(` in JS/TS; `assert`, `pytest.raises` and
 `self.assert*` in Python. Add your own helpers in `specjutsu.toml`:
 
 ```toml

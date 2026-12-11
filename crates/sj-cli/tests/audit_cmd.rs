@@ -396,6 +396,20 @@ fn audit_018_a_fixture_only_test_stays_assertion_free() {
     assert_eq!(code, Some(1));
 }
 
+#[test]
+fn audit_027_a_proptest_assertion_counts_as_an_assertion() {
+    let (code, out) = audit_rust_test(
+        "proptest! {\n    #[test]\n    fn positive(x in 1..9i32) {\n        prop_assert!(x > 0);\n    }\n\n    #[test]\n    fn equal(a in 0..9i32) {\n        prop_assert_eq!(a, a);\n        prop_assert_ne!(a, a + 1);\n    }\n\n    #[test]\n    fn nothing(a in 0..9i32) {\n        let _ = a;\n    }\n}\n",
+    );
+    assert!(
+        out.contains("assertion-free-test tests/cfg.rs › nothing"),
+        "{out}"
+    );
+    assert!(!out.contains("positive"), "{out}");
+    assert!(!out.contains("equal"), "{out}");
+    assert_eq!(code, Some(1));
+}
+
 /// Commit `content` at `rel` (which starts as `seed`) on the change branch and run `sj audit`.
 fn audit_new_test(rel: &str, seed: &str, content: &str) -> (Option<i32>, String) {
     let f = Fixture::new(&[(rel, seed)]);
