@@ -1,4 +1,4 @@
-//! SPEC-052 and SPEC-061 from specjutsu/changes/specs-from-tests: scenario headings from test
+//! SPEC-052, SPEC-061 and SPEC-087 from specjutsu/changes/specs-from-tests: scenario headings from test
 //! names, and the capability a test's folders name.
 
 use std::path::Path;
@@ -18,7 +18,7 @@ fn spec_052_names_from_rust_pytest_and_js_become_headings() {
     );
     assert_eq!(
         heading_from_test("Refunds > auto-approves under $100", Some(Runner::Vitest)),
-        "Refunds auto-approves under $100"
+        "Auto-approves under $100"
     );
     assert_eq!(
         heading_from_test("testimony_is_recorded", Some(Runner::Cargo)),
@@ -33,6 +33,22 @@ fn spec_052_names_from_rust_pytest_and_js_become_headings() {
         "Outer Inner x"
     );
     assert_eq!(heading_from_test("test_", Some(Runner::Cargo)), "Test");
+}
+
+#[test]
+fn spec_087_each_placeholders_become_words() {
+    assert_eq!(
+        heading_from_test("NormalizeCode %s → %s", Some(Runner::Vitest)),
+        "NormalizeCode value → value"
+    );
+    assert_eq!(
+        heading_from_test("adds $a and $b.total", Some(Runner::Vitest)),
+        "Adds a and b total"
+    );
+    assert_eq!(
+        heading_from_test("row %# rounds 5%%", Some(Runner::Vitest)),
+        "Row case rounds 5%"
+    );
 }
 
 #[test]

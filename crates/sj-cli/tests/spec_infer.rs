@@ -1209,3 +1209,31 @@ fn spec_084_an_inferred_capability_cannot_take_a_reused_prefix() {
         ""
     );
 }
+
+#[test]
+fn spec_086_group_titles_stay_only_to_tell_tests_apart() {
+    let dir = project();
+    let r = dir.path();
+    put(
+        r,
+        "tests/cart.test.ts",
+        "describe('Cart', () => {\n  it('adds an item', () => {})\n})\n\
+         describe('Wishlist', () => {\n  it('adds an item', () => {})\n})\n\
+         describe('Cart', () => {\n  it('empties', () => {})\n})\n\
+         describe('Identity verification (SPEC 4.11)', () => {\n  it('T08: rejects expired', () => {})\n})\n",
+    );
+
+    let out = sj(r, &["tests/cart.test.ts", "--capability", "cart"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        stdout,
+        "CART-001 [keep] Cart adds an item  (tests/cart.test.ts:2)\n\
+         CART-002 [keep] Wishlist adds an item  (tests/cart.test.ts:5)\n\
+         CART-003 [keep] Empties  (tests/cart.test.ts:8)\n\
+         CART-004 [keep] T08: rejects expired  (tests/cart.test.ts:11)\n\
+         4 tests drafted\n"
+    );
+}
