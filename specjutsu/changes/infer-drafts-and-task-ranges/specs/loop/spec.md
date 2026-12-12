@@ -1,0 +1,25 @@
+## ADDED Requirements
+
+### Requirement: sj task done takes several tasks at once
+`sj task done <change> <task>...` SHALL accept several task numbers, ranges written
+`<first>-<last>` (every task from `<first>` to `<last>` in file order), and `all` (every open
+task). It SHALL check each task as it checks one, in file order, printing its line per task.
+A task the gate refuses SHALL leave its box unchecked without stopping the others, and the
+command SHALL then exit 1. When a number or range end names no task, it SHALL exit 2 before
+checking any box.
+
+#### Scenario: LOOP-067 A range checks every task in it
+- **WHEN** mode is `guided`, change `c` has open tasks 1.1, 1.2, 1.3 and 2.1, and `sj task done c 1.1-1.3` runs
+- **THEN** tasks 1.1, 1.2 and 1.3 are checked, 2.1 is not, a `task: done` line is printed for each of the three, and it exits 0
+
+#### Scenario: LOOP-068 Several numbers and all
+- **WHEN** mode is `guided`, change `c` has open tasks 1.1, 1.2, 1.3 and 2.1, `sj task done c 1.1 2.1` runs, and then `sj task done c all` runs
+- **THEN** the first call checks only 1.1 and 2.1, the second checks 1.2 and 1.3, and `tasks.md` differs from the original only in those four boxes
+
+#### Scenario: LOOP-069 A refused task in a batch leaves the others checked
+- **WHEN** mode is `strict`, tasks 1.1 and 1.3 name proven scenarios, task 1.2 names a scenario with no red run, and `sj task done c 1.1-1.3` runs
+- **THEN** 1.1 and 1.3 are checked, 1.2 is not, the output has `task: refused` and `unproven <ID> (no red run recorded)` for 1.2, and it exits 1
+
+#### Scenario: LOOP-070 An unknown task number checks nothing
+- **WHEN** change `c` has tasks 1.1 to 1.3 and `sj task done c 1.1-1.9` runs
+- **THEN** it exits 2 with an error containing `no task 1.9`, and `tasks.md` is unchanged
