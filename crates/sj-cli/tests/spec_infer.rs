@@ -480,8 +480,17 @@ fn spec_051_an_existing_change_folder_is_refused() {
 
 #[test]
 fn spec_053_check_reports_the_drafted_markers() {
-    let dir = refunds_project();
+    let dir = project();
     let r = dir.path();
+    put(
+        r,
+        "tests/refunds.rs",
+        "#[test]\nfn refund_under_100_auto_approves() {\n    let shop = Shop::new();\n    \
+         assert!(shop.refund(50).approved);\n}\n\n\
+         #[test]\nfn refund_over_limit_needs_review() {\n    let shop = Shop::new();\n    \
+         assert!(!shop.refund(150).approved);\n}\n",
+    );
+    commit_all(r);
     let out = write_refunds(r);
     assert!(out.status.success(), "{out:?}");
 
@@ -492,12 +501,9 @@ fn spec_053_check_reports_the_drafted_markers() {
         .lines()
         .filter(|l| l.starts_with("clarify"))
         .collect();
-    assert_eq!(clarify.len(), 4, "{stdout}");
-    for line in [3, 7] {
-        let naming = format!("tests/refunds.rs:{line}");
-        let n = clarify.iter().filter(|l| l.contains(&naming)).count();
-        assert_eq!(n, 2, "expected two clarify lines naming {naming}: {stdout}");
-    }
+    assert_eq!(clarify.len(), 2, "{stdout}");
+    assert!(clarify[0].contains("tests/refunds.rs:3"), "{stdout}");
+    assert!(clarify[1].contains("tests/refunds.rs:10"), "{stdout}");
 }
 
 /// The text of a proposal's `### <title>` section, up to the next heading.
@@ -865,13 +871,14 @@ const REFUNDS_TESTS: &str =
     "#[test]\nfn refund_under_100_auto_approves() { assert!(demo::auto_approves(50)); }\n\
      \n#[test]\nfn refund_over_limit_needs_review() { assert!(!demo::auto_approves(150)); }\n";
 
-/// Replace each `[NEEDS CLARIFICATION: ...]` step with concrete WHEN/THEN text.
+/// Replace each drafted WHEN and THEN with concrete text, and drop the review marker line.
 fn fill_in(spec: &str) -> String {
     spec.lines()
+        .filter(|l| !l.starts_with("- [NEEDS CLARIFICATION:"))
         .map(|l| {
-            if l.starts_with("- **WHEN** [NEEDS CLARIFICATION:") {
+            if l.starts_with("- **WHEN** ") {
                 "- **WHEN** a refund is requested".to_string()
-            } else if l.starts_with("- **THEN** [NEEDS CLARIFICATION:") {
+            } else if l.starts_with("- **THEN** ") {
                 "- **THEN** it is approved or sent for review by amount".to_string()
             } else {
                 l.to_string()
@@ -1235,5 +1242,205 @@ fn spec_086_group_titles_stay_only_to_tell_tests_apart() {
          CART-003 [keep] Empties  (tests/cart.test.ts:8)\n\
          CART-004 [keep] T08: rejects expired  (tests/cart.test.ts:11)\n\
          4 tests drafted\n"
+    );
+}
+
+/// The steps under scenario `id` in a written change's delta: the lines after its heading up
+/// to the next blank line.
+fn steps(r: &Path, cap: &str, id: &str) -> Vec<String> {
+    let spec = std::fs::read_to_string(
+        r.join(format!("specjutsu/changes/infer-{cap}/specs/{cap}/spec.md")),
+    )
+    .unwrap();
+    let start = spec
+        .find(&format!("#### Scenario: {id} "))
+        .unwrap_or_else(|| panic!("no {id}: {spec}"));
+    spec[start..]
+        .lines()
+        .skip(1)
+        .take_while(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn spec_088_a_rust_tests_statements_and_assertions_become_when_and_then() {
+    let dir = project();
+    let r = dir.path();
+    put(
+        r,
+        "tests/refunds.rs",
+        "#[test]\nfn refund_under_100_auto_approves() {\n    let shop = Shop::new();\n    \
+         let r = shop.refund(50);\n    assert_eq!(r.status, Status::Approved);\n    \
+         assert!(r.notified);\n}\n",
+    );
+    commit_all(r);
+    let out = write_refunds(r);
+    assert!(out.status.success(), "{out:?}");
+
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-001"),
+        [
+            "- **WHEN** the test runs `let shop = Shop::new()`, then `let r = shop.refund(50)`",
+            "- **THEN** `r.status` equals `Status::Approved`, and `r.notified` is true",
+            "- [NEEDS CLARIFICATION: confirm the drafted steps — see tests/refunds.rs:3]",
+        ]
+    );
+}
+
+#[test]
+fn spec_089_js_expect_chains_become_then_sentences() {
+    let dir = project();
+    let r = dir.path();
+    put(
+        r,
+        "tests/cart.test.ts",
+        "it('totals the cart', () => {\n  const cart = makeCart([10, 32]);\n  \
+         expect(total(cart)).toBe(42);\n  expect(cart.items).not.toContain('x');\n  \
+         expect(cart.items).toHaveLength(2);\n});\n",
+    );
+    commit_all(r);
+    let out = sj(
+        r,
+        &["tests/cart.test.ts", "--capability", "cart", "--write"],
+    )
+    .output()
+    .unwrap();
+    assert!(out.status.success(), "{out:?}");
+
+    let steps = steps(r, "cart", "CART-001");
+    assert_eq!(
+        steps[1],
+        "- **THEN** `total(cart)` is `42`, `cart.items` does not contain `'x'`, \
+         and `cart.items` has length `2`",
+        "{steps:?}"
+    );
+}
+
+#[test]
+fn spec_090_pytest_asserts_and_raises_become_then_sentences() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = dir.path();
+    put(
+        r,
+        "specjutsu.toml",
+        &format!(
+            "{CONFIG}\n[[package.suite]]\nrunner = \"pytest\"\ntests = [\"tests/**/test_*.py\"]\n"
+        ),
+    );
+    put(
+        r,
+        "tests/test_refunds.py",
+        "import pytest\n\n\ndef test_partial_refund():\n    order = make_order(100)\n    \
+         result = refund(order, 30)\n    assert result == 70\n    assert not order.closed\n    \
+         with pytest.raises(ValueError):\n        refund(order, 200)\n",
+    );
+    commit_all(r);
+    let out = sj(
+        r,
+        &[
+            "tests/test_refunds.py",
+            "--capability",
+            "refunds",
+            "--write",
+        ],
+    )
+    .output()
+    .unwrap();
+    assert!(out.status.success(), "{out:?}");
+
+    let steps = steps(r, "refunds", "REFUNDS-001");
+    assert_eq!(
+        steps[..2],
+        [
+            "- **WHEN** the test runs `order = make_order(100)`, then `result = refund(order, 30)`",
+            "- **THEN** `result` equals `70`, `order.closed` is false, and it raises `ValueError`",
+        ],
+        "{steps:?}"
+    );
+}
+
+#[test]
+fn spec_091_a_step_with_nothing_to_draft_from_keeps_its_marker() {
+    let dir = project();
+    let r = dir.path();
+    put(
+        r,
+        "tests/refunds.rs",
+        "#[test]\nfn keeps_invariants() {\n    check_invariants();\n}\n\n\
+         #[test]\nfn is_ready() {\n    assert!(ready());\n}\n",
+    );
+    commit_all(r);
+    let out = write_refunds(r);
+    assert!(out.status.success(), "{out:?}");
+
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-001")[..2],
+        [
+            "- **WHEN** the test runs `check_invariants()`",
+            "- **THEN** [NEEDS CLARIFICATION: what the test checks — see tests/refunds.rs:3]",
+        ]
+    );
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-002")[..2],
+        [
+            "- **WHEN** [NEEDS CLARIFICATION: what the test sets up — see tests/refunds.rs:9]",
+            "- **THEN** `ready()` is true",
+        ]
+    );
+    let out = sj_spec(r, &["check", "infer-refunds"]).output().unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let clarify: Vec<&str> = stdout
+        .lines()
+        .filter(|l| l.starts_with("clarify"))
+        .collect();
+    assert_eq!(clarify.len(), 4, "{stdout}");
+    for line in [3, 9] {
+        let naming = format!("tests/refunds.rs:{line}");
+        let n = clarify.iter().filter(|l| l.contains(&naming)).count();
+        assert_eq!(n, 2, "expected two clarify lines naming {naming}: {stdout}");
+    }
+}
+
+#[test]
+fn spec_092_the_drafted_proposal_has_no_open_marker() {
+    let dir = refunds_project();
+    let r = dir.path();
+    let out = write_refunds(r);
+    assert!(out.status.success(), "{out:?}");
+
+    let proposal =
+        std::fs::read_to_string(r.join("specjutsu/changes/infer-refunds/proposal.md")).unwrap();
+    assert!(!proposal.contains("NEEDS CLARIFICATION"), "{proposal}");
+    let out = sj_spec(r, &["check", "infer-refunds"]).output().unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        !stdout
+            .lines()
+            .any(|l| l.starts_with("clarify") && l.contains("proposal.md")),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn spec_093_long_assertion_lists_are_cut_after_three() {
+    let dir = project();
+    let r = dir.path();
+    put(
+        r,
+        "tests/refunds.rs",
+        "#[test]\nfn counts_up() {\n    let v = vec![0, 1, 2, 3, 4];\n    \
+         assert_eq!(v[0], 0);\n    assert_eq!(v[1], 1);\n    assert_eq!(v[2], 2);\n    \
+         assert_eq!(v[3], 3);\n    assert_eq!(v[4], 4);\n}\n",
+    );
+    commit_all(r);
+    let out = write_refunds(r);
+    assert!(out.status.success(), "{out:?}");
+
+    let steps = steps(r, "refunds", "REFUNDS-001");
+    assert_eq!(
+        steps[1],
+        "- **THEN** `v[0]` equals `0`, `v[1]` equals `1`, `v[2]` equals `2`, and 2 more checks",
+        "{steps:?}"
     );
 }
