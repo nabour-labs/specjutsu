@@ -819,6 +819,7 @@ fn body_statements(content: &str, line: usize, end_line: usize, lang: Lang) -> V
             }
             continue;
         }
+        let t = strip_comment(t, lang).trim_end();
         if pending.is_empty() {
             let comment = t.starts_with("//") || (lang == Lang::Python && t.starts_with('#'));
             if t.is_empty()
