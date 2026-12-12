@@ -10,6 +10,10 @@ All notable changes are recorded here. The format follows
 - `sj test --verbose` prints each failing test's whole output instead of an excerpt.
 - The pre-edit hook warns `no active task gates this edit; run `sj next` to see the task`
   when an implementation file is edited with no active task. It still allows the edit.
+- Every pre-edit decision on a source file records its path in `<git-dir>/specjutsu/edits`.
+  When an agent's pre-edit hook is installed, `sj verify` prints a `notice` for each source file
+  changed since the merge-base that the hook never checked, or that the hook has never run in this
+  work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
 - In a pnpm, npm, yarn, bun or uv workspace, the gate's base run does a lockfile install
