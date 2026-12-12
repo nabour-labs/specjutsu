@@ -1282,7 +1282,8 @@ fn spec_088_a_rust_tests_statements_and_assertions_become_when_and_then() {
          #[test]\nfn mixed_checks() {\n    let open = '(';\n    let done = open == '{';\n    \
          assert!(!done && ready());\n    assert!(!done);\n}\n\n\
          #[test]\nfn struct_literal() {\n    let shop = Shop {\n        name: \"x\".into(),\n        \
-         limit: 5,\n    };\n    assert!(shop.open());\n}\n",
+         limit: 5,\n    };\n    assert!(shop.open());\n}\n\n\
+         #[test]\nfn noted() {\n    let x = 1; // note\n    assert_eq!(x, 1);\n}\n",
     );
     commit_all(r);
     let out = write_refunds(r);
@@ -1308,6 +1309,11 @@ fn spec_088_a_rust_tests_statements_and_assertions_become_when_and_then() {
     assert_eq!(
         steps(r, "refunds", "REFUNDS-003")[0],
         "- **WHEN** the test runs `let shop = Shop { name: \"x\".into(), limit: 5 }`"
+    );
+    // A trailing comment is not a statement.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-004")[0],
+        "- **WHEN** the test runs `let x = 1`"
     );
 }
 
@@ -1372,7 +1378,8 @@ fn spec_090_pytest_asserts_and_raises_become_then_sentences() {
          def test_join():\n    \"-\".join(parts)\n    assert ok\n\n\n\
          def test_noqa():  # noqa: D103\n    order = make_order(1)\n    assert order.paid\n\n\n\
          def test_raises_as():\n    order = make_order(1)\n    \
-         with pytest.raises(ValueError) as e:\n        refund(order, 5)\n",
+         with pytest.raises(ValueError) as e:\n        refund(order, 5)\n\n\n\
+         def test_note():\n    x = 1  # note\n    assert x == 1\n",
     );
     commit_all(r);
     let out = sj(
@@ -1439,6 +1446,11 @@ fn spec_090_pytest_asserts_and_raises_become_then_sentences() {
     assert_eq!(
         steps(r, "refunds", "REFUNDS-007")[1],
         "- **THEN** it raises `ValueError`"
+    );
+    // A trailing comment is not part of the statement.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-008")[0],
+        "- **WHEN** the test runs `x = 1`"
     );
 }
 
