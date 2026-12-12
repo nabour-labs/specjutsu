@@ -115,6 +115,7 @@ pub fn scan_js(file: &Path, content: &str) -> Vec<TestFn> {
                 focused: call.focused || groups.iter().any(|g| g.focused),
                 marker_group,
                 property: calls_fast_check(&toks[call.body_start..call.end], &fc_names),
+                titles: titles.iter().map(|t| t.to_string()).collect(),
                 ..TestFn::default()
             });
         }

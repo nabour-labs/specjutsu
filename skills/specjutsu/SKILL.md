@@ -109,9 +109,10 @@ sj spec infer tests/billing --capability billing           # dry run: one draft 
 sj spec infer tests/billing --capability billing --write   # change folder + spec: comments
 ```
 
-`--write` creates `changes/infer-<capability>/` with `[NEEDS CLARIFICATION]` WHEN/THEN
-markers and adds a `spec:` comment above each test. The markers are filled in with
-`sj-clarify`, and the change is then archived with `sj-finish`.
+`--write` creates `changes/infer-<capability>/` with a WHEN and THEN drafted from each
+test and one review marker per scenario, and adds a `spec:` comment above each test.
+Each draft is confirmed against its test (see `sj-propose`), then
+`sj task done <change> all` closes the tasks and `sj-finish` archives the change.
 
 Then point onward: `sj-onboard` walks one toy change end to
 end, `sj-explore` thinks an idea through, and `sj-propose` turns an agreed idea into a

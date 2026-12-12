@@ -47,6 +47,9 @@ enum Command {
         /// Look up added dependencies on crates.io, npm and PyPI (makes network requests).
         #[arg(long)]
         registry: bool,
+        /// Also write one GitHub `::error` workflow command per failure to this file.
+        #[arg(long, value_name = "FILE")]
+        annotations: Option<PathBuf>,
     },
     /// Find scenarios whose code changed while their spec and tests did not, and the reverse.
     Drift {
@@ -76,6 +79,7 @@ enum Command {
         out: Option<PathBuf>,
     },
     /// CI check: every changed scenario tested, red on base, green on head.
+    #[command(after_help = EXEMPTIONS_HELP)]
     Gate {
         /// Base ref to compare against, e.g. origin/main.
         #[arg(long, required_unless_present = "since")]
@@ -95,6 +99,9 @@ enum Command {
         /// Output format: text (default), json, or markdown (a PR comment body).
         #[arg(long, value_enum)]
         format: Option<GateFormat>,
+        /// Also write one GitHub `::error` workflow command per failure to this file.
+        #[arg(long, value_name = "FILE")]
+        annotations: Option<PathBuf>,
     },
     /// Run the tests (all, one package, or one scenario's); print failures only; record the run.
     Test {
@@ -472,11 +479,12 @@ impl From<CompletionShell> for clap_complete::Shell {
 
 #[derive(Subcommand)]
 enum TaskCommand {
-    /// Check a task's box; strict mode requires red-before-green for its scenarios.
+    /// Check tasks' boxes; strict mode requires red-before-green for their scenarios.
     Done {
         change: String,
-        /// The task's number, e.g. 2.1.
-        task: String,
+        /// Task numbers (2.1), ranges in file order (1.1-1.3), or `all` for every open task.
+        #[arg(required = true, allow_negative_numbers = true)]
+        tasks: Vec<String>,
         #[command(flatten)]
         args: SpecArgs,
     },
@@ -502,6 +510,7 @@ fn run() -> Result<ExitCode> {
             allow_unverifiable,
             json,
             format,
+            annotations,
         } => {
             let spec_root = spec_root_for(&root, spec_root)?;
             let format = format.unwrap_or(if json {
@@ -520,6 +529,9 @@ fn run() -> Result<ExitCode> {
                 })?,
                 (None, None) => anyhow::bail!("pass --base <ref> or --since <commit>"),
             };
+            if let Some(path) = &annotations {
+                std::fs::write(path, sj_core::ci::gate_annotations(&report))?;
+            }
             if format == GateFormat::Json {
                 println!("{}", serde_json::to_string_pretty(&report)?);
             } else if format == GateFormat::Markdown {
@@ -740,8 +752,13 @@ fn run() -> Result<ExitCode> {
         Command::Status { change, args, json } => status_cmd(change, &args, json),
         Command::View { args, json } => view_cmd(&args, json),
         Command::Task {
-            command: TaskCommand::Done { change, task, args },
-        } => task_done_cmd(&change, &task, &args),
+            command:
+                TaskCommand::Done {
+                    change,
+                    tasks,
+                    args,
+                },
+        } => task_done_cmd(&change, &tasks, &args),
         Command::Next {
             change,
             args,
@@ -795,12 +812,16 @@ fn run() -> Result<ExitCode> {
             json,
             format,
             registry,
+            annotations,
         } => {
             let report = sj_core::audit::run(&sj_core::audit::Options {
                 root,
                 base: base.clone(),
                 registry,
             })?;
+            if let Some(path) = &annotations {
+                std::fs::write(path, sj_core::ci::audit_annotations(&report))?;
+            }
             match format.unwrap_or(if json {
                 GateFormat::Json
             } else {
@@ -2339,11 +2360,32 @@ fn verify_cmd(
     })
 }
 
-fn task_done_cmd(change: &str, task: &str, args: &SpecArgs) -> Result<ExitCode> {
-    use sj_core::agent_loop::task::{self, Outcome};
+fn task_done_cmd(change: &str, tasks: &[String], args: &SpecArgs) -> Result<ExitCode> {
+    use sj_core::agent_loop::task;
     let config = sj_core::config::load(&args.root)?;
     let (root, spec_root) = spec_paths(args)?;
-    match task::done(&spec_root, &root, change, task, config.mode)? {
+    // Every number is resolved before any box is checked; a refusal doesn't stop the rest.
+    let mut refused = false;
+    let numbers = task::select(&spec_root, change, tasks)?;
+    if numbers.is_empty() {
+        // Only `all` selects nothing: every task is already checked.
+        println!("task: none open");
+    }
+    for number in numbers {
+        refused |=
+            !print_task_outcome(task::done(&spec_root, &root, change, &number, config.mode)?);
+    }
+    Ok(if refused {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+/// Print one task's `sj task done` lines; false when it was refused.
+fn print_task_outcome(outcome: sj_core::agent_loop::task::Outcome) -> bool {
+    use sj_core::agent_loop::task::Outcome;
+    match outcome {
         Outcome::AlreadyDone { text } => println!("task: already done {text}"),
         Outcome::Done {
             text,
@@ -2390,10 +2432,10 @@ fn task_done_cmd(change: &str, task: &str, args: &SpecArgs) -> Result<ExitCode> 
             for l in &not_property {
                 println!("{l}");
             }
-            return Ok(ExitCode::from(1));
+            return false;
         }
     }
-    Ok(ExitCode::SUCCESS)
+    true
 }
 
 fn ids_prefixes_cmd(root: &Path, spec_root: Option<PathBuf>, write: bool) -> Result<ExitCode> {
@@ -2723,6 +2765,22 @@ fn print_compact(r: &sj_core::trace::Report, root: &Path, known: &Known, has_bas
         println!("no-id   {}  ({}:{})", u.name, rel(&u.file, root), u.line);
     }
 }
+
+/// `sj gate --help`: how to exempt a change (GATE-092). Kinds as in `sj_core::gate::KINDS`.
+const EXEMPTIONS_HELP: &str = "\
+Exemptions:
+  A change with no behaviour to test declares an exemption with a reason, either as a
+  commit trailer on any commit in the range:
+    Specjutsu-Exempt: <kind> — <reason>
+  or, in a change folder, as a line in its proposal.md:
+    Exempt: <kind> — <reason>
+
+  Kinds:
+    refactor  pure restructuring; the full suite must still pass at head
+    docs      documentation only
+    config    configuration; also adopts trace baseline entries
+    chore     maintenance, e.g. dependency bumps
+    spike     exploratory work; blocked from merging to main";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 enum GateFormat {

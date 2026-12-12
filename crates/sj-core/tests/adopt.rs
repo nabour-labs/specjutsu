@@ -222,3 +222,62 @@ fn conf_008_separate_packages_without_a_workspace() {
     assert_eq!(runners(pkg(&d.config, "pwa")), [Runner::Vitest]);
     assert_eq!(runner_notes(&d.notes), ["no runner detected: infra"]);
 }
+
+/// A pnpm workspace whose root lists vitest, with packages that rely on it.
+fn root_vitest_workspace(root: &Path) {
+    write(
+        root,
+        "package.json",
+        r#"{ "name": "mono", "private": true, "devDependencies": { "vitest": "^5" } }"#,
+    );
+    write(root, "pnpm-workspace.yaml", "packages:\n  - 'packages/*'\n");
+    write(
+        root,
+        "packages/ui/package.json",
+        r#"{ "name": "ui", "dependencies": { "react": "^19" } }"#,
+    );
+}
+
+/// CONF-044 (specjutsu/changes/fix-vitest-monorepo).
+#[test]
+fn conf_044_workspace_packages_that_get_vitest_from_the_root_are_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    root_vitest_workspace(root);
+    std::fs::remove_dir_all(root.join("packages/ui")).unwrap();
+    write(
+        root,
+        "packages/a/package.json",
+        r#"{ "name": "a", "scripts": { "test": "vitest run" } }"#,
+    );
+    write(root, "packages/b/package.json", r#"{ "name": "b" }"#);
+    write(root, "packages/b/src/b.test.ts", "it('x', () => {})\n");
+    write(
+        root,
+        "packages/c/package.json",
+        r#"{ "name": "c", "scripts": { "test": "jest" } }"#,
+    );
+    let d = detect(root).unwrap();
+    let c = &d.config;
+    assert_eq!(runners(pkg(c, "packages/a")), [Runner::Vitest]);
+    assert_eq!(runners(pkg(c, "packages/b")), [Runner::Vitest]);
+    assert_eq!(runners(pkg(c, "packages/c")), [Runner::Jest]);
+    assert!(runner_notes(&d.notes).is_empty(), "{:?}", d.notes);
+}
+
+/// CONF-045 (specjutsu/changes/fix-vitest-monorepo).
+#[test]
+fn conf_045_a_workspace_package_without_tests_still_has_no_runner() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    root_vitest_workspace(root);
+    write(root, "packages/ui/src/button.ts", "export const b = 1\n");
+    write(
+        root,
+        "packages/ui/node_modules/x/x.test.ts",
+        "it('x', () => {})\n",
+    );
+    let d = detect(root).unwrap();
+    assert!(pkg(&d.config, "packages/ui").suites.is_empty());
+    assert_eq!(runner_notes(&d.notes), ["no runner detected: packages/ui"]);
+}

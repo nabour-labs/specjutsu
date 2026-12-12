@@ -31,9 +31,9 @@ Run a project's tests through `sj` with output small enough for an agent to read
 - **THEN** only the tests of package `sj-core` run
 
 ### Requirement: Output shows failures only
-By default `sj test` SHALL print one summary line, then for each failing test only: its name, the scenario IDs it maps to, and a short excerpt of its failure output. Passing and ignored tests SHALL be counted in the summary but not listed, except for the `slow` lines of RUN-020.
+By default `sj test` SHALL print one summary line, then for each failing test only: its name, the scenario IDs it maps to, and a short excerpt of its failure output. The excerpt SHALL always include the lines that state the failure (panic, assertion or error message with its expected and actual values), even when they fall after the excerpt limit. `sj test --verbose` SHALL print the whole failure output of each failing test instead of an excerpt. Passing and ignored tests SHALL be counted in the summary but not listed, except for the `slow` lines of RUN-020.
 
-#### Scenario: RUN-005 [keep] All passing prints a single line
+#### Scenario: RUN-005 All passing prints a single line
 - **WHEN** every test that ran passes and none is slow
 - **THEN** the output is one summary line with the passed and ignored counts and no per-test lines
 
@@ -46,6 +46,14 @@ By default `sj test` SHALL print one summary line, then for each failing test on
 #### Scenario: RUN-007 Long failure output is truncated
 - **WHEN** a failing test produces more failure output than the excerpt limit
 - **THEN** the excerpt is cut at the limit and marked as truncated
+
+#### Scenario: RUN-022 A failure message past the limit is still shown
+- **WHEN** a failing test prints 25 lines of output and its panic message `assertion failed: left == right` is line 24
+- **THEN** the excerpt includes that panic message line, and the truncation marker counts only the lines left out
+
+#### Scenario: RUN-023 Verbose prints the whole failure output
+- **WHEN** `sj test --verbose` runs a failing test that prints 25 lines of output
+- **THEN** all 25 lines are printed and no truncation marker appears
 
 ### Requirement: Build failures are reported as build failures
 When the tests fail to compile, `sj test` SHALL report a build failure, show the compiler's error lines rather than an empty test summary, and SHALL NOT report the run as zero tests passing.
@@ -136,3 +144,17 @@ runner reports none.
 #### Scenario: RUN-021 JSON output carries each test's time
 - **WHEN** `sj test --json` runs a vitest test reported at 0.250 s and a Cargo test
 - **THEN** the vitest test's entry has `"ms": 250` and the Cargo test's entry has no `ms`
+
+### Requirement: A vitest or jest suite with no test files passes
+`sj test` SHALL run vitest and jest with `--passWithNoTests`, so a package without test files is an empty pass, not a failed suite.
+
+#### Scenario: RUN-024 A vitest package with no test files is an empty pass
+- **WHEN** `sj test` runs a vitest suite with no test files, whose runner exits 0 with `--passWithNoTests` (and 1 without) after writing an empty report
+- **THEN** the invocation includes `--passWithNoTests`, and the run passes and exits 0
+
+### Requirement: A test file that fails to load is red in any run
+When a JS runner reports that a test file failed to load (for example a missing import while the code under test is not written yet), every run, scoped to scenarios or not, SHALL record the traced tests in that file as build failures, so their scenarios show red (compile).
+
+#### Scenario: RUN-025 A missing import records red in an unscoped run
+- **WHEN** `sj test` (no scope) runs a vitest suite whose report has a file-level failure `Cannot find module './nope'` for `src/a.test.ts`, which holds `it("AUTH-001 adds")`
+- **THEN** the ledger records that test with `build-failed` and ID AUTH-001, and `sj status` shows AUTH-001 as red

@@ -222,7 +222,7 @@ fn spec_058_the_capability_is_taken_from_the_folder() {
     let stdout = String::from_utf8(out.stdout).unwrap();
     assert_eq!(
         stdout,
-        "CHECKOUT-001 [keep] Cart adds an item  (packages/checkout/tests/cart.test.ts:2)\n\
+        "CHECKOUT-001 [keep] Adds an item  (packages/checkout/tests/cart.test.ts:2)\n\
          1 test drafted\n"
     );
 }
@@ -480,8 +480,17 @@ fn spec_051_an_existing_change_folder_is_refused() {
 
 #[test]
 fn spec_053_check_reports_the_drafted_markers() {
-    let dir = refunds_project();
+    let dir = project();
     let r = dir.path();
+    put(
+        r,
+        "tests/refunds.rs",
+        "#[test]\nfn refund_under_100_auto_approves() {\n    let shop = Shop::new();\n    \
+         assert!(shop.refund(50).approved);\n}\n\n\
+         #[test]\nfn refund_over_limit_needs_review() {\n    let shop = Shop::new();\n    \
+         assert!(!shop.refund(150).approved);\n}\n",
+    );
+    commit_all(r);
     let out = write_refunds(r);
     assert!(out.status.success(), "{out:?}");
 
@@ -492,12 +501,9 @@ fn spec_053_check_reports_the_drafted_markers() {
         .lines()
         .filter(|l| l.starts_with("clarify"))
         .collect();
-    assert_eq!(clarify.len(), 4, "{stdout}");
-    for line in [3, 7] {
-        let naming = format!("tests/refunds.rs:{line}");
-        let n = clarify.iter().filter(|l| l.contains(&naming)).count();
-        assert_eq!(n, 2, "expected two clarify lines naming {naming}: {stdout}");
-    }
+    assert_eq!(clarify.len(), 2, "{stdout}");
+    assert!(clarify[0].contains("tests/refunds.rs:3"), "{stdout}");
+    assert!(clarify[1].contains("tests/refunds.rs:10"), "{stdout}");
 }
 
 /// The text of a proposal's `### <title>` section, up to the next heading.
@@ -807,7 +813,7 @@ fn spec_054_comments_between_attributes_inline_modules_and_ts_tests() {
     let stdout = String::from_utf8(out.stdout).unwrap();
     assert!(
         stdout.starts_with(
-            "REFUNDS-001 [keep] Refunds auto-approves  (tests/approvals.test.ts:4)\n\
+            "REFUNDS-001 [keep] Auto-approves  (tests/approvals.test.ts:4)\n\
          REFUNDS-002 [keep] Split doc  (tests/refunds.rs:5)\n\
          REFUNDS-003 [keep] Inline refund  (tests/refunds.rs:12)\n\
          REFUNDS-004 [keep] Note  (tests/test_refunds.py:5)\n"
@@ -865,13 +871,14 @@ const REFUNDS_TESTS: &str =
     "#[test]\nfn refund_under_100_auto_approves() { assert!(demo::auto_approves(50)); }\n\
      \n#[test]\nfn refund_over_limit_needs_review() { assert!(!demo::auto_approves(150)); }\n";
 
-/// Replace each `[NEEDS CLARIFICATION: ...]` step with concrete WHEN/THEN text.
+/// Replace each drafted WHEN and THEN with concrete text, and drop the review marker line.
 fn fill_in(spec: &str) -> String {
     spec.lines()
+        .filter(|l| !l.starts_with("- [NEEDS CLARIFICATION:"))
         .map(|l| {
-            if l.starts_with("- **WHEN** [NEEDS CLARIFICATION:") {
+            if l.starts_with("- **WHEN** ") {
                 "- **WHEN** a refund is requested".to_string()
-            } else if l.starts_with("- **THEN** [NEEDS CLARIFICATION:") {
+            } else if l.starts_with("- **THEN** ") {
                 "- **THEN** it is approved or sent for review by amount".to_string()
             } else {
                 l.to_string()
@@ -952,10 +959,14 @@ fn spec_067_markers_point_at_the_test_after_the_comments_shift_it() {
         let start = spec
             .find(&format!("#### Scenario: {id} "))
             .unwrap_or_else(|| panic!("no {id}: {spec}"));
-        let block: Vec<&str> = spec[start..].lines().take(3).collect();
+        let block: Vec<&str> = spec[start..].lines().take(4).collect();
         let at = format!("see tests/refunds.rs:{line}]");
         assert!(block[1].contains(&at), "{id} WHEN should name {at}: {spec}");
         assert!(block[2].contains(&at), "{id} THEN should name {at}: {spec}");
+        assert!(
+            block[3].contains(&at),
+            "{id} review marker should name {at}: {spec}"
+        );
     }
     let stdout = String::from_utf8(out.stdout).unwrap();
     assert!(
@@ -1207,5 +1218,377 @@ fn spec_084_an_inferred_capability_cannot_take_a_reused_prefix() {
     assert_eq!(
         git(r, &["status", "--porcelain", "--untracked-files=all"]),
         ""
+    );
+}
+
+#[test]
+fn spec_086_group_titles_stay_only_to_tell_tests_apart() {
+    let dir = project();
+    let r = dir.path();
+    put(
+        r,
+        "tests/cart.test.ts",
+        "describe('Cart', () => {\n  it('adds an item', () => {})\n})\n\
+         describe('Wishlist', () => {\n  it('adds an item', () => {})\n})\n\
+         describe('Cart', () => {\n  it('empties', () => {})\n})\n\
+         describe('Identity verification (SPEC 4.11)', () => {\n  it('T08: rejects expired', () => {})\n})\n\
+         describe('Compare', () => {\n  it('5 > 3 holds', () => {})\n})\n",
+    );
+
+    let out = sj(r, &["tests/cart.test.ts", "--capability", "cart"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(
+        stdout,
+        "CART-001 [keep] Cart adds an item  (tests/cart.test.ts:2)\n\
+         CART-002 [keep] Wishlist adds an item  (tests/cart.test.ts:5)\n\
+         CART-003 [keep] Empties  (tests/cart.test.ts:8)\n\
+         CART-004 [keep] T08: rejects expired  (tests/cart.test.ts:11)\n\
+         CART-005 [keep] 5 > 3 holds  (tests/cart.test.ts:14)\n\
+         5 tests drafted\n"
+    );
+}
+
+/// The steps under scenario `id` in a written change's delta: the lines after its heading up
+/// to the next blank line.
+fn steps(r: &Path, cap: &str, id: &str) -> Vec<String> {
+    let spec = std::fs::read_to_string(
+        r.join(format!("specjutsu/changes/infer-{cap}/specs/{cap}/spec.md")),
+    )
+    .unwrap();
+    let start = spec
+        .find(&format!("#### Scenario: {id} "))
+        .unwrap_or_else(|| panic!("no {id}: {spec}"));
+    spec[start..]
+        .lines()
+        .skip(1)
+        .take_while(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn spec_088_a_rust_tests_statements_and_assertions_become_when_and_then() {
+    let dir = project();
+    let r = dir.path();
+    put(
+        r,
+        "tests/refunds.rs",
+        "#[test]\nfn refund_under_100_auto_approves() {\n    let shop = Shop::new();\n    \
+         let r = shop.refund(50);\n    assert_eq!(r.status, Status::Approved);\n    \
+         assert!(r.notified);\n}\n\n\
+         #[test]\nfn mixed_checks() {\n    let open = '(';\n    let done = open == '{';\n    \
+         assert!(!done && ready());\n    assert!(!done);\n}\n\n\
+         #[test]\nfn struct_literal() {\n    let shop = Shop {\n        name: \"x\".into(),\n        \
+         limit: 5,\n    };\n    assert!(shop.open());\n}\n\n\
+         #[test]\nfn noted() {\n    let x = 1; // note\n    assert_eq!(x, 1);\n}\n",
+    );
+    commit_all(r);
+    let out = write_refunds(r);
+    assert!(out.status.success(), "{out:?}");
+
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-001"),
+        [
+            "- **WHEN** the test runs `let shop = Shop::new()`, then `let r = shop.refund(50)`",
+            "- **THEN** `r.status` equals `Status::Approved`, and `r.notified` is true",
+            "- [NEEDS CLARIFICATION: confirm the drafted steps — see tests/refunds.rs:3]",
+        ]
+    );
+    // A char literal is not a bracket, and only a single negated operand reads as false.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-002")[..2],
+        [
+            "- **WHEN** the test runs `let open = '('`, then `let done = open == '{'`",
+            "- **THEN** `!done && ready()` is true, and `done` is false",
+        ]
+    );
+    // A struct literal is one statement, not a block.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-003")[0],
+        "- **WHEN** the test runs `let shop = Shop { name: \"x\".into(), limit: 5 }`"
+    );
+    // A trailing comment is not a statement.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-004")[0],
+        "- **WHEN** the test runs `let x = 1`"
+    );
+}
+
+#[test]
+fn spec_089_js_expect_chains_become_then_sentences() {
+    let dir = project();
+    let r = dir.path();
+    put(
+        r,
+        "tests/cart.test.ts",
+        "it('totals the cart', () => {\n  const cart = makeCart([10, 32]);\n  \
+         expect(total(cart)).toBe(42);\n  expect(cart.items).not.toContain('x');\n  \
+         expect(cart.items).toHaveLength(2);\n});\n\
+         it('starts with items', () => {\n  const cart = {\n    items: [1, 2],\n  };\n  \
+         expect(cart.items).toHaveLength(2);\n});\n",
+    );
+    commit_all(r);
+    let out = sj(
+        r,
+        &["tests/cart.test.ts", "--capability", "cart", "--write"],
+    )
+    .output()
+    .unwrap();
+    assert!(out.status.success(), "{out:?}");
+
+    let steps = steps(r, "cart", "CART-001");
+    assert_eq!(
+        steps[1],
+        "- **THEN** `total(cart)` is `42`, `cart.items` does not contain `'x'`, \
+         and `cart.items` has length `2`",
+        "{steps:?}"
+    );
+    // An object literal is one statement, not a block.
+    assert_eq!(
+        self::steps(r, "cart", "CART-002")[0],
+        "- **WHEN** the test runs `const cart = { items: [1, 2] }`"
+    );
+}
+
+#[test]
+fn spec_090_pytest_asserts_and_raises_become_then_sentences() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = dir.path();
+    put(
+        r,
+        "specjutsu.toml",
+        &format!(
+            "{CONFIG}\n[[package.suite]]\nrunner = \"pytest\"\ntests = [\"tests/**/test_*.py\"]\n"
+        ),
+    );
+    put(
+        r,
+        "tests/test_refunds.py",
+        "import pytest\n\n\ndef test_partial_refund():\n    order = make_order(100)\n    \
+         result = refund(order, 30)\n    assert result == 70\n    assert not order.closed\n    \
+         with pytest.raises(ValueError):\n        refund(order, 200)\n\n\n\
+         def test_doc():\n    \"\"\"Refunds are partial.\"\"\"\n    order = make_order(1)\n    \
+         assert not order.closed and order.paid\n\n\n\
+         def test_long_doc():\n    \"\"\"Refunds are\n    partial.\"\"\"\n    order = make_order(1)\n    \
+         assert order.paid\n\n\n\
+         def test_euro():\n    \"€\" in price\n    assert ok\n\n\n\
+         def test_join():\n    \"-\".join(parts)\n    assert ok\n\n\n\
+         def test_noqa():  # noqa: D103\n    order = make_order(1)\n    assert order.paid\n\n\n\
+         def test_raises_as():\n    order = make_order(1)\n    \
+         with pytest.raises(ValueError) as e:\n        refund(order, 5)\n\n\n\
+         def test_note():\n    x = 1  # note\n    assert x == 1\n",
+    );
+    commit_all(r);
+    let out = sj(
+        r,
+        &[
+            "tests/test_refunds.py",
+            "--capability",
+            "refunds",
+            "--write",
+        ],
+    )
+    .output()
+    .unwrap();
+    assert!(out.status.success(), "{out:?}");
+
+    let partial = steps(r, "refunds", "REFUNDS-001");
+    assert_eq!(
+        partial[..2],
+        [
+            "- **WHEN** the test runs `order = make_order(100)`, then `result = refund(order, 30)`",
+            "- **THEN** `result` equals `70`, `order.closed` is false, and it raises `ValueError`",
+        ],
+        "{partial:?}"
+    );
+    // A docstring is not a statement, and `not` over more than one operand is not false.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-002")[..2],
+        [
+            "- **WHEN** the test runs `order = make_order(1)`",
+            "- **THEN** `not order.closed and order.paid` is true",
+        ]
+    );
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-003")[..2],
+        [
+            "- **WHEN** the test runs `order = make_order(1)`",
+            "- **THEN** `order.paid` is true",
+        ]
+    );
+    // A first statement that only starts with a string literal is not a docstring.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-004")[..2],
+        [
+            "- **WHEN** the test runs `\"€\" in price`",
+            "- **THEN** `ok` is true",
+        ]
+    );
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-005")[..2],
+        [
+            "- **WHEN** the test runs `\"-\".join(parts)`",
+            "- **THEN** `ok` is true",
+        ]
+    );
+    // A comment after the declaration does not hide its opening line.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-006")[..2],
+        [
+            "- **WHEN** the test runs `order = make_order(1)`",
+            "- **THEN** `order.paid` is true",
+        ]
+    );
+    // `as <name>` after `pytest.raises(...)` still reads as raising.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-007")[1],
+        "- **THEN** it raises `ValueError`"
+    );
+    // A trailing comment is not part of the statement.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-008")[0],
+        "- **WHEN** the test runs `x = 1`"
+    );
+}
+
+#[test]
+fn spec_091_a_step_with_nothing_to_draft_from_keeps_its_marker() {
+    let dir = project();
+    let r = dir.path();
+    put(
+        r,
+        "tests/refunds.rs",
+        "#[test]\nfn keeps_invariants() {\n    check_invariants();\n}\n\n\
+         #[test]\nfn is_ready() {\n    assert!(ready());\n}\n",
+    );
+    commit_all(r);
+    let out = write_refunds(r);
+    assert!(out.status.success(), "{out:?}");
+
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-001")[..2],
+        [
+            "- **WHEN** the test runs `check_invariants()`",
+            "- **THEN** [NEEDS CLARIFICATION: what the test checks — see tests/refunds.rs:3]",
+        ]
+    );
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-002")[..2],
+        [
+            "- **WHEN** [NEEDS CLARIFICATION: what the test sets up — see tests/refunds.rs:9]",
+            "- **THEN** `ready()` is true",
+        ]
+    );
+    let out = sj_spec(r, &["check", "infer-refunds"]).output().unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let clarify: Vec<&str> = stdout
+        .lines()
+        .filter(|l| l.starts_with("clarify"))
+        .collect();
+    assert_eq!(clarify.len(), 4, "{stdout}");
+    for line in [3, 9] {
+        let naming = format!("tests/refunds.rs:{line}");
+        let n = clarify.iter().filter(|l| l.contains(&naming)).count();
+        assert_eq!(n, 2, "expected two clarify lines naming {naming}: {stdout}");
+    }
+}
+
+#[test]
+fn spec_092_the_drafted_proposal_has_no_open_marker() {
+    let dir = refunds_project();
+    let r = dir.path();
+    let out = write_refunds(r);
+    assert!(out.status.success(), "{out:?}");
+
+    let proposal =
+        std::fs::read_to_string(r.join("specjutsu/changes/infer-refunds/proposal.md")).unwrap();
+    assert!(!proposal.contains("NEEDS CLARIFICATION"), "{proposal}");
+    let out = sj_spec(r, &["check", "infer-refunds"]).output().unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        !stdout
+            .lines()
+            .any(|l| l.starts_with("clarify") && l.contains("proposal.md")),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn spec_093_long_assertion_lists_are_cut_after_three() {
+    let dir = project();
+    let r = dir.path();
+    put(
+        r,
+        "tests/refunds.rs",
+        "#[test]\nfn counts_up() {\n    let v = vec![0, 1, 2, 3, 4];\n    \
+         assert_eq!(v[0], 0);\n    assert_eq!(v[1], 1);\n    assert_eq!(v[2], 2);\n    \
+         assert_eq!(v[3], 3);\n    assert_eq!(v[4], 4);\n}\n",
+    );
+    commit_all(r);
+    let out = write_refunds(r);
+    assert!(out.status.success(), "{out:?}");
+
+    let steps = steps(r, "refunds", "REFUNDS-001");
+    assert_eq!(
+        steps[1],
+        "- **THEN** `v[0]` equals `0`, `v[1]` equals `1`, `v[2]` equals `2`, and 2 more checks",
+        "{steps:?}"
+    );
+}
+
+#[test]
+fn spec_094_a_one_line_test_is_drafted_from_its_own_line() {
+    let dir = project();
+    let r = dir.path();
+    put(
+        r,
+        "tests/math.test.ts",
+        "it('adds', () => expect(add(1, 2)).toBe(3));\n\
+         it('subtracts', () => { const r = sub(3, 1); expect(r).toBe(2); });\n",
+    );
+    put(
+        r,
+        "tests/ready.rs",
+        "#[test]\nfn ready_now() { assert!(ready()); }\n",
+    );
+    commit_all(r);
+    let out = sj(
+        r,
+        &[
+            "tests/math.test.ts",
+            "tests/ready.rs",
+            "--capability",
+            "math",
+            "--write",
+        ],
+    )
+    .output()
+    .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let spec =
+        std::fs::read_to_string(r.join("specjutsu/changes/infer-math/specs/math/spec.md")).unwrap();
+    let named = |heading: &str| -> Vec<&str> {
+        let start = spec
+            .find(&format!(" [keep] {heading}\n"))
+            .unwrap_or_else(|| panic!("no {heading}: {spec}"));
+        spec[start..].lines().skip(1).take(2).collect()
+    };
+
+    assert_eq!(named("Adds")[1], "- **THEN** `add(1, 2)` is `3`", "{spec}");
+    assert_eq!(
+        named("Subtracts"),
+        [
+            "- **WHEN** the test runs `const r = sub(3, 1)`",
+            "- **THEN** `r` is `2`"
+        ],
+        "{spec}"
+    );
+    assert_eq!(
+        named("Ready now")[1],
+        "- **THEN** `ready()` is true",
+        "{spec}"
     );
 }

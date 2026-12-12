@@ -79,7 +79,8 @@ pub fn path(root: &Path) -> PathBuf {
 }
 
 /// Records for a finished run. A build failure is recorded only against the tests a scenario
-/// scope selected; a package or workspace build failure is not evidence for any one scenario.
+/// scope selected, or the traced tests in a file that failed to load; a package or workspace
+/// build failure is not evidence for any one scenario.
 /// When only some suites failed to build, their selected tests are recorded alongside the rest.
 pub fn records_for(run: &TestRun, run_id: &str, ts: u64, tree: &str) -> Vec<Record> {
     let make =

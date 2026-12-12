@@ -221,7 +221,7 @@ sj status           # each open change: tasks, scenario evidence, the next task
 sj view             # one-screen dashboard: capabilities, open changes, evidence totals
 sj next             # the next task: its scenarios, changed files, test commands
 sj watch            # live feed of the agent's work, with out-of-scope and stuck warnings, for steering while it runs
-sj task done add-oauth-login 2.1  # check the box (strict mode needs red-before-green)
+sj task done add-oauth-login 2.1  # check the box (strict mode needs red-before-green); also 1.1-1.7, 1.1 2.3, all
 sj verify           # before a PR: what the gate checks, without red-on-base
 sj init --agents claude  # install the Claude Code adapter: CLAUDE.md block, skills, hooks
 sj init --agents auto    # install for every agent the repo already has files for
@@ -341,7 +341,10 @@ there. It does this for every suite in `specjutsu.toml`: Cargo `tests/` files, a
 for other runners every changed file matching the suite's `tests` or `support`
 globs, so a co-located `auth.test.ts` runs against the base `auth.ts`. A test that passes on the old code didn't drive the change. Refactors and
 chores declare an exemption with a reason (`Exempt: refactor — <why>` in the
-change's `proposal.md`). An exempted change that edits source still has to pass
+change's `proposal.md`, or a commit trailer `Specjutsu-Exempt: refactor — <why>` for
+changes without a change folder). The kinds are `refactor`, `docs`, `config`, `chore`
+and `spike`; `sj gate --help` lists them, and an unknown kind fails as
+``unknown exemption `<kind>` (kinds: …)``. An exempted change that edits source still has to pass
 the full test suite.
 
 The gate fails closed. Any changed file counts as source, so it needs a scenario
@@ -354,6 +357,16 @@ or edited scenario without an ID fails as `unidentified`. Existing scenarios
 without IDs are counted in one warning. With no test suite configured (no
 `specjutsu.toml` suites and no root `Cargo.toml`), the gate exits 2 and suggests
 `sj adopt` instead of passing changes it can't test.
+
+A source change with no scenario and no exemption fails as `unspecified change`,
+followed by its fix:
+
+```text
+fail    unspecified change: src/lib.rs
+        fix: add or change a scenario for these files, or exempt the change with the commit trailer `Specjutsu-Exempt: <kind> — <why>` (or `Exempt: <kind> — <why>` in its proposal.md); kinds: refactor, docs, config, chore, spike
+```
+
+`sj verify` prints the same fix, and the PR comment shows it under **Other problems**.
 
 A base checkout has no installed dependencies, so a suite that needs them declares
 `setup`. The gate runs it once in the base package directory before that suite's
@@ -555,8 +568,16 @@ The comment needs `pull-requests: write`. On pull requests from forks the defaul
 token is read-only, so the action warns and leaves the result in the job summary.
 An environment error (gate exit 2) always fails the step.
 
+The step log shows the same result as the comment, followed by one `::error` line per
+failure with its fix, so the Actions log and the run's annotations name the cause
+rather than only `exit code 1`.
+
 The same output works in any CI: `sj gate --format markdown` prints the comment
-body (at most 60,000 bytes, failures first), and `sj gate --json` the data.
+body (at most 60,000 bytes, failures first, each problem with its fix), and
+`sj gate --json` the data. `--annotations <file>` (on `sj gate` and `sj audit`) also
+writes one GitHub workflow command `::error title=specjutsu gate::<failure>` per
+failure to the file, with its fix on a second line, and leaves it empty when the
+check passes.
 
 ### Spec coverage badge
 
@@ -620,13 +641,14 @@ Specjutsu-Allow: removed-test tests/test_export.py › test_legacy_export — le
 
 A trailer that still says `<reason>`, or has no reason, fails as `allow without reason`.
 In `--json`, each finding carries `hint` and, where a trailer applies, `allow`; the
-gate's JSON has the same pair under `fixes`, keyed by the failure line.
+gate's JSON has the same pair under `fixes`, keyed by the failure line (where
+`unspecified change` also carries its fix).
 
 `--registry` is the only part that uses the network. Without it the audit makes
 no requests, and an unreachable registry only warns. `sj gate` runs the test
 checks (not the registry ones) on every change and fails on their failures. The
-output and exit codes match the gate's (`--json`, `--format markdown`; 0 pass,
-1 fail, 2 error).
+output and exit codes match the gate's (`--json`, `--format markdown`,
+`--annotations <file>`; 0 pass, 1 fail, 2 error).
 
 ## Spec drift
 
@@ -715,8 +737,11 @@ packages and test suites the project has. Without one, every command uses
 Nobody should write it by hand. `sj init` writes it for a new project. `sj adopt`
 reads an existing one's manifests (Cargo, pnpm, npm and yarn workspaces,
 `pyproject.toml`) and config files, and never runs a tool. It detects `cargo`,
-`vitest`, `jest`, `pytest` and `playwright`. For a pnpm monorepo with a uv
-service, `sj adopt --dry-run` prints:
+`vitest`, `jest`, `pytest` and `playwright`. A JS package gets a vitest or jest
+suite when its own dependencies list the runner, it has a `vitest.config.*` or
+`jest.config.*`, its `test` script names the runner (`"test": "vitest run"`), or the
+workspace root's dependencies list the runner and the package holds a test file. For a
+pnpm monorepo with a uv service, `sj adopt --dry-run` prints:
 
 ```toml
 schema = 1
@@ -1173,7 +1198,13 @@ When there is nothing to draft it exits 2 with `no untraced tests under <paths>`
 - **Headings** come from the test name: a leading `test` word is dropped and `_` and
   `-` become spaces (`test_partial_refund` → `Partial refund`). A pytest class keeps
   each class name minus a leading `Test` word (`TestRefunds::test_partial_refund` →
-  `Refunds partial refund`). JS and TS titles are kept as written.
+  `Refunds partial refund`). A JS or TS test is named by its own title, without
+  its `describe` titles (`Identity verification > T08: rejects expired` →
+  `T08: rejects expired`), unless another test in the same file would then get the
+  same heading; those keep every title (`Cart adds an item`, `Wishlist adds an item`).
+  `it.each`/`test.each` placeholders become words: `%s`, `%d` and the other printf
+  forms become `value`, `%#` becomes `case`, `%%` becomes `%` and `$name` or `$a.b`
+  becomes `name` or `a b` (`NormalizeCode %s → %s` → `NormalizeCode value → value`).
 - **The capability** is `--capability`, or else the nearest folder above the test
   file that isn't `tests`, `test`, `__tests__`, `spec`, `unit`, `integration`, `e2e`
   or `src` (any case), in kebab-case: `packages/CartItems/Tests/unit/cart.test.ts`
@@ -1194,8 +1225,8 @@ When there is nothing to draft it exits 2 with `no untraced tests under <paths>`
 
 `--write` creates `<spec_root>/changes/infer-<capability>/` (or `--change <name>`)
 with `proposal.md`, `tasks.md` and `specs/<capability>/spec.md`: one requirement
-per test file and one `[keep]` scenario per test, whose WHEN and THEN are
-`[NEEDS CLARIFICATION: … — see <file>:<line>]` markers. It also inserts
+per test file and one `[keep]` scenario per test, with a WHEN and THEN drafted from
+the test's source and a review marker under them (see below). It also inserts
 `// spec: <ID>` (Rust, JS, TS) or `# spec: <ID>` (Python) above each test's first
 attribute, decorator or declaration line, and changes no other byte. Each comment
 moves the tests below it down a line, so the markers and the lines `--write` prints
@@ -1211,14 +1242,39 @@ REFUNDS-001 [keep] Refund under 100 auto approves  (tests/refunds.rs:5)
 REFUNDS-002 [keep] Refund over limit needs review  (tests/refunds.rs:12)
 2 tests drafted, 1 linked left out
 created specjutsu/changes/infer-refunds
-$ sj spec check infer-refunds    # a clarify line per marker until each is replaced
+$ sj spec check infer-refunds    # a clarify line per marker until each is removed
 $ sj gate --base origin/main     # REFUNDS-001 and REFUNDS-002 pass as green:keep
+$ sj task done infer-refunds all # close every task in one call
 ```
 
-Replace each marker with the WHEN and THEN the test proves, reading the test at the
-line the marker names (the `sj-propose` skill does this). The tests only gained a
-comment, so they pass on base and at head, and the change passes the gate as
-`green:keep`.
+Each scenario is drafted from the test body, without a parser; a one-line test
+(`it('adds', () => expect(add(1, 2)).toBe(3))`) is read from its own line. The WHEN
+is the last two statements before the first assertion; the THEN is the assertions as
+sentences, the first three of them and then `and <n> more checks`:
+
+```
+#### Scenario: REFUNDS-001 [keep] Refund under 100 auto approves
+- **WHEN** the test runs `let shop = Shop::new()`, then `let r = shop.refund(50)`
+- **THEN** `r.status` equals `Status::Approved`, and `r.notified` is true
+- [NEEDS CLARIFICATION: confirm the drafted steps — see tests/refunds.rs:5]
+```
+
+`assert_eq!`, `self.assertEqual` and `assert a == b` read as `equals`, `assert_ne!`
+and `!=` as `does not equal`, `assert!(x)` and `assert x` as `is true` (`is false`
+when negated), `expect(a).toBe(b)` as `` `a` is `b` `` (the matcher's words, so
+`.not.toContain` reads `does not contain` and `toHaveLength` `has length`), and
+`with pytest.raises(E)` as `` it raises `E` ``; any other assertion is quoted as it
+is. A test with no statement before its first assertion, or no assertion it
+recognises, keeps `[NEEDS CLARIFICATION: what the test sets up | checks — see
+<file>:<line>]` for that step. Rust, JS/TS and Python tests are drafted; tests in
+other languages keep both step markers. The generated `proposal.md` holds no marker text, so
+a search for open markers finds only the scenarios.
+
+Read each draft against the test at the line the marker names, reword it in the
+domain's terms and remove the marker (the `sj-propose` skill does this);
+`sj spec check` reports a `clarify` line per marker until then. The tests only
+gained a comment, so they pass on base and at head, and the change passes the gate
+as `green:keep`.
 
 ### Project context and rules
 
@@ -1236,8 +1292,13 @@ written, and listed after `principles.md`'s, each under its file name.
 none) and prints one summary line when everything passes and nothing is slow. When something fails, it lists each failing test with its scenario IDs
 and the first 20 lines of its output. Cargo suites run with `--no-fail-fast`, so a failing
 test binary doesn't hide failures in later ones. A compile error is reported as
-`build failed` with the compiler's error lines, never as an empty run. Exit
-codes match the gate: 0 pass, 1 fail, 2 error. Pass `--json` for tools.
+`build failed` with the compiler's error lines, never as an empty run. A vitest or
+Jest test file that fails to load, for example because it imports a module you haven't
+written yet, is listed under `build failed` and records its scenarios as red
+(`red:compile`) in any run, scoped or not, so no stub is needed for the red run. vitest
+and Jest run with `--passWithNoTests`, so a package with no test files yet is an empty
+pass rather than a failed suite. Exit codes match the gate: 0 pass, 1 fail, 2 error.
+Pass `--json` for tools.
 
 After the summary, `sj test` prints one `slow` line for each test that took at least
 `slow_after` seconds, slowest first, with the time to one decimal place and the scenario
@@ -1336,8 +1397,13 @@ takes `--json`, except `sj task done`.
   files); `--json` has it as `task_files`.
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
   file.
-- **`sj task done <change> <task>`** checks that task's box and changes no
-  other byte. In `strict` mode it refuses, exiting 1, unless every scenario the
+- **`sj task done <change> <task>...`** checks each named task's box and changes
+  no other byte. It takes several numbers (`1.1 2.3`), ranges in file order
+  (`1.1-1.7`) and `all` (every open task), and checks each one in file order as if
+  it were given alone, printing its lines. A refused task leaves its box open
+  without stopping the rest, and the command then exits 1; a number or range end
+  that names no task, or a range with no start or end or that runs backwards, exits
+  2 before any box is checked; `all` with nothing open prints `task: none open`. In `strict` mode it refuses a task, exiting 1, unless every scenario the
   task names is proven: `unproven AUTH-005 (no red run recorded)`, with a `fix:`
   line under it as `sj verify` prints it. It also
   refuses a FOR ALL scenario whose tests are all example tests, even after

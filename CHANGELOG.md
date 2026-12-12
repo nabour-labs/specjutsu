@@ -7,6 +7,20 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- A failed gate explains itself where people look. The action prints the result and one
+  `::error` line per failure (with its fix) to the step log, not only `exit code 1`;
+  `sj gate` and `sj audit` write those lines with `--annotations <file>`.
+- `unspecified change` is followed by a `fix:` line naming the
+  `Specjutsu-Exempt: <kind> — <why>` trailer and the valid kinds, in `sj gate`, `sj verify`
+  and the PR comment, which now shows each problem's fix under **Other problems**.
+- `sj gate --help` lists the exemption syntax and kinds, and an unknown kind fails as
+  ``unknown exemption `<kind>` (kinds: refactor, docs, config, chore, spike)``.
+- `sj task done` takes several task numbers (`1.1 2.3`), ranges in file order (`1.1-1.7`)
+  and `all`, checking each through the same gate; a refused task doesn't stop the rest.
+- `sj spec infer --write` drafts each scenario's WHEN from the test's statements and its
+  THEN from its assertions (`assert_eq!`, `expect(x).toBe(y)`, `assert x == y`,
+  `pytest.raises`, …), with one `[NEEDS CLARIFICATION: confirm the drafted steps …]` line
+  per scenario instead of two empty markers.
 - `sj test --verbose` prints each failing test's whole output instead of an excerpt.
 - The pre-edit hook warns `no active task gates this edit; run `sj next` to see the task`
   when an implementation file is edited with no active task. It still allows the edit.
@@ -16,6 +30,15 @@ All notable changes are recorded here. The format follows
   work tree; `sj status` and `sj next` print one `notice:` line. Notices never fail anything.
 
 ### Fixed
+- `sj adopt` gives a JS package a vitest or jest suite when its `test` script names the
+  runner, or when the workspace root's dependencies list it and the package holds a test
+  file. It used to look only at the package's own dependencies and config file, so most
+  packages of a monorepo that installs vitest at the root got `no runner detected`.
+- `sj test` runs vitest and Jest with `--passWithNoTests`, so a package with no test files
+  no longer fails the run with `No test files found`.
+- A vitest or Jest test file that fails to load (a missing import, normal before the code
+  exists) records its scenarios as red (`red:compile`) in an unscoped `sj test` or
+  `sj test <package>` too; before, only `sj test <ID>` did and they stayed `untested`.
 - In a pnpm, npm, yarn, bun or uv workspace, the gate's base run does a lockfile install
   `setup` once at the workspace root instead of once per member suite.
 - `sj verify` with no default branch (before a new repository's first push) checks against
@@ -26,6 +49,10 @@ All notable changes are recorded here. The format follows
   asserts only with `prop_assert!`, `prop_assert_eq!` or `prop_assert_ne!`.
 
 ### Changed
+- `sj spec infer` names a JS/TS test by its own title, keeping its `describe` titles only
+  when two tests in a file would otherwise share a heading, and turns `it.each`
+  placeholders (`%s`, `%#`, `$name`) into words. The drafted `proposal.md` no longer
+  contains marker text.
 - `sj hook claude pre-edit` now prints each warning (`advisory` mode, and no active task) as
   `hookSpecificOutput.additionalContext` JSON on stdout, capped at 10,000 characters, so Claude
   Code passes it to the model. It was plain stdout, which Claude Code does not document as
