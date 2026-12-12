@@ -135,9 +135,13 @@ fn resolve(path: &Path) -> PathBuf {
 /// The nearest folder at or above `path`'s folder with a `.git` entry: a folder for a main
 /// checkout, a file for a linked worktree.
 fn work_tree_of(path: &Path) -> Option<PathBuf> {
-    path.ancestors()
-        .skip(1)
-        .find(|dir| dir.join(".git").exists())
+    work_tree_at(path.parent()?)
+}
+
+/// The nearest folder at or above `dir` with a `.git` entry.
+fn work_tree_at(dir: &Path) -> Option<PathBuf> {
+    dir.ancestors()
+        .find(|d| d.join(".git").exists())
         .map(Path::to_path_buf)
 }
 
@@ -190,30 +194,30 @@ pub enum Unchecked {
 }
 
 /// What the edit trace of `root`'s work tree misses of `changed_files`, when an agent's
-/// pre-edit hook is installed: `None` with no hook installed or nothing missed.
+/// pre-edit hook is installed: `None` with no hook installed, nothing missed, or an
+/// unreadable trace. A deleted file is never missed, as no hook sees a deletion (LOOP-078).
 pub fn unchecked_edits(
     root: &Path,
     changed_files: &[String],
     classifier: &Classifier,
 ) -> Option<Unchecked> {
-    if !sj_adapters::enforcement::levels(root)
+    let mut changed: Vec<String> = changed_files
         .iter()
-        .any(|(_, level)| *level == "hook")
+        .filter(|f| classifier.is_impl(f) && root.join(f).exists())
+        .cloned()
+        .collect();
+    if changed.is_empty()
+        || !sj_adapters::enforcement::levels(root)
+            .iter()
+            .any(|(_, level)| *level == "hook")
     {
         return None;
     }
-    let mut changed: Vec<String> = changed_files
-        .iter()
-        .filter(|f| classifier.is_impl(f))
-        .cloned()
-        .collect();
-    if changed.is_empty() {
-        return None;
-    }
-    // The nearest work tree at or above `root`.
-    let tree = work_tree_of(&root.join(".git"))?;
-    let Ok(trace) = std::fs::read_to_string(git_dir_of(&tree)?.join(EDITS_FILE)) else {
-        return Some(Unchecked::NeverRun);
+    let tree = work_tree_at(root)?;
+    let trace = match std::fs::read_to_string(git_dir_of(&tree)?.join(EDITS_FILE)) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Unchecked::NeverRun),
+        Err(_) => return None,
     };
     let seen: BTreeSet<&str> = trace.lines().collect();
     changed.retain(|f| !seen.contains(f.as_str()));

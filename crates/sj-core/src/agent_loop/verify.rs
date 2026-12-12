@@ -49,8 +49,8 @@ pub struct VerifyReport {
     /// `slow_after` seconds; warned about, never a problem (LOOP-064, LOOP-066).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub slow: Vec<Slow>,
-    /// Changed source files the installed edit hook never checked; noticed, never a problem
-    /// (LOOP-073, LOOP-074).
+    /// Notices about changed source files the installed edit hook never checked, one per
+    /// finding; never a problem (LOOP-073, LOOP-074).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub notices: Vec<String>,
     /// `[test] slow_after`, in seconds.
