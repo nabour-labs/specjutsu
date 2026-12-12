@@ -760,16 +760,23 @@ fn lang_of(suite: Option<Runner>, file: &Path) -> Option<Lang> {
 
 /// The statements in a test's body (SPEC-088): the lines after its opening line (the first
 /// line from its declaration on that ends in `{`, or `:` in Python) up to its closing line,
-/// with a statement's continuation lines joined until its brackets balance. Blank lines,
-/// comments and lone braces are skipped, and a trailing `;` is dropped.
+/// with a statement's continuation lines joined until its brackets balance, and split at
+/// top-level `;`. Blank lines, comments, lone braces and a Python docstring are skipped, and
+/// a trailing `;` is dropped. A test with no such opening line has its body on its
+/// declaration line (SPEC-094).
 fn body_statements(content: &str, line: usize, end_line: usize, lang: Lang) -> Vec<String> {
     let lines: Vec<&str> = content.lines().collect();
+    let first = line.saturating_sub(1);
     let last = end_line.min(lines.len());
-    let opener = if lang == Lang::Python { ':' } else { '{' };
-    let Some(open) =
-        (line.saturating_sub(1)..last).find(|&i| lines[i].trim_end().ends_with(opener))
-    else {
+    if first >= last {
         return Vec::new();
+    }
+    let opener = if lang == Lang::Python { ':' } else { '{' };
+    let Some(open) = (first..last).find(|&i| lines[i].trim_end().ends_with(opener)) else {
+        if lang == Lang::Python {
+            return Vec::new();
+        }
+        return one_line_body(&lines[first..last].join(" "), lang).unwrap_or_default();
     };
     // Python's end line is the body's last line; the others' is the closing brace.
     let end = if lang == Lang::Python {
@@ -780,8 +787,17 @@ fn body_statements(content: &str, line: usize, end_line: usize, lang: Lang) -> V
     let mut out = Vec::new();
     let mut pending: Vec<&str> = Vec::new();
     let mut depth = 0i32;
+    // The closing quotes of a docstring still open, and whether one may still start.
+    let mut doc: Option<&str> = None;
+    let mut doc_allowed = lang == Lang::Python;
     for l in lines.get(open + 1..end).unwrap_or_default() {
         let t = l.trim();
+        if let Some(q) = doc {
+            if t.contains(q) {
+                doc = None;
+            }
+            continue;
+        }
         if pending.is_empty() {
             let comment = t.starts_with("//") || (lang == Lang::Python && t.starts_with('#'));
             if t.is_empty()
@@ -789,6 +805,13 @@ fn body_statements(content: &str, line: usize, end_line: usize, lang: Lang) -> V
                 || t.starts_with('}')
                 || t.chars().all(|c| "{}()[];,".contains(c))
             {
+                continue;
+            }
+            if std::mem::take(&mut doc_allowed) && t.starts_with(['"', '\'']) {
+                let q = &t[..t.len().min(3)];
+                if (q == "\"\"\"" || q == "\'\'\'") && !t[3..].contains(q) {
+                    doc = Some(q);
+                }
                 continue;
             }
         }
@@ -801,46 +824,114 @@ fn body_statements(content: &str, line: usize, end_line: usize, lang: Lang) -> V
             if block {
                 stmt = stmt.trim_end_matches('{').trim_end().to_string();
             }
-            out.push(stmt);
+            out.extend(split_top(&stmt, ";", lang));
             pending.clear();
             depth = 0;
         }
     }
     if !pending.is_empty() {
-        out.push(join_statement(&pending));
+        out.extend(split_top(&join_statement(&pending), ";", lang));
     }
     out
 }
 
-/// Opening minus closing brackets in `line`, outside string literals.
-fn code_balance(line: &str, lang: Lang) -> i32 {
-    let mut depth = 0;
-    let mut quote: Option<char> = None;
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        match quote {
-            Some(q) => {
-                if c == '\\' {
-                    chars.next();
-                } else if c == q {
-                    quote = None;
+/// The statements of a body written on the declaration line (SPEC-094): the expression after
+/// a JS arrow, or what the braces after the arrow (or, with no arrow, the first braces) hold.
+fn one_line_body(text: &str, lang: Lang) -> Option<Vec<String>> {
+    let code = code_chars(text, lang);
+    let arrow = (lang == Lang::Js)
+        .then(|| code.iter().find(|&&(i, _)| text[i..].starts_with("=>")))
+        .flatten();
+    let rest = match arrow {
+        Some(&(i, _)) => text[i + 2..].trim_start(),
+        None => &text[code.iter().find(|&&(_, c)| c == '{')?.0..],
+    };
+    let inner = if rest.starts_with('{') {
+        &rest[1..matching(rest, lang)?]
+    } else {
+        // The expression ends where a bracket it did not open closes.
+        let mut depth = 0;
+        let end = code_chars(rest, lang)
+            .into_iter()
+            .find(|&(_, c)| {
+                match c {
+                    '(' | '[' | '{' => depth += 1,
+                    ')' | ']' | '}' => depth -= 1,
+                    _ => {}
                 }
-            }
-            None => match c {
-                '(' | '[' | '{' => depth += 1,
-                ')' | ']' | '}' => depth -= 1,
-                c if is_quote(c, lang) => quote = Some(c),
-                _ => {}
-            },
-        }
-    }
-    depth
+                depth < 0
+            })
+            .map_or(rest.len(), |(i, _)| i);
+        &rest[..end]
+    };
+    Some(
+        split_top(inner, ";", lang)
+            .iter()
+            .map(|s| join_statement(&[s]))
+            .collect(),
+    )
 }
 
-/// Whether `c` opens a string literal: `"` everywhere, and `'` and `` ` `` outside Rust, where
-/// `'` also marks lifetimes and characters.
-fn is_quote(c: char, lang: Lang) -> bool {
-    c == '"' || (lang != Lang::Rust && (c == '\'' || c == '`'))
+/// The characters of `s` outside string and character literals, with their byte indices.
+fn code_chars(s: &str, lang: Lang) -> Vec<(usize, char)> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(c) = s[i..].chars().next() {
+        let rest = &s[i..];
+        if lang == Lang::Rust && c == '\'' {
+            if let Some(n) = rust_char_len(rest) {
+                i += n;
+                continue;
+            }
+        }
+        if c == '"' || (lang != Lang::Rust && (c == '\'' || c == '`')) {
+            i += string_len(rest, c);
+            continue;
+        }
+        out.push((i, c));
+        i += c.len_utf8();
+    }
+    out
+}
+
+/// The byte length of the string literal `s` starts with, quoted by `q`; all of `s` when it
+/// does not close.
+fn string_len(s: &str, q: char) -> usize {
+    let mut escaped = false;
+    for (j, c) in s.char_indices().skip(1) {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == q {
+            return j + c.len_utf8();
+        }
+    }
+    s.len()
+}
+
+/// The byte length of the Rust character literal `s` starts with (`'x'`, `'\n'`), or `None`
+/// when its `'` marks a lifetime.
+fn rust_char_len(s: &str) -> Option<usize> {
+    let mut cs = s.char_indices().skip(1);
+    let (_, c) = cs.next()?;
+    if c == '\\' {
+        return cs.take(10).find(|&(_, c)| c == '\'').map(|(j, _)| j + 1);
+    }
+    let (j, close) = cs.next()?;
+    (close == '\'').then_some(j + 1)
+}
+
+/// Opening minus closing brackets in `line`, outside string literals.
+fn code_balance(line: &str, lang: Lang) -> i32 {
+    code_chars(line, lang)
+        .into_iter()
+        .map(|(_, c)| match c {
+            '(' | '[' | '{' => 1,
+            ')' | ']' | '}' => -1,
+            _ => 0,
+        })
+        .sum()
 }
 
 /// A statement's lines as one, with a trailing `;` dropped.
@@ -939,7 +1030,7 @@ fn rust_check(s: &str, lang: Lang) -> Option<String> {
         ("assert_eq", [a, b, ..]) => Some(equals(a, b, true)),
         ("assert_ne", [a, b, ..]) => Some(equals(a, b, false)),
         ("assert", [x, ..]) => Some(truth(
-            x.strip_prefix('!').filter(|_| !x.starts_with("!=")),
+            x.strip_prefix('!').filter(|r| single_operand(r, lang)),
             x,
         )),
         _ => None,
@@ -964,7 +1055,11 @@ fn python_check(s: &str, lang: Lang) -> Option<String> {
             return Some(equals(a, b, same));
         }
     }
-    Some(truth(expr.strip_prefix("not "), &expr))
+    Some(truth(
+        expr.strip_prefix("not ")
+            .filter(|r| single_operand(r, lang)),
+        &expr,
+    ))
 }
 
 fn js_check(s: &str, lang: Lang) -> Option<String> {
@@ -1037,6 +1132,16 @@ fn equals(a: &str, b: &str, same: bool) -> String {
     format!("{} {verb} {}", code(a), code(b))
 }
 
+/// Whether a negated expression is one operand: no top-level `&&`, `||`, `and`, `or` or
+/// comparison, so its negation reads as "is false".
+fn single_operand(x: &str, lang: Lang) -> bool {
+    let ops: &[&str] = match lang {
+        Lang::Python => &[" and ", " or ", "==", "!=", "<", ">", " is ", " in "],
+        _ => &["&&", "||", "==", "!=", "<", ">", "??"],
+    };
+    ops.iter().all(|op| split_top(x, op, lang).len() <= 1)
+}
+
 /// `` `x` is false `` when `negated` holds the expression without its negation, otherwise
 /// `` `whole` is true ``.
 fn truth(negated: Option<&str>, whole: &str) -> String {
@@ -1070,19 +1175,7 @@ fn matching(s: &str, lang: Lang) -> Option<usize> {
         return None;
     }
     let mut depth = 0;
-    let mut quote: Option<char> = None;
-    let mut escaped = false;
-    for (i, c) in s.char_indices() {
-        if let Some(q) = quote {
-            if escaped {
-                escaped = false;
-            } else if c == '\\' {
-                escaped = true;
-            } else if c == q {
-                quote = None;
-            }
-            continue;
-        }
+    for (i, c) in code_chars(s, lang) {
         match c {
             '(' | '[' | '{' => depth += 1,
             ')' | ']' | '}' => {
@@ -1091,7 +1184,6 @@ fn matching(s: &str, lang: Lang) -> Option<usize> {
                     return Some(i);
                 }
             }
-            c if is_quote(c, lang) => quote = Some(c),
             _ => {}
         }
     }
@@ -1103,24 +1195,11 @@ fn matching(s: &str, lang: Lang) -> Option<usize> {
 fn split_top(s: &str, sep: &str, lang: Lang) -> Vec<String> {
     let mut parts = Vec::new();
     let mut depth = 0;
-    let mut quote: Option<char> = None;
-    let mut escaped = false;
     let mut start = 0;
-    for (i, c) in s.char_indices() {
-        if let Some(q) = quote {
-            if escaped {
-                escaped = false;
-            } else if c == '\\' {
-                escaped = true;
-            } else if c == q {
-                quote = None;
-            }
-            continue;
-        }
+    for (i, c) in code_chars(s, lang) {
         match c {
             '(' | '[' | '{' => depth += 1,
             ')' | ']' | '}' => depth -= 1,
-            c if is_quote(c, lang) => quote = Some(c),
             _ if depth == 0 && i >= start && s[i..].starts_with(sep) => {
                 parts.push(s[start..i].trim().to_string());
                 start = i + sep.len();
