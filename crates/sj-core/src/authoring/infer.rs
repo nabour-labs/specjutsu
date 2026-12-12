@@ -106,6 +106,7 @@ pub fn dry_run(
     // A test whose name carries an ID with this prefix keeps it (SPEC-068), unless another
     // scanned test carries it too or a scenario ever used it (SPEC-071).
     let mut drafts = Vec::new();
+    let mut names = Vec::new();
     for t in selected {
         let id = match t.name_ids.iter().find(|id| number(id).is_some()) {
             Some(id) => {
@@ -129,6 +130,7 @@ pub fn dry_run(
                 format!("{prefix}-{next:03}")
             }
         };
+        names.push(t.name.clone());
         drafts.push(Draft {
             id,
             heading: heading_from_test(&t.name, t.suite),
@@ -136,6 +138,24 @@ pub fn dry_run(
             line: t.line,
             suite: t.suite,
         });
+    }
+    // A JS or TS test whose own title would give another test in its file the same heading
+    // keeps its group titles (SPEC-086).
+    let clashes: Vec<bool> = drafts
+        .iter()
+        .enumerate()
+        .map(|(i, d)| {
+            is_js(d.suite)
+                && drafts
+                    .iter()
+                    .enumerate()
+                    .any(|(j, o)| j != i && o.file == d.file && o.heading == d.heading)
+        })
+        .collect();
+    for ((d, name), clash) in drafts.iter_mut().zip(&names).zip(clashes) {
+        if clash {
+            d.heading = js_heading(name.split(" > "));
+        }
     }
     Ok(DryRun {
         capability,
@@ -585,26 +605,84 @@ fn resolve(root: &Path, path: &Path) -> PathBuf {
 
 /// The scenario heading for a test named as the scanners report it (SPEC-052).
 ///
-/// JS and TS titles (`Refunds > auto-approves under $100`) are joined with a space and keep
-/// their own text. Rust and pytest names are identifiers: a leading `test` word is dropped
-/// and `_` and `-` become spaces. A pytest `Class::func` (or `Outer::Inner::func`) becomes
-/// each class name in order, with a leading `Test` word dropped by the same rule, followed
-/// by the function's words. The first letter is upper-cased; when nothing is left the
-/// heading is `Test`.
+/// A JS or TS test (`Refunds > auto-approves under $100`) is named by its own title, without
+/// the titles of the groups around it, with `each` placeholders made words (SPEC-087).
+/// Rust and pytest names are identifiers: a leading `test` word is dropped and `_` and `-`
+/// become spaces. A pytest `Class::func` (or `Outer::Inner::func`) becomes each class name
+/// in order, with a leading `Test` word dropped by the same rule, followed by the function's
+/// words. The first letter is upper-cased; when nothing is left the heading is `Test`.
 pub fn heading_from_test(name: &str, runner: Option<Runner>) -> String {
-    let words = match runner {
-        Some(Runner::Jest | Runner::Vitest | Runner::Playwright) => join(name.split(" > ")),
-        _ => {
-            let mut parts: Vec<&str> = name.split("::").collect();
-            let func = parts.pop().unwrap_or_default();
-            let classes = parts.into_iter().map(|c| identifier_words(c, "Test"));
-            join(classes.chain([identifier_words(func, "test")]))
-        }
-    };
+    if is_js(runner) {
+        return js_heading(name.rsplit(" > ").take(1));
+    }
+    let mut parts: Vec<&str> = name.split("::").collect();
+    let func = parts.pop().unwrap_or_default();
+    let classes = parts.into_iter().map(|c| identifier_words(c, "Test"));
+    heading(join(classes.chain([identifier_words(func, "test")])))
+}
+
+fn is_js(runner: Option<Runner>) -> bool {
+    matches!(
+        runner,
+        Some(Runner::Jest | Runner::Vitest | Runner::Playwright)
+    )
+}
+
+/// The heading for JS or TS titles: each title's placeholders made words, then joined with
+/// a space.
+fn js_heading<'a>(titles: impl Iterator<Item = &'a str>) -> String {
+    heading(join(titles.map(placeholder_words)))
+}
+
+/// `words` with its first letter upper-cased, or `Test` when it is empty.
+fn heading(words: String) -> String {
     if words.is_empty() {
         return "Test".to_string();
     }
     upper_first(&words)
+}
+
+/// A JS or TS title with its `it.each` / `test.each` placeholders made words (SPEC-087):
+/// `%s`, `%d`, `%i`, `%f`, `%j`, `%o`, `%O`, `%p` and `%c` become `value`, `%#` becomes
+/// `case`, `%%` becomes `%`, and `$name` or `$a.b` becomes its key's words.
+fn placeholder_words(title: &str) -> String {
+    let starts_key = |c: Option<&char>| c.is_some_and(|c| c.is_alphabetic() || *c == '_');
+    let mut out = String::new();
+    let mut chars = title.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (c, chars.peek()) {
+            ('%', Some('s' | 'd' | 'i' | 'f' | 'j' | 'o' | 'O' | 'p' | 'c')) => {
+                chars.next();
+                out.push_str("value");
+            }
+            ('%', Some('#')) => {
+                chars.next();
+                out.push_str("case");
+            }
+            ('%', Some('%')) => {
+                chars.next();
+                out.push('%');
+            }
+            ('$', next) if starts_key(next) => loop {
+                while let Some(&k) = chars.peek() {
+                    if !(k.is_alphanumeric() || k == '_') {
+                        break;
+                    }
+                    out.push(k);
+                    chars.next();
+                }
+                let mut ahead = chars.clone();
+                if ahead.next() == Some('.') && starts_key(ahead.peek()) {
+                    chars.next();
+                    out.push(' ');
+                } else {
+                    break;
+                }
+            },
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 /// The non-empty parts, trimmed and joined with a space.

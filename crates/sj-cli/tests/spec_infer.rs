@@ -222,7 +222,7 @@ fn spec_058_the_capability_is_taken_from_the_folder() {
     let stdout = String::from_utf8(out.stdout).unwrap();
     assert_eq!(
         stdout,
-        "CHECKOUT-001 [keep] Cart adds an item  (packages/checkout/tests/cart.test.ts:2)\n\
+        "CHECKOUT-001 [keep] Adds an item  (packages/checkout/tests/cart.test.ts:2)\n\
          1 test drafted\n"
     );
 }
@@ -807,7 +807,7 @@ fn spec_054_comments_between_attributes_inline_modules_and_ts_tests() {
     let stdout = String::from_utf8(out.stdout).unwrap();
     assert!(
         stdout.starts_with(
-            "REFUNDS-001 [keep] Refunds auto-approves  (tests/approvals.test.ts:4)\n\
+            "REFUNDS-001 [keep] Auto-approves  (tests/approvals.test.ts:4)\n\
          REFUNDS-002 [keep] Split doc  (tests/refunds.rs:5)\n\
          REFUNDS-003 [keep] Inline refund  (tests/refunds.rs:12)\n\
          REFUNDS-004 [keep] Note  (tests/test_refunds.py:5)\n"
