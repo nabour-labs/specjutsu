@@ -1916,15 +1916,17 @@ fn run_on_base(
             out.insert((id.clone(), name.clone()), red);
         }
 
-        // Non-Cargo suites: setup once per (package, command), then the target tests.
-        let mut set_up: BTreeSet<(String, String)> = BTreeSet::new();
+        // Non-Cargo suites: setup once per (folder, command), then the target tests. A
+        // workspace install runs once at the workspace root (GATE-089).
+        let mut set_up: BTreeSet<(PathBuf, String)> = BTreeSet::new();
         for job in suite_jobs {
             let (pi, si) = job.at;
             let pkg = &config.packages[pi];
             let s = &pkg.suites[si];
             if let Some(cmd) = &s.setup {
-                if set_up.insert((pkg.path.clone(), cmd.clone())) {
-                    run_setup(&wt, pkg, s, cmd)?;
+                let dir = setup_dir(&wt, pkg, cmd);
+                if set_up.insert((dir.clone(), cmd.clone())) {
+                    run_setup(&dir, pkg, s, cmd)?;
                 }
             }
             let picked: Vec<testscan::TestFn> = job.jobs.iter().map(|(_, t)| t.clone()).collect();
@@ -1972,17 +1974,59 @@ fn run_on_base(
     Ok(out)
 }
 
-/// Run a suite's `setup` in the base worktree's package directory. A failure is an environment
-/// error carrying the command's last lines (GATE-032).
+/// Where a suite's `setup` runs in the base worktree: for a lockfile install (the commands
+/// `sj adopt` writes) whose nearest lockfile sits in a workspace root, that root, since an
+/// install there covers every member (GATE-089); otherwise the package directory.
+fn setup_dir(wt: &Path, pkg: &crate::config::Package, cmd: &str) -> PathBuf {
+    let pkg_dir = suite::package_dir(wt, pkg);
+    let locks: Vec<&str> = crate::adopt::JS_LOCKS
+        .iter()
+        .chain(crate::adopt::PY_LOCKS.iter())
+        .filter(|(_, c)| *c == cmd.trim())
+        .map(|(f, _)| *f)
+        .collect();
+    if locks.is_empty() {
+        return pkg_dir;
+    }
+    let mut cur = pkg_dir.clone();
+    loop {
+        if locks.iter().any(|f| cur.join(f).is_file()) {
+            return if is_workspace_root(&cur) {
+                cur
+            } else {
+                pkg_dir
+            };
+        }
+        if cur == wt || !cur.pop() {
+            return pkg_dir;
+        }
+    }
+}
+
+/// Whether `dir` declares a JS or uv workspace.
+fn is_workspace_root(dir: &Path) -> bool {
+    if dir.join("pnpm-workspace.yaml").is_file() {
+        return true;
+    }
+    let declares = |file: &str, re: &str| {
+        std::fs::read_to_string(dir.join(file))
+            .ok()
+            .is_some_and(|t| Regex::new(re).unwrap().is_match(&t))
+    };
+    declares("package.json", r#""workspaces"\s*:"#)
+        || declares("pyproject.toml", r"(?m)^\s*\[tool\.uv\.workspace\]")
+}
+
+/// Run a suite's `setup` in `dir` of the base worktree. A failure is an environment error
+/// carrying the command's last lines (GATE-032).
 fn run_setup(
-    wt: &Path,
+    dir: &Path,
     pkg: &crate::config::Package,
     s: &crate::config::Suite,
     cmd: &str,
 ) -> Result<()> {
-    let dir = suite::package_dir(wt, pkg);
     let out = suite::shell(cmd)
-        .current_dir(&dir)
+        .current_dir(dir)
         .envs(&s.env)
         .stdin(std::process::Stdio::null())
         .output()
