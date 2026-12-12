@@ -5,8 +5,8 @@
 `<first>-<last>` (every task from `<first>` to `<last>` in file order), and `all` (every open
 task). It SHALL check each task as it checks one, in file order, printing its line per task.
 A task the gate refuses SHALL leave its box unchecked without stopping the others, and the
-command SHALL then exit 1. When a number or range end names no task, it SHALL exit 2 before
-checking any box.
+command SHALL then exit 1. When a number or range end names no task, or a range's first task comes after its last in
+the file, it SHALL exit 2 before checking any box.
 
 #### Scenario: LOOP-067 A range checks every task in it
 - **WHEN** mode is `guided`, change `c` has open tasks 1.1, 1.2, 1.3 and 2.1, and `sj task done c 1.1-1.3` runs
@@ -23,3 +23,7 @@ checking any box.
 #### Scenario: LOOP-070 An unknown task number checks nothing
 - **WHEN** change `c` has tasks 1.1 to 1.3 and `sj task done c 1.1-1.9` runs
 - **THEN** it exits 2 with an error containing `no task 1.9`, and `tasks.md` is unchanged
+
+#### Scenario: LOOP-071 A reversed range checks nothing
+- **WHEN** change `c` has open tasks 1.1 to 1.3 and `sj task done c 1.3-1.1` runs
+- **THEN** it exits 2 with an error containing `range 1.3-1.1 runs backwards`, and `tasks.md` is unchanged

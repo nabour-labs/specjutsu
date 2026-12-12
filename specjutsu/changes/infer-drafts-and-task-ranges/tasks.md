@@ -16,7 +16,7 @@ Files: crates/sj-core/src/authoring/infer.rs, crates/sj-cli/tests/spec_infer.rs,
 ## 3. Several tasks at once
 Files: crates/sj-core/src/agent_loop/task.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
 - [ ] 3.1 Ranges, lists and all (LOOP-067, LOOP-068)
-- [ ] 3.2 Refusals in a batch (LOOP-069, LOOP-070)
+- [ ] 3.2 Refusals in a batch (LOOP-069, LOOP-070, LOOP-071)
 
 ## 4. Docs
 Files: README.md, crates/sj-adapters/assets/skills/**, .claude/skills/**, .agents/**, docs/**
