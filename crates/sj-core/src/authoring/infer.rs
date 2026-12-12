@@ -17,6 +17,10 @@ pub struct Draft {
     pub line: usize,
     /// The test's suite runner, which picks the `spec:` comment syntax.
     pub suite: Option<Runner>,
+    /// The drafted WHEN, after `- **WHEN** `; `None` when there was nothing to draft from.
+    pub when: Option<String>,
+    /// The drafted THEN, after `- **THEN** `; `None` when there was nothing to draft from.
+    pub then: Option<String>,
 }
 
 /// What a dry run would draft, and the tests under its paths it left out.
@@ -131,12 +135,21 @@ pub fn dry_run(
             }
         };
         names.push(t.name.clone());
+        let path = resolve(root, &t.file);
+        let content = std::fs::read_to_string(&path)
+            .with_context(|| format!("cannot read {}", path.display()))?;
+        let (when, then) = match lang_of(t.suite, &t.file) {
+            Some(lang) => draft_steps(&body_statements(&content, t.line, t.end_line, lang), lang),
+            None => (None, None),
+        };
         drafts.push(Draft {
             id,
             heading: heading_from_test(&t.name, t.suite),
             file: t.file.clone(),
             line: t.line,
             suite: t.suite,
+            when,
+            then,
         });
     }
     // A JS or TS test whose own title would give another test in its file the same heading
@@ -223,10 +236,13 @@ pub fn write(
         ));
         for d in drafts {
             let at = format!("{file}:{}", d.line);
+            let ask =
+                |what: &str| format!("[NEEDS CLARIFICATION: what the test {what} — see {at}]");
+            let when = d.when.clone().unwrap_or_else(|| ask("sets up"));
+            let then = d.then.clone().unwrap_or_else(|| ask("checks"));
             spec.push_str(&format!(
-                "\n#### Scenario: {} [keep] {}\n\
-                 - **WHEN** [NEEDS CLARIFICATION: what the test sets up — see {at}]\n\
-                 - **THEN** [NEEDS CLARIFICATION: what the test checks — see {at}]\n",
+                "\n#### Scenario: {} [keep] {}\n- **WHEN** {when}\n- **THEN** {then}\n\
+                 - [NEEDS CLARIFICATION: confirm the drafted steps — see {at}]\n",
                 d.id, d.heading
             ));
         }
@@ -245,8 +261,9 @@ pub fn write(
     let proposal = format!(
         "## Why\n\nExisting tests prove behaviour of {cap} that no scenario describes. \
          `sj spec infer` drafted these scenarios from them.\n\n\
-         ## What Changes\n\n- Add `[keep]` scenarios for {cap}, one per existing test. Each \
-         `[NEEDS CLARIFICATION]` marker must be replaced with the behaviour the test proves.\n\n\
+         ## What Changes\n\n- Add `[keep]` scenarios for {cap}, one per existing test. Their \
+         steps are drafted from the tests: check each against the behaviour its test proves, \
+         and replace or remove the review markers.\n\n\
          ## Capabilities\n\n### New Capabilities\n\n{new}\n\n### Modified Capabilities\n\n\
          {modified}\n\n## Impact\n\nSpecs, and one `spec:` comment line above each test that links it.\n"
     );
@@ -714,4 +731,404 @@ fn upper_first(s: &str) -> String {
         Some(c) => c.to_uppercase().chain(chars).collect(),
         None => String::new(),
     }
+}
+
+/// The language a test is written in, which decides how its body is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lang {
+    Rust,
+    Js,
+    Python,
+}
+
+/// A test's language from its suite runner, or from its file's extension when it has none.
+/// `None` for a language whose assertions are not read (JUnit).
+fn lang_of(suite: Option<Runner>, file: &Path) -> Option<Lang> {
+    match suite {
+        Some(Runner::Cargo) => Some(Lang::Rust),
+        Some(Runner::Pytest) => Some(Lang::Python),
+        Some(Runner::Junit) => None,
+        Some(_) => Some(Lang::Js),
+        None => match file.extension().and_then(|e| e.to_str()) {
+            Some("rs") => Some(Lang::Rust),
+            Some("py") => Some(Lang::Python),
+            Some("js" | "jsx" | "ts" | "tsx" | "mjs" | "cjs" | "mts" | "cts") => Some(Lang::Js),
+            _ => None,
+        },
+    }
+}
+
+/// The statements in a test's body (SPEC-088): the lines after its opening line (the first
+/// line from its declaration on that ends in `{`, or `:` in Python) up to its closing line,
+/// with a statement's continuation lines joined until its brackets balance. Blank lines,
+/// comments and lone braces are skipped, and a trailing `;` is dropped.
+fn body_statements(content: &str, line: usize, end_line: usize, lang: Lang) -> Vec<String> {
+    let lines: Vec<&str> = content.lines().collect();
+    let last = end_line.min(lines.len());
+    let opener = if lang == Lang::Python { ':' } else { '{' };
+    let Some(open) =
+        (line.saturating_sub(1)..last).find(|&i| lines[i].trim_end().ends_with(opener))
+    else {
+        return Vec::new();
+    };
+    // Python's end line is the body's last line; the others' is the closing brace.
+    let end = if lang == Lang::Python {
+        last
+    } else {
+        last.saturating_sub(1)
+    };
+    let mut out = Vec::new();
+    let mut pending: Vec<&str> = Vec::new();
+    let mut depth = 0i32;
+    for l in lines.get(open + 1..end).unwrap_or_default() {
+        let t = l.trim();
+        if pending.is_empty() {
+            let comment = t.starts_with("//") || (lang == Lang::Python && t.starts_with('#'));
+            if t.is_empty()
+                || comment
+                || t.starts_with('}')
+                || t.chars().all(|c| "{}()[];,".contains(c))
+            {
+                continue;
+            }
+        }
+        pending.push(t);
+        depth += code_balance(t, lang);
+        // A line that opens a block (`for x in v {`) is a statement of its own.
+        let block = pending.len() == 1 && depth == 1 && t.ends_with('{');
+        if depth <= 0 || block {
+            let mut stmt = join_statement(&pending);
+            if block {
+                stmt = stmt.trim_end_matches('{').trim_end().to_string();
+            }
+            out.push(stmt);
+            pending.clear();
+            depth = 0;
+        }
+    }
+    if !pending.is_empty() {
+        out.push(join_statement(&pending));
+    }
+    out
+}
+
+/// Opening minus closing brackets in `line`, outside string literals.
+fn code_balance(line: &str, lang: Lang) -> i32 {
+    let mut depth = 0;
+    let mut quote: Option<char> = None;
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match quote {
+            Some(q) => {
+                if c == '\\' {
+                    chars.next();
+                } else if c == q {
+                    quote = None;
+                }
+            }
+            None => match c {
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth -= 1,
+                c if is_quote(c, lang) => quote = Some(c),
+                _ => {}
+            },
+        }
+    }
+    depth
+}
+
+/// Whether `c` opens a string literal: `"` everywhere, and `'` and `` ` `` outside Rust, where
+/// `'` also marks lifetimes and characters.
+fn is_quote(c: char, lang: Lang) -> bool {
+    c == '"' || (lang != Lang::Rust && (c == '\'' || c == '`'))
+}
+
+/// A statement's lines as one, with a trailing `;` dropped.
+fn join_statement(lines: &[&str]) -> String {
+    let mut s = lines.join(" ");
+    for (from, to) in [
+        ("( ", "("),
+        ("[ ", "["),
+        (" )", ")"),
+        (" ]", "]"),
+        (",)", ")"),
+        (",]", "]"),
+        (", }", " }"),
+    ] {
+        s = s.replace(from, to);
+    }
+    s.trim_end_matches(';').trim().to_string()
+}
+
+/// The drafted WHEN and THEN for a test's statements (SPEC-088): the last two statements
+/// before its first assertion, and its assertions as sentences, the list cut after three
+/// (SPEC-093). `None` for a step with nothing to draft from (SPEC-091).
+fn draft_steps(stmts: &[String], lang: Lang) -> (Option<String>, Option<String>) {
+    let first = stmts
+        .iter()
+        .position(|s| is_assertion(s, lang))
+        .unwrap_or(stmts.len());
+    let setup = &stmts[first.saturating_sub(2)..first];
+    let when = (!setup.is_empty()).then(|| {
+        let runs: Vec<String> = setup.iter().map(|s| code(s)).collect();
+        format!("the test runs {}", runs.join(", then "))
+    });
+    let checks: Vec<String> = stmts
+        .iter()
+        .filter(|s| is_assertion(s, lang))
+        .map(|s| check_sentence(s, lang))
+        .collect();
+    let then = match checks.len() {
+        0 => None,
+        1 => Some(checks[0].clone()),
+        2 | 3 => {
+            let (last, rest) = checks.split_last().unwrap();
+            Some(format!("{}, and {last}", rest.join(", ")))
+        }
+        n => Some(format!(
+            "{}, and {} more checks",
+            checks[..3].join(", "),
+            n - 3
+        )),
+    };
+    (when, then)
+}
+
+/// Whether a statement is an assertion in its language.
+fn is_assertion(s: &str, lang: Lang) -> bool {
+    let macro_call = |s: &str| {
+        let name = s.split_once('!').map_or("", |(n, _)| n);
+        let rest = s.get(name.len() + 1..).unwrap_or("").trim_start();
+        let name = name.strip_prefix("prop_").unwrap_or(name);
+        name.starts_with("assert")
+            && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+            && rest.starts_with('(')
+    };
+    match lang {
+        Lang::Rust => macro_call(s),
+        Lang::Js => ["expect(", "await expect(", "assert(", "assert."]
+            .iter()
+            .any(|p| s.starts_with(p)),
+        Lang::Python => {
+            s.starts_with("assert ")
+                || s.starts_with("assert(")
+                || s.starts_with("with pytest.raises(")
+                || s.strip_prefix("self.assert").is_some_and(|r| {
+                    let name = r.split('(').next().unwrap_or("");
+                    r.len() > name.len() && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+                })
+        }
+    }
+}
+
+/// An assertion as a sentence: equality, inequality, truth and falsity, JS matchers and
+/// pytest's `raises` in words; any other assertion as its statement in inline code.
+fn check_sentence(s: &str, lang: Lang) -> String {
+    let sentence = match lang {
+        Lang::Rust => rust_check(s, lang),
+        Lang::Js => js_check(s, lang),
+        Lang::Python => python_check(s, lang),
+    };
+    sentence.unwrap_or_else(|| code(s))
+}
+
+fn rust_check(s: &str, lang: Lang) -> Option<String> {
+    let (name, rest) = s.split_once('!')?;
+    let args = call_args(rest.trim_start(), lang)?;
+    match (name, args.as_slice()) {
+        ("assert_eq", [a, b, ..]) => Some(equals(a, b, true)),
+        ("assert_ne", [a, b, ..]) => Some(equals(a, b, false)),
+        ("assert", [x, ..]) => Some(truth(
+            x.strip_prefix('!').filter(|_| !x.starts_with("!=")),
+            x,
+        )),
+        _ => None,
+    }
+}
+
+fn python_check(s: &str, lang: Lang) -> Option<String> {
+    if let Some(rest) = s.strip_prefix("with pytest.raises") {
+        let args = call_args(rest.trim_end_matches(':').trim_end(), lang)?;
+        return Some(format!("it raises {}", code(args.first()?)));
+    }
+    if let Some(rest) = s.strip_prefix("self.assertEqual") {
+        return match call_args(rest, lang)?.as_slice() {
+            [a, b, ..] => Some(equals(a, b, true)),
+            _ => None,
+        };
+    }
+    let expr = s.strip_prefix("assert ")?;
+    let expr = split_top(expr, ",", lang).into_iter().next()?;
+    for (op, same) in [(" == ", true), (" != ", false)] {
+        if let [a, b] = split_top(&expr, op, lang).as_slice() {
+            return Some(equals(a, b, same));
+        }
+    }
+    Some(truth(expr.strip_prefix("not "), &expr))
+}
+
+fn js_check(s: &str, lang: Lang) -> Option<String> {
+    let s = s.strip_prefix("await ").unwrap_or(s);
+    let rest = s.strip_prefix("expect")?;
+    let close = matching(rest, lang)?;
+    let subject = rest[1..close].trim();
+    let mut chain = &rest[close + 1..];
+    let mut not = false;
+    loop {
+        chain = chain.strip_prefix('.')?;
+        let name_len = chain
+            .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .unwrap_or(chain.len());
+        let (name, after) = chain.split_at(name_len);
+        match name {
+            "not" => not = true,
+            "resolves" | "rejects" => {}
+            _ => {
+                let close = matching(after, lang)?;
+                if close + 1 != after.len() {
+                    return None;
+                }
+                let arg = after[1..close].trim();
+                let words = matcher_words(name, not);
+                return Some(if arg.is_empty() {
+                    format!("{} {words}", code(subject))
+                } else {
+                    format!("{} {words} {}", code(subject), code(arg))
+                });
+            }
+        }
+        chain = after;
+    }
+}
+
+/// A JS matcher in words (SPEC-089): a leading `to` dropped, camelCase split and lower-cased,
+/// the first word conjugated (`be` → `is`, `have` → `has`), or negated with `.not`.
+fn matcher_words(name: &str, not: bool) -> String {
+    let name = name
+        .strip_prefix("to")
+        .filter(|r| r.starts_with(|c: char| c.is_uppercase()))
+        .unwrap_or(name);
+    let mut words: Vec<String> = Vec::new();
+    for c in name.chars() {
+        if c.is_uppercase() || words.is_empty() {
+            words.push(String::new());
+        }
+        words.last_mut().unwrap().extend(c.to_lowercase());
+    }
+    let Some((first, rest)) = words.split_first() else {
+        return String::new();
+    };
+    let verb = match (first.as_str(), not) {
+        ("be", false) => "is".to_string(),
+        ("be", true) => "is not".to_string(),
+        ("have", false) => "has".to_string(),
+        (w, true) => format!("does not {w}"),
+        (w, false) if ["ch", "sh", "s", "x"].iter().any(|e| w.ends_with(e)) => format!("{w}es"),
+        (w, false) => format!("{w}s"),
+    };
+    std::iter::once(verb)
+        .chain(rest.iter().cloned())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn equals(a: &str, b: &str, same: bool) -> String {
+    let verb = if same { "equals" } else { "does not equal" };
+    format!("{} {verb} {}", code(a), code(b))
+}
+
+/// `` `x` is false `` when `negated` holds the expression without its negation, otherwise
+/// `` `whole` is true ``.
+fn truth(negated: Option<&str>, whole: &str) -> String {
+    match negated {
+        Some(x) => format!("{} is false", code(x.trim())),
+        None => format!("{} is true", code(whole)),
+    }
+}
+
+/// `s` as inline code; a double-backtick span when it holds a backtick.
+fn code(s: &str) -> String {
+    if s.contains('`') {
+        format!("`` {s} ``")
+    } else {
+        format!("`{s}`")
+    }
+}
+
+/// The arguments of a call written `(…)` that spans all of `s`, split at top-level commas.
+fn call_args(s: &str, lang: Lang) -> Option<Vec<String>> {
+    let close = matching(s, lang)?;
+    if close + 1 != s.len() {
+        return None;
+    }
+    Some(split_top(&s[1..close], ",", lang))
+}
+
+/// The byte index of the bracket closing the one `s` starts with.
+fn matching(s: &str, lang: Lang) -> Option<usize> {
+    if !s.starts_with(['(', '[', '{']) {
+        return None;
+    }
+    let mut depth = 0;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for (i, c) in s.char_indices() {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            c if is_quote(c, lang) => quote = Some(c),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// `s` split at each `sep` outside brackets and string literals, the parts trimmed and empty
+/// ones dropped.
+fn split_top(s: &str, sep: &str, lang: Lang) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut depth = 0;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let mut start = 0;
+    for (i, c) in s.char_indices() {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            c if is_quote(c, lang) => quote = Some(c),
+            _ if depth == 0 && i >= start && s[i..].starts_with(sep) => {
+                parts.push(s[start..i].trim().to_string());
+                start = i + sep.len();
+            }
+            _ => {}
+        }
+    }
+    parts.push(s[start..].trim().to_string());
+    parts.retain(|p| !p.is_empty());
+    parts
 }
