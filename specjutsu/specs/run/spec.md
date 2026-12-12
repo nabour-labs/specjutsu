@@ -31,9 +31,9 @@ Run a project's tests through `sj` with output small enough for an agent to read
 - **THEN** only the tests of package `sj-core` run
 
 ### Requirement: Output shows failures only
-By default `sj test` SHALL print one summary line, then for each failing test only: its name, the scenario IDs it maps to, and a short excerpt of its failure output. Passing and ignored tests SHALL be counted in the summary but not listed, except for the `slow` lines of RUN-020.
+By default `sj test` SHALL print one summary line, then for each failing test only: its name, the scenario IDs it maps to, and a short excerpt of its failure output. The excerpt SHALL always include the lines that state the failure (panic, assertion or error message with its expected and actual values), even when they fall after the excerpt limit. `sj test --verbose` SHALL print the whole failure output of each failing test instead of an excerpt. Passing and ignored tests SHALL be counted in the summary but not listed, except for the `slow` lines of RUN-020.
 
-#### Scenario: RUN-005 [keep] All passing prints a single line
+#### Scenario: RUN-005 All passing prints a single line
 - **WHEN** every test that ran passes and none is slow
 - **THEN** the output is one summary line with the passed and ignored counts and no per-test lines
 
@@ -46,6 +46,14 @@ By default `sj test` SHALL print one summary line, then for each failing test on
 #### Scenario: RUN-007 Long failure output is truncated
 - **WHEN** a failing test produces more failure output than the excerpt limit
 - **THEN** the excerpt is cut at the limit and marked as truncated
+
+#### Scenario: RUN-022 A failure message past the limit is still shown
+- **WHEN** a failing test prints 25 lines of output and its panic message `assertion failed: left == right` is line 24
+- **THEN** the excerpt includes that panic message line, and the truncation marker counts only the lines left out
+
+#### Scenario: RUN-023 Verbose prints the whole failure output
+- **WHEN** `sj test --verbose` runs a failing test that prints 25 lines of output
+- **THEN** all 25 lines are printed and no truncation marker appears
 
 ### Requirement: Build failures are reported as build failures
 When the tests fail to compile, `sj test` SHALL report a build failure, show the compiler's error lines rather than an empty test summary, and SHALL NOT report the run as zero tests passing.
