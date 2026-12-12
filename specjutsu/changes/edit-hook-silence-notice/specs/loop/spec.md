@@ -11,22 +11,22 @@ each changed implementation file the trace does not hold. `sj verify` SHALL prin
 count and at most three paths, sorted. A notice SHALL NOT be a problem: it SHALL NOT change
 `verify: ok` or any exit code. With no pre-edit hook installed, none of them SHALL print a notice.
 
-#### Scenario: LOOP-067 Verify notices a source file the hook never checked and still passes
+#### Scenario: LOOP-068 Verify notices a source file the hook never checked and still passes
 - **WHEN** the Claude adapter is installed, `src/auth.rs` and `src/token.rs` changed since the merge-base, the trace holds `src/auth.rs`, and nothing else is wrong
 - **THEN** `sj verify` prints `notice  src/token.rs changed without the edit hook; start the agent in this repository so its hook runs` before `verify: ok` and exits 0
 
-#### Scenario: LOOP-068 Verify says when the edit hook has never run
+#### Scenario: LOOP-069 Verify says when the edit hook has never run
 - **WHEN** the Claude adapter is installed, `src/auth.rs` changed since the merge-base, and `.git/specjutsu/edits` does not exist
 - **THEN** `sj verify` prints `notice  the edit hook has never run in this work tree; start the agent in this repository so its hook runs`, and no per-file notice
 
-#### Scenario: LOOP-069 Status prints one notice line with at most three paths
+#### Scenario: LOOP-070 Status prints one notice line with at most three paths
 - **WHEN** the Claude adapter is installed and `src/a.rs`, `src/b.rs`, `src/c.rs` and `src/d.rs` changed since the merge-base with none of them in the trace, which holds `src/z.rs`
 - **THEN** `sj status` prints exactly one line `notice: 4 source files changed without the edit hook (src/a.rs, src/b.rs, src/c.rs, …)`
 
-#### Scenario: LOOP-070 Next prints the same notice line
+#### Scenario: LOOP-071 Next prints the same notice line
 - **WHEN** the same repository runs `sj next`
 - **THEN** it prints the same `notice:` line as `sj status`
 
-#### Scenario: LOOP-071 No notice without an installed pre-edit hook
+#### Scenario: LOOP-072 No notice without an installed pre-edit hook
 - **WHEN** only the `agents-md` adapter is installed and `src/token.rs` changed with no trace
 - **THEN** `sj verify`, `sj status` and `sj next` print no line starting with `notice`
