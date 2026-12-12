@@ -19,3 +19,4 @@ decision, its output or its exit code.
 #### Scenario: ADAPT-064 An unwritable trace changes nothing
 - **WHEN** `.git/specjutsu` is a file, so the trace cannot be created, and `sj hook check-edit src/auth.rs` runs with AUTH-005 red in the ledger
 - **THEN** it exits 0 and prints nothing, as it does with a writable trace
+- **AND** once that file is removed, the same check exits 0 and `.git/specjutsu/edits` holds `src/auth.rs`

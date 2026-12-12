@@ -22,8 +22,8 @@ count and at most three paths, sorted. A notice SHALL NOT be a problem: it SHALL
 - **THEN** `sj verify` prints `notice  the edit hook has never run in this work tree; start the agent in this repository so its hook runs`, and no per-file notice
 
 #### Scenario: LOOP-078 A deleted source file is not reported
-- **WHEN** the Claude adapter is installed, `src/old.rs` was deleted and `src/auth.rs` changed since the merge-base, and the trace holds `src/auth.rs`
-- **THEN** `sj verify` prints no line starting with `notice`
+- **WHEN** the Claude adapter is installed, `src/old.rs` was deleted and `src/auth.rs` and `src/token.rs` changed since the merge-base, and the trace holds `src/auth.rs`
+- **THEN** `sj verify` prints exactly one line starting with `notice`, the one for `src/token.rs`, and none for `src/old.rs`
 
 #### Scenario: LOOP-075 Status prints one notice line with at most three paths
 - **WHEN** the Claude adapter is installed and `src/a.rs`, `src/b.rs`, `src/c.rs` and `src/d.rs` changed since the merge-base with none of them in the trace, which holds `src/z.rs`

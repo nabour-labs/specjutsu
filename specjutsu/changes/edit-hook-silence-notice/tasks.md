@@ -11,6 +11,7 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/**, crates/sj-adapte
 - [x] 2.1 `sj verify` prints per-file and never-run notices without failing (LOOP-073, LOOP-074, LOOP-078)
 - [x] 2.2 `sj status` and `sj next` print one notice line (LOOP-075, LOOP-076)
 - [ ] 2.3 No notice without an installed pre-edit hook (LOOP-077)
+- [ ] 2.4 Give the no-change scenarios a contrast step so their tests fail on base (ADAPT-064, LOOP-078)
 
 ## 3. Docs
 Files: site/manual.html, CHANGELOG.md
