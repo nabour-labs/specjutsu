@@ -9,6 +9,7 @@ use crate::agent_loop::{classify_against_base, next, status};
 use crate::authoring::blocks;
 use crate::config::{self, Mode};
 use crate::gate::{Change, Classifier};
+use crate::git::Git;
 use crate::ledger;
 
 /// Most bytes the session-start hook prints.
@@ -193,24 +194,25 @@ pub enum Unchecked {
     Files(Vec<String>),
 }
 
-/// What the edit trace of `root`'s work tree misses of `changed_files`, when an agent's
-/// pre-edit hook is installed: `None` with no hook installed, nothing missed, or an
-/// unreadable trace. A deleted file is never missed, as no hook sees a deletion (LOOP-078).
-pub fn unchecked_edits(
-    root: &Path,
-    changed_files: &[String],
-    classifier: &Classifier,
-) -> Option<Unchecked> {
-    let mut changed: Vec<String> = changed_files
+/// The source files changed since the merge-base `mb` that the edit trace of `root`'s work
+/// tree misses, when an agent's pre-edit hook is installed: `None` with no hook installed,
+/// nothing missed, or git or the trace unreadable. A deleted file is never missed, as no hook
+/// sees a deletion (LOOP-078).
+pub fn unchecked_edits(root: &Path, mb: &str, classifier: &Classifier) -> Option<Unchecked> {
+    // Reading the adapters' settings is cheaper than asking git for the changed files.
+    if !sj_adapters::enforcement::levels(root)
         .iter()
-        .filter(|f| classifier.is_impl(f) && root.join(f).exists())
-        .cloned()
-        .collect();
-    if changed.is_empty()
-        || !sj_adapters::enforcement::levels(root)
-            .iter()
-            .any(|(_, level)| *level == "hook")
+        .any(|(_, level)| *level == "hook")
     {
+        return None;
+    }
+    let mut changed: Vec<String> = Git::new(root)
+        .changed_files_under_root(mb)
+        .ok()?
+        .into_iter()
+        .filter(|f| classifier.is_impl(f) && root.join(f).exists())
+        .collect();
+    if changed.is_empty() {
         return None;
     }
     let abs = resolve(&std::path::absolute(root).ok()?);
@@ -220,7 +222,7 @@ pub fn unchecked_edits(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Unchecked::NeverRun),
         Err(_) => return None,
     };
-    // The trace holds paths relative to the work tree; `changed_files` are relative to `root`.
+    // The trace holds paths relative to the work tree; `changed` are relative to `root`.
     let prefix = abs
         .strip_prefix(&tree)
         .ok()?

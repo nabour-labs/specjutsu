@@ -296,7 +296,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     }
 
     const START: &str = "start the agent in this repository so its hook runs";
-    r.notices = match crate::hook::unchecked_edits(root, &prep.changed_files, &prep.classifier) {
+    r.notices = match crate::hook::unchecked_edits(root, &prep.mb, &prep.classifier) {
         None => Vec::new(),
         Some(Unchecked::NeverRun) => {
             vec![format!(
