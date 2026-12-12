@@ -99,9 +99,8 @@ fn ci_015_the_gate_writes_one_error_annotation_per_failure() {
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines.len(), 1, "{text}");
     assert!(
-        lines[0].starts_with(
-            "::error title=specjutsu gate::unspecified change: src/lib.rs%0Afix: "
-        ),
+        lines[0]
+            .starts_with("::error title=specjutsu gate::unspecified change: src/lib.rs%0Afix: "),
         "{text}"
     );
     assert!(lines[0].contains("Specjutsu-Exempt"), "{text}");
@@ -147,7 +146,11 @@ fn ci_016_the_audit_writes_one_error_annotation_per_failure() {
     git(repo, &["add", "-A"]);
     git(repo, &["commit", "-qm", "init"]);
     git(repo, &["checkout", "-qb", "feature"]);
-    std::fs::write(repo.join("src/cart.test.ts"), test.replacen("it(", "it.only(", 1)).unwrap();
+    std::fs::write(
+        repo.join("src/cart.test.ts"),
+        test.replacen("it(", "it.only(", 1),
+    )
+    .unwrap();
     git(repo, &["commit", "-qam", "focus"]);
     let notes = dir.path().join("notes.txt");
     sj(repo)
@@ -158,7 +161,10 @@ fn ci_016_the_audit_writes_one_error_annotation_per_failure() {
     let text = std::fs::read_to_string(&notes).unwrap();
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines.len(), 1, "{text}");
-    assert!(lines[0].starts_with("::error title=specjutsu audit::"), "{text}");
+    assert!(
+        lines[0].starts_with("::error title=specjutsu audit::"),
+        "{text}"
+    );
     assert!(lines[0].contains("focused-test"), "{text}");
     assert!(lines[0].contains("remove .only"), "{text}");
 }
@@ -171,7 +177,9 @@ fn ci_018_other_problems_in_the_comment_show_their_fix() {
         .split("**Other problems**")
         .nth(1)
         .unwrap_or_else(|| panic!("no Other problems:\n{out}"));
-    let mut lines = section.lines().skip_while(|l| !l.contains("unspecified change: src/lib.rs"));
+    let mut lines = section
+        .lines()
+        .skip_while(|l| !l.contains("unspecified change: src/lib.rs"));
     let item = lines.next().unwrap_or_default();
     let next = lines.next().unwrap_or_default();
     assert!(

@@ -47,6 +47,9 @@ enum Command {
         /// Look up added dependencies on crates.io, npm and PyPI (makes network requests).
         #[arg(long)]
         registry: bool,
+        /// Also write one GitHub `::error` workflow command per failure to this file.
+        #[arg(long, value_name = "FILE")]
+        annotations: Option<PathBuf>,
     },
     /// Find scenarios whose code changed while their spec and tests did not, and the reverse.
     Drift {
@@ -76,6 +79,7 @@ enum Command {
         out: Option<PathBuf>,
     },
     /// CI check: every changed scenario tested, red on base, green on head.
+    #[command(after_help = EXEMPTIONS_HELP)]
     Gate {
         /// Base ref to compare against, e.g. origin/main.
         #[arg(long, required_unless_present = "since")]
@@ -95,6 +99,9 @@ enum Command {
         /// Output format: text (default), json, or markdown (a PR comment body).
         #[arg(long, value_enum)]
         format: Option<GateFormat>,
+        /// Also write one GitHub `::error` workflow command per failure to this file.
+        #[arg(long, value_name = "FILE")]
+        annotations: Option<PathBuf>,
     },
     /// Run the tests (all, one package, or one scenario's); print failures only; record the run.
     Test {
@@ -503,6 +510,7 @@ fn run() -> Result<ExitCode> {
             allow_unverifiable,
             json,
             format,
+            annotations,
         } => {
             let spec_root = spec_root_for(&root, spec_root)?;
             let format = format.unwrap_or(if json {
@@ -521,6 +529,9 @@ fn run() -> Result<ExitCode> {
                 })?,
                 (None, None) => anyhow::bail!("pass --base <ref> or --since <commit>"),
             };
+            if let Some(path) = &annotations {
+                std::fs::write(path, sj_core::ci::gate_annotations(&report))?;
+            }
             if format == GateFormat::Json {
                 println!("{}", serde_json::to_string_pretty(&report)?);
             } else if format == GateFormat::Markdown {
@@ -801,12 +812,16 @@ fn run() -> Result<ExitCode> {
             json,
             format,
             registry,
+            annotations,
         } => {
             let report = sj_core::audit::run(&sj_core::audit::Options {
                 root,
                 base: base.clone(),
                 registry,
             })?;
+            if let Some(path) = &annotations {
+                std::fs::write(path, sj_core::ci::audit_annotations(&report))?;
+            }
             match format.unwrap_or(if json {
                 GateFormat::Json
             } else {
@@ -2739,6 +2754,22 @@ fn print_compact(r: &sj_core::trace::Report, root: &Path, known: &Known, has_bas
         println!("no-id   {}  ({}:{})", u.name, rel(&u.file, root), u.line);
     }
 }
+
+/// `sj gate --help`: how to exempt a change (GATE-092). Kinds as in `sj_core::gate::KINDS`.
+const EXEMPTIONS_HELP: &str = "\
+Exemptions:
+  A change with no behaviour to test declares an exemption with a reason, either as a
+  commit trailer on any commit in the range:
+    Specjutsu-Exempt: <kind> — <reason>
+  or, in a change folder, as a line in its proposal.md:
+    Exempt: <kind> — <reason>
+
+  Kinds:
+    refactor  pure restructuring; the full suite must still pass at head
+    docs      documentation only
+    config    configuration; also adopts trace baseline entries
+    chore     maintenance, e.g. dependency bumps
+    spike     exploratory work; blocked from merging to main";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 enum GateFormat {
