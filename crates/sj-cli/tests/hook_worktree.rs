@@ -146,3 +146,27 @@ fn adapt_041_a_worktree_outside_the_project_root_is_still_checked() {
             "write a failing test for AUTH-006 first (sj test AUTH-006)",
         ));
 }
+
+fn check_edit(root: &Path, path: &str) -> Command {
+    let mut c = Command::cargo_bin("sj").unwrap();
+    c.current_dir(root)
+        .args(["hook", "check-edit", path])
+        .env_remove("CLAUDE_PROJECT_DIR");
+    c
+}
+
+// spec: ADAPT-062
+#[test]
+fn adapt_062_the_edit_check_records_a_source_file_and_skips_a_test_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = main_checkout(tmp.path());
+
+    check_edit(&main, "src/auth.rs")
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("AUTH-005"));
+    check_edit(&main, "tests/auth.rs").assert().code(0);
+
+    let edits = std::fs::read_to_string(main.join(".git/specjutsu/edits")).unwrap();
+    assert_eq!(edits, "src/auth.rs\n");
+}
