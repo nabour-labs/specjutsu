@@ -151,17 +151,14 @@ fn git_dir_of(tree: &Path) -> Option<PathBuf> {
     dir.is_dir().then_some(dir)
 }
 
-/// Append `target`'s path, relative to the git work tree that holds it, as one line to that
-/// tree's `<git-dir>/specjutsu/edits`. A target outside any work tree is not recorded.
-fn record_edit(target: &Path) -> Result<()> {
+/// Append `target`'s path, relative to `tree`, the git work tree that holds it, as one line
+/// to that tree's `<git-dir>/specjutsu/edits`.
+fn record_edit(tree: &Path, target: &Path) -> Result<()> {
     use std::io::Write;
-    let Some(tree) = work_tree_of(target) else {
+    let Some(git_dir) = git_dir_of(tree) else {
         return Ok(());
     };
-    let Some(git_dir) = git_dir_of(&tree) else {
-        return Ok(());
-    };
-    let Ok(rel) = target.strip_prefix(&tree) else {
+    let Ok(rel) = target.strip_prefix(tree) else {
         return Ok(());
     };
     let file = git_dir.join(EDITS_FILE);
@@ -172,7 +169,9 @@ fn record_edit(target: &Path) -> Result<()> {
         .append(true)
         .open(&file)
         .with_context(|| format!("opening {}", file.display()))?;
-    writeln!(out, "{}", rel.to_string_lossy().replace('\\', "/"))
+    // One write per line: with O_APPEND, hooks running at once never split a line.
+    let line = format!("{}\n", rel.to_string_lossy().replace('\\', "/"));
+    out.write_all(line.as_bytes())
         .with_context(|| format!("writing {}", file.display()))?;
     Ok(())
 }
@@ -208,8 +207,9 @@ pub fn decide(root: &Path, target: &str) -> Result<Decision> {
     });
     // A work tree at or above the given root is the given project itself (it may sit in a
     // subfolder of its repository); any other one is a separate checkout, such as a worktree.
-    let root_abs = match work_tree_of(&target) {
-        Some(tree) if !given.starts_with(&tree) => tree,
+    let tree = work_tree_of(&target);
+    let root_abs = match &tree {
+        Some(tree) if !given.starts_with(tree) => tree.clone(),
         _ => given,
     };
     let root = root_abs.as_path();
@@ -226,7 +226,9 @@ pub fn decide(root: &Path, target: &str) -> Result<Decision> {
     if !classifier.is_impl(&rel) {
         return Ok(Decision::Allow);
     }
-    record_edit(&target)?;
+    if let Some(tree) = &tree {
+        record_edit(tree, &target)?;
+    }
 
     let spec_root = root.join(&config.spec_root);
     let Some((_, task)) = next::pick(&spec_root, None)? else {

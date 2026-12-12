@@ -155,7 +155,7 @@ fn check_edit(root: &Path, path: &str) -> Command {
     c
 }
 
-// spec: ADAPT-062
+// spec: ADAPT-062 (here for this file's git fixture, not because it involves a worktree)
 #[test]
 fn adapt_062_the_edit_check_records_a_source_file_and_skips_a_test_file() {
     let tmp = tempfile::tempdir().unwrap();
