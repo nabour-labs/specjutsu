@@ -12,6 +12,12 @@ All notable changes are recorded here. The format follows
   when an implementation file is edited with no active task. It still allows the edit.
 
 ### Fixed
+- In a pnpm, npm, yarn, bun or uv workspace, the gate's base run does a lockfile install
+  `setup` once at the workspace root instead of once per member suite.
+- `sj verify` with no default branch (before a new repository's first push) checks against
+  HEAD and prints a `note:` saying what it skipped, instead of exiting with an error.
+- README and manual: a GitHub Action example that runs the gate in the tests' job, with
+  `services:` and `env:`, since the base run needs the same environment.
 - `sj audit` and `sj gate` no longer report a Rust proptest as `assertion-free-test` when its body
   asserts only with `prop_assert!`, `prop_assert_eq!` or `prop_assert_ne!`.
 

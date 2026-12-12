@@ -37,6 +37,9 @@ pub struct VerifyReport {
     /// reported, never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+    /// What verify couldn't check and why, e.g. with no default branch (LOOP-067); never failing.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
     /// IDs of scenarios marked `[assumed]` in the capability specs and open changes, sorted;
     /// warned about, never a problem (LOOP-055, LOOP-056).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -91,8 +94,20 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     if !Git::new(root).is_repo() {
         bail!("{} is not in a git repository", root.display());
     }
-    let Some(base) = default_base(root, opts.base.as_deref()) else {
-        bail!("no default branch found (tried origin/HEAD, origin/main, origin/master, main, master); pass --base <ref>");
+    // Before the first push there may be no default branch: check against HEAD, so the
+    // branch's committed changes go unchecked and every scenario needs a red run (LOOP-067).
+    let mut notes = Vec::new();
+    let base = match default_base(root, opts.base.as_deref()) {
+        Some(b) => b,
+        None if Git::new(root).resolve("HEAD").is_ok() => {
+            notes.push(
+                "no default branch found, so changes already committed on this branch weren't \
+                 checked for scenarios; pass --base <ref>"
+                    .to_string(),
+            );
+            "HEAD".to_string()
+        }
+        None => bail!("no commits yet: commit first, or pass --base <ref>"),
     };
     let config = crate::config::load(root)?;
     let changes = match &opts.change {
@@ -108,7 +123,10 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         }
     }
     let prep = gate::prepare(root, &opts.spec_root, &config, &base)?;
-    let mut r = VerifyReport::default();
+    let mut r = VerifyReport {
+        notes,
+        ..VerifyReport::default()
+    };
     let classified = classification(root, &prep);
 
     // Run each linked target and record the run.

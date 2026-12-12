@@ -2287,6 +2287,9 @@ fn verify_cmd(
     for w in &r.warnings {
         eprintln!("warn    {w}");
     }
+    for n in &r.notes {
+        eprintln!("note: {n}");
+    }
     // Built in full first so the bytes printed can be counted for the gain record.
     let mut out = String::new();
     if json {
