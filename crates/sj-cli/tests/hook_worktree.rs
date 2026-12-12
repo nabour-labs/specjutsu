@@ -195,3 +195,18 @@ fn adapt_063_an_edit_in_a_linked_worktree_is_recorded_in_that_worktree() {
     assert_eq!(edits, "src/auth.rs\n");
     assert_eq!(std::fs::read_to_string(&main_edits).ok(), before);
 }
+
+// spec: ADAPT-064
+#[test]
+fn adapt_064_an_unwritable_trace_changes_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = main_checkout(tmp.path());
+    ledger(&main, "AUTH-005", "failed");
+    std::fs::write(main.join(".git/specjutsu"), "").unwrap();
+
+    check_edit(&main, "src/auth.rs")
+        .assert()
+        .code(0)
+        .stdout("")
+        .stderr("");
+}
