@@ -7,12 +7,12 @@ Files: crates/sj-core/src/authoring/infer.rs, crates/sj-cli/tests/spec_infer.rs,
 
 ## 2. Drafted scenario bodies
 Files: crates/sj-core/src/authoring/infer.rs, crates/sj-cli/tests/spec_infer.rs, crates/sj-core/tests/**
-- [ ] 2.1 Draft WHEN/THEN from Rust tests with one review marker (SPEC-053, SPEC-067, SPEC-088)
-- [ ] 2.2 Draft THEN from JS/TS expect chains (SPEC-089)
-- [ ] 2.3 Draft THEN from pytest asserts and raises (SPEC-090)
-- [ ] 2.4 Fall back to markers and cap long THENs (SPEC-091, SPEC-093)
-- [ ] 2.5 Proposal without marker text (SPEC-092)
-- [ ] 2.6 Read one-line tests from their own line (SPEC-094)
+- [x] 2.1 Draft WHEN/THEN from Rust tests with one review marker (SPEC-053, SPEC-067, SPEC-088)
+- [x] 2.2 Draft THEN from JS/TS expect chains (SPEC-089)
+- [x] 2.3 Draft THEN from pytest asserts and raises (SPEC-090)
+- [x] 2.4 Fall back to markers and cap long THENs (SPEC-091, SPEC-093)
+- [x] 2.5 Proposal without marker text (SPEC-092)
+- [x] 2.6 Read one-line tests from their own line (SPEC-094)
 
 ## 3. Several tasks at once
 Files: crates/sj-core/src/agent_loop/task.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
@@ -21,4 +21,4 @@ Files: crates/sj-core/src/agent_loop/task.rs, crates/sj-cli/src/main.rs, crates/
 
 ## 4. Docs
 Files: README.md, crates/sj-adapters/assets/skills/**, .claude/skills/**, .agents/**, docs/**
-- [ ] 4.1 README infer and task done sections, sj-propose skill (no-scenario: docs)
+- [x] 4.1 README infer and task done sections, sj-propose skill (no-scenario: docs)
