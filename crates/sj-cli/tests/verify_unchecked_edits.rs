@@ -27,12 +27,16 @@ fn sj(root: &Path, args: &[&str]) -> Command {
     c
 }
 
-/// A repo on `main` with the Claude pre-edit hook installed, then a `feature` branch whose
-/// one scenario is proven red then green, its source change being `sources`.
-fn repo(sources: &[&str]) -> Repo {
+/// A repo on `main` with the Claude pre-edit hook installed and `on_main` written, then a
+/// `feature` branch whose one scenario is proven red then green, its source change being
+/// `sources`.
+fn repo(on_main: &[&str], sources: &[&str]) -> Repo {
     let repo = Repo::with_lib("");
     repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
     repo.write(".claude/settings.json", SETTINGS);
+    for s in on_main {
+        repo.write(s, "pub fn f() {}\n");
+    }
     repo.commit("install the claude hook");
     repo.branch("feature");
     repo.add_change("add-auth", &[("MATH-001", "Sign in")]);
@@ -62,7 +66,7 @@ fn verify(repo: &Repo) -> String {
 
 #[test]
 fn loop_073_verify_notices_a_source_file_the_hook_never_checked_and_still_passes() {
-    let repo = repo(&["src/auth.rs", "src/token.rs"]);
+    let repo = repo(&[], &["src/auth.rs", "src/token.rs"]);
     repo.write(".git/specjutsu/edits", "src/auth.rs\n");
 
     let out = verify(&repo);
@@ -78,7 +82,7 @@ fn loop_073_verify_notices_a_source_file_the_hook_never_checked_and_still_passes
 
 #[test]
 fn loop_074_verify_says_when_the_edit_hook_has_never_run() {
-    let repo = repo(&["src/auth.rs"]);
+    let repo = repo(&[], &["src/auth.rs"]);
 
     let out = verify(&repo);
     let notices: Vec<&str> = out.lines().filter(|l| l.starts_with("notice")).collect();
@@ -90,4 +94,16 @@ fn loop_074_verify_says_when_the_edit_hook_has_never_run() {
         ],
         "{out}"
     );
+}
+
+#[test]
+fn loop_078_a_deleted_source_file_is_not_reported() {
+    let repo = repo(&["src/old.rs"], &["src/auth.rs"]);
+    std::fs::remove_file(repo.path().join("src/old.rs")).unwrap();
+    repo.commit("drop old");
+    repo.write(".git/specjutsu/edits", "src/auth.rs\n");
+
+    let out = verify(&repo);
+    assert!(!out.lines().any(|l| l.starts_with("notice")), "{out}");
+    assert!(out.ends_with("verify: ok\n"), "{out}");
 }
