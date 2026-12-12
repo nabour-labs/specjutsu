@@ -31,36 +31,55 @@ fn sj(root: &Path, args: &[&str]) -> Command {
 /// `feature` branch whose one scenario is proven red then green, its source change being
 /// `sources`.
 fn repo(on_main: &[&str], sources: &[&str]) -> Repo {
+    project("", on_main, sources)
+}
+
+/// [`repo`] with the project in the folder `dir` (empty, or ending in `/`) of the repository.
+fn project(dir: &str, on_main: &[&str], sources: &[&str]) -> Repo {
     let repo = Repo::with_lib("");
+    let root = repo.path().join(dir);
+    let w = |rel: &str, content: &str| repo.write(&format!("{dir}{rel}"), content);
     repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
-    repo.write(".claude/settings.json", SETTINGS);
+    if !dir.is_empty() {
+        w(
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[workspace]\n",
+        );
+        w("src/lib.rs", "");
+        w("openspec/specs/.gitkeep", "");
+    }
+    w(".claude/settings.json", SETTINGS);
     for s in on_main {
-        repo.write(s, "pub fn f() {}\n");
+        w(s, "pub fn f() {}\n");
     }
     repo.commit("install the claude hook");
     repo.branch("feature");
-    repo.add_change("add-auth", &[("MATH-001", "Sign in")]);
-    repo.write(
+    w("openspec/changes/add-auth/proposal.md", "## Why\n\nTest.\n");
+    w(
+        "openspec/changes/add-auth/specs/math/spec.md",
+        &support::spec_md(&[("MATH-001", "Sign in")]),
+    );
+    w(
         "openspec/changes/add-auth/tasks.md",
         "- [ ] 1.1 Sign in (MATH-001)\n",
     );
-    repo.write(
+    w(
         "tests/auth.rs",
         "#[test]\nfn math_001_sign_in() { panic!(\"red\"); }\n",
     );
     repo.commit("red");
-    sj(repo.path(), &["test"]).assert().code(1);
-    repo.write("tests/auth.rs", "#[test]\nfn math_001_sign_in() {}\n");
+    sj(&root, &["test"]).assert().code(1);
+    w("tests/auth.rs", "#[test]\nfn math_001_sign_in() {}\n");
     for s in sources {
-        repo.write(s, "pub fn f() {}\n");
+        w(s, "pub fn f() {}\n");
     }
     repo.commit("green");
-    sj(repo.path(), &["test"]).assert().success();
+    sj(&root, &["test"]).assert().success();
     repo
 }
 
-fn verify(repo: &Repo) -> String {
-    let out = sj(repo.path(), &["verify"]).assert().success();
+fn verify(root: &Path) -> String {
+    let out = sj(root, &["verify"]).assert().success();
     String::from_utf8(out.get_output().stdout.clone()).unwrap()
 }
 
@@ -69,7 +88,7 @@ fn loop_073_verify_notices_a_source_file_the_hook_never_checked_and_still_passes
     let repo = repo(&[], &["src/auth.rs", "src/token.rs"]);
     repo.write(".git/specjutsu/edits", "src/auth.rs\n");
 
-    let out = verify(&repo);
+    let out = verify(repo.path());
     assert!(
         out.ends_with(
             "notice  src/token.rs changed without the edit hook; start the agent in this \
@@ -84,7 +103,7 @@ fn loop_073_verify_notices_a_source_file_the_hook_never_checked_and_still_passes
 fn loop_074_verify_says_when_the_edit_hook_has_never_run() {
     let repo = repo(&[], &["src/auth.rs"]);
 
-    let out = verify(&repo);
+    let out = verify(repo.path());
     let notices: Vec<&str> = out.lines().filter(|l| l.starts_with("notice")).collect();
     assert_eq!(
         notices,
@@ -103,7 +122,27 @@ fn loop_078_a_deleted_source_file_is_not_reported() {
     repo.commit("drop old");
     repo.write(".git/specjutsu/edits", "src/auth.rs\n");
 
-    let out = verify(&repo);
+    let out = verify(repo.path());
     assert!(!out.lines().any(|l| l.starts_with("notice")), "{out}");
+    assert!(out.ends_with("verify: ok\n"), "{out}");
+}
+
+#[test]
+fn loop_073_verify_judges_a_project_in_a_subfolder_like_one_at_the_top() {
+    let repo = project("pkg/", &[], &["src/token.rs"]);
+    // Untracked, and checked by the hook, which writes paths relative to the work tree.
+    repo.write("pkg/src/auth.rs", "pub fn f() {}\n");
+    repo.write(".git/specjutsu/edits", "pkg/src/auth.rs\n");
+
+    let out = verify(&repo.path().join("pkg"));
+    let notices: Vec<&str> = out.lines().filter(|l| l.starts_with("notice")).collect();
+    assert_eq!(
+        notices,
+        [
+            "notice  src/token.rs changed without the edit hook; start the agent in this \
+          repository so its hook runs"
+        ],
+        "{out}"
+    );
     assert!(out.ends_with("verify: ok\n"), "{out}");
 }
