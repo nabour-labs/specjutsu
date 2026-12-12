@@ -2,7 +2,7 @@
 
 ## 1. Adopt finds JS runners from scripts and the workspace root
 Files: crates/sj-core/src/adopt.rs, crates/sj-core/tests/**
-- [ ] 1.1 Detect vitest/jest from `scripts.test` and root dependencies plus test files (CONF-044, CONF-045)
+- [x] 1.1 Detect vitest/jest from `scripts.test` and root dependencies plus test files (CONF-044, CONF-045)
 
 ## 2. Empty JS suites pass
 Files: crates/sj-core/src/run/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
