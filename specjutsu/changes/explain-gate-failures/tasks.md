@@ -13,4 +13,4 @@ Files: crates/sj-core/src/ci.rs, crates/sj-core/src/gate.rs, crates/sj-core/src/
 
 ## 3. Docs
 Files: README.md, docs/**, site/**, crates/sj-adapters/assets/**, action.yml
-- [ ] 3.1 Describe the hint, the kinds, annotations and the action log (no-scenario: docs)
+- [x] 3.1 Describe the hint, the kinds, annotations and the action log (no-scenario: docs)
