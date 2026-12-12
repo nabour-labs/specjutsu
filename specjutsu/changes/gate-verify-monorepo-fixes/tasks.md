@@ -6,7 +6,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/adopt.rs, crates/sj-cli/te
 
 ## 2. Verify without a default branch
 Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
-- [ ] 2.1 Fall back to HEAD with a note (LOOP-067)
+- [x] 2.1 Fall back to HEAD with a note (LOOP-067)
 
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
