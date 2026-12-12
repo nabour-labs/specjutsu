@@ -46,6 +46,10 @@ pub struct TestFn {
     /// The group whose marker skips or focuses this test, as its titles joined with ` > `.
     #[serde(skip)]
     pub marker_group: Option<String>,
+    /// The group titles and then the test's own title (JS/TS), so a title holding ` > ` is
+    /// not split; empty for other languages.
+    #[serde(skip)]
+    pub titles: Vec<String>,
 }
 
 /// Find test functions (`fn` items carrying a `#[...test...]` attribute) in one Rust file.

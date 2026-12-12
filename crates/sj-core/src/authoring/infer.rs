@@ -110,7 +110,10 @@ pub fn dry_run(
     // A test whose name carries an ID with this prefix keeps it (SPEC-068), unless another
     // scanned test carries it too or a scenario ever used it (SPEC-071).
     let mut drafts = Vec::new();
-    let mut names = Vec::new();
+    // Each JS or TS draft's titles, groups first (SPEC-086).
+    let mut titles: Vec<Vec<String>> = Vec::new();
+    // Each test file's text, read once.
+    let mut contents: std::collections::HashMap<PathBuf, String> = Default::default();
     for t in selected {
         let id = match t.name_ids.iter().find(|id| number(id).is_some()) {
             Some(id) => {
@@ -134,17 +137,33 @@ pub fn dry_run(
                 format!("{prefix}-{next:03}")
             }
         };
-        names.push(t.name.clone());
+        let own: Vec<String> = if t.titles.is_empty() {
+            t.name.split(" > ").map(str::to_string).collect()
+        } else {
+            t.titles.clone()
+        };
+        let heading = if is_js(t.suite) {
+            js_heading(own.last().map(String::as_str).into_iter())
+        } else {
+            heading_from_test(&t.name, t.suite)
+        };
+        titles.push(own);
         let path = resolve(root, &t.file);
-        let content = std::fs::read_to_string(&path)
-            .with_context(|| format!("cannot read {}", path.display()))?;
+        if !contents.contains_key(&path) {
+            let text = std::fs::read_to_string(&path)
+                .with_context(|| format!("cannot read {}", path.display()))?;
+            contents.insert(path.clone(), text);
+        }
         let (when, then) = match lang_of(t.suite, &t.file) {
-            Some(lang) => draft_steps(&body_statements(&content, t.line, t.end_line, lang), lang),
+            Some(lang) => draft_steps(
+                &body_statements(&contents[&path], t.line, t.end_line, lang),
+                lang,
+            ),
             None => (None, None),
         };
         drafts.push(Draft {
             id,
-            heading: heading_from_test(&t.name, t.suite),
+            heading,
             file: t.file.clone(),
             line: t.line,
             suite: t.suite,
@@ -160,7 +179,7 @@ pub fn dry_run(
             .filter(|&i| {
                 let d = &drafts[i];
                 is_js(d.suite)
-                    && d.heading != js_heading(names[i].split(" > "))
+                    && d.heading != js_heading(titles[i].iter().map(String::as_str))
                     && drafts
                         .iter()
                         .enumerate()
@@ -171,7 +190,7 @@ pub fn dry_run(
             break;
         }
         for i in restore {
-            drafts[i].heading = js_heading(names[i].split(" > "));
+            drafts[i].heading = js_heading(titles[i].iter().map(String::as_str));
         }
     }
     Ok(DryRun {
@@ -772,7 +791,9 @@ fn body_statements(content: &str, line: usize, end_line: usize, lang: Lang) -> V
         return Vec::new();
     }
     let opener = if lang == Lang::Python { ':' } else { '{' };
-    let Some(open) = (first..last).find(|&i| lines[i].trim_end().ends_with(opener)) else {
+    let Some(open) =
+        (first..last).find(|&i| strip_comment(lines[i], lang).trim_end().ends_with(opener))
+    else {
         if lang == Lang::Python {
             return Vec::new();
         }
@@ -828,7 +849,7 @@ fn body_statements(content: &str, line: usize, end_line: usize, lang: Lang) -> V
         pending.push(t);
         depth += code_balance(t, lang);
         // A line that opens a block (`for x in v {`) is a statement of its own.
-        let block = pending.len() == 1 && depth == 1 && t.ends_with('{');
+        let block = pending.len() == 1 && depth == 1 && t.ends_with('{') && opens_block(t);
         if depth <= 0 || block {
             let mut stmt = join_statement(&pending);
             if block {
@@ -930,6 +951,30 @@ fn rust_char_len(s: &str) -> Option<usize> {
     }
     let (j, close) = cs.next()?;
     (close == '\'').then_some(j + 1)
+}
+
+/// `line` without a trailing `#` (Python) or `//` comment outside string literals.
+fn strip_comment(line: &str, lang: Lang) -> &str {
+    let at = code_chars(line, lang)
+        .into_iter()
+        .find(|&(i, c)| match lang {
+            Lang::Python => c == '#',
+            _ => line[i..].starts_with("//"),
+        });
+    at.map_or(line, |(i, _)| &line[..i])
+}
+
+/// Whether a statement's first line, ending in `{`, opens a block (`for x in v {`) rather
+/// than a struct or object literal: it starts with a control keyword or ends in `=> {`.
+fn opens_block(line: &str) -> bool {
+    const KEYWORDS: [&str; 10] = [
+        "for", "while", "if", "else", "loop", "match", "unsafe", "try", "async", "do",
+    ];
+    let word = line
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .next()
+        .unwrap_or("");
+    KEYWORDS.contains(&word) || line.ends_with("=> {")
 }
 
 /// Opening minus closing brackets in `line`, outside string literals.
@@ -1049,7 +1094,10 @@ fn rust_check(s: &str, lang: Lang) -> Option<String> {
 
 fn python_check(s: &str, lang: Lang) -> Option<String> {
     if let Some(rest) = s.strip_prefix("with pytest.raises") {
-        let args = call_args(rest.trim_end_matches(':').trim_end(), lang)?;
+        // `with pytest.raises(E) as e:` names the error the same way.
+        let rest = rest.trim_end_matches(':').trim_end();
+        let call = split_top(rest, " as ", lang).into_iter().next()?;
+        let args = call_args(&call, lang)?;
         return Some(format!("it raises {}", code(args.first()?)));
     }
     if let Some(rest) = s.strip_prefix("self.assertEqual") {
