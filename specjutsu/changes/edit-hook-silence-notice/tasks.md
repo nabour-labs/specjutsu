@@ -3,7 +3,7 @@
 ## 1. Trace
 Files: crates/sj-core/src/hook.rs, crates/sj-core/src/**, crates/sj-cli/tests/**
 - [x] 1.1 `decide` appends judged source paths to `<git-dir>/specjutsu/edits` (ADAPT-062)
-- [ ] 1.2 The trace goes to the git directory of the work tree that judged the file (ADAPT-063)
+- [x] 1.2 The trace goes to the git directory of the work tree that judged the file (ADAPT-063)
 - [ ] 1.3 A trace write failure is ignored (ADAPT-064)
 
 ## 2. Notices
