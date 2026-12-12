@@ -1,5 +1,5 @@
 //! `sj task done` with several tasks, ranges and `all`
-//! (specjutsu/changes/infer-drafts-and-task-ranges, LOOP-067..070).
+//! (specjutsu/changes/infer-drafts-and-task-ranges, LOOP-068..072).
 
 use std::path::Path;
 
@@ -78,7 +78,7 @@ fn run(root: &Path, args: &[&str]) -> (i32, String) {
 }
 
 #[test]
-fn loop_067_a_range_checks_every_task_in_it() {
+fn loop_068_a_range_checks_every_task_in_it() {
     let dir = project("guided");
     let (code, out) = run(dir.path(), &["task", "done", "c", "1.1-1.3"]);
     assert_eq!(code, 0, "{out}");
@@ -93,7 +93,7 @@ fn loop_067_a_range_checks_every_task_in_it() {
 }
 
 #[test]
-fn loop_068_several_numbers_and_all() {
+fn loop_069_several_numbers_and_all() {
     let dir = project("guided");
     let (code, out) = run(dir.path(), &["task", "done", "c", "1.1", "2.1"]);
     assert_eq!(code, 0, "{out}");
@@ -114,7 +114,7 @@ fn loop_068_several_numbers_and_all() {
 }
 
 #[test]
-fn loop_069_a_refused_task_in_a_batch_leaves_the_others_checked() {
+fn loop_070_a_refused_task_in_a_batch_leaves_the_others_checked() {
     let dir = project("strict");
     let mut ledger = String::new();
     for (i, (tree, id, result)) in [
@@ -149,7 +149,7 @@ fn loop_069_a_refused_task_in_a_batch_leaves_the_others_checked() {
 }
 
 #[test]
-fn loop_070_an_unknown_task_number_checks_nothing() {
+fn loop_071_an_unknown_task_number_checks_nothing() {
     let dir = project("guided");
     let (code, out) = run(dir.path(), &["task", "done", "c", "1.1-1.9"]);
     assert_eq!(code, 2, "{out}");
@@ -161,7 +161,7 @@ fn loop_070_an_unknown_task_number_checks_nothing() {
 }
 
 #[test]
-fn loop_071_a_reversed_range_checks_nothing() {
+fn loop_072_a_reversed_range_checks_nothing() {
     let dir = project("guided");
     let (code, out) = run(dir.path(), &["task", "done", "c", "1.3-1.1"]);
     assert_eq!(code, 2, "{out}");
