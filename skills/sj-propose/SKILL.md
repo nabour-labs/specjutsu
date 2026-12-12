@@ -132,13 +132,10 @@ sj spec infer <paths> [--capability <name>] --write
 - Run without `--write` first. Narrow the paths to one area a reviewer can judge.
 - `--write` creates `changes/infer-<capability>/` (or `--change <name>`) and adds a
   `spec:` comment above each test.
-- Each scenario comes with a WHEN and THEN drafted from the test's statements and
-  assertions, and a `[NEEDS CLARIFICATION: confirm the drafted steps — see <file>:<line>]`
-  line under them. Open the test at that line, check the draft says what the test
-  proves, rewrite it in the domain's words with the test's own values, then remove the
-  line. A step `sj` could not draft is itself a marker: replace it the same way. Rename
-  headings or merge requirements if the drafted names are weak.
-- Run `sj spec check <change>` until no `clarify` lines remain, then go on as for any
-  change. Answer them from the test, not with sj-clarify. The scenarios
-  are `[keep]`, so their tests must pass on base and head: don't change the test bodies.
-  Once they pass, `sj task done <change> all` closes every task in one call.
+- Each scenario has a WHEN and THEN drafted from its test and a `[NEEDS CLARIFICATION:
+  confirm the drafted steps — see <file>:<line>]` line. Check the draft against the
+  test, reword it with the test's values, then remove the line. Replace
+  any step left as a marker. Rename weak headings.
+- Run `sj spec check <change>` until no `clarify` lines remain, answering from the
+  test, not with sj-clarify. The scenarios are `[keep]`: don't change the test bodies.
+  Then `sj task done <change> all` closes every task.
