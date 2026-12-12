@@ -159,3 +159,15 @@ fn loop_070_an_unknown_task_number_checks_nothing() {
         TASKS
     );
 }
+
+#[test]
+fn loop_071_a_reversed_range_checks_nothing() {
+    let dir = project("guided");
+    let (code, out) = run(dir.path(), &["task", "done", "c", "1.3-1.1"]);
+    assert_eq!(code, 2, "{out}");
+    assert!(out.contains("range 1.3-1.1 runs backwards"), "{out}");
+    assert_eq!(
+        std::fs::read_to_string(tasks_file(dir.path())).unwrap(),
+        TASKS
+    );
+}
