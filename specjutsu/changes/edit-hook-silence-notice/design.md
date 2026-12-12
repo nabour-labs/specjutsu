@@ -30,8 +30,11 @@ hooks are installed (`enforcement::levels`) but not whether they run.
   loader would read it and warn on every line).
 - **Plain appended lines, read as a set.** Appending a short line is cheap enough for every edit;
   duplicates are harmless. Rejected: JSON records with time and agent, which nothing here reads.
-- **Compare against changes since the merge-base.** The same file set `sj next` already lists, so
-  no new git plumbing. Rejected: file mtimes, which checkouts and rebases reset.
+- **Compare against changes since the merge-base, in the project root's frame.** The notice builds
+  its own list (`git diff --relative` plus untracked files under the root) and strips the root's
+  folder from trace lines, so a project in a subfolder of its repository compares like one at the
+  top. `Git::changed_files`, shared with the gate and audit, is left unchanged. Deleted files are
+  dropped: no hook sees a deletion. Rejected: file mtimes, which checkouts and rebases reset.
 - **Only when a pre-edit hook is installed.** Without one there is nothing that could have run,
   and `sj doctor` already says `instructions`.
 - **"Never run" as one line.** A missing trace is the exact failure reported (the hook never
@@ -43,8 +46,11 @@ hooks are installed (`enforcement::levels`) but not whether they run.
   later unchecked edit to it] -> accepted: the trace answers "did the hook ever run here", the
   question that matters; the CI gate still checks the result.
 
-- [The first branch after upgrading reports files changed before the trace existed] -> one-time;
-  the "never run" line names the cause. The notice never fails anything.
+- [The first branch after upgrading reports files changed before the trace existed] -> one-time:
+  the "never run" line names the cause until the first checked edit creates the trace; after that,
+  files changed earlier show per file. The notice never fails anything.
+- [The trace grows without limit per work tree] -> one short line per checked edit, read once per
+  `sj verify`, `sj status` or `sj next`; cheap enough not to rotate.
 - [Hand edits show as unchecked] -> intended: they were not test-first checked either. Worded as
   "changed without the edit hook", not as an error.
 - [Agents ignore non-failing lines] -> the line also reaches the user in `sj status`; the

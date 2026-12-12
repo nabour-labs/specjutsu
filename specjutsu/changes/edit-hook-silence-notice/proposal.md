@@ -31,9 +31,11 @@ commands can say so.
 
 ## Impact
 
-- `crates/sj-core/src/hook.rs` (`decide` writes the trace), a new trace reader in `sj-core`.
-- `crates/sj-core/src/agent_loop/` (status, next, verify output), `crates/sj-cli/src/main.rs`.
-- `crates/sj-adapters/src/enforcement.rs` (is any hook installed), docs in `site/manual.html`,
-  `CHANGELOG.md`.
+- `crates/sj-core/src/hook.rs` (`decide` writes the trace; the trace reader and notice, using
+  `sj_adapters::enforcement::levels` to tell whether a hook is installed).
+- `crates/sj-core/src/git.rs` (a root-relative changed-file list for the notice),
+  `crates/sj-core/src/agent_loop/verify.rs`, `crates/sj-cli/src/main.rs` (status, next and verify
+  output).
+- Docs in `site/manual.html`, `CHANGELOG.md`.
 - A follow-up change, `git-pre-commit-hook`, adds an opt-in git pre-commit as an enforcing
   backstop.
