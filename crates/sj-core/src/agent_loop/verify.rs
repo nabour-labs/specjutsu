@@ -24,7 +24,8 @@ pub struct Problem {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub message: String,
-    /// How to fix it, for an unproven scenario the gate can prove (LOOP-061).
+    /// How to fix it, for an unproven scenario the gate can prove (LOOP-061) or an
+    /// unspecified change (LOOP-090).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
 }
@@ -287,7 +288,9 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         &prep.classifier,
         &prep.spec_root,
     ) {
-        r.problems.push(problem("gate", None, f));
+        let mut p = problem("gate", None, f);
+        p.hint = Some(gate::unspecified_hint());
+        r.problems.push(p);
     }
 
     r.assumed = crate::spec::assumed_ids(&scenarios).into_iter().collect();

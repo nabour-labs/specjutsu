@@ -7,6 +7,14 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- A failed gate explains itself where people look. The action prints the result and one
+  `::error` line per failure (with its fix) to the step log, not only `exit code 1`;
+  `sj gate` and `sj audit` write those lines with `--annotations <file>`.
+- `unspecified change` is followed by a `fix:` line naming the
+  `Specjutsu-Exempt: <kind> — <why>` trailer and the valid kinds, in `sj gate`, `sj verify`
+  and the PR comment, which now shows each problem's fix under **Other problems**.
+- `sj gate --help` lists the exemption syntax and kinds, and an unknown kind fails as
+  ``unknown exemption `<kind>` (kinds: refactor, docs, config, chore, spike)``.
 - `sj task done` takes several task numbers (`1.1 2.3`), ranges in file order (`1.1-1.7`)
   and `all`, checking each through the same gate; a refused task doesn't stop the rest.
 - `sj spec infer --write` drafts each scenario's WHEN from the test's statements and its

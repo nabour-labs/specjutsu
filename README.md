@@ -341,7 +341,10 @@ there. It does this for every suite in `specjutsu.toml`: Cargo `tests/` files, a
 for other runners every changed file matching the suite's `tests` or `support`
 globs, so a co-located `auth.test.ts` runs against the base `auth.ts`. A test that passes on the old code didn't drive the change. Refactors and
 chores declare an exemption with a reason (`Exempt: refactor — <why>` in the
-change's `proposal.md`). An exempted change that edits source still has to pass
+change's `proposal.md`, or a commit trailer `Specjutsu-Exempt: refactor — <why>` for
+changes without a change folder). The kinds are `refactor`, `docs`, `config`, `chore`
+and `spike`; `sj gate --help` lists them, and an unknown kind fails as
+``unknown exemption `<kind>` (kinds: …)``. An exempted change that edits source still has to pass
 the full test suite.
 
 The gate fails closed. Any changed file counts as source, so it needs a scenario
@@ -354,6 +357,16 @@ or edited scenario without an ID fails as `unidentified`. Existing scenarios
 without IDs are counted in one warning. With no test suite configured (no
 `specjutsu.toml` suites and no root `Cargo.toml`), the gate exits 2 and suggests
 `sj adopt` instead of passing changes it can't test.
+
+A source change with no scenario and no exemption fails as `unspecified change`,
+followed by its fix:
+
+```text
+fail    unspecified change: src/lib.rs
+        fix: add or change a scenario for these files, or exempt the change with the commit trailer `Specjutsu-Exempt: <kind> — <why>` (or `Exempt: <kind> — <why>` in its proposal.md); kinds: refactor, docs, config, chore, spike
+```
+
+`sj verify` prints the same fix, and the PR comment shows it under **Other problems**.
 
 A base checkout has no installed dependencies, so a suite that needs them declares
 `setup`. The gate runs it once in the base package directory before that suite's
@@ -555,8 +568,16 @@ The comment needs `pull-requests: write`. On pull requests from forks the defaul
 token is read-only, so the action warns and leaves the result in the job summary.
 An environment error (gate exit 2) always fails the step.
 
+The step log shows the same result as the comment, followed by one `::error` line per
+failure with its fix, so the Actions log and the run's annotations name the cause
+rather than only `exit code 1`.
+
 The same output works in any CI: `sj gate --format markdown` prints the comment
-body (at most 60,000 bytes, failures first), and `sj gate --json` the data.
+body (at most 60,000 bytes, failures first, each problem with its fix), and
+`sj gate --json` the data. `--annotations <file>` (on `sj gate` and `sj audit`) also
+writes one GitHub workflow command `::error title=specjutsu gate::<failure>` per
+failure to the file, with its fix on a second line, and leaves it empty when the
+check passes.
 
 ### Spec coverage badge
 
@@ -620,13 +641,14 @@ Specjutsu-Allow: removed-test tests/test_export.py › test_legacy_export — le
 
 A trailer that still says `<reason>`, or has no reason, fails as `allow without reason`.
 In `--json`, each finding carries `hint` and, where a trailer applies, `allow`; the
-gate's JSON has the same pair under `fixes`, keyed by the failure line.
+gate's JSON has the same pair under `fixes`, keyed by the failure line (where
+`unspecified change` also carries its fix).
 
 `--registry` is the only part that uses the network. Without it the audit makes
 no requests, and an unreachable registry only warns. `sj gate` runs the test
 checks (not the registry ones) on every change and fails on their failures. The
-output and exit codes match the gate's (`--json`, `--format markdown`; 0 pass,
-1 fail, 2 error).
+output and exit codes match the gate's (`--json`, `--format markdown`,
+`--annotations <file>`; 0 pass, 1 fail, 2 error).
 
 ## Spec drift
 

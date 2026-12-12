@@ -109,7 +109,13 @@ pub fn render_markdown(report: &GateReport, base: &str) -> String {
     let mut items: Vec<Item> = rows.iter().map(|r| Item::Row(table_row(r))).collect();
     items.extend(kept.iter().map(|r| Item::Kept(line(r))));
     items.extend(linked.iter().map(|r| Item::Linked(line(r))));
-    items.extend(other_failures(report).into_iter().map(Item::Other));
+    // CI-018: each problem with its fix.
+    items.extend(other_failures(report).into_iter().map(|f| {
+        Item::Other(match report.fixes.get(&f) {
+            Some(fix) if !fix.hint.is_empty() => format!("{f} — fix: {}", fix.hint),
+            _ => f,
+        })
+    }));
     items.extend(report.warnings.iter().cloned().map(Item::Warn));
     items.extend(report.exemptions.iter().cloned().map(Item::Exempt));
 
@@ -150,6 +156,55 @@ pub fn render_markdown(report: &GateReport, base: &str) -> String {
         ));
     }
     out
+}
+
+/// One GitHub workflow command per failure, for the Actions log and annotations (CI-015,
+/// CI-016): `::error title=specjutsu <command>::<failure>`, with `%0Afix: <hint>` when the
+/// failure has a fix. Empty when there are no failures.
+pub fn annotations<'a>(
+    command: &str,
+    failures: impl IntoIterator<Item = (String, &'a str)>,
+) -> String {
+    let escape = |s: &str| {
+        s.replace('%', "%25")
+            .replace('\r', "%0D")
+            .replace('\n', "%0A")
+    };
+    let mut out = String::new();
+    for (failure, hint) in failures {
+        let mut message = failure;
+        if !hint.is_empty() {
+            message = format!("{message}\nfix: {hint}");
+        }
+        out.push_str(&format!(
+            "::error title=specjutsu {command}::{}\n",
+            escape(&message)
+        ));
+    }
+    out
+}
+
+/// [`annotations`] for a gate report.
+pub fn gate_annotations(report: &GateReport) -> String {
+    annotations(
+        "gate",
+        report.failures.iter().map(|f| {
+            let hint = report.fixes.get(f).map_or("", |x| x.hint.as_str());
+            (f.clone(), hint)
+        }),
+    )
+}
+
+/// [`annotations`] for an audit report: its failing findings.
+pub fn audit_annotations(report: &crate::audit::AuditReport) -> String {
+    annotations(
+        "audit",
+        report
+            .findings
+            .iter()
+            .filter(|f| f.severity == crate::audit::Severity::Fail)
+            .map(|f| (f.line(), f.hint.as_str())),
+    )
 }
 
 /// A shields.io endpoint badge (CI-004..006).

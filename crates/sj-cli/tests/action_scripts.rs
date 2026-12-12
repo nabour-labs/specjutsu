@@ -135,8 +135,13 @@ case "$method $path" in
 esac
 "#;
 
-/// An `sj` that prints `$STUB_BODY` and exits `$STUB_GATE_EXIT`.
+/// An `sj` that prints `$STUB_BODY`, writes `$STUB_ANNOTATIONS` to the `--annotations` file
+/// and exits `$STUB_GATE_EXIT`.
 const SJ_STUB: &str = r#"#!/usr/bin/env bash
+while [ $# -gt 0 ]; do
+  if [ "$1" = --annotations ]; then printf '%s' "${STUB_ANNOTATIONS:-}" > "$2"; shift; fi
+  shift
+done
 printf '%s\n' "$STUB_BODY"
 exit "${STUB_GATE_EXIT:-0}"
 "#;
@@ -446,4 +451,15 @@ fn ci_014_a_repository_without_specs_gets_an_audit_comment() {
     );
     assert!(!out.status.success(), "the step passed");
     assert!(a.summary().contains("focused-test"));
+}
+
+#[test]
+fn ci_017_the_action_prints_the_result_and_the_errors_to_the_step_log() {
+    let a = Action::new();
+    let error = "::error title=specjutsu gate::unspecified change: src/a.rs";
+    let out = a.run(FAIL, 1, &[("STUB_ANNOTATIONS", &format!("{error}\n"))]);
+    assert_eq!(out.status.code(), Some(1));
+    let log = String::from_utf8_lossy(&out.stdout);
+    assert!(log.contains("### ❌ gate: fail — 1 problem"), "{log}");
+    assert!(log.lines().any(|l| l == error), "{log}");
 }

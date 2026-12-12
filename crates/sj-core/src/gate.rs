@@ -109,7 +109,18 @@ pub fn parse_exemptions(text: &str, prefix: &str) -> Vec<Exemption> {
         .collect()
 }
 
-const KINDS: [&str; 5] = ["refactor", "docs", "config", "chore", "spike"];
+/// The exemption kinds, in the order help and hints list them.
+pub const KINDS: [&str; 5] = ["refactor", "docs", "config", "chore", "spike"];
+
+/// The fix for an `unspecified change`: a scenario or an exemption, with the kinds (GATE-090).
+pub fn unspecified_hint() -> String {
+    format!(
+        "add or change a scenario for these files, or exempt the change with the commit trailer \
+         `Specjutsu-Exempt: <kind> — <why>` (or `Exempt: <kind> — <why>` in its proposal.md); \
+         kinds: {}",
+        KINDS.join(", ")
+    )
+}
 
 fn is_main(base: &str) -> bool {
     let branch = ["refs/remotes/origin/", "refs/heads/", "origin/"]
@@ -368,7 +379,8 @@ pub struct GateReport {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub info: Vec<String>,
     pub exemptions: Vec<String>,
-    /// How to fix each audit failure, keyed by its line in `failures` (AUDIT-025).
+    /// How to fix a failure, keyed by its line in `failures`: audit failures (AUDIT-025) and
+    /// `unspecified change` (GATE-090).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub fixes: BTreeMap<String, Fix>,
     pub proven: Vec<Proven>,
@@ -379,7 +391,7 @@ pub struct GateReport {
     pub rows: Vec<Row>,
 }
 
-/// The fix for one audit failure in the gate.
+/// The fix for one failure in the gate.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Fix {
     pub hint: String,
@@ -408,7 +420,11 @@ pub fn exemption_failures(exemptions: &[Exemption], base: &str) -> Vec<String> {
     let mut out = Vec::new();
     for e in exemptions {
         if !KINDS.contains(&e.kind.as_str()) {
-            out.push(format!("unknown exemption `{}`", e.kind));
+            out.push(format!(
+                "unknown exemption `{}` (kinds: {})",
+                e.kind,
+                KINDS.join(", ")
+            ));
         }
         if e.reason.is_empty() {
             out.push(format!("exemption needs a reason ({})", e.kind));
@@ -762,14 +778,23 @@ pub fn evaluate(input: &Input) -> GateReport {
         r.failures.push(format!("orphan {} {}", o.id, o.test.name));
     }
 
-    r.failures.extend(unspecified(
+    if let Some(f) = unspecified(
         &input.changes,
         &linked,
         &input.changed_files,
         &input.exemptions,
         &input.classifier,
         &input.spec_root,
-    ));
+    ) {
+        r.fixes.insert(
+            f.clone(),
+            Fix {
+                hint: unspecified_hint(),
+                allow: String::new(),
+            },
+        );
+        r.failures.push(f);
+    }
 
     r.pass = r.failures.is_empty();
     r.summary = if r.pass {

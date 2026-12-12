@@ -525,6 +525,7 @@ sj init --remove-agents antigravity  <span class="c-m"># e.g. drop the Antigravi
       - <span class="c-k">run:</span> pnpm install --frozen-lockfile &amp;&amp; pnpm -r test
       - <span class="c-k">uses:</span> nabour-labs/specjutsu@v0</pre>
       <p>Inputs: <code>fail-on: never</code> reports without failing the step, <code>comment: false</code> writes only the job summary, and <code>badge: true</code> (on pushes to the default branch, with <code>contents: write</code>) publishes a spec coverage badge to the <code>sj-badge</code> branch. Other CI systems can run <code>sj gate --base origin/main</code> directly, or <code>--format markdown</code> for the comment body.</p>
+      <p>The step log prints the same result as the comment, then one <code>::error</code> line per failure with its fix, so a failed run names its cause in the log and its annotations, not only <code>exit code 1</code>. <code>sj gate</code> and <code>sj audit</code> write those lines to a file with <code>--annotations &lt;file&gt;</code>.</p>
       <p>Not ready to gate? Start with a report: <code>sj trace | tee -a "$GITHUB_STEP_SUMMARY"</code> prints coverage on every run without failing it. Add <code>--strict</code> when you want gaps to fail. With a <a href="#baseline">trace baseline</a>, <code>--strict</code> fails only on new gaps and orphans and on stale baseline entries.</p>
 
       <h3>What fails the gate</h3>
@@ -542,7 +543,7 @@ sj init --remove-agents antigravity  <span class="c-m"># e.g. drop the Antigravi
           <tr><td><code>unverifiable AUTH-004 &lt;test&gt;</code></td><td>The test can't run on base: inline in a Rust source file, or in a suite with <code>red_on_base = "skip"</code>. Pass <code>--allow-unverifiable</code> to warn instead.</td></tr>
           <tr><td><code>orphan AUTH-003 &lt;test&gt;</code></td><td>A test points at a scenario that was removed, and the base branch's baseline doesn't list it.</td></tr>
           <tr><td><code>baseline-added &lt;entry&gt;</code></td><td>The change adds an entry to <code>trace-baseline.txt</code> without a <code>config</code> exemption.</td></tr>
-          <tr><td><code>unspecified change</code></td><td>Source files changed with no added, modified or implemented scenario and no exemption. An implemented scenario whose tests all pass on base doesn't count, even if one fails at head.</td></tr>
+          <tr><td><code>unspecified change</code></td><td>Source files changed with no added, modified or implemented scenario and no exemption. An implemented scenario whose tests all pass on base doesn't count, even if one fails at head. The <code>fix:</code> line under it names the <code>Specjutsu-Exempt: &lt;kind&gt; — &lt;why&gt;</code> trailer and the valid kinds.</td></tr>
           <tr><td><code>exemption needs a reason</code></td><td>An exemption line has no reason.</td></tr>
           <tr><td><code>spike cannot merge to main</code></td><td>A spike exemption targets <code>main</code>.</td></tr>
         </tbody>
@@ -594,6 +595,7 @@ Exempt: refactor — extract token parser
 
 <span class="c-m"># or, for changes without a change folder, as a commit trailer</span>
 Specjutsu-Exempt: chore — bump dependencies</pre>
+      <p><code>sj gate --help</code> lists the kinds. An unknown kind fails the gate as <code>unknown exemption `&lt;kind&gt;` (kinds: refactor, docs, config, chore, spike)</code>.</p>
       <div class="tbl"><table>
         <thead><tr><th>Kind</th><th>Effect</th></tr></thead>
         <tbody>
@@ -623,7 +625,9 @@ Specjutsu-Exempt: chore — bump dependencies</pre>
           <dt>--base &lt;ref&gt;</dt><dd>Base to compare against, e.g. <code>origin/main</code>. A ref that doesn't resolve exits 2 with a hint about <code>fetch-depth: 0</code>.</dd>
           <dt>--since &lt;commit&gt;</dt><dd>Check commit history instead: every <code>feat(ID)</code> commit needs an earlier <code>test(ID): red</code>.</dd>
           <dt>--allow-unverifiable</dt><dd>Warn instead of failing when a test can't run on base.</dd>
+          <dt>--annotations &lt;file&gt;</dt><dd>Also write one GitHub workflow command <code>::error title=specjutsu gate::&lt;failure&gt;</code> per failure to the file, its fix on a second line (<code>%0Afix: …</code>); empty when the gate passes. <code>sj audit</code> takes it too.</dd>
         </dl>
+        <p><code>sj gate --help</code> ends with the <a href="#exemptions">exemption</a> syntax and kinds. A failure with a known fix, such as <code>unspecified change</code>, prints it on a <code>fix:</code> line underneath.</p>
       </div>
       <div class="cmd">
         <h3>sj test [scope]</h3>
