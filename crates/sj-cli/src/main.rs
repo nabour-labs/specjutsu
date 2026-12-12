@@ -2191,7 +2191,7 @@ fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<Exi
             }
             Err(e) => eprintln!("warn    could not read specs for assumed scenarios: {e:#}"),
         }
-        if let Some(l) = sj_core::hook::unchecked_notice(&root, None) {
+        if let Some(l) = sj_core::hook::unchecked_notice(&root, &spec_root, None) {
             writeln!(out, "{l}")?;
         }
     }
@@ -2251,14 +2251,16 @@ fn next_cmd(
                     writeln!(out, "{}", serde_json::to_string_pretty(&n)?)?;
                 } else {
                     out.push_str(&next::render(&n));
-                    if let Some(l) = sj_core::hook::unchecked_notice(&root, base.as_deref()) {
-                        writeln!(out, "{l}")?;
-                    }
                 }
                 Some(n.change)
             }
         }
     };
+    if !json {
+        if let Some(l) = sj_core::hook::unchecked_notice(&root, &spec_root, base.as_deref()) {
+            writeln!(out, "{l}")?;
+        }
+    }
     // Raw is the change folder reported on; with no open task none was, so 0. A failed
     // lookup also counts 0, so recording never changes the output or the exit code.
     let raw = name

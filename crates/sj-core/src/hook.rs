@@ -200,10 +200,7 @@ pub enum Unchecked {
 /// sees a deletion (LOOP-078).
 pub fn unchecked_edits(root: &Path, mb: &str, classifier: &Classifier) -> Option<Unchecked> {
     // Reading the adapters' settings is cheaper than asking git for the changed files.
-    if !sj_adapters::enforcement::levels(root)
-        .iter()
-        .any(|(_, level)| *level == "hook")
-    {
+    if !hook_installed(root) {
         return None;
     }
     let mut changed: Vec<String> = Git::new(root)
@@ -242,6 +239,23 @@ pub fn unchecked_edits(root: &Path, mb: &str, classifier: &Classifier) -> Option
     (!changed.is_empty()).then_some(Unchecked::Files(changed))
 }
 
+/// Whether any agent's pre-edit hook is installed in `root` (an `sj doctor` line `<agent>: hook`).
+fn hook_installed(root: &Path) -> bool {
+    sj_adapters::enforcement::levels(root)
+        .iter()
+        .any(|(_, level)| *level == "hook")
+}
+
+/// The classifier for `root`: package sources are a declaration only when the project file
+/// exists (GATE-035).
+fn classifier(root: &Path, config: &config::Config, spec_root: &str) -> Result<Classifier> {
+    if root.join(config::FILE).is_file() {
+        Classifier::new(config, spec_root)
+    } else {
+        Ok(Classifier::builtin(spec_root))
+    }
+}
+
 /// The single `notice:` line `sj status` and `sj next` print for `u`: the count and at most
 /// three paths (LOOP-075, LOOP-076).
 pub fn render_unchecked(u: &Unchecked) -> String {
@@ -252,25 +266,31 @@ pub fn render_unchecked(u: &Unchecked) -> String {
             if files.len() > 3 {
                 shown.push_str(", …");
             }
+            let noun = if files.len() == 1 { "file" } else { "files" };
             format!(
-                "notice: {} source files changed without the edit hook ({shown})",
+                "notice: {} source {noun} changed without the edit hook ({shown})",
                 files.len()
             )
         }
     }
 }
 
-/// [`render_unchecked`] for `root` against the merge-base of the default branch (or `base`)
-/// and `HEAD`; `None` when there is nothing to notice or it cannot be worked out.
-pub fn unchecked_notice(root: &Path, base: Option<&str>) -> Option<String> {
+/// [`render_unchecked`] for `root`, with its specs in `spec_root`, against the merge-base of
+/// the default branch (or `base`) and `HEAD`; `None` when no pre-edit hook is installed, there
+/// is nothing to notice, or it cannot be worked out.
+pub fn unchecked_notice(root: &Path, spec_root: &Path, base: Option<&str>) -> Option<String> {
+    if !hook_installed(root) {
+        return None;
+    }
     let base = crate::agent_loop::default_base(root, base)?;
     let mb = Git::new(root).merge_base(&base, "HEAD").ok()?;
     let config = config::load(root).ok()?;
-    let classifier = if root.join(config::FILE).is_file() {
-        Classifier::new(&config, &config.spec_root).ok()?
-    } else {
-        Classifier::builtin(&config.spec_root)
-    };
+    let spec_root = spec_root
+        .strip_prefix(root)
+        .unwrap_or(spec_root)
+        .to_string_lossy()
+        .replace('\\', "/");
+    let classifier = classifier(root, &config, &spec_root).ok()?;
     unchecked_edits(root, &mb, &classifier).map(|u| render_unchecked(&u))
 }
 
@@ -316,11 +336,7 @@ pub fn decide(root: &Path, target: &str) -> Result<Decision> {
         return Ok(Decision::Allow);
     };
     let rel = rel.to_string_lossy().replace('\\', "/");
-    let classifier = if root.join(config::FILE).is_file() {
-        Classifier::new(&config, &config.spec_root)?
-    } else {
-        Classifier::builtin(&config.spec_root)
-    };
+    let classifier = classifier(root, &config, &config.spec_root)?;
     if !classifier.is_impl(&rel) {
         return Ok(Decision::Allow);
     }
@@ -377,4 +393,46 @@ pub fn decide(root: &Path, target: &str) -> Result<Decision> {
         (false, Mode::Advisory) => Decision::Warn(reasons),
         (false, _) => Decision::Block(reasons),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{render_unchecked, Unchecked};
+
+    fn files(n: usize) -> Unchecked {
+        Unchecked::Files((0..n).map(|i| format!("src/{i}.rs")).collect())
+    }
+
+    #[test]
+    fn render_unchecked_names_one_file_in_the_singular() {
+        assert_eq!(
+            render_unchecked(&files(1)),
+            "notice: 1 source file changed without the edit hook (src/0.rs)"
+        );
+    }
+
+    #[test]
+    fn render_unchecked_lists_three_files_without_an_ellipsis() {
+        assert_eq!(
+            render_unchecked(&files(3)),
+            "notice: 3 source files changed without the edit hook (src/0.rs, src/1.rs, src/2.rs)"
+        );
+    }
+
+    #[test]
+    fn render_unchecked_cuts_four_files_to_three_and_an_ellipsis() {
+        assert_eq!(
+            render_unchecked(&files(4)),
+            "notice: 4 source files changed without the edit hook \
+             (src/0.rs, src/1.rs, src/2.rs, …)"
+        );
+    }
+
+    #[test]
+    fn render_unchecked_says_when_the_hook_has_never_run() {
+        assert_eq!(
+            render_unchecked(&Unchecked::NeverRun),
+            "notice: the edit hook has never run in this work tree"
+        );
+    }
 }
