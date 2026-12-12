@@ -221,7 +221,7 @@ sj status           # each open change: tasks, scenario evidence, the next task
 sj view             # one-screen dashboard: capabilities, open changes, evidence totals
 sj next             # the next task: its scenarios, changed files, test commands
 sj watch            # live feed of the agent's work, with out-of-scope and stuck warnings, for steering while it runs
-sj task done add-oauth-login 2.1  # check the box (strict mode needs red-before-green)
+sj task done add-oauth-login 2.1  # check the box (strict mode needs red-before-green); also 1.1-1.7, 1.1 2.3, all
 sj verify           # before a PR: what the gate checks, without red-on-base
 sj init --agents claude  # install the Claude Code adapter: CLAUDE.md block, skills, hooks
 sj init --agents auto    # install for every agent the repo already has files for
@@ -1173,7 +1173,13 @@ When there is nothing to draft it exits 2 with `no untraced tests under <paths>`
 - **Headings** come from the test name: a leading `test` word is dropped and `_` and
   `-` become spaces (`test_partial_refund` → `Partial refund`). A pytest class keeps
   each class name minus a leading `Test` word (`TestRefunds::test_partial_refund` →
-  `Refunds partial refund`). JS and TS titles are kept as written.
+  `Refunds partial refund`). A JS or TS test is named by its own title, without
+  its `describe` titles (`Identity verification > T08: rejects expired` →
+  `T08: rejects expired`), unless another test in the same file would then get the
+  same heading; those keep every title (`Cart adds an item`, `Wishlist adds an item`).
+  `it.each`/`test.each` placeholders become words: `%s`, `%d` and the other printf
+  forms become `value`, `%#` becomes `case`, `%%` becomes `%` and `$name` or `$a.b`
+  becomes `name` or `a b` (`NormalizeCode %s → %s` → `NormalizeCode value → value`).
 - **The capability** is `--capability`, or else the nearest folder above the test
   file that isn't `tests`, `test`, `__tests__`, `spec`, `unit`, `integration`, `e2e`
   or `src` (any case), in kebab-case: `packages/CartItems/Tests/unit/cart.test.ts`
@@ -1194,8 +1200,8 @@ When there is nothing to draft it exits 2 with `no untraced tests under <paths>`
 
 `--write` creates `<spec_root>/changes/infer-<capability>/` (or `--change <name>`)
 with `proposal.md`, `tasks.md` and `specs/<capability>/spec.md`: one requirement
-per test file and one `[keep]` scenario per test, whose WHEN and THEN are
-`[NEEDS CLARIFICATION: … — see <file>:<line>]` markers. It also inserts
+per test file and one `[keep]` scenario per test, with a WHEN and THEN drafted from
+the test's source and a review marker under them (see below). It also inserts
 `// spec: <ID>` (Rust, JS, TS) or `# spec: <ID>` (Python) above each test's first
 attribute, decorator or declaration line, and changes no other byte. Each comment
 moves the tests below it down a line, so the markers and the lines `--write` prints
@@ -1211,14 +1217,39 @@ REFUNDS-001 [keep] Refund under 100 auto approves  (tests/refunds.rs:5)
 REFUNDS-002 [keep] Refund over limit needs review  (tests/refunds.rs:12)
 2 tests drafted, 1 linked left out
 created specjutsu/changes/infer-refunds
-$ sj spec check infer-refunds    # a clarify line per marker until each is replaced
+$ sj spec check infer-refunds    # a clarify line per marker until each is removed
 $ sj gate --base origin/main     # REFUNDS-001 and REFUNDS-002 pass as green:keep
+$ sj task done infer-refunds all # close every task in one call
 ```
 
-Replace each marker with the WHEN and THEN the test proves, reading the test at the
-line the marker names (the `sj-propose` skill does this). The tests only gained a
-comment, so they pass on base and at head, and the change passes the gate as
-`green:keep`.
+Each scenario is drafted from the test body, without a parser; a one-line test
+(`it('adds', () => expect(add(1, 2)).toBe(3))`) is read from its own line. The WHEN
+is the last two statements before the first assertion; the THEN is the assertions as
+sentences, the first three of them and then `and <n> more checks`:
+
+```
+#### Scenario: REFUNDS-001 [keep] Refund under 100 auto approves
+- **WHEN** the test runs `let shop = Shop::new()`, then `let r = shop.refund(50)`
+- **THEN** `r.status` equals `Status::Approved`, and `r.notified` is true
+- [NEEDS CLARIFICATION: confirm the drafted steps — see tests/refunds.rs:5]
+```
+
+`assert_eq!`, `self.assertEqual` and `assert a == b` read as `equals`, `assert_ne!`
+and `!=` as `does not equal`, `assert!(x)` and `assert x` as `is true` (`is false`
+when negated), `expect(a).toBe(b)` as `` `a` is `b` `` (the matcher's words, so
+`.not.toContain` reads `does not contain` and `toHaveLength` `has length`), and
+`with pytest.raises(E)` as `` it raises `E` ``; any other assertion is quoted as it
+is. A test with no statement before its first assertion, or no assertion it
+recognises, keeps `[NEEDS CLARIFICATION: what the test sets up | checks — see
+<file>:<line>]` for that step. Rust, JS/TS and Python tests are drafted; tests in
+other languages keep both step markers. The generated `proposal.md` holds no marker text, so
+a search for open markers finds only the scenarios.
+
+Read each draft against the test at the line the marker names, reword it in the
+domain's terms and remove the marker (the `sj-propose` skill does this);
+`sj spec check` reports a `clarify` line per marker until then. The tests only
+gained a comment, so they pass on base and at head, and the change passes the gate
+as `green:keep`.
 
 ### Project context and rules
 
@@ -1336,8 +1367,13 @@ takes `--json`, except `sj task done`.
   files); `--json` has it as `task_files`.
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
   file.
-- **`sj task done <change> <task>`** checks that task's box and changes no
-  other byte. In `strict` mode it refuses, exiting 1, unless every scenario the
+- **`sj task done <change> <task>...`** checks each named task's box and changes
+  no other byte. It takes several numbers (`1.1 2.3`), ranges in file order
+  (`1.1-1.7`) and `all` (every open task), and checks each one in file order as if
+  it were given alone, printing its lines. A refused task leaves its box open
+  without stopping the rest, and the command then exits 1; a number or range end
+  that names no task, or a range with no start or end or that runs backwards, exits
+  2 before any box is checked; `all` with nothing open prints `task: none open`. In `strict` mode it refuses a task, exiting 1, unless every scenario the
   task names is proven: `unproven AUTH-005 (no red run recorded)`, with a `fix:`
   line under it as `sj verify` prints it. It also
   refuses a FOR ALL scenario whose tests are all example tests, even after

@@ -472,11 +472,12 @@ impl From<CompletionShell> for clap_complete::Shell {
 
 #[derive(Subcommand)]
 enum TaskCommand {
-    /// Check a task's box; strict mode requires red-before-green for its scenarios.
+    /// Check tasks' boxes; strict mode requires red-before-green for their scenarios.
     Done {
         change: String,
-        /// The task's number, e.g. 2.1.
-        task: String,
+        /// Task numbers (2.1), ranges in file order (1.1-1.3), or `all` for every open task.
+        #[arg(required = true, allow_negative_numbers = true)]
+        tasks: Vec<String>,
         #[command(flatten)]
         args: SpecArgs,
     },
@@ -740,8 +741,13 @@ fn run() -> Result<ExitCode> {
         Command::Status { change, args, json } => status_cmd(change, &args, json),
         Command::View { args, json } => view_cmd(&args, json),
         Command::Task {
-            command: TaskCommand::Done { change, task, args },
-        } => task_done_cmd(&change, &task, &args),
+            command:
+                TaskCommand::Done {
+                    change,
+                    tasks,
+                    args,
+                },
+        } => task_done_cmd(&change, &tasks, &args),
         Command::Next {
             change,
             args,
@@ -2328,11 +2334,32 @@ fn verify_cmd(
     })
 }
 
-fn task_done_cmd(change: &str, task: &str, args: &SpecArgs) -> Result<ExitCode> {
-    use sj_core::agent_loop::task::{self, Outcome};
+fn task_done_cmd(change: &str, tasks: &[String], args: &SpecArgs) -> Result<ExitCode> {
+    use sj_core::agent_loop::task;
     let config = sj_core::config::load(&args.root)?;
     let (root, spec_root) = spec_paths(args)?;
-    match task::done(&spec_root, &root, change, task, config.mode)? {
+    // Every number is resolved before any box is checked; a refusal doesn't stop the rest.
+    let mut refused = false;
+    let numbers = task::select(&spec_root, change, tasks)?;
+    if numbers.is_empty() {
+        // Only `all` selects nothing: every task is already checked.
+        println!("task: none open");
+    }
+    for number in numbers {
+        refused |=
+            !print_task_outcome(task::done(&spec_root, &root, change, &number, config.mode)?);
+    }
+    Ok(if refused {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+/// Print one task's `sj task done` lines; false when it was refused.
+fn print_task_outcome(outcome: sj_core::agent_loop::task::Outcome) -> bool {
+    use sj_core::agent_loop::task::Outcome;
+    match outcome {
         Outcome::AlreadyDone { text } => println!("task: already done {text}"),
         Outcome::Done {
             text,
@@ -2379,10 +2406,10 @@ fn task_done_cmd(change: &str, task: &str, args: &SpecArgs) -> Result<ExitCode> 
             for l in &not_property {
                 println!("{l}");
             }
-            return Ok(ExitCode::from(1));
+            return false;
         }
     }
-    Ok(ExitCode::SUCCESS)
+    true
 }
 
 fn ids_prefixes_cmd(root: &Path, spec_root: Option<PathBuf>, write: bool) -> Result<ExitCode> {
