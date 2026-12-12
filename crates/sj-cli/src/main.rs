@@ -2307,6 +2307,9 @@ fn verify_cmd(
                 r.slow_after
             )?;
         }
+        for n in &r.notices {
+            writeln!(out, "notice  {n}")?;
+        }
         if r.ok {
             writeln!(out, "verify: ok")?;
         } else {

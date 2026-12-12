@@ -84,8 +84,10 @@ fn loop_074_verify_says_when_the_edit_hook_has_never_run() {
     let notices: Vec<&str> = out.lines().filter(|l| l.starts_with("notice")).collect();
     assert_eq!(
         notices,
-        ["notice  the edit hook has never run in this work tree; start the agent in this \
-          repository so its hook runs"],
+        [
+            "notice  the edit hook has never run in this work tree; start the agent in this \
+          repository so its hook runs"
+        ],
         "{out}"
     );
 }

@@ -180,6 +180,47 @@ fn record_edit(tree: &Path, target: &Path) -> std::io::Result<()> {
     out.write_all(line.as_bytes())
 }
 
+/// Changed implementation files the edit hook never checked (LOOP-073, LOOP-074).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unchecked {
+    /// The work tree has no trace at all.
+    NeverRun,
+    /// The changed files the trace doesn't hold, sorted.
+    Files(Vec<String>),
+}
+
+/// What the edit trace of `root`'s work tree misses of `changed_files`, when an agent's
+/// pre-edit hook is installed: `None` with no hook installed or nothing missed.
+pub fn unchecked_edits(
+    root: &Path,
+    changed_files: &[String],
+    classifier: &Classifier,
+) -> Option<Unchecked> {
+    if !sj_adapters::enforcement::levels(root)
+        .iter()
+        .any(|(_, level)| *level == "hook")
+    {
+        return None;
+    }
+    let mut changed: Vec<String> = changed_files
+        .iter()
+        .filter(|f| classifier.is_impl(f))
+        .cloned()
+        .collect();
+    if changed.is_empty() {
+        return None;
+    }
+    // The nearest work tree at or above `root`.
+    let tree = work_tree_of(&root.join(".git"))?;
+    let Ok(trace) = std::fs::read_to_string(git_dir_of(&tree)?.join(EDITS_FILE)) else {
+        return Some(Unchecked::NeverRun);
+    };
+    let seen: BTreeSet<&str> = trace.lines().collect();
+    changed.retain(|f| !seen.contains(f.as_str()));
+    changed.sort();
+    (!changed.is_empty()).then_some(Unchecked::Files(changed))
+}
+
 /// Decide on a Claude Code `PreToolUse` payload (the JSON on the hook's stdin).
 pub fn pre_edit(root: &Path, payload: &str) -> Result<Decision> {
     let v: serde_json::Value =
