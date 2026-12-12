@@ -476,7 +476,7 @@ enum TaskCommand {
     Done {
         change: String,
         /// Task numbers (2.1), ranges in file order (1.1-1.3), or `all` for every open task.
-        #[arg(required = true)]
+        #[arg(required = true, allow_negative_numbers = true)]
         tasks: Vec<String>,
         #[command(flatten)]
         args: SpecArgs,
@@ -2340,7 +2340,12 @@ fn task_done_cmd(change: &str, tasks: &[String], args: &SpecArgs) -> Result<Exit
     let (root, spec_root) = spec_paths(args)?;
     // Every number is resolved before any box is checked; a refusal doesn't stop the rest.
     let mut refused = false;
-    for number in task::select(&spec_root, change, tasks)? {
+    let numbers = task::select(&spec_root, change, tasks)?;
+    if numbers.is_empty() {
+        // Only `all` selects nothing: every task is already checked.
+        println!("task: none open");
+    }
+    for number in numbers {
         refused |=
             !print_task_outcome(task::done(&spec_root, &root, change, &number, config.mode)?);
     }

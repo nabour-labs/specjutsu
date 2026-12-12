@@ -79,6 +79,12 @@ pub fn select(spec_root: &Path, change: &str, specs: &[String]) -> Result<Vec<St
                 picked[i] |= !t.done;
             }
         } else if let (Err(_), Some((first, last))) = (index(spec), spec.split_once('-')) {
+            if first.is_empty() {
+                bail!("range {spec} has no start");
+            }
+            if last.is_empty() {
+                bail!("range {spec} has no end");
+            }
             let (first, last) = (index(first)?, index(last)?);
             if first > last {
                 bail!("range {spec} runs backwards in {}", file.display());
