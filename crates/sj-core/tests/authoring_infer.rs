@@ -1,5 +1,6 @@
-//! SPEC-052, SPEC-061 and SPEC-087 from specjutsu/changes/specs-from-tests: scenario headings from test
-//! names, and the capability a test's folders name.
+//! SPEC-052 and SPEC-061 from specjutsu/changes/specs-from-tests, and SPEC-087 from
+//! specjutsu/changes/infer-drafts-and-task-ranges: scenario headings from test names, and
+//! the capability a test's folders name.
 
 use std::path::Path;
 

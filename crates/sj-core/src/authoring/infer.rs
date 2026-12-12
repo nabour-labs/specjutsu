@@ -140,21 +140,25 @@ pub fn dry_run(
         });
     }
     // A JS or TS test whose own title would give another test in its file the same heading
-    // keeps its group titles (SPEC-086).
-    let clashes: Vec<bool> = drafts
-        .iter()
-        .enumerate()
-        .map(|(i, d)| {
-            is_js(d.suite)
-                && drafts
-                    .iter()
-                    .enumerate()
-                    .any(|(j, o)| j != i && o.file == d.file && o.heading == d.heading)
-        })
-        .collect();
-    for ((d, name), clash) in drafts.iter_mut().zip(&names).zip(clashes) {
-        if clash {
-            d.heading = js_heading(name.split(" > "));
+    // keeps its group titles (SPEC-086). Restored headings are checked again, until none
+    // clashes or every clashing test already has all its titles.
+    loop {
+        let restore: Vec<usize> = (0..drafts.len())
+            .filter(|&i| {
+                let d = &drafts[i];
+                is_js(d.suite)
+                    && d.heading != js_heading(names[i].split(" > "))
+                    && drafts
+                        .iter()
+                        .enumerate()
+                        .any(|(j, o)| j != i && o.file == d.file && o.heading == d.heading)
+            })
+            .collect();
+        if restore.is_empty() {
+            break;
+        }
+        for i in restore {
+            drafts[i].heading = js_heading(names[i].split(" > "));
         }
     }
     Ok(DryRun {
