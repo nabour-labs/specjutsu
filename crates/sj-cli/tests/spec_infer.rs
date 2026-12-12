@@ -1231,7 +1231,8 @@ fn spec_086_group_titles_stay_only_to_tell_tests_apart() {
         "describe('Cart', () => {\n  it('adds an item', () => {})\n})\n\
          describe('Wishlist', () => {\n  it('adds an item', () => {})\n})\n\
          describe('Cart', () => {\n  it('empties', () => {})\n})\n\
-         describe('Identity verification (SPEC 4.11)', () => {\n  it('T08: rejects expired', () => {})\n})\n",
+         describe('Identity verification (SPEC 4.11)', () => {\n  it('T08: rejects expired', () => {})\n})\n\
+         describe('Compare', () => {\n  it('5 > 3 holds', () => {})\n})\n",
     );
 
     let out = sj(r, &["tests/cart.test.ts", "--capability", "cart"])
@@ -1245,7 +1246,8 @@ fn spec_086_group_titles_stay_only_to_tell_tests_apart() {
          CART-002 [keep] Wishlist adds an item  (tests/cart.test.ts:5)\n\
          CART-003 [keep] Empties  (tests/cart.test.ts:8)\n\
          CART-004 [keep] T08: rejects expired  (tests/cart.test.ts:11)\n\
-         4 tests drafted\n"
+         CART-005 [keep] 5 > 3 holds  (tests/cart.test.ts:14)\n\
+         5 tests drafted\n"
     );
 }
 
@@ -1278,7 +1280,9 @@ fn spec_088_a_rust_tests_statements_and_assertions_become_when_and_then() {
          let r = shop.refund(50);\n    assert_eq!(r.status, Status::Approved);\n    \
          assert!(r.notified);\n}\n\n\
          #[test]\nfn mixed_checks() {\n    let open = '(';\n    let done = open == '{';\n    \
-         assert!(!done && ready());\n    assert!(!done);\n}\n",
+         assert!(!done && ready());\n    assert!(!done);\n}\n\n\
+         #[test]\nfn struct_literal() {\n    let shop = Shop {\n        name: \"x\".into(),\n        \
+         limit: 5,\n    };\n    assert!(shop.open());\n}\n",
     );
     commit_all(r);
     let out = write_refunds(r);
@@ -1300,6 +1304,11 @@ fn spec_088_a_rust_tests_statements_and_assertions_become_when_and_then() {
             "- **THEN** `!done && ready()` is true, and `done` is false",
         ]
     );
+    // A struct literal is one statement, not a block.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-003")[0],
+        "- **WHEN** the test runs `let shop = Shop { name: \"x\".into(), limit: 5 }`"
+    );
 }
 
 #[test]
@@ -1311,6 +1320,8 @@ fn spec_089_js_expect_chains_become_then_sentences() {
         "tests/cart.test.ts",
         "it('totals the cart', () => {\n  const cart = makeCart([10, 32]);\n  \
          expect(total(cart)).toBe(42);\n  expect(cart.items).not.toContain('x');\n  \
+         expect(cart.items).toHaveLength(2);\n});\n\
+         it('starts with items', () => {\n  const cart = {\n    items: [1, 2],\n  };\n  \
          expect(cart.items).toHaveLength(2);\n});\n",
     );
     commit_all(r);
@@ -1328,6 +1339,11 @@ fn spec_089_js_expect_chains_become_then_sentences() {
         "- **THEN** `total(cart)` is `42`, `cart.items` does not contain `'x'`, \
          and `cart.items` has length `2`",
         "{steps:?}"
+    );
+    // An object literal is one statement, not a block.
+    assert_eq!(
+        self::steps(r, "cart", "CART-002")[0],
+        "- **WHEN** the test runs `const cart = { items: [1, 2] }`"
     );
 }
 
@@ -1353,7 +1369,10 @@ fn spec_090_pytest_asserts_and_raises_become_then_sentences() {
          def test_long_doc():\n    \"\"\"Refunds are\n    partial.\"\"\"\n    order = make_order(1)\n    \
          assert order.paid\n\n\n\
          def test_euro():\n    \"€\" in price\n    assert ok\n\n\n\
-         def test_join():\n    \"-\".join(parts)\n    assert ok\n",
+         def test_join():\n    \"-\".join(parts)\n    assert ok\n\n\n\
+         def test_noqa():  # noqa: D103\n    order = make_order(1)\n    assert order.paid\n\n\n\
+         def test_raises_as():\n    order = make_order(1)\n    \
+         with pytest.raises(ValueError) as e:\n        refund(order, 5)\n",
     );
     commit_all(r);
     let out = sj(
@@ -1407,6 +1426,19 @@ fn spec_090_pytest_asserts_and_raises_become_then_sentences() {
             "- **WHEN** the test runs `\"-\".join(parts)`",
             "- **THEN** `ok` is true",
         ]
+    );
+    // A comment after the declaration does not hide its opening line.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-006")[..2],
+        [
+            "- **WHEN** the test runs `order = make_order(1)`",
+            "- **THEN** `order.paid` is true",
+        ]
+    );
+    // `as <name>` after `pytest.raises(...)` still reads as raising.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-007")[1],
+        "- **THEN** it raises `ValueError`"
     );
 }
 
