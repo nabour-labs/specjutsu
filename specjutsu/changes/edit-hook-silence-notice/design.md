@@ -39,6 +39,10 @@ hooks are installed (`enforcement::levels`) but not whether they run.
 
 ## Risks / Trade-offs
 
+- [The trace is never cleared, so a path checked on an earlier branch in the same work tree hides a
+  later unchecked edit to it] -> accepted: the trace answers "did the hook ever run here", the
+  question that matters; the CI gate still checks the result.
+
 - [The first branch after upgrading reports files changed before the trace existed] -> one-time;
   the "never run" line names the cause. The notice never fails anything.
 - [Hand edits show as unchecked] -> intended: they were not test-first checked either. Worded as
