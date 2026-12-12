@@ -36,3 +36,4 @@ count and at most three paths, sorted. A notice SHALL NOT be a problem: it SHALL
 #### Scenario: LOOP-077 No notice without an installed pre-edit hook
 - **WHEN** only the `agents-md` adapter is installed and `src/token.rs` changed with no trace
 - **THEN** `sj verify`, `sj status` and `sj next` print no line starting with `notice`
+- **AND** once the Claude adapter is installed as well, `sj status` prints `notice: the edit hook has never run in this work tree`
