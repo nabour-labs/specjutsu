@@ -184,7 +184,7 @@ fn support_for(helpers: &[String], tests: &[String]) -> Result<Vec<String>> {
 }
 
 /// Lockfiles that name a JS package manager, with its frozen install command (CONF-035, 036).
-const JS_LOCKS: [(&str, &str); 5] = [
+pub(crate) const JS_LOCKS: [(&str, &str); 5] = [
     ("pnpm-lock.yaml", "pnpm install --frozen-lockfile"),
     ("package-lock.json", "npm ci"),
     ("yarn.lock", "yarn install --frozen-lockfile"),
@@ -193,7 +193,7 @@ const JS_LOCKS: [(&str, &str); 5] = [
 ];
 
 /// Lockfiles that name a Python environment manager, with its frozen sync command.
-const PY_LOCKS: [(&str, &str); 1] = [("uv.lock", "uv sync --frozen")];
+pub(crate) const PY_LOCKS: [(&str, &str); 1] = [("uv.lock", "uv sync --frozen")];
 
 /// The base `setup` for a suite: the install command of the first lockfile in the package's
 /// folder or its nearest parent up to the root. A base worktree has no installed dependencies.
