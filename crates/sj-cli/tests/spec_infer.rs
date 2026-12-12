@@ -1351,7 +1351,9 @@ fn spec_090_pytest_asserts_and_raises_become_then_sentences() {
          def test_doc():\n    \"\"\"Refunds are partial.\"\"\"\n    order = make_order(1)\n    \
          assert not order.closed and order.paid\n\n\n\
          def test_long_doc():\n    \"\"\"Refunds are\n    partial.\"\"\"\n    order = make_order(1)\n    \
-         assert order.paid\n",
+         assert order.paid\n\n\n\
+         def test_euro():\n    \"€\" in price\n    assert ok\n\n\n\
+         def test_join():\n    \"-\".join(parts)\n    assert ok\n",
     );
     commit_all(r);
     let out = sj(
@@ -1389,6 +1391,21 @@ fn spec_090_pytest_asserts_and_raises_become_then_sentences() {
         [
             "- **WHEN** the test runs `order = make_order(1)`",
             "- **THEN** `order.paid` is true",
+        ]
+    );
+    // A first statement that only starts with a string literal is not a docstring.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-004")[..2],
+        [
+            "- **WHEN** the test runs `\"€\" in price`",
+            "- **THEN** `ok` is true",
+        ]
+    );
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-005")[..2],
+        [
+            "- **WHEN** the test runs `\"-\".join(parts)`",
+            "- **THEN** `ok` is true",
         ]
     );
 }
