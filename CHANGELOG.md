@@ -7,6 +7,12 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `sj task done` takes several task numbers (`1.1 2.3`), ranges in file order (`1.1-1.7`)
+  and `all`, checking each through the same gate; a refused task doesn't stop the rest.
+- `sj spec infer --write` drafts each scenario's WHEN from the test's statements and its
+  THEN from its assertions (`assert_eq!`, `expect(x).toBe(y)`, `assert x == y`,
+  `pytest.raises`, …), with one `[NEEDS CLARIFICATION: confirm the drafted steps …]` line
+  per scenario instead of two empty markers.
 - `sj test --verbose` prints each failing test's whole output instead of an excerpt.
 - The pre-edit hook warns `no active task gates this edit; run `sj next` to see the task`
   when an implementation file is edited with no active task. It still allows the edit.
@@ -22,6 +28,10 @@ All notable changes are recorded here. The format follows
   asserts only with `prop_assert!`, `prop_assert_eq!` or `prop_assert_ne!`.
 
 ### Changed
+- `sj spec infer` names a JS/TS test by its own title, keeping its `describe` titles only
+  when two tests in a file would otherwise share a heading, and turns `it.each`
+  placeholders (`%s`, `%#`, `$name`) into words. The drafted `proposal.md` no longer
+  contains marker text.
 - `sj hook claude pre-edit` now prints each warning (`advisory` mode, and no active task) as
   `hookSpecificOutput.additionalContext` JSON on stdout, capped at 10,000 characters, so Claude
   Code passes it to the model. It was plain stdout, which Claude Code does not document as

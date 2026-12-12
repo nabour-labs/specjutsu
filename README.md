@@ -1241,7 +1241,8 @@ when negated), `expect(a).toBe(b)` as `` `a` is `b` `` (the matcher's words, so
 `with pytest.raises(E)` as `` it raises `E` ``; any other assertion is quoted as it
 is. A test with no statement before its first assertion, or no assertion it
 recognises, keeps `[NEEDS CLARIFICATION: what the test sets up | checks — see
-<file>:<line>]` for that step. The generated `proposal.md` holds no marker text, so
+<file>:<line>]` for that step. Rust, JS/TS and Python tests are drafted; tests in
+other languages keep both step markers. The generated `proposal.md` holds no marker text, so
 a search for open markers finds only the scenarios.
 
 Read each draft against the test at the line the marker names, reword it in the
@@ -1366,12 +1367,13 @@ takes `--json`, except `sj task done`.
   files); `--json` has it as `task_files`.
   `--parallel` lists the open tasks marked `[P]` in batches whose tests share no
   file.
-- **`sj task done <change> <task>...`** checks that task's box and changes no
-  other byte. It takes several numbers (`1.1 2.3`), ranges in file order (`1.1-1.7`)
-  and `all` (every open task), and checks each one in file order as if it were
-  given alone, printing its lines. A refused task leaves its box open without
-  stopping the rest, and the command then exits 1; a number or range end that names
-  no task, or a range that runs backwards, exits 2 before any box is checked. In `strict` mode it refuses, exiting 1, unless every scenario the
+- **`sj task done <change> <task>...`** checks each named task's box and changes
+  no other byte. It takes several numbers (`1.1 2.3`), ranges in file order
+  (`1.1-1.7`) and `all` (every open task), and checks each one in file order as if
+  it were given alone, printing its lines. A refused task leaves its box open
+  without stopping the rest, and the command then exits 1; a number or range end
+  that names no task, or a range that runs backwards, exits 2 before any box is
+  checked. In `strict` mode it refuses a task, exiting 1, unless every scenario the
   task names is proven: `unproven AUTH-005 (no red run recorded)`, with a `fix:`
   line under it as `sj verify` prints it. It also
   refuses a FOR ALL scenario whose tests are all example tests, even after
