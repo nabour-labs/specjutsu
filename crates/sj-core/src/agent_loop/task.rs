@@ -1,4 +1,4 @@
-//! `sj task done`: check one task's box, with proof in strict mode.
+//! `sj task done`: check tasks' boxes, with proof in strict mode.
 
 use std::path::Path;
 
@@ -57,6 +57,41 @@ fn line_starts(raw: &[u8]) -> Vec<usize> {
         i += 1;
     }
     out
+}
+
+/// The task numbers `specs` name, in file order: numbers, ranges `<first>-<last>` and `all`
+/// (every open task). An unknown number or range end fails before anything is checked.
+pub fn select(spec_root: &Path, change: &str, specs: &[String]) -> Result<Vec<String>> {
+    let c = authoring::find_change(spec_root, change)?;
+    let file = c.dir.join("tasks.md");
+    let tasks = authoring::tasks(&file)?;
+    let index = |number: &str| -> Result<usize> {
+        match tasks.iter().position(|t| task_number(&t.text) == number) {
+            Some(i) => Ok(i),
+            None => bail!("no task {number} in {}", file.display()),
+        }
+    };
+    let mut picked = vec![false; tasks.len()];
+    for spec in specs {
+        if spec == "all" {
+            for (i, t) in tasks.iter().enumerate() {
+                picked[i] |= !t.done;
+            }
+        } else if let (Err(_), Some((first, last))) = (index(spec), spec.split_once('-')) {
+            let (first, last) = (index(first)?, index(last)?);
+            for p in picked.iter_mut().take(last + 1).skip(first) {
+                *p = true;
+            }
+        } else {
+            picked[index(spec)?] = true;
+        }
+    }
+    Ok(tasks
+        .iter()
+        .zip(picked)
+        .filter(|(_, p)| *p)
+        .map(|(t, _)| task_number(&t.text).to_string())
+        .collect())
 }
 
 pub fn done(
