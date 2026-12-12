@@ -1372,8 +1372,8 @@ takes `--json`, except `sj task done`.
   (`1.1-1.7`) and `all` (every open task), and checks each one in file order as if
   it were given alone, printing its lines. A refused task leaves its box open
   without stopping the rest, and the command then exits 1; a number or range end
-  that names no task, or a range that runs backwards, exits 2 before any box is
-  checked. In `strict` mode it refuses a task, exiting 1, unless every scenario the
+  that names no task, or a range with no start or end or that runs backwards, exits
+  2 before any box is checked; `all` with nothing open prints `task: none open`. In `strict` mode it refuses a task, exiting 1, unless every scenario the
   task names is proven: `unproven AUTH-005 (no red run recorded)`, with a `fix:`
   line under it as `sj verify` prints it. It also
   refuses a FOR ALL scenario whose tests are all example tests, even after
