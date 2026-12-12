@@ -425,3 +425,10 @@ open task SHALL print `task: none open` and exit 0.
 #### Scenario: LOOP-072 A reversed range checks nothing
 - **WHEN** change `c` has open tasks 1.1 to 1.3 and `sj task done c 1.3-1.1` runs
 - **THEN** it exits 2 with an error containing `range 1.3-1.1 runs backwards`, and `tasks.md` is unchanged; likewise `sj task done c 1.1-` exits 2 with `range 1.1- has no end` and `sj task done c -1.3` with `range -1.3 has no start`
+
+### Requirement: sj verify shows how to exempt an unspecified change
+`sj verify` SHALL print the gate's fix hint under an `unspecified change` problem.
+
+#### Scenario: LOOP-073 Verify shows the exemption hint
+- **WHEN** the branch edits `src/lib.rs` with no changed scenario and no exemption, and `sj verify` runs
+- **THEN** the line `unspecified change: src/lib.rs` is followed by a `        fix:` line containing `Specjutsu-Exempt: <kind> — <why>` and `kinds: refactor, docs, config, chore, spike`
