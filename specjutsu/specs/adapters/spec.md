@@ -35,7 +35,7 @@ Generated content SHALL contain no timestamps, absolute paths or machine-specifi
 - **THEN** the hook prints at most 1,200 bytes, including both change names and the next task
 
 ### Requirement: The pre-edit hook enforces red before implementation
-`sj hook claude pre-edit` SHALL read the Claude Code hook JSON from stdin and decide on the target file. Test files, files under the spec root, and non-source files SHALL always be allowed. For an implementation file, in `guided` and `strict` modes, it SHALL block (exit 2, reason on stderr) unless the active task has no scenarios or each of its scenarios has a `failed` or `build-failed` ledger record. In `advisory` mode it SHALL allow and print the same reason as a warning. Any internal error SHALL allow the edit and print a warning, never block.
+`sj hook claude pre-edit` SHALL read the Claude Code hook JSON from stdin and decide on the target file. Test files, files under the spec root, and non-source files SHALL always be allowed. For an implementation file, in `guided` and `strict` modes, it SHALL block (exit 2, reason on stderr) unless the active task has no scenarios or each of its scenarios has a `failed` or `build-failed` ledger record. In `advisory` mode it SHALL allow and print the same reason as a warning. When there is no active task at all, it SHALL allow an implementation file in every mode and print a warning that no active task gates the edit and that `sj next` shows the task. Any internal error SHALL allow the edit and print a warning, never block.
 
 #### Scenario: ADAPT-006 Editing source before a red test is blocked
 - **WHEN** mode is `guided`, the active task names AUTH-005, the ledger has no red record for AUTH-005, and the agent edits `apps/api/src/auth.ts`
@@ -52,6 +52,14 @@ Generated content SHALL contain no timestamps, absolute paths or machine-specifi
 #### Scenario: ADAPT-009 A hook failure never blocks work
 - **WHEN** the ledger file is unreadable
 - **THEN** the hook exits 0 and prints a warning naming the problem
+
+#### Scenario: ADAPT-052 Editing source with no active task warns
+- **WHEN** mode is `guided`, no change has an open task, and the agent edits `apps/api/src/auth.ts`
+- **THEN** the hook exits 0 and prints a warning that contains `no active task` and `sj next`
+
+#### Scenario: ADAPT-053 Test and spec files do not warn without a task
+- **WHEN** mode is `guided`, no change has an open task, and the agent edits `apps/api/src/auth.test.ts` and then a file under the spec root
+- **THEN** the hook exits 0 for both and prints no warning
 
 ### Requirement: The adapter can be removed cleanly
 `sj init --remove-agents claude` SHALL remove the CLAUDE.md block, the `sj-*` skills it generated and the hook entries it added, and SHALL leave every other byte as it was before installation.
@@ -288,3 +296,55 @@ SHALL print no such line. The hint SHALL NOT be a problem and SHALL NOT change t
 #### Scenario: ADAPT-051 [keep] No hint without an adapter
 - **WHEN** no agent adapter is installed and `sj doctor` runs
 - **THEN** it prints no line starting with `hint`
+
+### Requirement: The claude pre-edit hook reports warnings to the model
+When `sj hook claude pre-edit` allows an edit with one or more warnings (advisory mode, or no active
+task), it SHALL print on stdout one JSON object of the form
+`{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"<text>"}}` and exit 0,
+where `<text>` holds every warning, one per line, each prefixed `specjutsu: `. It SHALL omit
+`permissionDecision`, and SHALL truncate `<text>` to at most 10,000 characters. It SHALL print no
+plain-text warning on stdout. Block decisions (exit 2, reason on stderr) and edits with no warning
+SHALL be unchanged: a block prints no JSON, and a clean allow prints nothing.
+
+#### Scenario: ADAPT-054 An advisory warning reaches the model as additionalContext
+- **WHEN** mode is `advisory`, the active task names AUTH-005 with no red run, and the agent edits `apps/api/src/auth.ts`
+- **THEN** the hook exits 0 and stdout is one JSON object whose `hookSpecificOutput.hookEventName` is `PreToolUse` and whose `additionalContext` is `specjutsu: write a failing test for AUTH-005 first (sj test AUTH-005)`, with no `permissionDecision` key
+
+#### Scenario: ADAPT-055 The no-active-task warning reaches the model as additionalContext
+- **WHEN** mode is `guided`, no change has an open task, and the agent edits `apps/api/src/auth.ts`
+- **THEN** the hook exits 0 and stdout is a JSON object whose `hookSpecificOutput.additionalContext` contains `no active task` and `sj next`
+
+#### Scenario: ADAPT-056 A block and a clean allow print no additionalContext
+- **WHEN** the hook blocks an edit in `guided` mode, and separately allows a test-file edit with no warning
+- **THEN** the block exits 2 with the reason on stderr and nothing on stdout, and the clean allow exits 0 with empty stdout
+
+#### Scenario: ADAPT-057 The context is capped at 10,000 characters
+- **FOR ALL** warning lists of any length
+- **WHEN** the hook renders them as `additionalContext`
+- **THEN** the string is at most 10,000 characters and stdout is still valid JSON
+
+### Requirement: The codex pre-edit hook reports warnings to the model
+When `sj hook codex pre-edit` allows a patch and at least one file in it has a warning (advisory
+mode, or no active task), it SHALL print on stdout one JSON object
+`{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"<text>"}}` and exit 0,
+where `<text>` is built as for the claude hook (one `specjutsu: ` line per reason, at most 10,000
+characters) and each reason is prefixed with the file it is about, `<path>: `. It SHALL omit
+`permissionDecision` and SHALL print no warning on stderr. When any file in the patch is blocked
+it SHALL print only the deny object, as before. A patch with no warnings prints nothing. The
+`copilot` hook SHALL keep printing its warnings on stderr and nothing on stdout.
+
+#### Scenario: ADAPT-058 An advisory warning reaches Codex as additionalContext
+- **WHEN** mode is `advisory`, the active task names AUTH-005 with no red run, and Codex's `PreToolUse` input is an `apply_patch` with `*** Update File: apps/api/src/auth.ts`
+- **THEN** `sj hook codex pre-edit` exits 0 and stdout is one JSON object whose `hookSpecificOutput.additionalContext` is `specjutsu: apps/api/src/auth.ts: write a failing test for AUTH-005 first (sj test AUTH-005)`, with no `permissionDecision` key, and stderr has no warning
+
+#### Scenario: ADAPT-059 The no-active-task warning reaches Codex as additionalContext
+- **WHEN** mode is `guided`, no change has an open task, and the patch updates `apps/api/src/auth.ts`
+- **THEN** stdout is a JSON object whose `hookSpecificOutput.additionalContext` contains `apps/api/src/auth.ts`, `no active task` and `sj next`, and the exit code is 0
+
+#### Scenario: ADAPT-060 A blocked file wins over warnings
+- **WHEN** a patch updates one file that is blocked (`apps/api/src/auth.ts`, AUTH-005 with no red run, in a `guided` project) and, by absolute path, one in a second work tree whose mode is `advisory` and which only warns
+- **THEN** stdout is only the `permissionDecision` `deny` object naming `apps/api/src/auth.ts`, with no `additionalContext`
+
+#### Scenario: ADAPT-061 Copilot and clean allows are unchanged
+- **WHEN** `sj hook codex pre-edit` allows a patch with only `*** Add File: apps/api/src/auth.test.ts`, and `sj hook copilot pre-edit` allows a source edit with a warning
+- **THEN** Codex prints nothing on stdout, and Copilot prints nothing on stdout and the warning on stderr
