@@ -715,8 +715,11 @@ packages and test suites the project has. Without one, every command uses
 Nobody should write it by hand. `sj init` writes it for a new project. `sj adopt`
 reads an existing one's manifests (Cargo, pnpm, npm and yarn workspaces,
 `pyproject.toml`) and config files, and never runs a tool. It detects `cargo`,
-`vitest`, `jest`, `pytest` and `playwright`. For a pnpm monorepo with a uv
-service, `sj adopt --dry-run` prints:
+`vitest`, `jest`, `pytest` and `playwright`. A JS package gets a vitest or jest
+suite when its own dependencies list the runner, it has a `vitest.config.*` or
+`jest.config.*`, its `test` script names the runner (`"test": "vitest run"`), or the
+workspace root's dependencies list the runner and the package holds a test file. For a
+pnpm monorepo with a uv service, `sj adopt --dry-run` prints:
 
 ```toml
 schema = 1
@@ -1267,8 +1270,13 @@ written, and listed after `principles.md`'s, each under its file name.
 none) and prints one summary line when everything passes and nothing is slow. When something fails, it lists each failing test with its scenario IDs
 and the first 20 lines of its output. Cargo suites run with `--no-fail-fast`, so a failing
 test binary doesn't hide failures in later ones. A compile error is reported as
-`build failed` with the compiler's error lines, never as an empty run. Exit
-codes match the gate: 0 pass, 1 fail, 2 error. Pass `--json` for tools.
+`build failed` with the compiler's error lines, never as an empty run. A vitest or
+Jest test file that fails to load, for example because it imports a module you haven't
+written yet, is listed under `build failed` and records its scenarios as red
+(`red:compile`) in any run, scoped or not, so no stub is needed for the red run. vitest
+and Jest run with `--passWithNoTests`, so a package with no test files yet is an empty
+pass rather than a failed suite. Exit codes match the gate: 0 pass, 1 fail, 2 error.
+Pass `--json` for tools.
 
 After the summary, `sj test` prints one `slow` line for each test that took at least
 `slow_after` seconds, slowest first, with the time to one decimal place and the scenario

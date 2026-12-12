@@ -18,6 +18,15 @@ All notable changes are recorded here. The format follows
   when an implementation file is edited with no active task. It still allows the edit.
 
 ### Fixed
+- `sj adopt` gives a JS package a vitest or jest suite when its `test` script names the
+  runner, or when the workspace root's dependencies list it and the package holds a test
+  file. It used to look only at the package's own dependencies and config file, so most
+  packages of a monorepo that installs vitest at the root got `no runner detected`.
+- `sj test` runs vitest and Jest with `--passWithNoTests`, so a package with no test files
+  no longer fails the run with `No test files found`.
+- A vitest or Jest test file that fails to load (a missing import, normal before the code
+  exists) records its scenarios as red (`red:compile`) in an unscoped `sj test` or
+  `sj test <package>` too; before, only `sj test <ID>` did and they stayed `untested`.
 - In a pnpm, npm, yarn, bun or uv workspace, the gate's base run does a lockfile install
   `setup` once at the workspace root instead of once per member suite.
 - `sj verify` with no default branch (before a new repository's first push) checks against
