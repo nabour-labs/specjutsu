@@ -111,6 +111,10 @@ fn loop_069_several_numbers_and_all() {
         std::fs::read_to_string(tasks_file(dir.path())).unwrap(),
         checked(&["1.1", "1.2", "1.3", "2.1"])
     );
+    // With nothing left open, `all` says so.
+    let (code, out) = run(dir.path(), &["task", "done", "c", "all"]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(out, "task: none open\n");
 }
 
 #[test]
@@ -154,6 +158,14 @@ fn loop_071_an_unknown_task_number_checks_nothing() {
     let (code, out) = run(dir.path(), &["task", "done", "c", "1.1-1.9"]);
     assert_eq!(code, 2, "{out}");
     assert!(out.contains("no task 1.9"), "{out}");
+    for (spec, why) in [
+        ("1.1-", "range 1.1- has no end"),
+        ("-1.3", "range -1.3 has no start"),
+    ] {
+        let (code, out) = run(dir.path(), &["task", "done", "c", spec]);
+        assert_eq!(code, 2, "{out}");
+        assert!(out.contains(why), "{out}");
+    }
     assert_eq!(
         std::fs::read_to_string(tasks_file(dir.path())).unwrap(),
         TASKS
