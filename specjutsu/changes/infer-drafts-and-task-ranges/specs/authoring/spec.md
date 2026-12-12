@@ -74,3 +74,7 @@ The drafted `proposal.md` SHALL NOT contain the text `NEEDS CLARIFICATION`.
 #### Scenario: SPEC-093 Long assertion lists are cut after three
 - **WHEN** a drafted Rust test asserts `assert_eq!(v[0], 0);` through `assert_eq!(v[4], 4);`
 - **THEN** its THEN is ``- **THEN** `v[0]` equals `0`, `v[1]` equals `1`, `v[2]` equals `2`, and 2 more checks``
+
+#### Scenario: SPEC-094 A one-line test is drafted from its own line
+- **WHEN** a drafted JS test is `it('adds', () => expect(add(1, 2)).toBe(3));`, another is `it('subtracts', () => { const r = sub(3, 1); expect(r).toBe(2); });`, and a Rust test is `fn ready_now() { assert!(ready()); }`
+- **THEN** their THEN steps are `` `add(1, 2)` is `3` ``, `` `r` is `2` `` and `` `ready()` is true ``, and the second's WHEN is ``the test runs `const r = sub(3, 1)` ``
