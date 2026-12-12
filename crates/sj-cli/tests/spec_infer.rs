@@ -959,10 +959,14 @@ fn spec_067_markers_point_at_the_test_after_the_comments_shift_it() {
         let start = spec
             .find(&format!("#### Scenario: {id} "))
             .unwrap_or_else(|| panic!("no {id}: {spec}"));
-        let block: Vec<&str> = spec[start..].lines().take(3).collect();
+        let block: Vec<&str> = spec[start..].lines().take(4).collect();
         let at = format!("see tests/refunds.rs:{line}]");
         assert!(block[1].contains(&at), "{id} WHEN should name {at}: {spec}");
         assert!(block[2].contains(&at), "{id} THEN should name {at}: {spec}");
+        assert!(
+            block[3].contains(&at),
+            "{id} review marker should name {at}: {spec}"
+        );
     }
     let stdout = String::from_utf8(out.stdout).unwrap();
     assert!(
@@ -1272,7 +1276,9 @@ fn spec_088_a_rust_tests_statements_and_assertions_become_when_and_then() {
         "tests/refunds.rs",
         "#[test]\nfn refund_under_100_auto_approves() {\n    let shop = Shop::new();\n    \
          let r = shop.refund(50);\n    assert_eq!(r.status, Status::Approved);\n    \
-         assert!(r.notified);\n}\n",
+         assert!(r.notified);\n}\n\n\
+         #[test]\nfn mixed_checks() {\n    let open = '(';\n    let done = open == '{';\n    \
+         assert!(!done && ready());\n    assert!(!done);\n}\n",
     );
     commit_all(r);
     let out = write_refunds(r);
@@ -1284,6 +1290,14 @@ fn spec_088_a_rust_tests_statements_and_assertions_become_when_and_then() {
             "- **WHEN** the test runs `let shop = Shop::new()`, then `let r = shop.refund(50)`",
             "- **THEN** `r.status` equals `Status::Approved`, and `r.notified` is true",
             "- [NEEDS CLARIFICATION: confirm the drafted steps — see tests/refunds.rs:3]",
+        ]
+    );
+    // A char literal is not a bracket, and only a single negated operand reads as false.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-002")[..2],
+        [
+            "- **WHEN** the test runs `let open = '('`, then `let done = open == '{'`",
+            "- **THEN** `!done && ready()` is true, and `done` is false",
         ]
     );
 }
@@ -1333,7 +1347,11 @@ fn spec_090_pytest_asserts_and_raises_become_then_sentences() {
         "tests/test_refunds.py",
         "import pytest\n\n\ndef test_partial_refund():\n    order = make_order(100)\n    \
          result = refund(order, 30)\n    assert result == 70\n    assert not order.closed\n    \
-         with pytest.raises(ValueError):\n        refund(order, 200)\n",
+         with pytest.raises(ValueError):\n        refund(order, 200)\n\n\n\
+         def test_doc():\n    \"\"\"Refunds are partial.\"\"\"\n    order = make_order(1)\n    \
+         assert not order.closed and order.paid\n\n\n\
+         def test_long_doc():\n    \"\"\"Refunds are\n    partial.\"\"\"\n    order = make_order(1)\n    \
+         assert order.paid\n",
     );
     commit_all(r);
     let out = sj(
@@ -1349,14 +1367,29 @@ fn spec_090_pytest_asserts_and_raises_become_then_sentences() {
     .unwrap();
     assert!(out.status.success(), "{out:?}");
 
-    let steps = steps(r, "refunds", "REFUNDS-001");
+    let partial = steps(r, "refunds", "REFUNDS-001");
     assert_eq!(
-        steps[..2],
+        partial[..2],
         [
             "- **WHEN** the test runs `order = make_order(100)`, then `result = refund(order, 30)`",
             "- **THEN** `result` equals `70`, `order.closed` is false, and it raises `ValueError`",
         ],
-        "{steps:?}"
+        "{partial:?}"
+    );
+    // A docstring is not a statement, and `not` over more than one operand is not false.
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-002")[..2],
+        [
+            "- **WHEN** the test runs `order = make_order(1)`",
+            "- **THEN** `not order.closed and order.paid` is true",
+        ]
+    );
+    assert_eq!(
+        steps(r, "refunds", "REFUNDS-003")[..2],
+        [
+            "- **WHEN** the test runs `order = make_order(1)`",
+            "- **THEN** `order.paid` is true",
+        ]
     );
 }
 
@@ -1442,5 +1475,59 @@ fn spec_093_long_assertion_lists_are_cut_after_three() {
         steps[1],
         "- **THEN** `v[0]` equals `0`, `v[1]` equals `1`, `v[2]` equals `2`, and 2 more checks",
         "{steps:?}"
+    );
+}
+
+#[test]
+fn spec_094_a_one_line_test_is_drafted_from_its_own_line() {
+    let dir = project();
+    let r = dir.path();
+    put(
+        r,
+        "tests/math.test.ts",
+        "it('adds', () => expect(add(1, 2)).toBe(3));\n\
+         it('subtracts', () => { const r = sub(3, 1); expect(r).toBe(2); });\n",
+    );
+    put(
+        r,
+        "tests/ready.rs",
+        "#[test]\nfn ready_now() { assert!(ready()); }\n",
+    );
+    commit_all(r);
+    let out = sj(
+        r,
+        &[
+            "tests/math.test.ts",
+            "tests/ready.rs",
+            "--capability",
+            "math",
+            "--write",
+        ],
+    )
+    .output()
+    .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let spec =
+        std::fs::read_to_string(r.join("specjutsu/changes/infer-math/specs/math/spec.md")).unwrap();
+    let named = |heading: &str| -> Vec<&str> {
+        let start = spec
+            .find(&format!(" [keep] {heading}\n"))
+            .unwrap_or_else(|| panic!("no {heading}: {spec}"));
+        spec[start..].lines().skip(1).take(2).collect()
+    };
+
+    assert_eq!(named("Adds")[1], "- **THEN** `add(1, 2)` is `3`", "{spec}");
+    assert_eq!(
+        named("Subtracts"),
+        [
+            "- **WHEN** the test runs `const r = sub(3, 1)`",
+            "- **THEN** `r` is `2`"
+        ],
+        "{spec}"
+    );
+    assert_eq!(
+        named("Ready now")[1],
+        "- **THEN** `ready()` is true",
+        "{spec}"
     );
 }
