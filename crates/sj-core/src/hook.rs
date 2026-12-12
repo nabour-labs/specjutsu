@@ -9,6 +9,7 @@ use crate::agent_loop::{classify_against_base, next, status};
 use crate::authoring::blocks;
 use crate::config::{self, Mode};
 use crate::gate::{Change, Classifier};
+use crate::git::Git;
 use crate::ledger;
 
 /// Most bytes the session-start hook prints.
@@ -135,10 +136,162 @@ fn resolve(path: &Path) -> PathBuf {
 /// The nearest folder at or above `path`'s folder with a `.git` entry: a folder for a main
 /// checkout, a file for a linked worktree.
 fn work_tree_of(path: &Path) -> Option<PathBuf> {
-    path.ancestors()
-        .skip(1)
-        .find(|dir| dir.join(".git").exists())
+    work_tree_at(path.parent()?)
+}
+
+/// The nearest folder at or above `dir` with a `.git` entry.
+fn work_tree_at(dir: &Path) -> Option<PathBuf> {
+    dir.ancestors()
+        .find(|d| d.join(".git").exists())
         .map(Path::to_path_buf)
+}
+
+/// Where the edit check's trace lives, under a git directory (ADAPT-062).
+const EDITS_FILE: &str = "specjutsu/edits";
+
+/// The git directory of the work tree `tree`: its `.git` folder, or for a linked worktree
+/// the folder its `.git` file names in a `gitdir: <path>` line, relative to `tree` when not
+/// absolute (ADAPT-063). Read rather than asked of git, so an edit spawns no process.
+fn git_dir_of(tree: &Path) -> Option<PathBuf> {
+    let dot_git = tree.join(".git");
+    if dot_git.is_dir() {
+        return Some(dot_git);
+    }
+    let text = std::fs::read_to_string(&dot_git).ok()?;
+    let target = text.lines().find_map(|l| l.strip_prefix("gitdir:"))?.trim();
+    let dir = tree.join(target);
+    dir.is_dir().then_some(dir)
+}
+
+/// Append `target`'s path, relative to `tree`, the git work tree that holds it, as one line
+/// to that tree's `<git-dir>/specjutsu/edits`. The trace is best effort: the caller ignores
+/// a failure, which must not change the decision.
+fn record_edit(tree: &Path, target: &Path) -> std::io::Result<()> {
+    use std::io::Write;
+    let Some(git_dir) = git_dir_of(tree) else {
+        return Ok(());
+    };
+    let Ok(rel) = target.strip_prefix(tree) else {
+        return Ok(());
+    };
+    let file = git_dir.join(EDITS_FILE);
+    std::fs::create_dir_all(file.parent().expect("EDITS_FILE has a folder"))?;
+    let mut out = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&file)?;
+    // One write per line: with O_APPEND, hooks running at once never split a line.
+    let line = format!("{}\n", rel.to_string_lossy().replace('\\', "/"));
+    out.write_all(line.as_bytes())
+}
+
+/// Changed implementation files the edit hook never checked (LOOP-073, LOOP-074).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unchecked {
+    /// The work tree has no trace at all.
+    NeverRun,
+    /// The changed files the trace doesn't hold, sorted.
+    Files(Vec<String>),
+}
+
+/// The source files changed since the merge-base `mb` that the edit trace of `root`'s work
+/// tree misses, when an agent's pre-edit hook is installed: `None` with no hook installed,
+/// nothing missed, or git or the trace unreadable. A deleted file is never missed, as no hook
+/// sees a deletion (LOOP-078).
+pub fn unchecked_edits(root: &Path, mb: &str, classifier: &Classifier) -> Option<Unchecked> {
+    // Reading the adapters' settings is cheaper than asking git for the changed files.
+    if !hook_installed(root) {
+        return None;
+    }
+    let mut changed: Vec<String> = Git::new(root)
+        .changed_files_under_root(mb)
+        .ok()?
+        .into_iter()
+        .filter(|f| classifier.is_impl(f) && root.join(f).exists())
+        .collect();
+    if changed.is_empty() {
+        return None;
+    }
+    let abs = resolve(&std::path::absolute(root).ok()?);
+    let tree = work_tree_at(&abs)?;
+    let trace = match std::fs::read_to_string(git_dir_of(&tree)?.join(EDITS_FILE)) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Unchecked::NeverRun),
+        Err(_) => return None,
+    };
+    // The trace holds paths relative to the work tree; `changed` are relative to `root`.
+    let prefix = abs
+        .strip_prefix(&tree)
+        .ok()?
+        .to_string_lossy()
+        .replace('\\', "/");
+    let prefix = if prefix.is_empty() {
+        prefix
+    } else {
+        format!("{prefix}/")
+    };
+    let seen: BTreeSet<&str> = trace
+        .lines()
+        .filter_map(|l| l.strip_prefix(prefix.as_str()))
+        .collect();
+    changed.retain(|f| !seen.contains(f.as_str()));
+    changed.sort();
+    (!changed.is_empty()).then_some(Unchecked::Files(changed))
+}
+
+/// Whether any agent's pre-edit hook is installed in `root` (an `sj doctor` line `<agent>: hook`).
+fn hook_installed(root: &Path) -> bool {
+    sj_adapters::enforcement::levels(root)
+        .iter()
+        .any(|(_, level)| *level == "hook")
+}
+
+/// The classifier for `root`: package sources are a declaration only when the project file
+/// exists (GATE-035).
+fn classifier(root: &Path, config: &config::Config, spec_root: &str) -> Result<Classifier> {
+    if root.join(config::FILE).is_file() {
+        Classifier::new(config, spec_root)
+    } else {
+        Ok(Classifier::builtin(spec_root))
+    }
+}
+
+/// The single `notice:` line `sj status` and `sj next` print for `u`: the count and at most
+/// three paths (LOOP-075, LOOP-076).
+pub fn render_unchecked(u: &Unchecked) -> String {
+    match u {
+        Unchecked::NeverRun => "notice: the edit hook has never run in this work tree".to_string(),
+        Unchecked::Files(files) => {
+            let mut shown = files.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+            if files.len() > 3 {
+                shown.push_str(", …");
+            }
+            let noun = if files.len() == 1 { "file" } else { "files" };
+            format!(
+                "notice: {} source {noun} changed without the edit hook ({shown})",
+                files.len()
+            )
+        }
+    }
+}
+
+/// [`render_unchecked`] for `root`, with its specs in `spec_root`, against the merge-base of
+/// the default branch (or `base`) and `HEAD`; `None` when no pre-edit hook is installed, there
+/// is nothing to notice, or it cannot be worked out.
+pub fn unchecked_notice(root: &Path, spec_root: &Path, base: Option<&str>) -> Option<String> {
+    if !hook_installed(root) {
+        return None;
+    }
+    let base = crate::agent_loop::default_base(root, base)?;
+    let mb = Git::new(root).merge_base(&base, "HEAD").ok()?;
+    let config = config::load(root).ok()?;
+    let spec_root = spec_root
+        .strip_prefix(root)
+        .unwrap_or(spec_root)
+        .to_string_lossy()
+        .replace('\\', "/");
+    let classifier = classifier(root, &config, &spec_root).ok()?;
+    unchecked_edits(root, &mb, &classifier).map(|u| render_unchecked(&u))
 }
 
 /// Decide on a Claude Code `PreToolUse` payload (the JSON on the hook's stdin).
@@ -172,8 +325,9 @@ pub fn decide(root: &Path, target: &str) -> Result<Decision> {
     });
     // A work tree at or above the given root is the given project itself (it may sit in a
     // subfolder of its repository); any other one is a separate checkout, such as a worktree.
-    let root_abs = match work_tree_of(&target) {
-        Some(tree) if !given.starts_with(&tree) => tree,
+    let tree = work_tree_of(&target);
+    let root_abs = match &tree {
+        Some(tree) if !given.starts_with(tree) => tree.clone(),
         _ => given,
     };
     let root = root_abs.as_path();
@@ -182,13 +336,12 @@ pub fn decide(root: &Path, target: &str) -> Result<Decision> {
         return Ok(Decision::Allow);
     };
     let rel = rel.to_string_lossy().replace('\\', "/");
-    let classifier = if root.join(config::FILE).is_file() {
-        Classifier::new(&config, &config.spec_root)?
-    } else {
-        Classifier::builtin(&config.spec_root)
-    };
+    let classifier = classifier(root, &config, &config.spec_root)?;
     if !classifier.is_impl(&rel) {
         return Ok(Decision::Allow);
+    }
+    if let Some(tree) = &tree {
+        let _ = record_edit(tree, &target);
     }
 
     let spec_root = root.join(&config.spec_root);
@@ -240,4 +393,46 @@ pub fn decide(root: &Path, target: &str) -> Result<Decision> {
         (false, Mode::Advisory) => Decision::Warn(reasons),
         (false, _) => Decision::Block(reasons),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{render_unchecked, Unchecked};
+
+    fn files(n: usize) -> Unchecked {
+        Unchecked::Files((0..n).map(|i| format!("src/{i}.rs")).collect())
+    }
+
+    #[test]
+    fn render_unchecked_names_one_file_in_the_singular() {
+        assert_eq!(
+            render_unchecked(&files(1)),
+            "notice: 1 source file changed without the edit hook (src/0.rs)"
+        );
+    }
+
+    #[test]
+    fn render_unchecked_lists_three_files_without_an_ellipsis() {
+        assert_eq!(
+            render_unchecked(&files(3)),
+            "notice: 3 source files changed without the edit hook (src/0.rs, src/1.rs, src/2.rs)"
+        );
+    }
+
+    #[test]
+    fn render_unchecked_cuts_four_files_to_three_and_an_ellipsis() {
+        assert_eq!(
+            render_unchecked(&files(4)),
+            "notice: 4 source files changed without the edit hook \
+             (src/0.rs, src/1.rs, src/2.rs, …)"
+        );
+    }
+
+    #[test]
+    fn render_unchecked_says_when_the_hook_has_never_run() {
+        assert_eq!(
+            render_unchecked(&Unchecked::NeverRun),
+            "notice: the edit hook has never run in this work tree"
+        );
+    }
 }

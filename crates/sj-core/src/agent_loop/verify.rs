@@ -12,6 +12,7 @@ use super::{
 use crate::authoring::{self, archive, check};
 use crate::gate;
 use crate::git::Git;
+use crate::hook::Unchecked;
 use crate::ledger;
 use crate::run::{self, Outcome, Scope};
 
@@ -49,6 +50,10 @@ pub struct VerifyReport {
     /// `slow_after` seconds; warned about, never a problem (LOOP-064, LOOP-066).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub slow: Vec<Slow>,
+    /// Notices about changed source files the installed edit hook never checked, one per
+    /// finding; never a problem (LOOP-073, LOOP-074).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notices: Vec<String>,
     /// `[test] slow_after`, in seconds.
     #[serde(skip)]
     pub slow_after: u32,
@@ -293,6 +298,19 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         r.problems.push(p);
     }
 
+    const START: &str = "start the agent in this repository so its hook runs";
+    r.notices = match crate::hook::unchecked_edits(root, &prep.mb, &prep.classifier) {
+        None => Vec::new(),
+        Some(Unchecked::NeverRun) => {
+            vec![format!(
+                "the edit hook has never run in this work tree; {START}"
+            )]
+        }
+        Some(Unchecked::Files(files)) => files
+            .iter()
+            .map(|f| format!("{f} changed without the edit hook; {START}"))
+            .collect(),
+    };
     r.assumed = crate::spec::assumed_ids(&scenarios).into_iter().collect();
     r.slow_after = config.test_slow_after;
     r.ok = r.problems.is_empty();

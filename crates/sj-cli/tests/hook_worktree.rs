@@ -146,3 +146,74 @@ fn adapt_041_a_worktree_outside_the_project_root_is_still_checked() {
             "write a failing test for AUTH-006 first (sj test AUTH-006)",
         ));
 }
+
+fn check_edit(root: &Path, path: &str) -> Command {
+    let mut c = Command::cargo_bin("sj").unwrap();
+    c.current_dir(root)
+        .args(["hook", "check-edit", path])
+        .env_remove("CLAUDE_PROJECT_DIR");
+    c
+}
+
+// spec: ADAPT-062 (here for this file's git fixture, not because it involves a worktree)
+#[test]
+fn adapt_062_the_edit_check_records_a_source_file_and_skips_a_test_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = main_checkout(tmp.path());
+
+    check_edit(&main, "src/auth.rs")
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("AUTH-005"));
+    check_edit(&main, "tests/auth.rs").assert().code(0);
+
+    let edits = std::fs::read_to_string(main.join(".git/specjutsu/edits")).unwrap();
+    assert_eq!(edits, "src/auth.rs\n");
+}
+
+// spec: ADAPT-063
+#[test]
+fn adapt_063_an_edit_in_a_linked_worktree_is_recorded_in_that_worktree() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = main_checkout(tmp.path());
+    let wt = main.join(".claude/worktrees/fix");
+    worktree(&main, &wt);
+    let out = Std::new("git")
+        .args(["rev-parse", "--absolute-git-dir"])
+        .current_dir(&wt)
+        .output()
+        .unwrap();
+    let wt_git_dir = std::path::PathBuf::from(String::from_utf8(out.stdout).unwrap().trim());
+    let main_edits = main.join(".git/specjutsu/edits");
+    let before = std::fs::read_to_string(&main_edits).ok();
+
+    claude_edit(&main, &wt.join("src/auth.rs"))
+        .assert()
+        .stderr(predicate::str::contains("AUTH-006"));
+
+    let edits = std::fs::read_to_string(wt_git_dir.join("specjutsu/edits")).unwrap();
+    assert_eq!(edits, "src/auth.rs\n");
+    assert_eq!(std::fs::read_to_string(&main_edits).ok(), before);
+}
+
+// spec: ADAPT-064
+#[test]
+fn adapt_064_an_unwritable_trace_changes_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let main = main_checkout(tmp.path());
+    ledger(&main, "AUTH-005", "failed");
+    std::fs::write(main.join(".git/specjutsu"), "").unwrap();
+
+    check_edit(&main, "src/auth.rs")
+        .assert()
+        .code(0)
+        .stdout("")
+        .stderr("");
+
+    std::fs::remove_file(main.join(".git/specjutsu")).unwrap();
+    check_edit(&main, "src/auth.rs").assert().code(0);
+    assert_eq!(
+        std::fs::read_to_string(main.join(".git/specjutsu/edits")).unwrap(),
+        "src/auth.rs\n"
+    );
+}
