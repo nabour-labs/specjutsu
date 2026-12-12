@@ -159,8 +159,9 @@ fn git_dir_of(tree: &Path) -> Option<PathBuf> {
 }
 
 /// Append `target`'s path, relative to `tree`, the git work tree that holds it, as one line
-/// to that tree's `<git-dir>/specjutsu/edits`.
-fn record_edit(tree: &Path, target: &Path) -> Result<()> {
+/// to that tree's `<git-dir>/specjutsu/edits`. The trace is best effort: the caller ignores
+/// a failure, which must not change the decision.
+fn record_edit(tree: &Path, target: &Path) -> std::io::Result<()> {
     use std::io::Write;
     let Some(git_dir) = git_dir_of(tree) else {
         return Ok(());
@@ -169,18 +170,14 @@ fn record_edit(tree: &Path, target: &Path) -> Result<()> {
         return Ok(());
     };
     let file = git_dir.join(EDITS_FILE);
-    std::fs::create_dir_all(file.parent().expect("EDITS_FILE has a folder"))
-        .with_context(|| format!("creating {}", file.display()))?;
+    std::fs::create_dir_all(file.parent().expect("EDITS_FILE has a folder"))?;
     let mut out = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(&file)
-        .with_context(|| format!("opening {}", file.display()))?;
+        .open(&file)?;
     // One write per line: with O_APPEND, hooks running at once never split a line.
     let line = format!("{}\n", rel.to_string_lossy().replace('\\', "/"));
     out.write_all(line.as_bytes())
-        .with_context(|| format!("writing {}", file.display()))?;
-    Ok(())
 }
 
 /// Decide on a Claude Code `PreToolUse` payload (the JSON on the hook's stdin).
@@ -234,7 +231,7 @@ pub fn decide(root: &Path, target: &str) -> Result<Decision> {
         return Ok(Decision::Allow);
     }
     if let Some(tree) = &tree {
-        record_edit(tree, &target)?;
+        let _ = record_edit(tree, &target);
     }
 
     let spec_root = root.join(&config.spec_root);
