@@ -111,6 +111,24 @@ fn adapt_026_copilot_hook_denies_a_source_edit_before_red() {
 }
 
 #[test]
+fn adapt_061_copilot_warning_stays_on_stderr() {
+    let dir = project();
+    let root = dir.path();
+    put(
+        root,
+        "specjutsu.toml",
+        "schema = 1\nmode = \"advisory\"\n\n[[package]]\npath = \"apps/api\"\n\n\
+         [[package.suite]]\nrunner = \"vitest\"\ntests = [\"**/*.test.ts\"]\n",
+    );
+    let (out, err) = answer(root, &input("Write", "file_path", "apps/api/src/auth.ts"));
+    assert_eq!(out, "");
+    assert!(
+        err.contains("write a failing test for AUTH-005 first (sj test AUTH-005)"),
+        "{err}"
+    );
+}
+
+#[test]
 fn adapt_027_copilot_install_warns_about_the_default_branch() {
     let dir = project();
     let root = dir.path();
