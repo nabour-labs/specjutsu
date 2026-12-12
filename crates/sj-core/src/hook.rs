@@ -141,6 +141,42 @@ fn work_tree_of(path: &Path) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
+/// Where the edit check's trace lives, under a git directory (ADAPT-062).
+const EDITS_FILE: &str = "specjutsu/edits";
+
+/// The git directory of the work tree `tree`: its `.git` folder. `None` when `.git` is not
+/// a folder.
+fn git_dir_of(tree: &Path) -> Option<PathBuf> {
+    let dir = tree.join(".git");
+    dir.is_dir().then_some(dir)
+}
+
+/// Append `target`'s path, relative to the git work tree that holds it, as one line to that
+/// tree's `<git-dir>/specjutsu/edits`. A target outside any work tree is not recorded.
+fn record_edit(target: &Path) -> Result<()> {
+    use std::io::Write;
+    let Some(tree) = work_tree_of(target) else {
+        return Ok(());
+    };
+    let Some(git_dir) = git_dir_of(&tree) else {
+        return Ok(());
+    };
+    let Ok(rel) = target.strip_prefix(&tree) else {
+        return Ok(());
+    };
+    let file = git_dir.join(EDITS_FILE);
+    std::fs::create_dir_all(file.parent().expect("EDITS_FILE has a folder"))
+        .with_context(|| format!("creating {}", file.display()))?;
+    let mut out = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&file)
+        .with_context(|| format!("opening {}", file.display()))?;
+    writeln!(out, "{}", rel.to_string_lossy().replace('\\', "/"))
+        .with_context(|| format!("writing {}", file.display()))?;
+    Ok(())
+}
+
 /// Decide on a Claude Code `PreToolUse` payload (the JSON on the hook's stdin).
 pub fn pre_edit(root: &Path, payload: &str) -> Result<Decision> {
     let v: serde_json::Value =
@@ -190,6 +226,7 @@ pub fn decide(root: &Path, target: &str) -> Result<Decision> {
     if !classifier.is_impl(&rel) {
         return Ok(Decision::Allow);
     }
+    record_edit(&target)?;
 
     let spec_root = root.join(&config.spec_root);
     let Some((_, task)) = next::pick(&spec_root, None)? else {
