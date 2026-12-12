@@ -807,12 +807,22 @@ fn body_statements(content: &str, line: usize, end_line: usize, lang: Lang) -> V
             {
                 continue;
             }
-            if std::mem::take(&mut doc_allowed) && t.starts_with(['"', '\'']) {
-                let q = &t[..t.len().min(3)];
-                if (q == "\"\"\"" || q == "\'\'\'") && !t[3..].contains(q) {
-                    doc = Some(q);
+            // A docstring is a first statement that is a single string literal.
+            if std::mem::take(&mut doc_allowed) {
+                if let Some(q) = ["\"\"\"", "'''"].into_iter().find(|q| t.starts_with(q)) {
+                    match t[3..].find(q) {
+                        None => {
+                            doc = Some(q);
+                            continue;
+                        }
+                        Some(k) if k + 6 == t.len() => continue,
+                        Some(_) => {}
+                    }
+                } else if let Some(c) = t.chars().next().filter(|&c| c == '"' || c == '\'') {
+                    if string_len(t, c) == t.len() {
+                        continue;
+                    }
                 }
-                continue;
             }
         }
         pending.push(t);
