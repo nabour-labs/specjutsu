@@ -213,13 +213,28 @@ pub fn unchecked_edits(
     {
         return None;
     }
-    let tree = work_tree_at(root)?;
+    let abs = resolve(&std::path::absolute(root).ok()?);
+    let tree = work_tree_at(&abs)?;
     let trace = match std::fs::read_to_string(git_dir_of(&tree)?.join(EDITS_FILE)) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(Unchecked::NeverRun),
         Err(_) => return None,
     };
-    let seen: BTreeSet<&str> = trace.lines().collect();
+    // The trace holds paths relative to the work tree; `changed_files` are relative to `root`.
+    let prefix = abs
+        .strip_prefix(&tree)
+        .ok()?
+        .to_string_lossy()
+        .replace('\\', "/");
+    let prefix = if prefix.is_empty() {
+        prefix
+    } else {
+        format!("{prefix}/")
+    };
+    let seen: BTreeSet<&str> = trace
+        .lines()
+        .filter_map(|l| l.strip_prefix(prefix.as_str()))
+        .collect();
     changed.retain(|f| !seen.contains(f.as_str()));
     changed.sort();
     (!changed.is_empty()).then_some(Unchecked::Files(changed))

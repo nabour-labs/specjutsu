@@ -122,10 +122,11 @@ impl Git {
         }
     }
 
-    /// Files that differ between `base` and the working tree, plus untracked files (repo-relative).
+    /// Files that differ between `base` and the working tree, plus untracked files, relative to
+    /// the root; paths outside the root are left out.
     pub fn changed_files(&self, base: &str) -> Result<Vec<String>> {
         let mut files: Vec<String> = self
-            .run(&["diff", "--name-only", "--no-renames", base])?
+            .run(&["diff", "--name-only", "--no-renames", "--relative", base])?
             .lines()
             .chain(
                 self.run(&["ls-files", "--others", "--exclude-standard"])?
