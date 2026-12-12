@@ -115,8 +115,8 @@ Error: Cannot find module &apos;./nope&apos; imported from /repo/app/src/a.test.
 
     let out = sj(&repo, &["test"]);
     assert_eq!(out.status.code(), Some(1), "{}", stdout(&out));
-    let ledger =
-        std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl")).unwrap_or_default();
+    let ledger = std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl"))
+        .unwrap_or_default();
     let rec = ledger
         .lines()
         .find(|l| l.contains("AUTH-001"))

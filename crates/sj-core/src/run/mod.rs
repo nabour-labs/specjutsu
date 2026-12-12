@@ -435,7 +435,9 @@ pub fn run_tests_limited(
                         .and_then(|m| m.lines().next())
                         .unwrap_or("failed to load");
                     sr.build_errors.push(format!("{}: {first}", j.path));
-                    if scenario_scope && j.test.is_some() {
+                    // A file that failed to load is evidence for the traced tests in it,
+                    // whatever the run's scope: their scenarios are red (compile).
+                    if j.test.is_some() {
                         run.partial_build_failed.push((j.path.clone(), tids));
                     }
                     continue;
