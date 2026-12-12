@@ -357,7 +357,11 @@ without IDs are counted in one warning. With no test suite configured (no
 
 A base checkout has no installed dependencies, so a suite that needs them declares
 `setup`. The gate runs it once in the base package directory before that suite's
-base run, and a failing setup exits 2 with its last 20 lines. A suite whose base run
+base run, and a failing setup exits 2 with its last 20 lines. In a workspace (a
+`pnpm-workspace.yaml`, a `package.json` with `workspaces`, or a `pyproject.toml` with
+`[tool.uv.workspace]` next to the lockfile), one of the lockfile installs below runs
+once at the workspace root instead, however many member suites declare it. Any other
+command runs once per package. A suite whose base run
 writes no report at all, because its runner couldn't start, also exits 2 rather than
 counting as red. `sj adopt` writes `setup` from the nearest lockfile (`pnpm install
 --frozen-lockfile`, `npm ci`, `yarn install --frozen-lockfile`, `bun install
@@ -499,6 +503,43 @@ result to the job summary and keeps one PR comment up to date. It runs on Linux,
 macOS and Windows runners. The checkout needs `fetch-depth: 0` so the base commit is
 there, and the job needs the toolchains your suites use (Rust, Node, uv) to run
 tests on both sides.
+
+Run the gate in the same job as your tests, with the same services and environment.
+The gate runs the changed tests twice, on the base commit and on the PR, so the base
+run needs the database and variables your tests need; in a separate job they aren't
+there, and the base run fails as an environment error instead of proving anything:
+
+```yaml
+# .github/workflows/test.yml
+on: pull_request
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pull-requests: write }
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r test
+      - uses: nabour-labs/specjutsu@v0
+```
+
+`env:` at the job level reaches every step, the gate's base run included. Database
+migrations your tests expect belong in the tests' own setup (a vitest `globalSetup`, a
+pytest fixture) or in the suite's `setup` command, so they run on both sides.
 
 | Input | Default | What it does |
 | --- | --- | --- |
@@ -1363,7 +1404,11 @@ takes `--json`, except `sj task done`.
   there is no merge-base or it is HEAD, since the gate has nothing to compare against.
 
 `sj next` and `sj verify` compare against `--base`, or else the first of
-`origin/HEAD`, `origin/main`, `origin/master`, `main` and `master` that exists.
+`origin/HEAD`, `origin/main`, `origin/master`, `main` and `master` that exists. When
+none exists, as before a new repository's first push, `sj verify` checks against HEAD
+and prints `note: no default branch found, so changes already committed on this branch
+weren't checked for scenarios; pass --base <ref>` on stderr: the scenario tests, ledger
+proof (every scenario needs a red run) and spec checks still apply.
 
 ### Watching the agent
 

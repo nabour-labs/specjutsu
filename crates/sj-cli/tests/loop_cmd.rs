@@ -829,3 +829,31 @@ fn loop_059_verify_fails_on_a_change_archive_would_refuse() {
     );
     assert_eq!(repo.git(&["status", "--porcelain", "openspec"]), "");
 }
+
+#[test]
+fn loop_067_verify_before_the_first_push() {
+    let repo = verify_repo(
+        "#[test]\nfn auth_005_refresh() { panic!(\"red\"); }\n\n#[test]\nfn auth_006_reject() { panic!(\"red\"); }\n",
+    );
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(["test", "--root"])
+        .arg(repo.path())
+        .assert()
+        .code(1);
+    repo.write(
+        "tests/auth.rs",
+        "#[test]\nfn auth_005_refresh() {}\n\n#[test]\nfn auth_006_reject() {}\n",
+    );
+    repo.commit("green");
+    // Only the local branch `feature` is left: no remote, no `main` or `master`.
+    repo.git(&["branch", "-D", "main"]);
+    sj(repo.path(), &["verify"])
+        .assert()
+        .success()
+        .stdout("verify: ok\n")
+        .stderr(predicate::str::contains(
+            "note: no default branch found, so changes already committed on this branch weren't \
+             checked for scenarios; pass --base <ref>\n",
+        ));
+}
