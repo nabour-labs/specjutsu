@@ -77,7 +77,11 @@ fn gate_089_workspace_packages_share_one_install() {
              [[package.suite]]\nrunner = \"vitest\"\ntests = [\"packages/{p}/src/**/*.test.ts\"]\n\
              setup = \"{setup}\"\n"
         ));
-        write(r, &format!("packages/{p}/src/x.ts"), "export const x = 'buggy'\n");
+        write(
+            r,
+            &format!("packages/{p}/src/x.ts"),
+            "export const x = 'buggy'\n",
+        );
         write(r, &format!("packages/{p}/package.json"), "{}\n");
         executable(
             &r.join(format!("packages/{p}/prepare.sh")),
@@ -102,7 +106,11 @@ fn gate_089_workspace_packages_share_one_install() {
             &format!("packages/{p}/src/x.test.ts"),
             &format!("it(\"{id} package {p}\", () => {{ expect(x).toBe('fixed') }})\n"),
         );
-        write(r, &format!("packages/{p}/src/x.ts"), "export const x = 'fixed'\n");
+        write(
+            r,
+            &format!("packages/{p}/src/x.ts"),
+            "export const x = 'fixed'\n",
+        );
     }
     write(r, "openspec/specs/x/spec.md", &spec);
     repo.commit("X-002..005");
