@@ -144,10 +144,17 @@ fn work_tree_of(path: &Path) -> Option<PathBuf> {
 /// Where the edit check's trace lives, under a git directory (ADAPT-062).
 const EDITS_FILE: &str = "specjutsu/edits";
 
-/// The git directory of the work tree `tree`: its `.git` folder. `None` when `.git` is not
-/// a folder.
+/// The git directory of the work tree `tree`: its `.git` folder, or for a linked worktree
+/// the folder its `.git` file names in a `gitdir: <path>` line, relative to `tree` when not
+/// absolute (ADAPT-063). Read rather than asked of git, so an edit spawns no process.
 fn git_dir_of(tree: &Path) -> Option<PathBuf> {
-    let dir = tree.join(".git");
+    let dot_git = tree.join(".git");
+    if dot_git.is_dir() {
+        return Some(dot_git);
+    }
+    let text = std::fs::read_to_string(&dot_git).ok()?;
+    let target = text.lines().find_map(|l| l.strip_prefix("gitdir:"))?.trim();
+    let dir = tree.join(target);
     dir.is_dir().then_some(dir)
 }
 
