@@ -34,11 +34,12 @@ fn test(file: &str, name: &str, line: usize) -> TestFn {
     }
 }
 
-const VITEST_ARGS: [&str; 4] = [
+const VITEST_ARGS: [&str; 5] = [
     "run",
     "--reporter=default",
     "--reporter=junit",
     "--outputFile.junit=/tmp/r.xml",
+    "--passWithNoTests",
 ];
 
 #[test]
@@ -109,7 +110,8 @@ fn run_015_vitest_and_jest_select_files_and_titles() {
             "jest",
             "--ci",
             "--reporters=default",
-            "--reporters=jest-junit"
+            "--reporters=jest-junit",
+            "--passWithNoTests"
         ]
     );
     assert_eq!(i.env["JEST_JUNIT_OUTPUT_FILE"], "/tmp/r.xml");

@@ -86,11 +86,19 @@ pub fn invocation(
                         ["run", "--reporter=default", "--reporter=junit"].map(String::from),
                     );
                     args.push(format!("--outputFile.junit={report}"));
+                    // A package without test files is an empty pass, not a failed suite.
+                    args.push("--passWithNoTests".into());
                     args.extend(js_files_and_titles(&cwd, root, tests));
                 }
                 Runner::Jest => {
                     args.extend(
-                        ["--ci", "--reporters=default", "--reporters=jest-junit"].map(String::from),
+                        [
+                            "--ci",
+                            "--reporters=default",
+                            "--reporters=jest-junit",
+                            "--passWithNoTests",
+                        ]
+                        .map(String::from),
                     );
                     args.extend(js_files_and_titles(&cwd, root, tests));
                     env.insert("JEST_JUNIT_OUTPUT_FILE".into(), report.clone());
