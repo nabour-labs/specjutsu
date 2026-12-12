@@ -2,7 +2,7 @@
 
 ## 1. Base setup once per folder
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/adopt.rs, crates/sj-cli/tests/**
-- [ ] 1.1 Run lockfile installs in the lockfile's folder, once per (folder, command); other setups per package (GATE-089)
+- [x] 1.1 Run lockfile installs in the lockfile's folder, once per (folder, command); other setups per package (GATE-089)
 
 ## 2. Verify without a default branch
 Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
