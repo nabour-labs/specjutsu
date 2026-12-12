@@ -9,7 +9,7 @@ Files: crates/sj-core/src/hook.rs, crates/sj-core/src/**, crates/sj-cli/tests/**
 ## 2. Notices
 Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/**, crates/sj-adapters/src/enforcement.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
 - [x] 2.1 `sj verify` prints per-file and never-run notices without failing (LOOP-073, LOOP-074, LOOP-078)
-- [ ] 2.2 `sj status` and `sj next` print one notice line (LOOP-075, LOOP-076)
+- [x] 2.2 `sj status` and `sj next` print one notice line (LOOP-075, LOOP-076)
 - [ ] 2.3 No notice without an installed pre-edit hook (LOOP-077)
 
 ## 3. Docs
