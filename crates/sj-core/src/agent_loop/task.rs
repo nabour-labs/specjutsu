@@ -60,7 +60,8 @@ fn line_starts(raw: &[u8]) -> Vec<usize> {
 }
 
 /// The task numbers `specs` name, in file order: numbers, ranges `<first>-<last>` and `all`
-/// (every open task). An unknown number or range end fails before anything is checked.
+/// (every open task). An unknown number or range end, or a range that runs backwards, fails
+/// before anything is checked.
 pub fn select(spec_root: &Path, change: &str, specs: &[String]) -> Result<Vec<String>> {
     let c = authoring::find_change(spec_root, change)?;
     let file = c.dir.join("tasks.md");
@@ -79,6 +80,9 @@ pub fn select(spec_root: &Path, change: &str, specs: &[String]) -> Result<Vec<St
             }
         } else if let (Err(_), Some((first, last))) = (index(spec), spec.split_once('-')) {
             let (first, last) = (index(first)?, index(last)?);
+            if first > last {
+                bail!("range {spec} runs backwards in {}", file.display());
+            }
             for p in picked.iter_mut().take(last + 1).skip(first) {
                 *p = true;
             }
