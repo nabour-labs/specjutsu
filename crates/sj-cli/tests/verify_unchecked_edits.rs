@@ -123,13 +123,21 @@ fn loop_074_verify_says_when_the_edit_hook_has_never_run() {
 
 #[test]
 fn loop_078_a_deleted_source_file_is_not_reported() {
-    let repo = repo(&["src/old.rs"], &["src/auth.rs"]);
+    let repo = repo(&["src/old.rs"], &["src/auth.rs", "src/token.rs"]);
     std::fs::remove_file(repo.path().join("src/old.rs")).unwrap();
     repo.commit("drop old");
     repo.write(".git/specjutsu/edits", "src/auth.rs\n");
 
     let out = verify(repo.path());
-    assert!(!out.lines().any(|l| l.starts_with("notice")), "{out}");
+    let notices: Vec<&str> = out.lines().filter(|l| l.starts_with("notice")).collect();
+    assert_eq!(
+        notices,
+        [
+            "notice  src/token.rs changed without the edit hook; start the agent in this \
+          repository so its hook runs"
+        ],
+        "{out}"
+    );
     assert!(out.ends_with("verify: ok\n"), "{out}");
 }
 

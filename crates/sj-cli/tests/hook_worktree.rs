@@ -209,4 +209,11 @@ fn adapt_064_an_unwritable_trace_changes_nothing() {
         .code(0)
         .stdout("")
         .stderr("");
+
+    std::fs::remove_file(main.join(".git/specjutsu")).unwrap();
+    check_edit(&main, "src/auth.rs").assert().code(0);
+    assert_eq!(
+        std::fs::read_to_string(main.join(".git/specjutsu/edits")).unwrap(),
+        "src/auth.rs\n"
+    );
 }
