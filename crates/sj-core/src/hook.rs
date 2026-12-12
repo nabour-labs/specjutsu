@@ -242,6 +242,38 @@ pub fn unchecked_edits(root: &Path, mb: &str, classifier: &Classifier) -> Option
     (!changed.is_empty()).then_some(Unchecked::Files(changed))
 }
 
+/// The single `notice:` line `sj status` and `sj next` print for `u`: the count and at most
+/// three paths (LOOP-075, LOOP-076).
+pub fn render_unchecked(u: &Unchecked) -> String {
+    match u {
+        Unchecked::NeverRun => "notice: the edit hook has never run in this work tree".to_string(),
+        Unchecked::Files(files) => {
+            let mut shown = files.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+            if files.len() > 3 {
+                shown.push_str(", …");
+            }
+            format!(
+                "notice: {} source files changed without the edit hook ({shown})",
+                files.len()
+            )
+        }
+    }
+}
+
+/// [`render_unchecked`] for `root` against the merge-base of the default branch (or `base`)
+/// and `HEAD`; `None` when there is nothing to notice or it cannot be worked out.
+pub fn unchecked_notice(root: &Path, base: Option<&str>) -> Option<String> {
+    let base = crate::agent_loop::default_base(root, base)?;
+    let mb = Git::new(root).merge_base(&base, "HEAD").ok()?;
+    let config = config::load(root).ok()?;
+    let classifier = if root.join(config::FILE).is_file() {
+        Classifier::new(&config, &config.spec_root).ok()?
+    } else {
+        Classifier::builtin(&config.spec_root)
+    };
+    unchecked_edits(root, &mb, &classifier).map(|u| render_unchecked(&u))
+}
+
 /// Decide on a Claude Code `PreToolUse` payload (the JSON on the hook's stdin).
 pub fn pre_edit(root: &Path, payload: &str) -> Result<Decision> {
     let v: serde_json::Value =

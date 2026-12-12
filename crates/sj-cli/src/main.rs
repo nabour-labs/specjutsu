@@ -2191,6 +2191,9 @@ fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<Exi
             }
             Err(e) => eprintln!("warn    could not read specs for assumed scenarios: {e:#}"),
         }
+        if let Some(l) = sj_core::hook::unchecked_notice(&root, None) {
+            writeln!(out, "{l}")?;
+        }
     }
     let raw = changes
         .iter()
@@ -2248,6 +2251,9 @@ fn next_cmd(
                     writeln!(out, "{}", serde_json::to_string_pretty(&n)?)?;
                 } else {
                     out.push_str(&next::render(&n));
+                    if let Some(l) = sj_core::hook::unchecked_notice(&root, base.as_deref()) {
+                        writeln!(out, "{l}")?;
+                    }
                 }
                 Some(n.change)
             }
