@@ -10,4 +10,4 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/src/main.rs, crates/sj-cl
 
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 3.1 Services and env CI example, setup folder, verify note (no-scenario: docs)
+- [x] 3.1 Services and env CI example, setup folder, verify note (no-scenario: docs)
