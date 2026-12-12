@@ -34,8 +34,10 @@ than three, the first three joined with `, ` followed by `, and <n> more checks`
 `assert!(x)` and `assert x` as `` `x` is true ``, `assert!(!x)` and `assert not x` as
 `` `x` is false ``; `expect(a).<matcher>(b)` as `` `a` <matcher words> `b` `` (`toBe` → `is`,
 `toHaveLength` → `has length`, `.not.toContain` → `does not contain`); `with pytest.raises(E)` as
-`` it raises `E` ``; any other assertion as its statement in inline code. A step with nothing to
-draft from SHALL instead be
+`` it raises `E` ``; any other assertion as its statement in inline code. A test whose body
+sits on its declaration line (`it('x', () => expect(a).toBe(1))`, `fn x() { assert!(y); }`)
+SHALL be read from the text after its opening brace or arrow on that line. A step with
+nothing to draft from SHALL instead be
 `[NEEDS CLARIFICATION: <what the test sets up | what the test checks> — see <file>:<line>]`.
 Every drafted scenario SHALL end with the line
 `- [NEEDS CLARIFICATION: confirm the drafted steps — see <file>:<line>]`, so `sj spec check`
