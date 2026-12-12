@@ -1,5 +1,6 @@
-//! LOOP-073, LOOP-074 (specjutsu/changes/edit-hook-silence-notice): `sj verify` notices source
-//! files the edit hook never checked, without counting them as problems.
+//! LOOP-073, LOOP-074, LOOP-075, LOOP-076, LOOP-078 (specjutsu/changes/edit-hook-silence-notice):
+//! `sj verify`, `sj status` and `sj next` notice source files the edit hook never checked,
+//! without counting them as problems.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
 mod support;
@@ -145,4 +146,38 @@ fn loop_073_verify_judges_a_project_in_a_subfolder_like_one_at_the_top() {
         "{out}"
     );
     assert!(out.ends_with("verify: ok\n"), "{out}");
+}
+
+fn notices(root: &Path, args: &[&str]) -> Vec<String> {
+    let out = sj(root, args).assert().success();
+    String::from_utf8(out.get_output().stdout.clone())
+        .unwrap()
+        .lines()
+        .filter(|l| l.starts_with("notice"))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Four source files changed, none of them in a trace that holds `src/z.rs`.
+fn four_unchecked() -> Repo {
+    let repo = repo(&[], &["src/a.rs", "src/b.rs", "src/c.rs", "src/d.rs"]);
+    repo.write(".git/specjutsu/edits", "src/z.rs\n");
+    repo
+}
+
+#[test]
+fn loop_075_status_prints_one_notice_line_with_at_most_three_paths() {
+    let repo = four_unchecked();
+    assert_eq!(
+        notices(repo.path(), &["status"]),
+        ["notice: 4 source files changed without the edit hook (src/a.rs, src/b.rs, src/c.rs, …)"]
+    );
+}
+
+#[test]
+fn loop_076_next_prints_the_same_notice_line() {
+    let repo = four_unchecked();
+    let status = notices(repo.path(), &["status"]);
+    assert_eq!(status.len(), 1, "{status:?}");
+    assert_eq!(notices(repo.path(), &["next"]), status);
 }
