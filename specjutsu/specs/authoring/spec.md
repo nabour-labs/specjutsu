@@ -39,11 +39,15 @@ Create, check and archive spec changes from the command line, so a project needs
 - **THEN** validate reports that task with its line
 
 ### Requirement: sj spec check finds gaps between spec and tasks
-`sj spec check <change>` SHALL report every scenario the change adds or modifies that no task names, every task naming an ID the change and `specs/` do not define, and every `[NEEDS CLARIFICATION: <question>]` marker in the change's files. It SHALL exit 0 when there are none and 1 otherwise.
+`sj spec check <change>` SHALL report every scenario the change adds or modifies that no task names, except a scenario marked `[keep]`, every task naming an ID the change and `specs/` do not define, and every `[NEEDS CLARIFICATION: <question>]` marker in the change's files. It SHALL exit 0 when there are none and 1 otherwise.
 
 #### Scenario: SPEC-007 An uncovered scenario and an open question are reported
 - **WHEN** the change adds AUTH-005 and AUTH-006, tasks name only AUTH-005, and `proposal.md` contains `[NEEDS CLARIFICATION: token lifetime?]`
 - **THEN** check prints `uncovered AUTH-006` and `clarify token lifetime? (proposal.md:<line>)` and exits 1
+
+#### Scenario: SPEC-085 A keep scenario no task names is not uncovered
+- **WHEN** the change modifies AUTH-005 and marks AUTH-006 `[keep]`, and tasks name only AUTH-005
+- **THEN** `sj spec check` prints no `uncovered` line, and `sj verify` prints no `uncovered AUTH-006` line
 
 ### Requirement: sj spec archive applies the delta and moves the change
 `sj spec archive <change>` SHALL, in this order: refuse with exit 1 if validate's checks other than the merge (SPEC-081) fail or any task is unchecked, unless `--force`. Then apply the delta to `<spec_root>/specs/<capability>/spec.md`: ADDED requirements are appended, MODIFIED ones replace the requirement of the same name, REMOVED ones are deleted, and RENAMED ones change the name. A delta that doesn't merge SHALL stop the run with exit 2 before anything is written. A new capability's spec is created with the delta's `## Purpose`. Finally, move the change to `changes/archive/<YYYY-MM-DD>-<change>/`. Except that `[keep]` is dropped (SPEC-043, SPEC-080) and a reworded or newly identified scenario is accepted (SPEC-078, SPEC-079), the merged file SHALL be what `openspec archive` writes: LF line endings, one blank line between requirement blocks, and runs of blank lines outside fenced code collapsed to one. A spec already in that layout SHALL keep every byte outside the edited requirement blocks.
