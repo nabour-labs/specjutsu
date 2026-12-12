@@ -1,4 +1,4 @@
-//! LOOP-073, LOOP-074, LOOP-075, LOOP-076, LOOP-078 (specjutsu/changes/edit-hook-silence-notice):
+//! LOOP-073, LOOP-074, LOOP-075, LOOP-076, LOOP-077, LOOP-078 (specjutsu/changes/edit-hook-silence-notice):
 //! `sj verify`, `sj status` and `sj next` notice source files the edit hook never checked,
 //! without counting them as problems.
 
@@ -37,6 +37,11 @@ fn repo(on_main: &[&str], sources: &[&str]) -> Repo {
 
 /// [`repo`] with the project in the folder `dir` (empty, or ending in `/`) of the repository.
 fn project(dir: &str, on_main: &[&str], sources: &[&str]) -> Repo {
+    project_with(dir, (".claude/settings.json", SETTINGS), on_main, sources)
+}
+
+/// [`project`] with `install` (path, content) written on `main` in place of the Claude hook.
+fn project_with(dir: &str, install: (&str, &str), on_main: &[&str], sources: &[&str]) -> Repo {
     let repo = Repo::with_lib("");
     let root = repo.path().join(dir);
     let w = |rel: &str, content: &str| repo.write(&format!("{dir}{rel}"), content);
@@ -49,7 +54,7 @@ fn project(dir: &str, on_main: &[&str], sources: &[&str]) -> Repo {
         w("src/lib.rs", "");
         w("openspec/specs/.gitkeep", "");
     }
-    w(".claude/settings.json", SETTINGS);
+    w(install.0, install.1);
     for s in on_main {
         w(s, "pub fn f() {}\n");
     }
@@ -180,4 +185,23 @@ fn loop_076_next_prints_the_same_notice_line() {
     let status = notices(repo.path(), &["status"]);
     assert_eq!(status.len(), 1, "{status:?}");
     assert_eq!(notices(repo.path(), &["next"]), status);
+}
+
+#[test]
+fn loop_077_no_notice_without_an_installed_pre_edit_hook() {
+    let block = sj_adapters::agents_md::block();
+    let repo = project_with("", ("AGENTS.md", &block), &[], &["src/token.rs"]);
+    assert!(!repo.path().join(".claude").exists());
+    assert!(!repo.path().join(".git/specjutsu/edits").exists());
+
+    for args in [&["verify"][..], &["status"], &["next"]] {
+        assert_eq!(notices(repo.path(), args), Vec::<String>::new(), "{args:?}");
+    }
+
+    // The same tree, once the Claude pre-edit hook is installed as well.
+    repo.write(".claude/settings.json", SETTINGS);
+    assert_eq!(
+        notices(repo.path(), &["status"]),
+        ["notice: the edit hook has never run in this work tree"]
+    );
 }
