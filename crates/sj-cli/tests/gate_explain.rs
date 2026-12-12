@@ -1,4 +1,4 @@
-//! GATE-090..092, CI-015, CI-016, CI-018 and LOOP-073 from
+//! GATE-090..092, CI-015, CI-016, CI-018 and LOOP-090 from
 //! specjutsu/changes/explain-gate-failures: a failed gate says how to fix it.
 
 #[path = "../../sj-core/tests/support/mod.rs"]
@@ -77,7 +77,7 @@ fn gate_092_the_gates_help_lists_the_exemption_kinds() {
 }
 
 #[test]
-fn loop_073_verify_shows_the_exemption_hint() {
+fn loop_090_verify_shows_the_exemption_hint() {
     let repo = unspecified_repo();
     let out = stdout(sj(repo.path()).arg("verify"));
     let fix = line_after(&out, "unspecified change: src/lib.rs");

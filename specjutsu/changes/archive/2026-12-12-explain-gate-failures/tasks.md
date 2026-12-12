@@ -2,7 +2,7 @@
 
 ## 1. Gate hints
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/agent_loop/verify.rs, crates/sj-cli/src/main.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [x] 1.1 Fix hint for unspecified changes in gate and verify (GATE-090, LOOP-073)
+- [x] 1.1 Fix hint for unspecified changes in gate and verify (GATE-090, LOOP-090)
 - [x] 1.2 Kinds in the unknown-exemption reason and in `sj gate --help` (GATE-091, GATE-092)
 
 ## 2. CI output

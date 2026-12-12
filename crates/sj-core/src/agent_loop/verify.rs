@@ -25,7 +25,7 @@ pub struct Problem {
     pub id: Option<String>,
     pub message: String,
     /// How to fix it, for an unproven scenario the gate can prove (LOOP-061) or an
-    /// unspecified change (LOOP-073).
+    /// unspecified change (LOOP-090).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
 }
