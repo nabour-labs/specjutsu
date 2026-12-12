@@ -371,13 +371,38 @@ fn js_suites(root: &Path, dir: &str) -> Result<Vec<Suite>> {
             .any(|k| v.get(k).and_then(|d| d.get(name)).is_some())
     };
     let has_config = |stem: &str| config_file(root, dir, stem).is_some();
+    // `"test": "vitest run"` names the runner even when the workspace root installs it.
+    let test_script = v
+        .get("scripts")
+        .and_then(|s| s.get("test"))
+        .and_then(Json::as_str)
+        .unwrap_or("");
+    let in_script = |bin: &str| {
+        test_script
+            .split(|c: char| !(c.is_alphanumeric() || c == '-' || c == '_' || c == '@' || c == '/'))
+            .any(|w| w == bin || w.ends_with(&format!("/{bin}")))
+    };
+    // Root dependencies count only where there are tests to run, so a workspace that
+    // installs vitest at the root doesn't give every package an empty suite.
+    let root_deps = if dir == "." {
+        None
+    } else {
+        root_dep_names(root)
+    };
+    let mut has_tests = None;
+    let mut from_root = |dep: &str| {
+        root_deps
+            .as_ref()
+            .is_some_and(|d| d.iter().any(|n| n == dep))
+            && *has_tests.get_or_insert_with(|| has_js_test_file(root, dir))
+    };
 
     let mut suites = Vec::new();
     for (runner, dep, stem) in [
         (Runner::Vitest, "vitest", "vitest.config"),
         (Runner::Jest, "jest", "jest.config"),
     ] {
-        if has_dep(dep) || has_config(stem) {
+        if has_dep(dep) || has_config(stem) || in_script(dep) || from_root(dep) {
             suites.push(Suite::new(runner, vec![prefix(dir, JS_TESTS)]));
         }
     }
@@ -392,6 +417,41 @@ fn js_suites(root: &Path, dir: &str) -> Result<Vec<Suite>> {
         ));
     }
     Ok(suites)
+}
+
+/// Names in the root `package.json`'s `dependencies` and `devDependencies`.
+fn root_dep_names(root: &Path) -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(root.join("package.json")).ok()?;
+    let v: Json = serde_json::from_str(&text).ok()?;
+    Some(
+        ["dependencies", "devDependencies"]
+            .iter()
+            .filter_map(|k| v.get(k).and_then(Json::as_object))
+            .flat_map(|o| o.keys().cloned())
+            .collect(),
+    )
+}
+
+/// Whether package `dir` holds a file matching the default JS test glob, outside
+/// `node_modules` and the other skipped folders.
+fn has_js_test_file(root: &Path, dir: &str) -> bool {
+    let Ok(glob) = GlobBuilder::new(JS_TESTS).literal_separator(true).build() else {
+        return false;
+    };
+    let m = glob.compile_matcher();
+    let base = root.join(dir);
+    ignore::WalkBuilder::new(&base)
+        .filter_entry(|e| {
+            e.depth() == 0
+                || !(e.file_type().is_some_and(|t| t.is_dir())
+                    && e.file_name()
+                        .to_str()
+                        .is_some_and(|n| SKIP_DIRS.contains(&n)))
+        })
+        .build()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+        .any(|e| e.path().strip_prefix(&base).is_ok_and(|r| m.is_match(r)))
 }
 
 pub(crate) fn config_file(root: &Path, dir: &str, stem: &str) -> Option<std::path::PathBuf> {

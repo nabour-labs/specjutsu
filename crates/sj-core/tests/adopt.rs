@@ -279,8 +279,5 @@ fn conf_045_a_workspace_package_without_tests_still_has_no_runner() {
     );
     let d = detect(root).unwrap();
     assert!(pkg(&d.config, "packages/ui").suites.is_empty());
-    assert_eq!(
-        runner_notes(&d.notes),
-        ["no runner detected: packages/ui"]
-    );
+    assert_eq!(runner_notes(&d.notes), ["no runner detected: packages/ui"]);
 }
