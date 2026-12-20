@@ -2698,6 +2698,116 @@ fn skill_073_dependencies_the_limit_and_overlaps_decide_what_runs() {
     );
 }
 
+/// The index in `words` of each word that is one of `any` and not straight after a negating
+/// word, so "don't hold" and "not compared" don't count as "hold" and "compared".
+fn affirmed(words: &[(usize, &str)], any: &[&str]) -> Vec<usize> {
+    (0..words.len())
+        .filter(|&i| any.contains(&words[i].1))
+        .filter(|&i| i == 0 || !is_negation(words[i - 1].1))
+        .collect()
+}
+
+/// Whether `word` negates the word after it: `not`, `never`, `cannot`, `without` or a
+/// contraction such as `don't`.
+fn is_negation(word: &str) -> bool {
+    matches!(word, "not" | "never" | "cannot" | "without") || word.ends_with("n't")
+}
+
+/// Whether `item` says to do something before a start: `before`, then a word that begins
+/// with `start` within the next three ("before a start", "before you start one"). The start
+/// of `sj-apply` is a later step, not the feature's start.
+fn says_before_a_start(item: &str) -> bool {
+    let flat = flat_lower(item);
+    let words = flat_words(&flat);
+    affirmed(&words, &["before"]).into_iter().any(|i| {
+        (i + 1..words.len().min(i + 4)).any(|j| {
+            words[j].1.starts_with("start") && words.get(j + 1).map(|w| w.1) != Some("sj-apply")
+        })
+    })
+}
+
+/// Whether one sentence of `item` holds while an `overlap planned` line names a running
+/// feature. "Don't hold", "hold unless" and "names no running feature" say the opposite.
+fn holds_on_overlap_planned(item: &str) -> bool {
+    let flat = flat_lower(item);
+    sentences_of(&flat).into_iter().any(|s| {
+        s.contains("`overlap planned")
+            && names_word(s, "running")
+            && !names_word(s, "unless")
+            && !s.contains("no running")
+            && !affirmed(&flat_words(s), &["hold", "holds"]).is_empty()
+    })
+}
+
+/// Whether `item` says to compare expected files by hand, both for a running feature with no
+/// change yet and for one sj couldn't compare.
+fn compares_by_hand(item: &str) -> bool {
+    let flat = flat_lower(item);
+    let words = flat_words(&flat);
+    let by_hand = !affirmed(&words, &["compare"]).is_empty()
+        && (names_word(item, "yourself") || flat.contains("by hand"))
+        && flat.contains("expected files")
+        && names_word(item, "running");
+    let no_change = words
+        .windows(2)
+        .any(|w| matches!(w[0].1, "no" | "without") && w[1].1 == "change")
+        || flat.contains("without a change");
+    // "not compared", "couldn't compare", "could not be compared".
+    let not_compared = (1..words.len()).any(|i| {
+        matches!(words[i].1, "compare" | "compared")
+            && (is_negation(words[i - 1].1)
+                || (words[i - 1].1 == "be" && i > 1 && is_negation(words[i - 2].1)))
+    });
+    by_hand && no_change && not_compared
+}
+
+/// Whether `item` says a `shared` line holds nothing: the hold is said of `shared` itself,
+/// within the five words after it.
+fn shared_holds_nothing(item: &str) -> bool {
+    let flat = flat_lower(item);
+    flat.match_indices("`shared").any(|(at, _)| {
+        let words = flat_words(&flat[at..]);
+        words[..words.len().min(6)].windows(2).any(|w| {
+            (matches!(w[0].1, "hold" | "holds") && w[1].1 == "nothing")
+                || (is_negation(w[0].1) && matches!(w[1].1, "hold" | "holds"))
+        })
+    })
+}
+
+// spec: SKILL-129
+#[test]
+fn skill_129_the_start_check_uses_planned() {
+    const COMMAND: &str = "`sj status --worktrees --planned <glob>";
+    let text = orchestrate_skill();
+    let start = section(text, "starting a feature").unwrap_or_else(|| {
+        panic!("sj-orchestrate has no `## Starting a feature` section:\n{text}")
+    });
+    let steps: Vec<String> = items(start).into_iter().map(|(_, item)| item).collect();
+    // One step runs the planned check before a start and holds on what it names.
+    let check = steps
+        .iter()
+        .find(|item| item.contains(COMMAND))
+        .unwrap_or_else(|| panic!("Starting a feature does not run {COMMAND}`:\n{start}"));
+    assert!(
+        says_before_a_start(check),
+        "the planned check is not said to run before a start:\n{check}"
+    );
+    assert!(
+        holds_on_overlap_planned(check),
+        "the planned check does not hold while an `overlap planned` line names a running \
+         feature:\n{check}"
+    );
+    assert!(
+        steps.iter().any(|item| compares_by_hand(item)),
+        "Starting a feature has no step to compare the expected files yourself when a running \
+         feature has no change yet or was not compared:\n{start}"
+    );
+    assert!(
+        steps.iter().any(|item| shared_holds_nothing(item)),
+        "Starting a feature does not say a `shared` line holds nothing:\n{start}"
+    );
+}
+
 // spec: SKILL-074
 #[test]
 fn skill_074_the_start_words_are_the_yes_quoted_in_each_brief() {

@@ -22,3 +22,7 @@ distribution = "DIST"
 # effort = "medium"
 # feature_model = "claude-fable-5-2"
 # feature_effort = "high"
+
+# Files that parallel changes may both edit. Uncomment once the installed `sj` knows `[overlap]`.
+# [overlap]
+# shared = ["CHANGELOG.md"]

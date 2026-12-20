@@ -515,7 +515,7 @@ sj spec archive add-oauth-login  # merge the deltas into specs/, move to changes
 sj spec archive --all-done       # archive every change whose tasks are all done, together
 sj spec infer tests/refunds.rs   # existing tests: draft a [keep] scenario per untraced test; --write makes a change
 sj status           # each open change: tasks, scenario evidence, the next task
-sj status --worktrees  # every worktree's open changes, and Files: globs that overlap between them
+sj status --worktrees  # every worktree's open changes, and where they would collide
 sj view             # one-screen dashboard: capabilities, open changes, evidence totals
 sj next             # the next task: its scenarios, changed files, test commands
 sj watch            # live feed of the agent's work, with out-of-scope and stuck warnings, for steering while it runs
@@ -1267,7 +1267,8 @@ packages and test suites the project has. Without one, every command uses
 It may also set the model per stage of the skill chain and when changes are
 reviewed, in `[models]` and `[review]`; see [Models per stage](#models-per-stage). `[orchestrate]`
 holds `sj-orchestrate`'s settings: usage recording, off by default, and the model its own
-session and its feature sessions run on.
+session and its feature sessions run on. `[overlap]` lists the files that parallel changes may
+both edit; see `sj status --worktrees` under [The agent loop](#the-agent-loop-1).
 
 Nobody should write it by hand. `sj init` writes it for a new project. `sj adopt`
 reads an existing one's manifests (Cargo, pnpm, npm and yarn workspaces,
@@ -2244,7 +2245,11 @@ takes `--json`, except `sj task done`.
       next 3.1 Docs (no-scenario: docs)
 
   overlap a b: crates/sj-core/src/gain.rs ~ crates/sj-core/src/**
+  overlap a b: requirement auth: Login tokens expire
+  overlap a b: changed README.md, docs/a.md, docs/b.md +1 more
+  shared a b: CHANGELOG.md
   no Files: line in d
+  changed files not compared in ../app-s: it works on a, s
   ```
 
   Two globs overlap when the part of one before its first `*`, `?` or `[` starts the
@@ -2252,9 +2257,59 @@ takes `--json`, except `sj task done`.
   report a pair no real path matches (`src/*.rs` and `src/notes.md`), never the reverse. A
   glob repeated across task groups counts once, and a change open in two worktrees (a
   branch stacked on another) is not compared with itself. A change with no `Files:` line
-  is named, since its reach is unknown. `--worktrees --json` prints
-  `{"worktrees": [{path, branch, current, missing, changes}], "overlaps": [{changes, globs}]}`,
-  where `changes` holds the same objects as `sj status --json`.
+  is named, since its reach is unknown.
+
+  Two more kinds of overlap catch what the `Files:` lines miss. Both also cover a change
+  archived on a branch that isn't merged yet:
+
+  - `requirement <capability>: <name>`: both changes modify, remove or rename that requirement.
+    Each holds a full copy of it, so the one archived second would undo the first one's edit.
+    Two changes that only add requirements to one capability don't overlap.
+  - `changed <paths>`: files a branch changed, committed or not, that its change's `Files:` lines
+    don't list, and that the other change lists or changed too. For an archived change every
+    file its branch changed counts, listed or not. Files under the spec root don't
+    count. "Changed" is measured from the merge-base with the base `sj next` uses by default.
+
+  A worktree whose changed files can't be compared is named with the reason: `it works on a, s`
+  (a branch stacked on another, so git can't say whose file is whose) or `no merge-base with
+  <base>`. Without any base the line is `changed files not compared: no base`.
+
+  **Shared files.** Some files are edited by nearly every change and merge easily. List them, and
+  a pair of changes that meets only on them prints a `shared` line instead of an `overlap`:
+
+  ```toml
+  [overlap]
+  shared = ["CHANGELOG.md", "docs/*.md"]
+  ```
+
+  The globs match as `Files:` globs do (`*` stops at a `/`) and are read from the worktree you
+  run the command in. The list is empty by default; an invalid glob or an unknown key is an
+  error. An older `sj` refuses a `specjutsu.toml` that has `[overlap]`, so upgrade everyone
+  before committing the table.
+
+  **Before a change exists,** `--planned <glob>` (repeatable) checks the files you expect a
+  feature to touch against every worktree's changes, without the worktree blocks. Write the
+  globs as in a `Files:` line, from the project root with no leading `./`, and quote them:
+
+  ```
+  $ sj status --worktrees --planned 'src/ids*' --planned CHANGELOG.md
+  overlap planned a: src/ids* ~ src/ids.rs
+  shared planned a: CHANGELOG.md
+  ```
+
+  It prints `no overlap with planned` when there is no `overlap` line. The `no Files:` and
+  `changed files not compared` lines still follow, and the all-clear may miss files of the changes
+  or worktrees they name (of every worktree, for `no base`). `--planned` needs `--worktrees` and can't be combined with `--json`.
+
+  `--worktrees --json` prints one object:
+
+  - `worktrees`: `[{path, branch, current, missing, changes}]`, where `changes` holds the same
+    objects as `sj status --json`.
+  - `overlaps`: `[{changes, kind, …}]`, with `globs` for kind `files`, `capability` and
+    `requirement` for `requirement`, and `paths` (all of them) for `changed`.
+  - `shared`: `[{changes, paths}]`.
+  - `no_files`: the changes with no `Files:` line.
+  - `not_compared`: `[{path, reason}]`, with `path` null when there is no base.
 - **`sj next [<change>]`** prints the first open task, the full WHEN/THEN text
   of each scenario it names, the files changed since the merge-base,
   `<spec_root>/principles.md` when there is one, and a `sj test <ID>` command
@@ -2678,9 +2733,12 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   instructions. The PR links an issue with `Fixes #<n>`, so merging closes it. The
   orchestrator never closes or comments on an issue itself without your yes.
 - **Scheduling.** A feature starts once its dependencies are merged, and no two run at once
-  whose files overlap: before a feature starts `sj-apply`, the orchestrator runs
-  `sj status --worktrees` and holds it while an `overlap` line names its change, or while
-  its change has no `Files:` lines; after each merge it runs the command again and releases
+  whose files overlap, other than on `[overlap] shared` files. Before it starts a feature, the
+  orchestrator runs `sj status --worktrees --planned <glob>` for its expected files and holds it
+  while an `overlap planned` line names a running feature; it compares the files itself with a
+  running feature that has no change yet or that sj couldn't compare. Before the feature starts
+  `sj-apply`, it runs `sj status --worktrees` and holds it while an `overlap` line names its
+  change, or while its change has no `Files:` lines; after each merge it runs the command again and releases
   the features no longer held.
 - **Feature sessions** get the brief in `sj-orchestrate/feature-brief.md`: run the whole chain
   (a fix takes its shorter path), send every open decision up as a `QUESTION` instead of asking

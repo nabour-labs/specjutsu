@@ -284,6 +284,43 @@ pub struct Config {
     pub stages: sj_adapters::stages::Stages,
     /// `[orchestrate]`: how `sj-orchestrate` runs (CONF-075).
     pub orchestrate: Orchestrate,
+    /// `[overlap]`: files that worktrees may both change (CONF-087).
+    pub overlap: Overlap,
+}
+
+/// The `[overlap]` table. Absent, no file is shared (CONF-087).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Overlap {
+    /// Valid globs, matched with `/` as a literal separator.
+    pub shared: Vec<String>,
+}
+
+impl Overlap {
+    /// Check the raw table; every error names the key (CONF-087).
+    fn parse(raw: Option<&toml::Value>) -> std::result::Result<Overlap, String> {
+        let mut o = Overlap::default();
+        let Some(raw) = raw else { return Ok(o) };
+        let table = raw
+            .as_table()
+            .ok_or_else(|| format!("overlap must be a table, got {raw}"))?;
+        for (k, v) in table {
+            if k != "shared" {
+                return Err(format!("overlap.{k} is an unknown key (known: shared)"));
+            }
+            let not_globs = || format!("overlap.shared must be a list of globs, got {v}");
+            for item in v.as_array().ok_or_else(not_globs)? {
+                let glob = item.as_str().ok_or_else(not_globs)?;
+                globset::GlobBuilder::new(glob)
+                    .literal_separator(true)
+                    .build()
+                    .map_err(|e| {
+                        format!("overlap.shared: `{glob}` is not a valid glob: {}", e.kind())
+                    })?;
+                o.shared.push(glob.to_owned());
+            }
+        }
+        Ok(o)
+    }
 }
 
 /// The `[orchestrate]` table. Absent, usage is off and nothing else is set (CONF-075).
@@ -421,6 +458,8 @@ struct RawConfig {
     apply: Option<toml::Value>,
     /// Checked by [`Orchestrate::parse`].
     orchestrate: Option<toml::Value>,
+    /// Checked by [`Overlap::parse`].
+    overlap: Option<toml::Value>,
     #[serde(default, rename = "package")]
     packages: Vec<RawPackage>,
 }
@@ -556,6 +595,7 @@ impl Config {
             test_slow_after: TEST_SLOW_AFTER,
             stages: Default::default(),
             orchestrate: Orchestrate::default(),
+            overlap: Overlap::default(),
             id_prefixes: BTreeMap::new(),
             packages,
         }
@@ -604,6 +644,8 @@ impl Config {
         .map_err(|e| anyhow::anyhow!("{FILE}: {e}"))?;
         let orchestrate = Orchestrate::parse(raw.orchestrate.as_ref())
             .map_err(|e| anyhow::anyhow!("{FILE}: {e}"))?;
+        let overlap =
+            Overlap::parse(raw.overlap.as_ref()).map_err(|e| anyhow::anyhow!("{FILE}: {e}"))?;
 
         let id_prefixes = raw.ids.map(|i| i.prefixes).unwrap_or_default();
         for (cap, prefix) in &id_prefixes {
@@ -753,6 +795,7 @@ impl Config {
             test_slow_after,
             stages,
             orchestrate,
+            overlap,
         })
     }
 

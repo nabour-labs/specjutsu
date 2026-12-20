@@ -110,7 +110,7 @@ fn capability_of(file: &Path) -> String {
 }
 
 /// `YYYY-MM-DD-name` as (date, name).
-fn split_archived(folder: &str) -> Option<(&str, &str)> {
+pub(crate) fn split_archived(folder: &str) -> Option<(&str, &str)> {
     static R: OnceLock<Regex> = OnceLock::new();
     let re = R.get_or_init(|| Regex::new(r"^(\d{4}-\d{2}-\d{2})-(.+)$").unwrap());
     let c = re.captures(folder)?;

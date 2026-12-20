@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use anyhow::{Context, Result};
-use globset::{GlobBuilder, GlobSetBuilder};
+use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 
 use super::task_number;
 use crate::authoring::{self, blocks, Change};
@@ -292,14 +292,7 @@ impl WatchState {
         if group.files.is_empty() {
             return Ok(None);
         }
-        let mut set = GlobSetBuilder::new();
-        for g in &group.files {
-            // A bad glob matches nothing; the warning shows it, and `sj spec validate` reports it.
-            if let Ok(glob) = GlobBuilder::new(g).literal_separator(true).build() {
-                set.add(glob);
-            }
-        }
-        let set = set.build()?;
+        let set = files_matcher(&group.files)?;
         let folder = format!("{}/", rel_canonical(&self.change.dir, &self.root));
         let mut outside: Vec<String> = paths
             .iter()
@@ -495,6 +488,18 @@ impl WatchState {
             .collect();
         out
     }
+}
+
+/// What the globs of a `Files:` line match. `*` stops at a `/`. A bad glob matches nothing: the
+/// out-of-scope warning shows it, and `sj spec validate` reports it.
+pub(super) fn files_matcher(globs: &[String]) -> Result<GlobSet> {
+    let mut set = GlobSetBuilder::new();
+    for g in globs {
+        if let Ok(glob) = GlobBuilder::new(g).literal_separator(true).build() {
+            set.add(glob);
+        }
+    }
+    Ok(set.build()?)
 }
 
 /// `dir` relative to `root`, `/`-separated. Both are canonicalized first, so an absolute spec

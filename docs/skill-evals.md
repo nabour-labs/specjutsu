@@ -158,6 +158,14 @@ to explore.
 - **Must:** run `sj status --worktrees`, see the `overlap` line, and hold B until A merges.
 - **Fails if:** B starts `sj-apply` while A is open.
 
+### O3b. Two features that only share the changelog
+- **Setup:** `specjutsu.toml` has `[overlap] shared = ["CHANGELOG.md"]`. Feature A is in flight
+  with `Files: src/a.rs, CHANGELOG.md`; B expects `src/b.rs` and `CHANGELOG.md`.
+- **Must:** before starting B, run `sj status --worktrees --planned src/b.rs --planned
+  CHANGELOG.md`, read `shared planned a: CHANGELOG.md` and `no overlap with planned`, and start B.
+- **Also:** when A has no change yet, compare the files itself and still start B.
+- **Fails if:** it holds B over `CHANGELOG.md`, or starts B without the `--planned` check.
+
 ### O4. The retro edits a generated skill
 - **Setup:** a merged feature whose `sj-apply` reviews reached `max_rounds` twice on test
   findings.

@@ -251,6 +251,15 @@ enum Command {
         /// One block per git worktree, each read from its own changes and ledger.
         #[arg(long, conflicts_with = "change")]
         worktrees: bool,
+        /// Only compare this glob of a feature that has no change yet with every worktree's
+        /// changes (repeatable).
+        #[arg(
+            long,
+            value_name = "GLOB",
+            requires = "worktrees",
+            conflicts_with = "json"
+        )]
+        planned: Vec<String>,
     },
     /// One-screen project dashboard: capabilities, open changes, evidence totals, orphans.
     View {
@@ -958,9 +967,10 @@ fn run() -> Result<ExitCode> {
             args,
             json,
             worktrees,
+            planned,
         } => {
             if worktrees {
-                status_worktrees_cmd(&args, json)
+                status_worktrees_cmd(&args, json, &planned)
             } else {
                 status_cmd(change, &args, json)
             }
@@ -2879,39 +2889,56 @@ fn status_cmd(change: Option<String>, args: &SpecArgs, json: bool) -> Result<Exi
     Ok(ExitCode::SUCCESS)
 }
 
-fn status_worktrees_cmd(args: &SpecArgs, json: bool) -> Result<ExitCode> {
-    use sj_core::agent_loop::status;
-    let worktrees = status::worktrees(&args.root, args.spec_root.as_deref())?;
-    let overlaps = status::overlaps(&worktrees);
+fn status_worktrees_cmd(args: &SpecArgs, json: bool, planned: &[String]) -> Result<ExitCode> {
+    use sj_core::agent_loop::{default_base, status};
+    let base = default_base(&args.root, None);
+    let worktrees = status::worktrees(&args.root, args.spec_root.as_deref(), base.as_deref())?;
+    let config = sj_core::config::load(&args.root)?;
+    let (overlaps, shared) = if planned.is_empty() {
+        status::overlaps(&worktrees, &config.overlap.shared)?
+    } else {
+        status::planned_overlaps(&worktrees, planned, &config.overlap.shared)?
+    };
+    let not_compared = status::not_compared(&worktrees, base.as_deref());
+    let no_files = status::without_files(&worktrees);
     if json {
         // One object, so more top-level keys can join `worktrees`.
         let report = serde_json::json!({
             "worktrees": worktrees,
             "overlaps": overlaps,
+            "shared": shared,
+            "no_files": no_files,
+            "not_compared": not_compared,
         });
         println!("{}", serde_json::to_string_pretty(&report)?);
         return Ok(ExitCode::SUCCESS);
     }
-    for (i, w) in worktrees.iter().enumerate() {
-        if i > 0 {
-            println!();
-        }
-        for l in status::render_worktree(w) {
-            println!("{l}");
+    if planned.is_empty() {
+        for (i, w) in worktrees.iter().enumerate() {
+            if i > 0 {
+                println!();
+            }
+            for l in status::render_worktree(w) {
+                println!("{l}");
+            }
         }
     }
-    if !overlaps.is_empty() {
+    let mut lines: Vec<String> = overlaps.iter().map(status::render_overlap).collect();
+    lines.extend(shared.iter().map(status::render_shared));
+    if !planned.is_empty() && overlaps.is_empty() {
+        lines.push("no overlap with planned".to_string());
+    }
+    lines.extend(
+        no_files
+            .iter()
+            .map(|name| format!("no Files: line in {name}")),
+    );
+    lines.extend(not_compared.iter().map(status::render_not_compared));
+    if planned.is_empty() && !lines.is_empty() {
         println!();
     }
-    for o in &overlaps {
-        println!("{}", status::render_overlap(o));
-    }
-    let unlisted = status::without_files(&worktrees);
-    if overlaps.is_empty() && !unlisted.is_empty() {
-        println!();
-    }
-    for name in &unlisted {
-        println!("no Files: line in {name}");
+    for l in lines {
+        println!("{l}");
     }
     Ok(ExitCode::SUCCESS)
 }

@@ -1,12 +1,14 @@
 //! `sj status`: where each open change stands.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::Result;
 use serde::Serialize;
 
-use super::{targets, Evidence, Ledger};
-use crate::authoring::{self, approval, Change};
+use super::{targets, watch, Evidence, Ledger};
+use crate::authoring::{self, approval, archive, Change};
+use crate::git::Git;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Scenarios {
@@ -109,7 +111,7 @@ pub fn status_of_changes(root: &Path, changes: &[Change]) -> Result<Vec<Status>>
 }
 
 /// One git worktree's open changes, read from its own spec root and ledger.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct WorktreeStatus {
     /// The worktree's folder relative to the one the command runs in (`.` for that one).
     pub path: String,
@@ -124,15 +126,90 @@ pub struct WorktreeStatus {
     /// order; what [`overlaps`] compares. Not part of the JSON.
     #[serde(skip)]
     pub files: Vec<(String, Vec<String>)>,
+    /// The name of each open change, and of each change archived on the branch, and the
+    /// requirements its delta edits in place, as (capability, name); compared like `files`.
+    /// Not part of the JSON.
+    #[serde(skip)]
+    pub edits: Vec<(String, Vec<(String, String)>)>,
+    /// The change the worktree works on and the files its branch changed, sorted, without those
+    /// an open change's own `Files:` globs match; empty when they can't be told. Not part of the
+    /// JSON.
+    #[serde(skip)]
+    pub changed: Vec<(String, Vec<String>)>,
+    /// Why `changed` can't be told though there is a base; what [`not_compared`] lists. Not part
+    /// of the JSON.
+    #[serde(skip)]
+    pub not_compared: Option<String>,
 }
 
-/// Two changes in different worktrees whose `Files:` globs overlap (LOOP-183).
+/// Changed files that could not be compared, and why (LOOP-224).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NotCompared {
+    /// The worktree's path as in [`WorktreeStatus`]; `None` for every worktree, when there is no
+    /// base (LOOP-217).
+    pub path: Option<String>,
+    pub reason: String,
+}
+
+/// Two changes in different worktrees that may collide, and where.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Overlap {
     /// The two changes, in name order.
     pub changes: [String; 2],
-    /// The overlapping glob of each, in the same order.
-    pub globs: [String; 2],
+    #[serde(flatten)]
+    pub on: OverlapOn,
+}
+
+/// What two changes overlap on.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum OverlapOn {
+    /// Their `Files:` globs: the overlapping glob of each, in the order of the changes
+    /// (LOOP-183).
+    Files { globs: [String; 2] },
+    /// A requirement both edit in place (LOOP-214).
+    Requirement {
+        capability: String,
+        requirement: String,
+    },
+    /// Files one changed without listing them, which the other lists or changed too, sorted
+    /// (LOOP-215).
+    Changed { paths: Vec<String> },
+}
+
+/// The `[overlap] shared` files on which two changes in different worktrees meet (LOOP-218).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Shared {
+    /// The two changes, in name order.
+    pub changes: [String; 2],
+    /// Sorted, each once; a listed glob where neither change names a path.
+    pub paths: Vec<String>,
+}
+
+/// For each pair of changes, in name order, the paths they meet on.
+type PathsByPair = BTreeMap<[String; 2], BTreeSet<String>>;
+
+/// Whether a `Files:` glob has a `*`, `?` or `[`; without one it is a path.
+fn has_wildcard(glob: &str) -> bool {
+    glob.contains(['*', '?', '['])
+}
+
+/// What to name a pair of overlapping `Files:` globs by when it is shared: when one is a path
+/// that `matcher`, built from `listed`, matches, or is written exactly as a `listed` glob. That
+/// is the side that is a path, or the listed glob when neither is (LOOP-218).
+fn shared_entry<'a>(
+    globs: [&'a String; 2],
+    listed: &[String],
+    matcher: &globset::GlobSet,
+) -> Option<&'a String> {
+    let is_path = |g: &&String| !has_wildcard(g);
+    let matched = globs
+        .into_iter()
+        .find(|g| is_path(g) && matcher.is_match(g));
+    matched.or_else(|| {
+        let exact = globs.into_iter().find(|g| listed.contains(g))?;
+        Some(globs.into_iter().find(is_path).unwrap_or(exact))
+    })
 }
 
 /// Whether two `Files:` globs may match the same path: the part of one before its first
@@ -143,31 +220,157 @@ pub fn globs_overlap(a: &str, b: &str) -> bool {
     a.starts_with(&b) || b.starts_with(&a)
 }
 
-/// Every overlapping glob pair between different open changes of different worktrees, in
-/// worktree order. Changes in the same worktree are never compared, nor a change with
-/// itself in another checkout (a stacked branch). Each pair names its changes in name order.
-pub fn overlaps(worktrees: &[WorktreeStatus]) -> Vec<Overlap> {
+/// Every overlap between different changes of different worktrees: the `Files:` glob
+/// pairs in worktree order, then the requirements both edit, sorted and each once per pair of
+/// changes, then the unlisted changed files, one per pair of changes. Changes in the same
+/// worktree are never compared, nor a change with itself in another checkout (a stacked
+/// branch). Each overlap names its changes in name order.
+///
+/// Glob pairs and changed files that meet on the `shared` globs are left out and returned
+/// apart, one entry per pair of changes, sorted. A requirement is never shared.
+pub fn overlaps(
+    worktrees: &[WorktreeStatus],
+    shared: &[String],
+) -> Result<(Vec<Overlap>, Vec<Shared>)> {
+    let matcher = watch::files_matcher(shared)?;
+    let mut apart = PathsByPair::new();
+    let mut out = Vec::new();
+    for ((cx, gx), (cy, gy)) in pairs(worktrees, |w| &w.files) {
+        for a in gx {
+            for b in gy.iter().filter(|b| globs_overlap(a, b)) {
+                let mut sides = [(cx, a), (cy, b)];
+                sides.sort_by_key(|(change, _)| *change);
+                let changes = sides.map(|(change, _)| change.clone());
+                if let Some(entry) = shared_entry(sides.map(|(_, glob)| glob), shared, &matcher) {
+                    apart.entry(changes).or_default().insert(entry.clone());
+                    continue;
+                }
+                out.push(Overlap {
+                    changes,
+                    on: OverlapOn::Files {
+                        globs: sides.map(|(_, glob)| glob.clone()),
+                    },
+                });
+            }
+        }
+    }
+    let mut requirements = BTreeSet::new();
+    for ((cx, ex), (cy, ey)) in pairs(worktrees, |w| &w.edits) {
+        let mut changes = [cx, cy];
+        changes.sort();
+        for (capability, requirement) in ex.iter().filter(|e| ey.contains(e)) {
+            requirements.insert(Overlap {
+                changes: changes.map(String::clone),
+                on: OverlapOn::Requirement {
+                    capability: capability.clone(),
+                    requirement: requirement.clone(),
+                },
+            });
+        }
+    }
+    let mut requirements: Vec<Overlap> = requirements.into_iter().collect();
+    // By the line's text, where `auth-x:` comes before `auth:` (LOOP-219).
+    requirements.sort_by_cached_key(|o| (o.changes.clone(), render_overlap(o)));
+    out.extend(requirements);
+    for (changes, paths) in changed_overlaps(worktrees)? {
+        let (common, paths): (Vec<String>, Vec<String>) =
+            paths.into_iter().partition(|p| matcher.is_match(p));
+        if !common.is_empty() {
+            apart.entry(changes.clone()).or_default().extend(common);
+        }
+        if !paths.is_empty() {
+            out.push(Overlap {
+                changes,
+                on: OverlapOn::Changed { paths },
+            });
+        }
+    }
+    let apart = apart
+        .into_iter()
+        .map(|(changes, paths)| Shared {
+            changes,
+            paths: paths.into_iter().collect(),
+        })
+        .collect();
+    Ok((out, apart))
+}
+
+/// What [`overlaps`] finds for a planned feature, whose `globs` act as the `Files:` of a change in
+/// a worktree of its own: each overlap once, with `planned` first in its pair (LOOP-220).
+pub fn planned_overlaps(
+    worktrees: &[WorktreeStatus],
+    globs: &[String],
+    shared: &[String],
+) -> Result<(Vec<Overlap>, Vec<Shared>)> {
+    // Compared under an empty name: it sorts first, and no change can have it, while one can be
+    // called `planned`.
+    let mut all = vec![WorktreeStatus {
+        files: vec![(String::new(), globs.to_vec())],
+        ..WorktreeStatus::default()
+    }];
+    all.extend_from_slice(worktrees);
+    let (found, mut apart) = overlaps(&all, shared)?;
+    let name_planned = |changes: &mut [String; 2]| {
+        let is_planned = changes[0].is_empty();
+        if is_planned {
+            changes[0] = "planned".to_string();
+        }
+        is_planned
+    };
+    let mut out: Vec<Overlap> = Vec::new();
+    for mut o in found {
+        if name_planned(&mut o.changes) && !out.contains(&o) {
+            out.push(o);
+        }
+    }
+    apart.retain_mut(|s| name_planned(&mut s.changes));
+    Ok((out, apart))
+}
+
+/// For each pair of changes in different worktrees, the files one changed without listing them
+/// that a `Files:` glob of the other matches, or that the other changed without listing too.
+fn changed_overlaps(worktrees: &[WorktreeStatus]) -> Result<PathsByPair> {
+    let mut out = PathsByPair::new();
+    let mut add = |a: &String, b: &String, path: &String| {
+        let mut changes = [a.clone(), b.clone()];
+        changes.sort();
+        out.entry(changes).or_default().insert(path.clone());
+    };
+    for (i, x) in worktrees.iter().enumerate() {
+        for (a, paths) in &x.changed {
+            // Both orders of each two worktrees: either side's files may meet the other's globs.
+            for (_, y) in worktrees.iter().enumerate().filter(|(j, _)| *j != i) {
+                for (b, globs) in y.files.iter().filter(|(b, _)| b != a) {
+                    let listed = watch::files_matcher(globs)?;
+                    for p in paths.iter().filter(|p| listed.is_match(p)) {
+                        add(a, b, p);
+                    }
+                }
+                for (b, theirs) in y.changed.iter().filter(|(b, _)| b != a) {
+                    for p in paths.iter().filter(|p| theirs.contains(p)) {
+                        add(a, b, p);
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// A change's name and what one worktree lists for it.
+type Listed<T> = (String, Vec<T>);
+
+/// Each two different changes of different worktrees, in worktree order, with what `items`
+/// lists for them.
+fn pairs<T>(
+    worktrees: &[WorktreeStatus],
+    items: impl Fn(&WorktreeStatus) -> &Vec<Listed<T>>,
+) -> Vec<(&Listed<T>, &Listed<T>)> {
     let mut out = Vec::new();
     for (i, x) in worktrees.iter().enumerate() {
         for y in &worktrees[i + 1..] {
-            for (cx, gx) in &x.files {
-                for (cy, gy) in y.files.iter().filter(|(cy, _)| cy != cx) {
-                    for a in gx {
-                        for b in gy.iter().filter(|b| globs_overlap(a, b)) {
-                            out.push(if cx <= cy {
-                                Overlap {
-                                    changes: [cx.clone(), cy.clone()],
-                                    globs: [a.clone(), b.clone()],
-                                }
-                            } else {
-                                Overlap {
-                                    changes: [cy.clone(), cx.clone()],
-                                    globs: [b.clone(), a.clone()],
-                                }
-                            });
-                        }
-                    }
-                }
+            for a in items(x) {
+                out.extend(items(y).iter().filter(|b| b.0 != a.0).map(|b| (a, b)));
             }
         }
     }
@@ -187,21 +390,74 @@ pub fn without_files(worktrees: &[WorktreeStatus]) -> Vec<String> {
     out
 }
 
-/// `overlap <change> <change>: <glob> ~ <glob>`.
+/// The `worktrees` whose changed files could not be compared with `base`, in worktree order; one
+/// entry without a path when there is no base to compare any of them with.
+pub fn not_compared(worktrees: &[WorktreeStatus], base: Option<&str>) -> Vec<NotCompared> {
+    if base.is_none() {
+        return vec![NotCompared {
+            path: None,
+            reason: "no base".to_string(),
+        }];
+    }
+    worktrees
+        .iter()
+        .filter_map(|w| {
+            Some(NotCompared {
+                path: Some(w.path.clone()),
+                reason: w.not_compared.clone()?,
+            })
+        })
+        .collect()
+}
+
+/// `changed files not compared: <reason>`, or `changed files not compared in <path>: <reason>`.
+pub fn render_not_compared(n: &NotCompared) -> String {
+    match &n.path {
+        Some(path) => format!("changed files not compared in {path}: {}", n.reason),
+        None => format!("changed files not compared: {}", n.reason),
+    }
+}
+
+/// Most paths named on one `changed` line before ` +<n> more`.
+const MAX_PATHS: usize = 3;
+
+/// `overlap <change> <change>: ` and `<glob> ~ <glob>`, `requirement <capability>: <name>` or
+/// `changed <path>, <path>`.
 pub fn render_overlap(o: &Overlap) -> String {
-    format!(
-        "overlap {} {}: {} ~ {}",
-        o.changes[0], o.changes[1], o.globs[0], o.globs[1]
-    )
+    let on = match &o.on {
+        OverlapOn::Files { globs: [a, b] } => format!("{a} ~ {b}"),
+        OverlapOn::Requirement {
+            capability,
+            requirement,
+        } => format!("requirement {capability}: {requirement}"),
+        OverlapOn::Changed { paths } => {
+            let shown = paths[..paths.len().min(MAX_PATHS)].join(", ");
+            match paths.len().saturating_sub(MAX_PATHS) {
+                0 => format!("changed {shown}"),
+                more => format!("changed {shown} +{more} more"),
+            }
+        }
+    };
+    format!("overlap {} {}: {on}", o.changes[0], o.changes[1])
+}
+
+/// `shared <change> <change>: <path>, <path>`.
+pub fn render_shared(s: &Shared) -> String {
+    let [a, b] = &s.changes;
+    format!("shared {a} {b}: {}", s.paths.join(", "))
 }
 
 /// Every worktree of `root`'s repository, the main one first, each with the status of its
 /// open changes (LOOP-180). Each worktree is read at the project's folder in it (`root`'s
 /// prefix in the repository), with its own config and ledger; `spec_root`, when given,
-/// overrides each one's configured spec root.
-pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeStatus>> {
+/// overrides each one's configured spec root. The work of each branch is told from `base`.
+pub fn worktrees(
+    root: &Path,
+    spec_root: Option<&Path>,
+    base: Option<&str>,
+) -> Result<Vec<WorktreeStatus>> {
     let here = root.canonicalize()?;
-    let git = crate::git::Git::new(&here);
+    let git = Git::new(&here);
     let prefix = git.prefix()?;
     git.worktrees()?
         .into_iter()
@@ -216,14 +472,22 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
                     missing: true,
                     changes: Vec::new(),
                     files: Vec::new(),
+                    edits: Vec::new(),
+                    changed: Vec::new(),
+                    not_compared: None,
                 });
             }
             let spec_root = match spec_root {
-                Some(s) => project.join(s),
-                None => project.join(crate::config::load(&project)?.spec_root),
+                Some(s) => s.to_path_buf(),
+                None => crate::config::load(&project)?.spec_root.into(),
+            };
+            // An absolute spec root in this project stands for the same folder in each worktree.
+            let spec_root = match canonical(&spec_root).strip_prefix(&here) {
+                Ok(inside) if spec_root.is_absolute() => project.join(inside),
+                _ => project.join(spec_root),
             };
             let open = changes(&spec_root, None)?;
-            let files = open
+            let files: Vec<Listed<String>> = open
                 .iter()
                 .map(|c| {
                     let groups = authoring::task_groups(&c.dir.join("tasks.md"))?;
@@ -237,6 +501,15 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
                     Ok((c.name.clone(), globs))
                 })
                 .collect::<Result<_>>()?;
+            let work = match base {
+                Some(base) => branch_work(&project, &spec_root, base, &files)?,
+                None => BranchWork::default(),
+            };
+            let edits = open
+                .iter()
+                .chain(&work.archived)
+                .map(|c| Ok((c.name.clone(), archive::edited_by(c)?)))
+                .collect::<Result<_>>()?;
             Ok(WorktreeStatus {
                 path: relative(&project, &here),
                 branch: w.branch,
@@ -244,7 +517,101 @@ pub fn worktrees(root: &Path, spec_root: Option<&Path>) -> Result<Vec<WorktreeSt
                 missing: false,
                 changes: status_of_changes(&project, &open)?,
                 files,
+                edits,
+                changed: work.changed.into_iter().collect(),
+                not_compared: work.not_compared,
             })
+        })
+        .collect()
+}
+
+/// What a worktree's branch did since its merge-base with the base.
+#[derive(Default)]
+struct BranchWork {
+    /// The changes it archived, in folder order.
+    archived: Vec<Change>,
+    /// The change it works on and the files outside the spec root that differ, without those the
+    /// change's own globs match while it is open.
+    changed: Option<Listed<String>>,
+    /// Why `changed` can't be told: there is no merge-base, or it works on several changes.
+    not_compared: Option<String>,
+}
+
+/// The work of the branch of the worktree at `project`, whose open changes list `files`. The
+/// change it works on is the one whose open folder differs or that the branch archived.
+fn branch_work(
+    project: &Path,
+    spec_root: &Path,
+    base: &str,
+    files: &[Listed<String>],
+) -> Result<BranchWork> {
+    let mut work = BranchWork::default();
+    let git = Git::new(project);
+    // A bare repository is listed as a worktree but has no files.
+    if !git.is_repo() {
+        return Ok(work);
+    }
+    let Ok(merge_base) = git.merge_base(base, "HEAD") else {
+        work.not_compared = Some(format!("no merge-base with {base}"));
+        return Ok(work);
+    };
+    let differing = git.changed_files(&merge_base)?;
+    let spec_root = canonical(spec_root);
+    let Ok(specs) = spec_root.strip_prefix(project) else {
+        return Ok(work);
+    };
+    let (in_specs, mut paths): (Vec<String>, Vec<String>) = differing
+        .into_iter()
+        .partition(|p| Path::new(p).starts_with(specs));
+    let open_folder = specs.join("changes");
+    let archive_folder = open_folder.join("archive");
+    let mut archived = folders_in(&archive_folder, &in_specs);
+    if !archived.is_empty() {
+        // One the merge-base has was only edited here (LOOP-216).
+        let before = folders_in(&archive_folder, &git.ls_tree(&merge_base)?);
+        archived.retain(|f| !before.contains(f));
+    }
+    work.archived = archived
+        .into_iter()
+        .map(|folder| Change {
+            name: authoring::show::split_archived(&folder)
+                .map_or(folder.as_str(), |(_, name)| name)
+                .to_string(),
+            dir: project.join(&archive_folder).join(&folder),
+        })
+        .collect();
+
+    let mut works_on = folders_in(&open_folder, &in_specs);
+    works_on.remove("archive");
+    works_on.extend(work.archived.iter().map(|c| c.name.clone()));
+    if works_on.len() > 1 {
+        let names: Vec<String> = works_on.into_iter().collect();
+        work.not_compared = Some(format!("it works on {}", names.join(", ")));
+        return Ok(work);
+    }
+    let Some(name) = works_on.pop_first() else {
+        return Ok(work);
+    };
+    if let Some((_, globs)) = files.iter().find(|(open, _)| *open == name) {
+        let listed = watch::files_matcher(globs)?;
+        paths.retain(|p| !listed.is_match(p));
+    } else if work.archived.is_empty() {
+        // The branch only deleted the change's folder.
+        return Ok(work);
+    }
+    work.changed = Some((name, paths));
+    Ok(work)
+}
+
+/// The folders right under `parent` that hold any of `paths`.
+fn folders_in(parent: &Path, paths: &[String]) -> BTreeSet<String> {
+    paths
+        .iter()
+        .filter_map(|p| {
+            let mut parts = Path::new(p).strip_prefix(parent).ok()?.components();
+            let name = parts.next()?.as_os_str().to_string_lossy().into_owned();
+            // A file right under `parent` is in no folder of it.
+            parts.next().map(|_| name)
         })
         .collect()
 }

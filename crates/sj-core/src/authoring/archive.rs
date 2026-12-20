@@ -549,6 +549,19 @@ pub(super) fn edited(delta: &str) -> Vec<(String, usize)> {
     out
 }
 
+/// The requirements change `c` edits in place ([`edited`]), as (capability, name), in file order.
+pub(crate) fn edited_by(c: &super::Change) -> Result<Vec<(String, String)>> {
+    let dir = c.dir.join("specs");
+    let mut out = Vec::new();
+    for file in spec_files(&dir)? {
+        let (capability, _) = capability(&dir, &file)?;
+        for (name, _) in edited(&read(&file)?) {
+            out.push((capability.clone(), name));
+        }
+    }
+    Ok(out)
+}
+
 /// One problem for each requirement that two changes in one run both edit.
 fn conflicts(found: &[(&str, super::Change)]) -> Result<Vec<Problem>> {
     // (capability, folded name) to the first change that edits it.
@@ -708,15 +721,10 @@ pub fn archive(spec_root: &Path, change: &str, opts: &Options) -> Result<Outcome
 /// One warning for each requirement `change` edits that another open change also edits.
 pub(super) fn overlaps(spec_root: &Path, change: &super::Change) -> Result<Vec<String>> {
     let keys = |c: &super::Change| -> Result<BTreeMap<(String, String), String>> {
-        let dir = c.dir.join("specs");
-        let mut out = BTreeMap::new();
-        for file in spec_files(&dir)? {
-            let (capability, _) = capability(&dir, &file)?;
-            for (name, _) in edited(&read(&file)?) {
-                out.insert((capability.clone(), fold(&name)), name);
-            }
-        }
-        Ok(out)
+        Ok(edited_by(c)?
+            .into_iter()
+            .map(|(capability, name)| ((capability, fold(&name)), name))
+            .collect())
     };
     let own = keys(change)?;
     let mut out = Vec::new();

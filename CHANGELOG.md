@@ -71,7 +71,18 @@ All notable changes are recorded here. The format follows
   spec root and ledger, with `missing` for a worktree whose folder is gone. It names each pair
   of open changes in different worktrees whose `Files:` globs can touch the same path
   (`overlap a b: <glob> ~ <glob>`) and each change with no `Files:` line. `--json` prints
-  `worktrees` and `overlaps` arrays.
+  one object with a `worktrees` array and the arrays below.
+- `sj status --worktrees` also names a requirement two changes both modify, remove or rename
+  (`overlap a b: requirement <capability>: <name>`) and files a branch changed without listing
+  them (`overlap a b: changed <paths>`), also for a change archived on an unmerged branch, where
+  every changed file counts. A
+  worktree it can't compare gets a `changed files not compared` line with the reason. `--json`
+  gives `overlaps` (each with a `kind`), `shared`, `no_files` and `not_compared`.
+- `[overlap] shared` in `specjutsu.toml` lists files that parallel changes may both edit, such as
+  `CHANGELOG.md`: changes that meet only on them get a `shared` line instead of an `overlap`.
+- `sj status --worktrees --planned <glob>` (repeatable) checks the files a feature is expected to
+  touch before it has a change. `sj-orchestrate` runs it before it starts each feature, and no
+  longer holds a feature over `[overlap] shared` files.
 - `sj usage [<change>]` reports the tokens a change cost, read from Claude Code's session
   transcripts for this repository and its worktrees: API calls and input, output, cache-write and
   cache-read tokens, per stage (`main`, `sj-tests`, `sj-implement`, `sj-review`, …), per model and

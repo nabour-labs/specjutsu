@@ -247,6 +247,7 @@ pub fn detect(root: &Path) -> Result<Detected> {
             test_slow_after: crate::config::TEST_SLOW_AFTER,
             stages: Default::default(),
             orchestrate: Default::default(),
+            overlap: Default::default(),
         },
         notes,
     })
