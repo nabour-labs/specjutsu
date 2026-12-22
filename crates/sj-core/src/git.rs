@@ -433,6 +433,8 @@ impl Git {
     pub fn log_revs(&self, revs: &[&str]) -> Result<Vec<Commit>> {
         let mut args = vec!["log", "--reverse", "--format=%h%x00%s%x00%b%x1e"];
         args.extend_from_slice(revs);
+        // A file or folder named like a revision would otherwise make the name ambiguous.
+        args.push("--");
         let raw = self.run(&args)?;
         Ok(raw
             .split('\x1e')
