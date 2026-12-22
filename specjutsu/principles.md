@@ -32,10 +32,15 @@ lock fixes for Windows followed a CI failure, after review had approved the code
 
 ### P3. Docs show what the binary does
 A docs task runs every command and example it shows against the built `sj` and checks each
-link. A docs task that documents a new flag, setting or output line gets its own review.
+link. A docs task that documents a new flag, setting or output line gets its own review. A docs
+task for a changed behaviour first searches `README.md` and `site/` for phrases describing the
+old behaviour, and updates or removes every hit.
 
 **Why:** on #216 the unreviewed docs tasks said `--planned` printed less than it does, and linked
-to the wrong heading. Only the final review caught them.
+to the wrong heading. Only the final review caught them. On #235 the README still said to
+uncomment the recommended models to use them, after they had become the default (b0e9d7d0). On
+#242 the manual still named only one exception to the gate being the same in every mode
+(8b96e93b).
 
 ### P4. A change's PR carries its spec and its implementation
 Don't open a spec-only PR. The spec, its tests and its code land in one PR.
@@ -50,7 +55,38 @@ item's other required words already contain (`"pr"` inside "approved").
 **Why:** on #217 the SKILL-112 test still passed with the follow-up PR clause deleted; the task
 review caught it (a23dfbed).
 
+### P6. A rule change's plan finds the text it makes wrong
+When a change adds or alters a rule, a setting or a failure, the plan review searches the
+skills, agent files, docs, specs and tests for text that makes wrong or incomplete, before the
+scenarios go to the user. Each hit is in a task, or the design says why it stays.
+
+**Why:** on #242 `sj-finish` still described archiving after the merge without the new setting,
+so SKILL-145 was added after the docs task had closed, and two LOOP-130 fixtures had to change
+(d4cce259). On #246 the agent files (f0431d4d) and an older requirement (6255acff) came into the
+plan only after the first approval.
+
+### P7. CI's lint runs before the PR opens
+Before opening a PR, run every command of CI's `lint` job on current stable Rust. If this
+machine's Rust is older, the PR says so and names the version.
+
+**Why:** on #242 clippy 1.100 refused `gate.rs` after the change was finished and archived
+(3d7f2ff9), and it took another commit to fix (568698be).
+
+### P8. A scenario for a changed default leaves the setting out
+When a change alters a default or a fallback, each new scenario for it has at least one THEN
+clause that observes a case relying on it, such as a stage left out of `[models]` or a key
+absent from the config.
+
+**Why:** a case that sets the value behaves the same on base, so it can't fail there. On #235
+CONF-089 and ADAPT-127 checked only stages that were set; each needed a spec fix (229dd979,
+190d4a8e) and a second approval.
+
 ## Amendments
 
 - 2026-12-20: added P1, P2 and P3 (from the orchestrator work's retro).
 - 2026-12-20: added P4 and P5 (from the add-sj-retro retro).
+- 2026-12-22: added P6 (from the report-unarchived-change and subagents-wait-on-notices retros).
+- 2026-12-22: added P7 (from the report-unarchived-change retro).
+- 2026-12-22: added P8 (from the balanced-default-models retro).
+- 2026-12-22: amended P3 to search for the old behaviour's phrases (from the
+  balanced-default-models retro).
