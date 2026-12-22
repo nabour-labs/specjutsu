@@ -117,10 +117,10 @@ sj spec validate <change>
 sj spec check <change>
 ```
 
-Fix what they report until both are clean, except `clarify` lines: those go to `sj-clarify`
-with the user, which goes on to the plan review and the approval. With none, run the plan
-review, step 5 of `sj-clarify`. Then show the user the proposal and scenarios
-(`sj status <change>`), not the folder, and ask them to approve. On their yes, run
+Fix what they report until clean. `clarify` lines aren't yours: take them to
+`sj-clarify`, which goes on to the plan review and the approval. With none, run the plan review,
+step 5 of `sj-clarify`. Show the user the proposal and scenarios (`sj status <change>`),
+not the folder, and ask them to approve, as its step 6 says. On their yes, run
 `sj spec approve <change>`, never on your own judgment. Small and bug changes skip the approval,
 not the review.
 
@@ -141,4 +141,4 @@ sj spec infer <paths> [--capability <name>] --write
 - Run `sj spec check <change>` until no `clarify` lines remain, answering from the
   test, not with sj-clarify. The scenarios are `[keep]`: don't change the test bodies.
   Then `sj task done <change> all` closes every task.
-<!-- specjutsu:generated 09f1acecd0ee674b -->
+<!-- specjutsu:generated 3d99605ada69f1cb -->
