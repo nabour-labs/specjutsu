@@ -334,3 +334,32 @@ fn conf_011_pytest_is_found_in_the_environment_uv_project_environment_names() {
         .success()
         .stdout("doctor: ok\n");
 }
+
+#[test]
+fn conf_097_the_uv_project_environment_folder_without_pytest_gets_no_hint() {
+    let bin = tempfile::tempdir().unwrap();
+    fake_uv(bin.path());
+    let dir = project(&node_package(
+        "python/worker",
+        "pytest",
+        Some("uv sync --frozen"),
+    ));
+    std::fs::create_dir_all(dir.path().join("python/worker/uv-env")).unwrap();
+
+    let assert = doctor_command(dir.path(), bin.path())
+        .env("UV_PROJECT_ENVIRONMENT", "uv-env")
+        .assert()
+        .code(1);
+    let stdout = String::from_utf8_lossy(&assert.get_output().stdout);
+    let lines: Vec<String> = stdout.lines().map(str::to_owned).collect();
+
+    assert_eq!(
+        count(&lines, "missing runner pytest (python/worker)"),
+        1,
+        "{stdout}"
+    );
+    assert!(
+        !stdout.contains("dependencies are not installed"),
+        "{stdout}"
+    );
+}
