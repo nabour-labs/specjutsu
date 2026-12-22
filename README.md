@@ -3550,7 +3550,8 @@ stderr every note `sj adopt` would, such as a vitest `include` it couldn't use:
 note    vitest: could not use include from apps/web/vitest.config.ts; check the tests of apps/web:vitest
 ```
 
-Check what each note names in the new `specjutsu.toml`. Notes don't change the exit code.
+Check each note against the new `specjutsu.toml`; [The project file](#the-project-file)
+explains them. Notes don't change the exit code.
 
 `--diff` adds a unified diff (`--- a/<path>`, `+++ b/<path>`, `@@` hunks) for every
 file it would create or change, a new file diffed against nothing. It is preview only
