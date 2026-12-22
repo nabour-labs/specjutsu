@@ -82,7 +82,7 @@ Run `sj spec validate` afterwards. The merged specs must be clean.
   of what the user wants, is not a yes.
 - Right before the push, run `sj verify` and `git fetch origin` again. When `origin/<default>`
   has new commits, run `git merge origin/<default>` and settle any conflict as in step 1, then
-  run `sj spec validate` and `sj gate --base origin/<default>`. Push only when both pass.
+  run `sj spec validate` and `sj gate --base origin/<default>`. Push only when verify is ok and both pass.
 - Push the branch and open the PR against the default branch. The description says what
   changed and why, the scenario IDs it proves, and anything a reviewer should look at first
   (decisions from design.md, recorded principle deviations).
@@ -115,4 +115,4 @@ the project. Remove only the ones for this change; leave others' worktrees alone
 If the user doesn't want a PR, offer the choices: merge locally, keep the branch for later,
 or discard it. Confirm before discarding anything, and never delete a branch with unmerged
 commits without a clear yes. Ask before pushing a local merge to the default branch.
-<!-- specjutsu:generated 140de4ea4af3d77b -->
+<!-- specjutsu:generated 799ed895b8022419 -->
