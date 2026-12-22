@@ -11,4 +11,4 @@ Files: crates/sj-core/src/migrate/**, crates/sj-cli/src/main.rs, crates/sj-cli/t
 
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 3.1 Describe the `review` and `next:` lines and add the CHANGELOG entry. Update what they make incomplete: in README.md's "Migrating from OpenSpec, Spec Kit or Superpowers", the "Every run then" list, "The preview prints one line per file" and the sample after "ends with the counts"; in site/manual.html's `#migrating`, the first paragraph, "Preview, apply, undo" and the `--write` sample. Run each example against the built `sj` (no-scenario: docs)
+- [x] 3.1 Describe the `review` and `next:` lines and add the CHANGELOG entry. Update what they make incomplete: in README.md's "Migrating from OpenSpec, Spec Kit or Superpowers", the "Every run then" list, "The preview prints one line per file" and the sample after "ends with the counts"; in site/manual.html's `#migrating`, the first paragraph, "Preview, apply, undo" and the `--write` sample. Run each example against the built `sj` (no-scenario: docs)
