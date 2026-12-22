@@ -7,7 +7,7 @@ Files: crates/sj-core/src/agent_loop/verify.rs, crates/sj-core/src/gate.rs, crat
 
 ## 2. Prompts and skills
 Files: skills/sj-apply/**, skills/sj-finish/**, skills/sj-debug/**, adapters/claude/agents/**, crates/sj-adapters/assets/**, .claude/skills/**, .agents/skills/**, .claude/agents/**, crates/sj-adapters/tests/skills.rs
-- [ ] 2.1 Say in the implementer and single prompts, their agent files, `sj-debug` and `sj-apply` what a `feat` subject may name (SKILL-158, SKILL-159)
+- [x] 2.1 Say in the implementer and single prompts, their agent files, `sj-debug` and `sj-apply` what a `feat` subject may name (SKILL-158, SKILL-159)
 - [ ] 2.2 Run `sj verify` before the merge and before the push in `sj-finish` (SKILL-160)
 
 ## 3. Docs
