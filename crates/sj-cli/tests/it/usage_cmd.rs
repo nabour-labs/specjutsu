@@ -816,6 +816,70 @@ fn loop_169_nothing_selected() {
     );
 }
 
+#[test]
+fn loop_231_an_unknown_session_is_an_error() {
+    let f = Fixture::new();
+    f.main_session(
+        "s1",
+        &[
+            f.user("s1", "go"),
+            f.call_on("s1", "msg_a", "a", [1, 0, 0, 0]),
+        ],
+    );
+    let unknown = |id: &str| {
+        format!(
+            "error   no Claude Code session {id} in this repository's transcripts; check --session"
+        )
+    };
+    let assert_refused = |args: &[&str], ids: &[&str]| {
+        let out = f.usage(args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {out:?}");
+        assert_eq!(text(&out.stdout), "", "{args:?}: {out:?}");
+        let stderr = text(&out.stderr);
+        let mut lines: Vec<&str> = stderr.lines().collect();
+        lines.sort_unstable();
+        let expected: Vec<String> = ids.iter().map(|id| unknown(id)).collect();
+        assert_eq!(lines, expected, "{args:?}: {out:?}");
+    };
+
+    for args in [
+        &["--session", "ghost"][..],
+        &["--session", "s1", "--session", "ghost"],
+        &["--session", "ghost", "--branch", "a"],
+    ] {
+        assert_refused(args, &["ghost"]);
+        assert_refused(&[args, &["--json"]].concat(), &["ghost"]);
+    }
+    assert_refused(
+        &["--session", "ghost", "--session", "ghoul"],
+        &["ghost", "ghoul"],
+    );
+}
+
+#[test]
+fn loop_232_a_known_session_with_no_call_since_the_given_time_is_not_an_error() {
+    let f = Fixture::new();
+    f.main_session(
+        "s1",
+        &[
+            f.user("s1", "go"),
+            f.call("s1", "msg_a", "a", "2026-12-01T10:00:00Z", [1, 0, 0, 0]),
+        ],
+    );
+    let args = ["--session", "s1", "--since", "2026-12-01T11:00:00Z"];
+
+    let out = f.usage(&args);
+    let stdout = text(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(
+        stdout.contains("no usage recorded for the selected work"),
+        "stdout:\n{stdout}"
+    );
+
+    let v = f.usage_json(&args);
+    assert_eq!(v["total"]["calls"], serde_json::json!(0), "{v}");
+}
+
 impl Fixture {
     /// An assistant call in `session` on `branch` whose content is a Bash `tool_use` running
     /// `command`, with the four token counts.

@@ -47,11 +47,12 @@ pub struct Call {
     pub tokens: Tokens,
 }
 
-/// The calls a source read, deduplicated, how many lines it could not read, and for each change
-/// name the branches whose sessions ran `sj` naming it.
+/// The calls a source read, deduplicated, the sessions whose transcripts it read, how many lines
+/// it could not read, and for each change name the branches whose sessions ran `sj` naming it.
 #[derive(Debug, Default)]
 pub struct Loaded {
     pub calls: Vec<Call>,
+    pub sessions: BTreeSet<String>,
     pub skipped: usize,
     pub change_branches: BTreeMap<String, BTreeSet<String>>,
 }

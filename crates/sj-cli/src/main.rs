@@ -2211,6 +2211,19 @@ fn usage_cmd(
             if loaded.skipped == 1 { "line" } else { "lines" }
         );
     }
+    let unknown: std::collections::BTreeSet<&String> = sel
+        .sessions
+        .iter()
+        .filter(|s| !loaded.sessions.contains(*s))
+        .collect();
+    if !unknown.is_empty() {
+        for id in unknown {
+            eprintln!(
+                "error   no Claude Code session {id} in this repository's transcripts; check --session"
+            );
+        }
+        return Ok(ExitCode::from(1));
+    }
     if let Some(change) = change {
         let found = usage::change_branches(&loaded, root, change);
         if found.is_empty() && sel.branches.is_empty() && sel.sessions.is_empty() {
