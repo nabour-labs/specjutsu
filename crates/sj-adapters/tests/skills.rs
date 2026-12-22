@@ -5517,3 +5517,72 @@ fn skill_155_sj_apply_reviews_only_a_plan_with_no_current_record() {
         &["start `sj-review` in plan mode"],
     );
 }
+
+// spec: SKILL-156
+#[test]
+fn skill_156_a_feature_session_settles_the_plan_review_before_its_approval_question() {
+    let text = orchestrate_brief();
+    let chain = section(text, "the chain")
+        .unwrap_or_else(|| panic!("feature-brief.md has no `## The chain` section:\n{text}"));
+    // Step `n` of the chain, up to the next step.
+    let step = |n: usize| {
+        let at = |n: usize| {
+            chain
+                .find(&format!("\n{n}. "))
+                .unwrap_or_else(|| panic!("the chain has no step {n}:\n{chain}"))
+        };
+        &chain[at(n)..at(n + 1)]
+    };
+    let (propose, clarify) = (step(2), step(3));
+
+    assert_sentence_with(
+        "step 2 of the chain",
+        propose,
+        &["plan review", "approval", "wait", "step 3"],
+    );
+
+    let what = "step 3 of the chain";
+    let flat = flat_lower(clarify);
+    let at = |want: &str| {
+        flat.find(&flat_lower(want))
+            .unwrap_or_else(|| panic!("{what} does not name \"{want}\":\n{clarify}"))
+    };
+    let question = ["ask once", "one approval question"]
+        .iter()
+        .filter_map(|q| flat.find(q))
+        .min()
+        .unwrap_or_else(|| panic!("{what} does not name the one approval question:\n{clarify}"));
+    assert!(flat.contains("settl"), "{what} does not settle:\n{clarify}");
+    let order = [
+        at("open question"),
+        at("plan review"),
+        question,
+        at("`STATUS <feature> clarified`"),
+    ];
+    assert!(
+        order.windows(2).all(|w| w[0] < w[1]),
+        "{what} does not name the open questions, the plan review, the approval question and \
+         `STATUS <feature> clarified` in that order:\n{clarify}"
+    );
+    assert_sentence_with(
+        what,
+        clarify,
+        &["finding only the user can decide", "`QUESTION`"],
+    );
+
+    let fix = chain
+        .split("\n\n")
+        .find(|p| p.starts_with("**The fix path.**"))
+        .unwrap_or_else(|| panic!("feature-brief.md has no fix path:\n{chain}"));
+    let what = "the fix path";
+    assert_sentence_with(what, fix, &["run the plan review before `clarified`"]);
+    assert_sentence_with(
+        what,
+        fix,
+        &[
+            "one-scenario fix",
+            "skips the approval",
+            "not the plan review",
+        ],
+    );
+}
