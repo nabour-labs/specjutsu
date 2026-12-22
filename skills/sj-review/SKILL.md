@@ -83,6 +83,7 @@ For each comment:
 2. If it's right, fix it. If behaviour changes, update the scenario first, then follow
    `sj-apply`'s red–green steps for it.
 3. If it's wrong, reply with the evidence: the scenario, the test, the line.
-4. Don't make changes nobody asked for while addressing a comment.
+4. Don't make changes nobody asked for while addressing a comment. Other cases of the same
+   mistake are part of the fix.
 
 Run `sj verify <change>` after the fixes.
