@@ -5223,3 +5223,180 @@ fn skill_148_a_report_does_not_count_while_its_senders_work_is_running() {
         );
     }
 }
+
+/// The shipped sj-clarify's plan review step: the numbered step right before its last one.
+fn clarify_plan_review_step() -> &'static str {
+    let text = shipped_skill("sj-clarify");
+    let last = last_numbered_step(text)
+        .unwrap_or_else(|| panic!("sj-clarify has no numbered steps:\n{text}"));
+    let before = &text[..text.find(last).unwrap()];
+    last_numbered_step(before)
+        .unwrap_or_else(|| panic!("sj-clarify has no numbered step before its last:\n{text}"))
+}
+
+/// Asserts that one sentence of `text` has every phrase of `wants` (case-insensitive, across
+/// line wraps).
+fn assert_sentence_with(what: &str, text: &str, wants: &[&str]) {
+    let flat = flat_lower(text);
+    assert!(
+        sentences_of(&flat)
+            .iter()
+            .any(|s| lacks(s, wants).is_empty()),
+        "{what} has no sentence saying {wants:?} together:\n{text}"
+    );
+}
+
+// spec: SKILL-150
+#[test]
+fn skill_150_the_plan_review_comes_before_the_approval() {
+    let step = clarify_plan_review_step();
+    let what = "the step before sj-clarify's last step";
+    assert_sentence_with(
+        what,
+        step,
+        &[
+            "start `sj-review` in plan mode",
+            "when the `review:` line lists `plan`",
+            "for small and bug changes too",
+        ],
+    );
+    assert_sentence_with(
+        what,
+        step,
+        &[
+            "skip",
+            "once a task is closed or a `test(<ID>): red` commit exists for the change",
+        ],
+    );
+
+    let text = shipped_skill("sj-clarify");
+    let last = last_numbered_step(text).unwrap();
+    let what = "sj-clarify's last step";
+    assert_sentence_with(
+        what,
+        last,
+        &[
+            "ask the user to approve",
+            "`sj spec check` is clean and the plan review is settled",
+        ],
+    );
+    assert_sentence_with(
+        what,
+        last,
+        &[
+            "the user asks for a change",
+            "repeat the plan review step",
+            "before asking again",
+        ],
+    );
+}
+
+// spec: SKILL-151
+#[test]
+fn skill_151_findings_are_fixed_reviewed_again_and_then_go_to_the_user() {
+    let step = clarify_plan_review_step();
+    let what = "sj-clarify's plan review step";
+    assert_sentence_with(what, step, &["fix findings with `sj-propose`"]);
+    assert_sentence_with(
+        what,
+        step,
+        &["ask the user about a finding only the user can decide"],
+    );
+    assert_sentence_with(
+        what,
+        step,
+        &[
+            "start a fresh reviewer",
+            "after the fixes",
+            "at most the rounds in the `review:` line",
+        ],
+    );
+    assert_item_with(
+        what,
+        step,
+        &[
+            "if the last round is still `CHANGES_REQUESTED`",
+            "tell the user the open findings and each side's view",
+            "let the user decide",
+        ],
+    );
+}
+
+// spec: SKILL-152
+#[test]
+fn skill_152_the_plan_review_works_without_named_subagents() {
+    let step = clarify_plan_review_step();
+    let what = "sj-clarify's plan review step";
+    assert_sentence_with(
+        what,
+        step,
+        &["give the reviewer the change's name and none of your reasoning"],
+    );
+    assert_sentence_with(
+        what,
+        step,
+        &["use a general subagent", "when the tool has no named ones"],
+    );
+    assert_item_with(
+        what,
+        step,
+        &[
+            "with no subagents at all",
+            "review the plan yourself from the files in plan mode",
+            "tell the user so when you ask for approval",
+        ],
+    );
+}
+
+// spec: SKILL-153
+#[test]
+fn skill_153_the_plan_review_record_is_written_and_can_be_checked() {
+    const LOG: &str =
+        r#"git log -1 --format=%H --fixed-strings --grep="spec(<change>): plan reviewed""#;
+    const DIFF: &str = "git diff <that commit> -- <spec_root>/changes/<change>";
+    const STATUS: &str = "git status --short -- <spec_root>/changes/<change>";
+    const ADD: &str = "git add <spec_root>/changes/<change>";
+    const COMMIT: &str = r#"git commit --allow-empty -m "spec(<change>): plan reviewed" -- <spec_root>/changes/<change>"#;
+    const START: &str = "start `sj-review`";
+
+    let step = clarify_plan_review_step();
+    let what = "sj-clarify's plan review step";
+
+    // The commands are matched with their case, however the lines wrap.
+    let flat = step.split_whitespace().collect::<Vec<_>>().join(" ");
+    let missing = lacks_exact(&flat, &[LOG, DIFF, STATUS, ADD, COMMIT]);
+    assert!(missing.is_empty(), "{what} lacks {missing:?}:\n{step}");
+    // The record is checked before a review starts, and written after it.
+    for check in [LOG, DIFF, STATUS] {
+        assert_in_order(what, step, &[check, START]);
+    }
+    assert_in_order(
+        what,
+        step,
+        &[START, "after the review is settled", ADD, COMMIT],
+    );
+
+    assert_sentence_with(
+        what,
+        step,
+        &[
+            "go on to the approval step",
+            "only the `approval` file, `Files:` lines or IDs renumbered by `sj ids rebase` \
+             changed since that commit",
+        ],
+    );
+    assert_sentence_with(
+        what,
+        step,
+        &[
+            "the first command prints nothing",
+            "the plan has not been reviewed",
+            "run the review",
+        ],
+    );
+    assert_sentence_with(
+        what,
+        step,
+        &["commit on the change's branch", "never the default branch"],
+    );
+}
