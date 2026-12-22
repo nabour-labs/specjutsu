@@ -27,6 +27,14 @@ All notable changes are recorded here. The format follows
 - `sj doctor` prints `hint    dependencies are not installed: run <setup> (<n> suites)`, once per
   setup command, when runners are missing and there is no `node_modules` (for pytest, no `.venv`). The
   `missing runner` lines and the exit code don't change.
+- `sj verify` reports each unpushed `feat(<IDs>)` commit that names an ID with no earlier
+  `test(<ID>): red` commit, as `no-red-commit <IDs> (<commit> <subject>)` with a fix line. It is a
+  problem in `guided` and `strict` mode and a warning, listed under `history_warnings` in `--json`,
+  in `advisory`. A project that squashes red and green into one local `feat` commit sees this new
+  line, even if it never runs `sj gate --since`. Commits already pushed aren't reported.
+- The skills and agents that commit code say to name only IDs with a red commit in a `feat`
+  subject, and to commit work on a `[keep]` scenario alone as `refactor(<ID>): …`. `sj-finish` runs
+  `sj verify` before it merges the default branch and again right before the push.
 
 ### Changed
 - **BREAKING** `sj gate --base` fails when the branch checks a change's last task and leaves the

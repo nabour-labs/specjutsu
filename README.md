@@ -2554,6 +2554,34 @@ takes `--json`, except `sj task done`.
   the same text, without `fix: `, as the problem's `hint`. There is no `fix:` line when
   there is no merge-base or it is HEAD, since the gate has nothing to compare against.
 
+  #### Feat commits without a red commit
+
+  `sj verify` also reads the subject of each unpushed commit, one reachable from HEAD but not
+  from the base or any remote-tracking branch. Each ID a `feat(<IDs>)` subject names needs an
+  earlier `test(<ID>): red` commit, pushed or not; ranges, lists and order are read as
+  `sj gate --since` reads them. A commit that names `[keep]` AUTH-006 beside AUTH-005, which
+  has its red commit, gets:
+
+  ```
+  no-red-commit AUTH-006 (c382624 feat(AUTH-005, AUTH-006): green)
+          fix: before you push, reword it to name only IDs with an earlier test(<ID>): red commit, or as refactor(<ID>): … for [keep] scenarios alone
+  ```
+
+  Here the reword is `git commit --amend -m "feat(AUTH-005): green"`. It is a problem (exit 1)
+  in `guided` and `strict` mode. In `advisory` it is a `warn` line and `verify: ok` (exit 0).
+  `--json` gives it the kind `no-red-commit` and the IDs under `ids`, among `problems` or, in
+  `advisory`, under `history_warnings`, which is left out when empty.
+
+  The check has limits. Only unpushed commits are judged, so a commit that is already pushed
+  isn't reported, and `sj gate --since` still fails it. Only IDs with a prefix that the
+  project's scenarios use count, so a ticket scope such as `feat(JIRA-123): …` passes. In a
+  shallow clone, an ID with no red commit in reach isn't a problem. Verify prints this on
+  stderr instead:
+
+  ```
+  note: shallow clone: no red commit in reach for AUTH-005; run git fetch --unshallow to check it
+  ```
+
   #### Between tasks
 
   From a change's second task on, a test usually first runs red after an earlier task
@@ -2761,18 +2789,20 @@ back to ask you.
 worktree it runs `git fetch origin`, updates the default branch in the main checkout
 (`git pull --ff-only` when it is checked out there, `git fetch origin <default>:<default>`
 otherwise) and branches from `origin/<default>`; if the pull fails (local changes, diverged
-history) it stops and tells you. Step 1 merges `origin/<default>` into the change's branch
-before `sj verify`, so verify checks the merged result while the change is still open; a
+history) it stops and tells you. Step 1 runs `sj verify`, rewords a commit with a
+[`no-red-commit`](#feat-commits-without-a-red-commit) line, and then merges
+`origin/<default>` into the change's branch before it runs `sj verify` again, so verify checks the merged result while the change is still open; a
 scenario or ID conflict goes back through `sj-propose`, and any other conflict it can't
 settle is asked about. Right before the push it fetches again and, when the default branch
-moved, merges it and runs `sj spec validate` and `sj gate --base origin/<default>`. It merges
+moved, merges it and runs `sj spec validate` and `sj gate --base origin/<default>`. Moved or
+not, it runs `sj verify` again right before the push. It merges
 rather than rebases, so the pushed branch never needs `--force`. The `sj-finish` subagent
 fetches, merges and runs the same two checks before it opens a PR, and stops and reports a
 conflict it can't settle without changing behaviour.
 
-`sj-finish` brings the branch up to date before it verifies: `git fetch origin`,
-`sj ids rebase --base origin/<default>`, a commit of any renumber, then
-`git merge origin/<default>` and `sj verify`. It archives only after that merge, so
+`sj-finish` brings the branch up to date before it archives: `git fetch origin`,
+`sj ids rebase --base origin/<default>`, a commit of any renumber, `sj verify`, then
+`git merge origin/<default>` and `sj verify` again. It archives only after that merge, so
 the deltas merge into the latest specs. The `sj-finish` subagent runs the same rebase when
 CI or `sj verify` reports `id-taken` or `duplicate-id`.
 
@@ -2788,7 +2818,9 @@ project (`sj` itself skips hidden folders, so its own commands don't see it).
 output, writes the failing tests, records red and commits `test(<ID>): red`. The
 `sj-implement` subagent makes them pass without editing them and commits
 `feat(<ID>): green`, so the stronger model can design the interface through the tests and
-a cheaper one fill it in. A fresh reviewer subagent
+a cheaper one fill it in. A `feat` subject names only IDs with a red commit, never a
+`[keep]` one, and work on a `[keep]` scenario alone is committed as `refactor(<ID>): …`;
+[`sj verify`](#feat-commits-without-a-red-commit) reports the slip before the push. A fresh reviewer subagent
 (`sj-review`), which never sees the others' reports, checks the scenario, the diff and
 `sj verify`, and answers `APPROVED` or `CHANGES_REQUESTED`. Fixes go to a fresh
 re-reviewer, for at most 2 rounds by default (`max_rounds`) before the user decides. Only
@@ -2878,7 +2910,7 @@ next, and each runs on the model of its stage in [`[models]`](#models-per-stage)
 | 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; then a [plan review](#approving-a-change) before the approval and any test, unless `[review] plan = false` | `explore`, plan review on `review` |
 | 5. Approve | `sj-propose` or `sj-clarify` | your yes, recorded by `sj spec approve` in `changes/<change>/approval`; `sj-apply` stops and asks you when `sj status` shows `approval: changed`, and on `approval: unapproved` only in `strict` mode | `explore` |
 | 6. Red | `sj-apply` → `sj-tests` | the task's failing tests, a red run, a `test(<ID>): red` commit | `tests` |
-| 7. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit | `implement` |
+| 7. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit that names only IDs with a red commit | `implement` |
 | 8. Review | `sj-apply` → `sj-review`, then `sj-review` over the change | `APPROVED` per task and for the whole diff, as `[review]` sets | `review` |
 | 9. Ship | `sj-verify`, `sj-finish` | `verify: ok`, the PR (after your yes to push, PR and merge), CI fixes, the archived change, worktrees removed | `finish` |
 
@@ -3451,7 +3483,9 @@ specjutsu: to commit anyway, git commit --no-verify
 
 This catches mistakes, not a determined bypass: `git commit --no-verify` or a message with
 no scenario ID gets past it, and it asks only that a red run exists, not that it came before
-the code. The CI gate stays the hard line. In `advisory` mode it prints the same lines and
+the code. Nor does it ask for a red commit, so `feat(<ID>): green` for a `[keep]` scenario
+passes; [`sj verify`](#feat-commits-without-a-red-commit) reports that commit while it is
+unpushed. The CI gate stays the hard line. In `advisory` mode it prints the same lines and
 lets the commit through. Unstaged files are not judged, merges, rebases, cherry-picks and
 reverts are skipped, and a broken setup (an invalid `specjutsu.toml`, an `sj` that fails or isn't on
 `PATH`) lets the commit through with a warning.
