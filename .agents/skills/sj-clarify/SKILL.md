@@ -64,6 +64,9 @@ Done when `sj spec check` has no `clarify` lines and both commands are clean.
 
 ## 5. Review the plan
 
+`sj-propose` and `sj-apply` also send you to this step. Then, wherever it says to go on, and when
+it ends, go back to that skill instead of on to step 6.
+
 Small and bug changes get this step as well. Skip it once a task is closed or a
 `test(<ID>): red` commit exists for the change, and go on to step 6.
 
@@ -75,15 +78,15 @@ git diff <that commit> -- <spec_root>/changes/<change>
 git status --short -- <spec_root>/changes/<change>
 ```
 
-If the first command prints nothing, the plan has not been reviewed, so run the review. Otherwise,
-go on to the approval step when only the `approval` file, `Files:` lines or IDs renumbered by
-`sj ids rebase` changed since that commit. Any other change needs a new review.
+If the first command prints nothing, the plan has not been reviewed, so run the review as item 1
+says. Otherwise, go on to the approval step when only the `approval` file, `Files:` lines or IDs
+renumbered by `sj ids rebase` changed since that commit. Any other change needs a new review.
 
 1. Start `sj-review` in plan mode when the `review:` line lists `plan`, for small and bug changes
-   too. When it doesn't, go on to step 6. Give the reviewer the change's name and none of your
-   reasoning. Use a general subagent when the tool has no named ones. With no subagents at all,
-   review the plan yourself from the files in plan mode, and tell the user so when you ask for
-   approval, or right away if the change skips approval.
+   too. `sj next <change>` prints that line. When it doesn't list `plan`, go on to step 6. Give the
+   reviewer the change's name and none of your reasoning. Use a general subagent when the tool has
+   no named ones. With no subagents at all, review the plan yourself from the files in plan mode,
+   and tell the user so when you ask for approval, or right away if you won't be asking for it.
 2. The first review is round 1, and `APPROVED` settles it. Fix findings with `sj-propose`. Come
    back here after the fixes instead of asking for approval there. Ask the user about a finding
    only the user can decide. Then start a fresh reviewer after the fixes, for at most the rounds in
@@ -105,4 +108,4 @@ If the user asks for a change, make it, then repeat the plan review step before 
 
 On their yes, run `sj spec approve <change>`, never on your own judgment. Small and bug
 changes skip approval.
-<!-- specjutsu:generated 3522eb62bd1bd4ac -->
+<!-- specjutsu:generated b27bd84a01f03377 -->
