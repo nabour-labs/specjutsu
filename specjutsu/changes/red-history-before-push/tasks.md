@@ -12,4 +12,4 @@ Files: skills/sj-apply/**, skills/sj-finish/**, skills/sj-debug/**, adapters/cla
 
 ## 3. Docs
 Files: README.md, site/manual.html, CONTRIBUTING.md, CHANGELOG.md
-- [ ] 3.1 Describe the check, the `no-red-commit` kind and `history_warnings` under `sj verify` in README and the manual; name it where they describe the commit pair, the commit-msg hook, `sj-finish`'s steps and, in the manual, `sj gate --since` and the FAQ on it; search both for phrases describing the old behaviour; add the rule to CONTRIBUTING.md's green step, and a changelog entry that names the new problem line for projects that squash red and green locally (no-scenario: docs)
+- [x] 3.1 Describe the check, the `no-red-commit` kind and `history_warnings` under `sj verify` in README and the manual; name it where they describe the commit pair, the commit-msg hook, `sj-finish`'s steps and, in the manual, `sj gate --since` and the FAQ on it; search both for phrases describing the old behaviour; add the rule to CONTRIBUTING.md's green step, and a changelog entry that names the new problem line for projects that squash red and green locally (no-scenario: docs)

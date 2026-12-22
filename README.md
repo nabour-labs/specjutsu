@@ -2567,8 +2567,9 @@ takes `--json`, except `sj task done`.
           fix: before you push, reword it to name only IDs with an earlier test(<ID>): red commit, or as refactor(<ID>): … for [keep] scenarios alone
   ```
 
-  Here the reword is `git commit --amend -m "feat(AUTH-005): green"`. It is a problem (exit 1)
-  in `guided` and `strict` mode. In `advisory` it is a `warn` line and `verify: ok` (exit 0).
+  Here the reword is `git commit --amend -m "feat(AUTH-005): green"`. The line is a problem
+  (exit 1) in `guided` and `strict` mode. In `advisory` it is a `warn` line and
+  `verify: ok` (exit 0).
   `--json` gives it the kind `no-red-commit` and the IDs under `ids`, among `problems` or, in
   `advisory`, under `history_warnings`, which is left out when empty.
 
@@ -2788,17 +2789,18 @@ back to ask you.
 `sj-finish` always works from the latest default branch. Before it creates a change's
 worktree it runs `git fetch origin`, updates the default branch in the main checkout
 (`git pull --ff-only` when it is checked out there, `git fetch origin <default>:<default>`
-otherwise) and branches from `origin/<default>`; if the pull fails (local changes, diverged
-history) it stops and tells you. Step 1 runs `sj verify`, rewords a commit with a
+otherwise) and branches from `origin/<default>`; if the pull fails (local changes,
+diverged history) it stops and tells you. Step 1 runs `sj verify`, rewords a commit with a
 [`no-red-commit`](#feat-commits-without-a-red-commit) line, and then merges
-`origin/<default>` into the change's branch before it runs `sj verify` again, so verify checks the merged result while the change is still open; a
-scenario or ID conflict goes back through `sj-propose`, and any other conflict it can't
-settle is asked about. Right before the push it fetches again and, when the default branch
-moved, merges it and runs `sj spec validate` and `sj gate --base origin/<default>`. Moved or
-not, it runs `sj verify` again right before the push. It merges
-rather than rebases, so the pushed branch never needs `--force`. The `sj-finish` subagent
-fetches, merges and runs the same two checks before it opens a PR, and stops and reports a
-conflict it can't settle without changing behaviour.
+`origin/<default>` into the change's branch before it runs `sj verify` again, so verify
+checks the merged result while the change is still open; a scenario or ID conflict goes
+back through `sj-propose`, and any other conflict it can't settle is asked about. Right
+before the push it fetches again and, when the default branch moved, merges it and runs
+`sj spec validate` and `sj gate --base origin/<default>`. Moved or not, it runs
+`sj verify` again right before the push. It merges rather than rebases, so the pushed
+branch never needs `--force`. The `sj-finish` subagent fetches, merges and runs the same
+two checks before it opens a PR, and stops and reports a conflict it can't settle without
+changing behaviour.
 
 `sj-finish` brings the branch up to date before it archives: `git fetch origin`,
 `sj ids rebase --base origin/<default>`, a commit of any renumber, `sj verify`, then
