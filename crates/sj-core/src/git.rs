@@ -452,6 +452,11 @@ impl Git {
             .collect())
     }
 
+    /// Whether the clone lacks history below a cut, as after `git clone --depth`.
+    pub fn is_shallow(&self) -> Result<bool> {
+        Ok(self.run(&["rev-parse", "--is-shallow-repository"])?.trim() == "true")
+    }
+
     pub fn worktree_add(&self, path: &Path, rev: &str) -> Result<()> {
         let p = path.to_string_lossy();
         self.run(&["worktree", "add", "--quiet", "--detach", &p, rev])

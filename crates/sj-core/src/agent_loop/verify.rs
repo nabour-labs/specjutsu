@@ -691,7 +691,8 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
 /// Report each unpushed `feat` commit that names a scenario with no earlier `test(<ID>): red`
 /// commit, as a problem or a warning by `mode` (LOOP-233..LOOP-235). Unpushed means reachable
 /// from HEAD, but not from `base` or a remote-tracking branch. Only IDs with a prefix that a
-/// scenario uses count.
+/// scenario uses count. In a shallow clone one note names those IDs instead, as the red commit
+/// may be below the cut (LOOP-236).
 fn history_check(
     root: &Path,
     base: &str,
@@ -717,7 +718,8 @@ fn history_check(
     }
     // The red commit may be anywhere earlier, pushed or not.
     let mut red: BTreeSet<String> = BTreeSet::new();
-    for c in gate::history_commits(&git, &["HEAD"])? {
+    let mut missing = Vec::new();
+    for mut c in gate::history_commits(&git, &["HEAD"])? {
         if c.red {
             red.extend(c.ids);
             continue;
@@ -725,14 +727,24 @@ fn history_check(
         if !unpushed.contains(&c.hash) {
             continue;
         }
-        let ids: Vec<String> = c
-            .ids
-            .into_iter()
-            .filter(|id| judged(id) && !red.contains(id))
-            .collect();
-        if ids.is_empty() {
-            continue;
+        c.ids.retain(|id| judged(id) && !red.contains(id));
+        if !c.ids.is_empty() {
+            missing.push(c);
         }
+    }
+    if !missing.is_empty() && git.is_shallow()? {
+        let ids: BTreeSet<&str> = missing
+            .iter()
+            .flat_map(|c| c.ids.iter().map(String::as_str))
+            .collect();
+        r.notes.push(format!(
+            "shallow clone: no red commit in reach for {}; run git fetch --unshallow to check it",
+            ids.into_iter().collect::<Vec<_>>().join(", ")
+        ));
+        return Ok(());
+    }
+    for c in missing {
+        let ids = c.ids;
         let message = format!(
             "no-red-commit {} ({} {})",
             ids.join(", "),
