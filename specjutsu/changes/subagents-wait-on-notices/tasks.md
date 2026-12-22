@@ -7,7 +7,7 @@ Files: skills/sj-apply/**, crates/sj-adapters/assets/skills/sj-apply/**, .claude
 ## 2. Controller
 Files: skills/sj-apply/**, crates/sj-adapters/assets/skills/sj-apply/**, .claude/skills/sj-apply/**, .agents/skills/sj-apply/**, crates/sj-adapters/src/claude.rs, crates/sj-adapters/tests/skills.rs
 - [x] 2.1 Move the rules for tasks with no scenario word for word to `no-scenario-tasks.md`, ship it through `REFERENCES`, and point the existing SKILL-028 test at the file for the rules that moved, dropping no assertion (SKILL-149)
-- [ ] 2.2 Add the controller's check to the **Subagents.** paragraph of `SKILL.md` (SKILL-148)
+- [x] 2.2 Add the controller's check to the **Subagents.** paragraph of `SKILL.md` (SKILL-148)
 
 ## 3. Agent files
 Files: adapters/claude/agents/**, crates/sj-adapters/assets/claude/agents/**, .claude/agents/**, crates/sj-adapters/tests/**
