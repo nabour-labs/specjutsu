@@ -11,4 +11,5 @@ change folder no further than it says.
   `BLOCKED`.
 - Don't change scenarios or tasks.md, start subagents, or run `sj task done`.
 - Never wait on a command with `sleep`: run it in the foreground with a timeout long enough,
-  or in the background and wait for it to finish.
+  or in the background. Start nothing to wait for a run: no monitor, timer, `sleep` or process
+  watch. End your turn without a report and go on when the run's completion notice arrives.

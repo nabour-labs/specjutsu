@@ -1204,15 +1204,7 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
             *skill,
             "## Tasks with no scenario",
             "## Final review",
-            &[
-                "Dispatch a `(no-scenario: …)` task without the test steps",
-                "Do it yourself only if it edits no source files.",
-                "Run it on its own, not in a `[P]` batch.",
-                "Always review a `(no-scenario: …)` task that edits source files, whatever its stated reason",
-                "the task line in place of scenario text",
-                "Review any other only if it changes behaviour or files other than its stated kind.",
-                "For a decision the code should keep that no scenario describes, stop: add the scenario with `sj-propose`, name it in the task in place of `(no-scenario: …)`, revert that code and redo the task from step 1.",
-            ][..],
+            &["Always review a `(no-scenario: …)` task that edits source files, whatever its stated reason"][..],
         ),
         (
             reviewer,
@@ -1283,6 +1275,23 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
             if !part.contains(want) {
                 missing.push(format!("{from}: {want}"));
             }
+        }
+    }
+    let rules = apply_reference("no-scenario-tasks.md")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for want in [
+        "Dispatch a `(no-scenario: …)` task without the test steps",
+        "Do it yourself only if it edits no source files.",
+        "Run it on its own, not in a `[P]` batch.",
+        "Always review a `(no-scenario: …)` task that edits source files, whatever its stated reason",
+        "the task line in place of scenario text",
+        "Review any other only if it changes behaviour or files other than its stated kind.",
+        "For a decision the code should keep that no scenario describes, stop: add the scenario with `sj-propose`, name it in the task in place of `(no-scenario: …)`, revert that code and redo the task from step 1.",
+    ] {
+        if !rules.contains(want) {
+            missing.push(format!("no-scenario-tasks.md: {want}"));
         }
     }
     assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
@@ -4988,7 +4997,11 @@ fn skill_133_a_reviewer_does_not_flag_an_allowed_dropped_then_clause() {
 fn skill_137_the_implementer_reports_only_once_its_background_runs_have_ended() {
     const RULE: &str = "Before you send the report, wait for or stop every background run, \
                         watch and timer you started, not only `sj test` runs";
-    for file in ["implementer-prompt.md", "single-prompt.md"] {
+    for file in [
+        "test-writer-prompt.md",
+        "implementer-prompt.md",
+        "single-prompt.md",
+    ] {
         let text = apply_reference(file);
         let report = section(text, "report")
             .unwrap_or_else(|| panic!("sj-apply/{file} has no `## Report` section:\n{text}"));
@@ -5023,6 +5036,62 @@ fn skill_138_a_background_sj_test_run_is_still_waited_for() {
         assert!(
             flat.contains(RULE),
             "the `sj test` rule of sj-apply/{file} lacks \"{RULE}\""
+        );
+    }
+}
+
+/// The `## Rules` section of the embedded `sj-apply/<file>`, whitespace flattened.
+fn apply_rules(file: &str) -> String {
+    let text = apply_reference(file);
+    let rules = section(text, "rules")
+        .unwrap_or_else(|| panic!("sj-apply/{file} has no `## Rules` section:\n{text}"));
+    rules.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+// spec: SKILL-146
+#[test]
+fn skill_146_a_subagent_waits_by_ending_its_turn() {
+    const RULES: [&str; 3] = [
+        "Start nothing to wait for a run: no monitor, timer, `sleep` or process watch",
+        "To wait, end your turn without a report and go on when the run's completion notice \
+         arrives",
+        "If your tool sends no such notice, run the command in the foreground",
+    ];
+    for file in [
+        "test-writer-prompt.md",
+        "implementer-prompt.md",
+        "single-prompt.md",
+    ] {
+        let flat = apply_rules(file);
+        let mut rest = flat.as_str();
+        for rule in RULES {
+            rest = rest
+                .split_once(rule)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "the `## Rules` section of sj-apply/{file} lacks \"{rule}\", or has it \
+                         out of order:\n{flat}"
+                    )
+                })
+                .1;
+        }
+    }
+}
+
+// spec: SKILL-147
+#[test]
+fn skill_147_only_its_own_notice_or_exit_ends_a_run() {
+    const RULE: &str = "A run has ended only when its own completion notice or exit says so, \
+                        not when a line of its output looks final";
+    for file in [
+        "test-writer-prompt.md",
+        "implementer-prompt.md",
+        "single-prompt.md",
+    ] {
+        let flat = apply_rules(file);
+        assert!(
+            flat.contains(RULE),
+            "the `## Rules` section of sj-apply/{file} lacks \"{RULE}\":\n{flat}"
         );
     }
 }
@@ -5064,4 +5133,93 @@ fn skill_140_the_retro_still_goes_on_when_sj_usage_finds_no_session() {
         item.contains(NO_SESSION),
         "the `sj usage` item of sj-retro lacks \"{NO_SESSION}\":\n{item}"
     );
+}
+
+// spec: SKILL-149
+#[test]
+fn skill_149_no_rule_for_a_task_with_no_scenario_is_lost_in_the_move() {
+    // Both paragraphs of `## Tasks with no scenario` in `sj-apply/SKILL.md` at b3fdf72f.
+    const MOVED: [&str; 2] = [
+        "Dispatch a `(no-scenario: …)` task without the test steps, to `sj-implement`. Do it yourself
+only if it edits no source files. Run it on its own, not in a `[P]` batch. Always review a
+`(no-scenario: …)` task that edits source files, whatever its stated reason; its brief has
+the task line in place of scenario text. Review any other only if it changes behaviour or
+files other than its stated kind.",
+        "For a decision the code should keep that no scenario describes, stop: add the scenario with
+`sj-propose`, name it in the task in place of `(no-scenario: …)`, revert that code and redo
+the task from step 1.",
+    ];
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    // `sj init --agents claude,codex` in an empty repository.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let agents = ["claude".to_string(), "codex".to_string()];
+    let steps = sj_adapters::agents::plan(root, &agents, false).unwrap();
+    sj_adapters::plan::apply(steps).unwrap();
+
+    let mut missing = Vec::new();
+    for folder in [".claude/skills/sj-apply", ".agents/skills/sj-apply"] {
+        match std::fs::read_to_string(root.join(folder).join("no-scenario-tasks.md")) {
+            Ok(text) => {
+                let text = flat(&text);
+                for paragraph in MOVED.map(flat) {
+                    if !text.contains(&paragraph) {
+                        missing.push(format!("{folder}/no-scenario-tasks.md: {paragraph}"));
+                    }
+                }
+            }
+            Err(e) => missing.push(format!("{folder}/no-scenario-tasks.md: {e}")),
+        }
+
+        let skill = std::fs::read_to_string(root.join(folder).join("SKILL.md")).unwrap();
+        let part = flat(section(&skill, "tasks with no scenario").unwrap_or(""));
+        for want in [
+            "Before a `(no-scenario: …)` task, read `no-scenario-tasks.md`",
+            "Always review a `(no-scenario: …)` task that edits source files, whatever its stated reason",
+        ] {
+            if !part.contains(want) {
+                missing.push(format!("{folder}/SKILL.md, `## Tasks with no scenario`: {want}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
+
+// spec: SKILL-148
+#[test]
+fn skill_148_a_report_does_not_count_while_its_senders_work_is_running() {
+    const WAIT: &str = "A subagent's report doesn't count while the app shows its background \
+                        work still running: wait for its next notice";
+    const STOP: &str = "If only a timer or watch is left, tell the subagent to stop it";
+
+    // `sj init --agents claude,codex` in an empty repository.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let agents = ["claude".to_string(), "codex".to_string()];
+    let steps = sj_adapters::agents::plan(root, &agents, false).unwrap();
+    sj_adapters::plan::apply(steps).unwrap();
+
+    for folder in [".claude/skills/sj-apply", ".agents/skills/sj-apply"] {
+        let skill = std::fs::read_to_string(root.join(folder).join("SKILL.md")).unwrap();
+        // The `**Subagents.**` paragraph, up to the next blank line.
+        let paragraph = skill
+            .split("\n\n")
+            .find(|p| p.starts_with("**Subagents.**"))
+            .unwrap_or_else(|| panic!("{folder}/SKILL.md has no **Subagents.** paragraph"))
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let after = paragraph
+            .split_once(WAIT)
+            .unwrap_or_else(|| {
+                panic!("{folder}/SKILL.md, **Subagents.** lacks \"{WAIT}\":\n{paragraph}")
+            })
+            .1;
+        assert!(
+            after.contains(STOP),
+            "{folder}/SKILL.md, **Subagents.** does not say \"{STOP}\" after the wait rule:\n\
+             {paragraph}"
+        );
+    }
 }

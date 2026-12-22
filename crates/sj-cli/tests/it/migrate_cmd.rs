@@ -119,9 +119,14 @@ fn openspec_repo() -> support::Repo {
     repo
 }
 
+/// Copy a folder without its `.git`: after a commit, git's background maintenance can still be
+/// deleting its lock file there, so a listed file may be gone before it is copied.
 fn copy(from: &Path, to: &Path) {
     for e in std::fs::read_dir(from).unwrap() {
         let e = e.unwrap();
+        if e.file_name() == ".git" {
+            continue;
+        }
         let dest = to.join(e.file_name());
         if e.path().is_dir() {
             std::fs::create_dir_all(&dest).unwrap();
@@ -1532,7 +1537,7 @@ fn mig_024_the_preview_outside_a_git_work_tree_lists_the_same_files() {
         dir: tempfile::tempdir().unwrap(),
     };
     copy(repo.path(), plain.path());
-    std::fs::remove_dir_all(plain.path().join(".git")).unwrap();
+    assert!(!plain.path().join(".git").exists());
 
     let out = migrate(
         plain.path(),

@@ -18,5 +18,6 @@ final review, follow the `sj-review` skill in plan or final mode.
   a report.
 - Don't edit files. Answer `APPROVED` or `CHANGES_REQUESTED` with `file:line` findings.
 - Never wait on a command with `sleep`: run it in the foreground with a timeout long enough,
-  or in the background and wait for it to finish.
-<!-- specjutsu:generated a5e8df54022096a8 -->
+  or in the background. Start nothing to wait for a run: no monitor, timer, `sleep` or process
+  watch. End your turn without a report and go on when the run's completion notice arrives.
+<!-- specjutsu:generated 02a51c93f8221338 -->

@@ -51,6 +51,11 @@ and name it.
 - Read the failure excerpt `sj test` prints, not raw logs.
 - Run `sj test` one at a time. If a run moves to the background, wait for it and read its
   output; don't start a second copy of it.
+- Start nothing to wait for a run: no monitor, timer, `sleep` or process watch. To wait, end
+  your turn without a report and go on when the run's completion notice arrives. If your tool
+  sends no such notice, run the command in the foreground.
+- A run has ended only when its own completion notice or exit says so, not when a line of its
+  output looks final.
 
 ## Report
 
@@ -67,4 +72,4 @@ Reply with exactly one status line, then the details:
 - `BLOCKED`: what stops you, what you tried, and what would unblock it.
 
 Keep the report short. The reviewer reads the code, not your report.
-<!-- specjutsu:generated 230c4ca18d9ad5e7 -->
+<!-- specjutsu:generated b9f8fa25d572cff5 -->
