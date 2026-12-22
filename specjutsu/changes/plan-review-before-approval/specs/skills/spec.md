@@ -4,10 +4,10 @@
 The shipped sj-clarify skill SHALL have a numbered plan review step right before its approval
 step. When `sj next <change>` lists `plan` in its `review:` line, the step SHALL have a fresh
 `sj-review` review the change in plan mode, for `Size: small` and `Kind: bug` changes too, and
-SHALL have its findings settled before the user is asked to approve. It SHALL skip the review once a
-test for the change is committed or one of its tasks is closed. After the last round, findings still open SHALL go to the user to
-decide. When the user asks for a change instead of approving, the step SHALL run again before the
-next ask.
+SHALL have its findings settled before the user is asked to approve. It SHALL skip the review once
+a test for the change is committed or one of its tasks is closed. After the last round, findings
+still open SHALL go to the user to decide. When the user asks for a change instead of approving, the
+step SHALL run again before the next ask.
 
 #### Scenario: SKILL-150 The plan review comes before the approval
 - **WHEN** the shipped sj-clarify SKILL.md is read
@@ -36,18 +36,22 @@ next ask.
 ### Requirement: A settled plan review is recorded as a commit
 The shipped sj-clarify skill SHALL have the agent record a settled plan review by committing the
 change folder, and nothing else, with the subject `spec(<change>): plan reviewed`, on the change's
-branch and never on the default branch. It SHALL say how to find that commit and compare the change
-folder with it, and that the plan counts as reviewed and unchanged when only the `approval` file,
+branch and never on the default branch. New files in the folder SHALL be part of that commit. It
+SHALL say how to find that commit and compare the change folder with it, that no such commit means
+the plan has not been reviewed, and that the plan counts as reviewed and unchanged when only the `approval` file,
 `Files:` lines or IDs renumbered by `sj ids rebase` differ.
 
 #### Scenario: SKILL-153 The record is written and can be checked
 - **WHEN** the plan review step of the shipped sj-clarify SKILL.md is read
 - **THEN** before it starts a review it gives
-  `git log -1 --format=%H --fixed-strings --grep="spec(<change>): plan reviewed"`, a
-  `git diff --stat` and a `git status --short` of `<spec_root>/changes/<change>`, and says to go on to
-  the approval step when only the `approval` file, `Files:` lines or IDs renumbered by
-  `sj ids rebase` changed since that commit
-- **AND** after the review is settled it gives
+  `git log -1 --format=%H --fixed-strings --grep="spec(<change>): plan reviewed"`,
+  `git diff <that commit> -- <spec_root>/changes/<change>` and
+  `git status --short -- <spec_root>/changes/<change>`, and says to go on to the approval step when
+  only the `approval` file, `Files:` lines or IDs renumbered by `sj ids rebase` changed since that
+  commit
+- **AND** it says that when the first command prints nothing, the plan has not been reviewed: run
+  the review
+- **AND** after the review is settled it gives `git add <spec_root>/changes/<change>`, then
   `git commit --allow-empty -m "spec(<change>): plan reviewed" -- <spec_root>/changes/<change>`, and
   says to commit on the change's branch, never the default branch
 

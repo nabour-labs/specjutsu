@@ -29,7 +29,8 @@ check allows a `SKILL.md` body 6,000 bytes: `sj-propose` has 5 left, `sj-apply` 
   there, which would lose the check, or hiding that it wasn't independent.
 - **The record is a commit, `spec(<change>): plan reviewed`.** `sj-apply` finds it by subject and
   compares the change folder with it, so a new session can tell, a rebase of the branch keeps it,
-  and the diff shows what changed. Rejected: a line in `proposal.md`, which would change the file it
+  and the diff shows what changed. No such commit means no review. The folder is added before the
+  commit, since `git commit -- <path>` alone leaves new files out. Rejected: a line in `proposal.md`, which would change the file it
   vouches for; a file of hashes, which can't show what changed; taking `approval` as the proof,
   which doesn't cover `design.md` or `tasks.md` and doesn't exist for small changes.
 - **Some edits don't count as a change to the plan:** the `approval` file, `Files:` lines (an
@@ -44,8 +45,9 @@ check allows a `SKILL.md` body 6,000 bytes: `sj-propose` has 5 left, `sj-apply` 
 - **In a batch, the review comes before the approval `QUESTION` and before `clarified`,** so the
   orchestrator holds or releases a feature whose plan is settled. A finding only the user can
   decide goes up as a `QUESTION`.
-- **`sj-propose` loses three comments** beside its `sj` commands to make room. The commands print the
-  same information.
+- **`sj-propose` loses three comments to make room,** about 140 bytes: those beside `sj spec validate`
+  and `sj spec check` in step 6, and `# dry run: drafts and counts` beside `sj spec infer`. The
+  commands' output shows the same. If the new text doesn't fit, shorten the new text, not a rule.
 
 ## Risks / Trade-offs
 
