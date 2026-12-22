@@ -11,7 +11,7 @@ Files: skills/sj-apply/**, crates/sj-adapters/assets/skills/sj-apply/**, .claude
 
 ## 3. Agent files
 Files: adapters/claude/agents/**, crates/sj-adapters/assets/claude/agents/**, .claude/agents/**, crates/sj-cli/tests/it/stage_models.rs
-- [x] 3.1 Replace the waiting line of the four agent files `sj-tests.md`, `sj-implement.md`, `sj-single.md` and `sj-review.md` with the new rule (ADAPT-130)
+- [x] 3.1 Replace the waiting line of the four agent files `sj-tests.md`, `sj-implement.md`, `sj-single.md` and `sj-review.md` with the new rule (ADAPT-130; unchanged: ADAPT-088)
 
 ## 4. Docs
 Files: README.md, CHANGELOG.md
