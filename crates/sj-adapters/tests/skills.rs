@@ -5595,3 +5595,85 @@ fn skill_156_a_feature_session_settles_the_plan_review_before_its_approval_quest
         ],
     );
 }
+
+/// An empty repository after `sj init --agents claude,codex`.
+fn init_claude_and_codex() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let agents = ["claude".to_string(), "codex".to_string()];
+    let steps = sj_adapters::agents::plan(dir.path(), &agents, false).unwrap();
+    sj_adapters::plan::apply(steps).unwrap();
+    dir
+}
+
+// spec: SKILL-158
+#[test]
+fn skill_158_whoever_writes_the_code_names_only_scenarios_with_a_red_commit() {
+    const WANTS: [&str; 2] = [
+        "Name only IDs with an earlier `test(<ID>): red` commit, never a `[keep]` one",
+        "commit work on a `[keep]` scenario alone as `refactor(<ID>): …`",
+    ];
+    let dir = init_claude_and_codex();
+    let mut files = Vec::new();
+    for folder in [".claude/skills", ".agents/skills"] {
+        for file in [
+            "sj-apply/implementer-prompt.md",
+            "sj-apply/single-prompt.md",
+            "sj-debug/SKILL.md",
+        ] {
+            files.push(format!("{folder}/{file}"));
+        }
+    }
+    for agent in ["sj-implement.md", "sj-single.md"] {
+        files.push(format!(".claude/agents/{agent}"));
+    }
+
+    let mut missing = Vec::new();
+    for file in files {
+        let text = std::fs::read_to_string(dir.path().join(&file)).unwrap();
+        let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        for want in lacks_exact(&flat, &WANTS) {
+            missing.push(format!("{file}: {want}"));
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
+
+// spec: SKILL-159
+#[test]
+fn skill_159_the_controller_knows_the_limit() {
+    let dir = init_claude_and_codex();
+    let mut missing = Vec::new();
+    for folder in [".claude/skills", ".agents/skills"] {
+        let skill =
+            std::fs::read_to_string(dir.path().join(folder).join("sj-apply/SKILL.md")).unwrap();
+        for (step, wants) in [
+            (
+                "### 3. ",
+                &["`feat(<ID>): green`, naming only IDs with a red commit"][..],
+            ),
+            (
+                "### 6. ",
+                &[
+                    "no problem line for its scenarios or commits",
+                    "Push only after `sj verify`",
+                ][..],
+            ),
+        ] {
+            // The numbered step, up to the next step or section.
+            let start = skill
+                .find(&format!("\n{step}"))
+                .unwrap_or_else(|| panic!("{folder}/sj-apply/SKILL.md has no `{step}` step"));
+            let rest = &skill[start + 1..];
+            let end = ["\n## ", "\n### "]
+                .iter()
+                .filter_map(|heading| rest.find(heading))
+                .min()
+                .unwrap_or(rest.len());
+            let flat = rest[..end].split_whitespace().collect::<Vec<_>>().join(" ");
+            for want in lacks_exact(&flat, wants) {
+                missing.push(format!("{folder}/sj-apply/SKILL.md, `{step}` step: {want}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
