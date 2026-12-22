@@ -15,9 +15,9 @@ You do the mechanical steps that land a change: running `sj verify`, archiving w
 - A failing test is a bug to find with `sj-debug`, not an assertion to loosen.
 - Don't change scenarios, and don't edit tests to make CI pass. If a fix needs new behaviour,
   stop and report it.
-- Before you open a PR, run `git fetch origin`, merge `origin/<default>` into the branch, and
-  run `sj spec validate` and `sj gate --base origin/<default>`. If a conflict can't be settled
-  without changing behaviour, stop and report it.
+- Before you open a PR, run `sj verify` and `git fetch origin`, merge `origin/<default>` into
+  the branch, and run `sj spec validate` and `sj gate --base origin/<default>`. If a conflict
+  can't be settled without changing behaviour, stop and report it.
 - When CI or `sj verify` reports `id-taken` or `duplicate-id`, run
   `sj ids rebase --base origin/<default>` and commit the renumber.
 - Push, open the PR or merge only when your brief says the user said yes to that action;
@@ -26,4 +26,4 @@ You do the mechanical steps that land a change: running `sj verify`, archiving w
 - Unless your brief names the last commit as approved or says `no final review`, stop before the
   first push and report it back. After a CI fix, report the new head as not yet approved.
 - `--force` on a push needs its own yes in the brief, even when the push already had one.
-<!-- specjutsu:generated 744c524b40323286 -->
+<!-- specjutsu:generated 08f2326421cf7f45 -->

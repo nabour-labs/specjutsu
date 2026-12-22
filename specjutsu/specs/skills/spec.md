@@ -743,16 +743,16 @@ stops and reports a conflict it cannot settle without changing behaviour.
 - **THEN** it says that before opening a PR it runs `git fetch origin`, merges `origin/<default>` and runs `sj spec validate` and `sj gate --base origin/<default>`, and that it stops and reports a conflict it cannot settle without changing behaviour
 
 ### Requirement: sj-finish renumbers clashing IDs before it merges the default branch
-The installed `sj-finish` skill SHALL tell the agent, before `sj verify`, to fetch, run
-`sj ids rebase --base origin/<default>`, commit what it renumbered, and merge
+The installed `sj-finish` skill SHALL tell the agent, before `sj verify <change>`, to fetch,
+run `sj ids rebase --base origin/<default>`, commit what it renumbered, and merge
 `origin/<default>` into the branch, in that order. It SHALL say to archive only after
 that merge. The `sj-finish` subagent's instructions SHALL tell it to run the same rebase when CI
 or `sj verify` reports `id-taken` or `duplicate-id`.
 
 #### Scenario: SKILL-092 sj-finish runs sj ids rebase before merging the default branch
 - **WHEN** the installed `sj-finish/SKILL.md` is read
-- **THEN** before `sj verify` it says to fetch, run `sj ids rebase --base origin/<default>`,
-  commit the renumber and merge `origin/<default>`, in that order
+- **THEN** before `sj verify <change>` it says to fetch, run
+  `sj ids rebase --base origin/<default>`, commit the renumber and merge `origin/<default>`, in that order
 
 #### Scenario: SKILL-090 sj-finish archives after the branch is up to date
 - **WHEN** the installed `sj-finish/SKILL.md` is read
@@ -1179,7 +1179,9 @@ release that added the command.
 The installed `sj-orchestrate/usage.md` SHALL tell the orchestrator to carry on without usage when
 `sj usage` is missing or fails, for each finished feature, the token budget and the end of the batch,
 and SHALL name sj 0.8.0 as the release that added the command. With a `token_budget` set, it SHALL
-have the orchestrator tell the user once that the budget can't be checked.
+have the orchestrator tell the user once that the budget can't be checked. An error that names an
+unknown session SHALL NOT count as such a failure: only that session goes without usage, and
+only while it is unknown.
 
 #### Scenario: SKILL-143 The batch goes on when sj usage is missing or fails
 - **WHEN** the `## Without usage` section of the installed `sj-orchestrate/usage.md` is read, as by an orchestrator with `usage = true` whose sj 0.7.1 answers `unrecognized subcommand 'usage'`
@@ -1191,6 +1193,12 @@ have the orchestrator tell the user once that the budget can't be checked.
 #### Scenario: SKILL-144 A feature over budget is still held when sj usage works
 - **WHEN** the `## The token budget` section of the installed `sj-orchestrate/usage.md` is read
 - **THEN** it says "Hold a feature whose total passes `token_budget`" and "Send go only on the user's answer"
+
+#### Scenario: SKILL-166 One unknown session doesn't turn usage off for the batch
+- **WHEN** the `## Without usage` section of the installed `sj-orchestrate/usage.md` is read, as by an orchestrator that got `error   no Claude Code session <id> in this repository's transcripts` for one of its features
+- **THEN** after the rules for a missing or failing `sj usage` it says "The error `no Claude Code session <id>` is not such a failure: only that session is unknown, perhaps because it has just started"
+- **AND** it says "On a budget check, name its feature to the user once in the batch, don't hold it, keep checking the others, and try it again the next time you wake"
+- **AND** it says "Write `no usage` for a session only if it is still unknown when you record its usage"
 
 ### Requirement: sj-apply expects the unarchived failure at its gate run
 The gate step of the installed `sj-apply` skill SHALL say that an `unarchived` failure is expected
@@ -1292,3 +1300,28 @@ changed since, it SHALL NOT review it again. Otherwise it SHALL run that step be
 - **THEN** it says to check the record before task 1 as step 5 of `sj-clarify` says, not to repeat
   the review for a plan "reviewed and unchanged since", and otherwise to run step 5 before any test
 - **AND** step 5 of the shipped sj-clarify SKILL.md is the plan review step
+
+### Requirement: A feat commit names only scenarios with a red commit
+The prompts, agent files and skills that have an agent commit `feat(<ID>): green` SHALL say to name only
+IDs with an earlier `test(<ID>): red` commit, never a `[keep]` one, and to commit work on a `[keep]`
+scenario alone as `refactor(<ID>): …`. The installed `sj-apply/SKILL.md` SHALL give the controller the
+same limit, count a line about a task's commit against closing the task, and have it run `sj verify`
+before a push. The installed `sj-finish/SKILL.md` SHALL run `sj verify` before it merges the default
+branch and again right before the push, and say to reword a commit with a `no-red-commit` line first.
+
+#### Scenario: SKILL-158 Whoever writes the code names only scenarios with a red commit
+- **WHEN** the installed `sj-apply/implementer-prompt.md`, `sj-apply/single-prompt.md` and
+  `sj-debug/SKILL.md`, and the agent files `sj-implement.md` and `sj-single.md`, are read
+- **THEN** each says "Name only IDs with an earlier `test(<ID>): red` commit, never a `[keep]` one", and
+  "commit work on a `[keep]` scenario alone as `refactor(<ID>): …`"
+
+#### Scenario: SKILL-159 The controller knows the limit
+- **WHEN** the installed `sj-apply/SKILL.md` is read
+- **THEN** its step 3 says "`feat(<ID>): green`, naming only IDs with a red commit", and its step 6 says
+  "no problem line for its scenarios or commits" and "Push only after `sj verify`"
+
+#### Scenario: SKILL-160 sj-finish checks before the merge and before the push
+- **WHEN** the installed `sj-finish/SKILL.md` is read
+- **THEN** its step 1 says, before `git merge origin/<default>`, "Run `sj verify` and reword a
+  commit with a `no-red-commit` line now: after the push only rewriting history can", and its step 3 says
+  "Right before the push, run `sj verify`"

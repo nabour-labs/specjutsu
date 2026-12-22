@@ -489,3 +489,39 @@ fn conf_095_other_vitest_configs_are_named_not_adopted() {
     );
     assert!(!notes.contains("vitest.config.d.ts"), "{notes}");
 }
+
+/// CONF-100 (specjutsu/changes/adopt-ignores-type-files).
+#[test]
+fn conf_100_a_type_declaration_is_not_a_vitest_config() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = dir.path();
+    vitest_package(r, "apps/api", "export default {};\n");
+    std::fs::write(
+        r.join("apps/api/vitest.config.smoke.ts"),
+        "export default {};\n",
+    )
+    .unwrap();
+    for file in [
+        "apps/api/vitest.config.smoke.d.ts",
+        "apps/api/vitest.config.smoke.d.mts",
+        "apps/api/vitest.config.smoke.d.cts",
+    ] {
+        std::fs::write(
+            r.join(file),
+            "declare const config: object;\nexport default config;\n",
+        )
+        .unwrap();
+    }
+
+    let (_, notes) = dry_run(r);
+
+    let named: Vec<&str> = notes
+        .lines()
+        .filter(|l| l.contains("is not a suite"))
+        .collect();
+    assert_eq!(
+        named,
+        ["note    vitest: apps/api/vitest.config.smoke.ts is not a suite; add one by hand if its tests prove scenarios"],
+        "{notes}"
+    );
+}

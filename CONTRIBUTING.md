@@ -33,7 +33,9 @@ them with the sj built from this checkout, `cargo run -q --bin sj -- update` (a 
    (`fn trace_007_short_name()`), run `sj test TRACE-007`, and commit it:
    `test(TRACE-007): red`.
 3. **Green.** Implement, tick the task with `sj task done <change> <task>`, then
-   commit: `feat(TRACE-007): green`.
+   commit: `feat(TRACE-007): green`. Name only IDs with an earlier `test(<ID>): red` commit,
+   never a `[keep]` one, and commit work on a `[keep]` scenario alone as
+   `refactor(<ID>): …`. `sj verify` reports a slip while the commit is unpushed.
 4. Run `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`,
    `cargo test --workspace` and `sj verify`, then archive the change with
    `sj spec archive <change>` in the same PR, before opening it.

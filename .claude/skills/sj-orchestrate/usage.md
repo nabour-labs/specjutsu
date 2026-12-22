@@ -31,4 +31,9 @@ When `sj usage` is missing (it was added in sj 0.8.0) or fails, carry on without
   checked, hold no feature for it, and go on.
 - **The end of the batch:** show the totals you have, name what has no usage, and finish the
   batch.
-<!-- specjutsu:generated bc49dcf7e5846748 -->
+
+The error `no Claude Code session <id>` is not such a failure: only that session is unknown,
+perhaps because it has just started. On a budget check, name its feature to the user once in the
+batch, don't hold it, keep checking the others, and try it again the next time you wake. Write
+`no usage` for a session only if it is still unknown when you record its usage.
+<!-- specjutsu:generated 0a9c20d27c6bb809 -->

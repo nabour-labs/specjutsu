@@ -1,7 +1,7 @@
 //! Thin wrapper over the `git` CLI.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -9,9 +9,10 @@ use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
 
 use anyhow::{bail, Context, Result};
 
-/// A commit's subject and body.
+/// A commit's short hash, subject and body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Commit {
+    pub hash: String,
     pub subject: String,
     pub body: String,
 }
@@ -35,6 +36,8 @@ pub struct Tree {
     rev: String,
     /// Each path's object id.
     ids: BTreeMap<String, String>,
+    /// The paths whose entry is a submodule: a commit of another repository.
+    submodules: BTreeSet<String>,
     /// Started by the first read, and again by the first read after a failed one.
     batch: RefCell<Option<Batch>>,
 }
@@ -337,18 +340,26 @@ impl Git {
     /// A reader of the files of `rev` under the root.
     pub fn tree(&self, rev: &str) -> Result<Tree> {
         // Each entry is `<mode> <type> <id>\t<path>`.
-        let ids = self
-            .run(&["ls-tree", "-r", "-z", rev])?
-            .split('\0')
-            .filter_map(|entry| entry.split_once('\t'))
-            .filter_map(|(meta, path)| {
-                Some((path.to_string(), meta.split(' ').nth(2)?.to_string()))
-            })
-            .collect();
+        let mut ids = BTreeMap::new();
+        let mut submodules = BTreeSet::new();
+        for entry in self.run(&["ls-tree", "-r", "-z", rev])?.split('\0') {
+            let Some((meta, path)) = entry.split_once('\t') else {
+                continue;
+            };
+            let mut fields = meta.split(' ').skip(1);
+            let (Some(kind), Some(id)) = (fields.next(), fields.next()) else {
+                continue;
+            };
+            if kind == "commit" {
+                submodules.insert(path.to_string());
+            }
+            ids.insert(path.to_string(), id.to_string());
+        }
         Ok(Tree {
             root: self.root.clone(),
             rev: rev.to_string(),
             ids,
+            submodules,
             batch: RefCell::new(None),
         })
     }
@@ -425,18 +436,35 @@ impl Git {
 
     /// Commits in `range`, oldest first.
     pub fn log(&self, range: &str) -> Result<Vec<Commit>> {
-        let raw = self.run(&["log", "--reverse", "--format=%s%x00%b%x1e", range])?;
+        self.log_revs(&[range])
+    }
+
+    /// Commits `git log` lists for the revision arguments `revs`, oldest first.
+    pub fn log_revs(&self, revs: &[&str]) -> Result<Vec<Commit>> {
+        let mut args = vec!["log", "--reverse", "--format=%h%x00%s%x00%b%x1e"];
+        args.extend_from_slice(revs);
+        // A file or folder named like a revision would otherwise make the name ambiguous.
+        args.push("--");
+        let raw = self.run(&args)?;
         Ok(raw
             .split('\x1e')
             .filter(|c| !c.trim().is_empty())
             .map(|c| {
-                let (subject, body) = c.split_once('\0').unwrap_or((c, ""));
+                let mut parts = c.splitn(3, '\0');
+                let mut field = || parts.next().unwrap_or("").trim().to_string();
+                let (hash, subject, body) = (field(), field(), field());
                 Commit {
-                    subject: subject.trim().to_string(),
-                    body: body.trim().to_string(),
+                    hash,
+                    subject,
+                    body,
                 }
             })
             .collect())
+    }
+
+    /// Whether the clone lacks history below a cut, as after `git clone --depth`.
+    pub fn is_shallow(&self) -> Result<bool> {
+        Ok(self.run(&["rev-parse", "--is-shallow-repository"])?.trim() == "true")
     }
 
     pub fn worktree_add(&self, path: &Path, rev: &str) -> Result<()> {
@@ -604,6 +632,15 @@ impl Tree {
     /// Every file path in the tree, relative to the root.
     pub fn paths(&self) -> Vec<String> {
         self.ids.keys().cloned().collect()
+    }
+
+    /// Contents of `path`, or `None` when the tree has no file there: no entry, or a submodule.
+    /// A file git can't read is an error.
+    pub fn read(&self, path: &str) -> Result<Option<String>> {
+        if !self.ids.contains_key(path) || self.submodules.contains(path) {
+            return Ok(None);
+        }
+        self.show(path).map(Some)
     }
 
     /// Contents of `path`, decoded as [`Git::show`] decodes it.

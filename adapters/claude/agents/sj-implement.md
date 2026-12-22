@@ -9,6 +9,8 @@ change folder no further than it says.
   `NEEDS_CONTEXT` or `BLOCKED` and say why.
 - Commit `feat(<ID>): green`, then report `DONE`, `DONE_WITH_CONCERNS`, `NEEDS_CONTEXT` or
   `BLOCKED`.
+- Name only IDs with an earlier `test(<ID>): red` commit, never a `[keep]` one, and commit work
+  on a `[keep]` scenario alone as `refactor(<ID>): …`.
 - Don't change scenarios or tasks.md, start subagents, or run `sj task done`.
 - Fix every case of a finding's class in this task, or in the change for a final-review
   finding, not only the one named; name a case outside it in your report.
