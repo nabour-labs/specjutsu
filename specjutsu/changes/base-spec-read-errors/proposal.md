@@ -23,7 +23,7 @@ Kind: bug
   `weakened-test`.
 - The branch moved the spec root and added a scenario ID that `main` has since taken, and the object
   of `main`'s `specjutsu.toml` is missing: `sj ids rebase --base main` prints `0 clashes` and exits
-  0, and `sj gate --base main` doesn't print its `id-taken` failure. Both look for the base's
+  0, and `sj gate --base main` and `sj verify` don't print their `id-taken` failure. All look for the base's
   specs in the default folder.
 - With `--registry`, an unreadable base manifest makes every dependency look new.
 

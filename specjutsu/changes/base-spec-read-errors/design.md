@@ -10,6 +10,8 @@
 - Goal: no reader of the base takes an unreadable file for an absent one.
 - Non-goal: the head side. `audit::run` skips a working-tree file that isn't UTF-8, which is
   another fault with another fix.
+- Non-goal: a submodule that a suite's `tests` glob matches. `sj gate` and `sj ids rebase` already
+  exit 2 on it, which is the opposite fault, and it needs a scenario of its own.
 
 ## Decisions
 
@@ -31,6 +33,19 @@
    file, with nothing the author could do about the base.
 6. **Any changed file the base can't give is an error in the audit**, test or not: which files hold
    tests is worked out from the content it reads.
+
+7. **The `--registry` check takes the base's manifests from what the audit has read.** A changed
+   manifest is a changed file, so its read error has already stopped the run, and a second read
+   could only differ by mistake.
+8. **`sj ids rebase refuses what it can't renumber safely` (IDS) stays as it is.** It lists what
+   rebase refuses in a readable repository; the new gate requirement covers reading for all four
+   commands.
+
+## Tests
+
+- GATE-209's `--registry` run points `SJ_REGISTRY_CRATES` at a local address, so it uses no network.
+- GATE-210's fixture has a valid head `specjutsu.toml` with a cargo suite, so its exit 2 can only come
+  from the base's file, and its test asserts the read error, not only the file's name.
 
 ## Risks / Trade-offs
 
