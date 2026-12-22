@@ -95,7 +95,7 @@ Run `sj spec validate` afterwards. The merged specs must be clean.
   pass. Only in the main session, mechanical fixes (formatting, a lint, a flaky setup) can go
   to the `sj-finish` subagent, which runs on the `finish` model from `[models]`; a failing
   scenario test goes through `sj-debug`. Inside the `sj-finish` subagent, which can't start
-  subagents, fix it yourself. When work goes to the `sj-finish` subagent, its brief
+  subagents, make them yourself. When work goes to the `sj-finish` subagent, its brief
   names the approved commit or `no final review`, and each action the user said yes to. Once
   the push had a yes, pushes of CI fixes to the same PR branch need no new ask. `--force` on a
   push always asks.
@@ -118,4 +118,4 @@ the project. Remove only the ones for this change; leave others' worktrees alone
 If the user doesn't want a PR, offer the choices: merge locally, keep the branch for later,
 or discard it. Confirm before discarding anything, and never delete a branch with unmerged
 commits without a clear yes. Ask before pushing a local merge to the default branch.
-<!-- specjutsu:generated 1d4542a380adc010 -->
+<!-- specjutsu:generated b0b4f840f3bf91be -->
