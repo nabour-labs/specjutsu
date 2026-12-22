@@ -21,8 +21,7 @@ background work", whether or not it has reported.
 - Removing `Monitor` from the subagents' tools (possible follow-up).
 - Changing the reviewer's prompts. The controller check covers reviewers' reports too.
 - Changing any rule for tasks with no scenario.
-- Changing the agent files. Their line doesn't contradict the new rules, only leaves out how to wait,
-  and the brief now says how. Whether to update them too is an open question to the user.
+- Changing `sj-finish.md`. It has no line on waiting for a run, and ADAPT-130 doesn't cover it.
 
 ## Decisions
 
@@ -31,6 +30,9 @@ background work", whether or not it has reported.
   adding more names to the forbidden list.
 - **Foreground when the tool sends no notice.** The prompts also ship to tools other than Claude
   Code, where ending the turn could end the subagent. Rejected: ending the turn in every case.
+- **The agent files get the rule too.** A subagent reads its agent file and its brief, so a vague line
+  in one undercuts a precise one in the other. It also gives `sj-review` a rule of its own.
+  Rejected: leaving them, since the brief alone would do for the writers only.
 - **The controller trusts the app, not the report.** The rule is worded as "doesn't count while the
   app shows …", so it changes nothing in a tool that shows no background work. Rejected: asking the
   subagent, since PR 239's and PR 242's answers were wrong.

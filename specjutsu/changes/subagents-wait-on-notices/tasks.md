@@ -9,6 +9,10 @@ Files: skills/sj-apply/**, crates/sj-adapters/assets/skills/sj-apply/**, .claude
 - [ ] 2.1 Move the rules for tasks with no scenario word for word to `no-scenario-tasks.md`, ship it through `REFERENCES`, and point the existing SKILL-028 test at the file for the rules that moved, dropping no assertion (SKILL-149)
 - [ ] 2.2 Add the controller's check to the **Subagents.** paragraph of `SKILL.md` (SKILL-148)
 
-## 3. Docs
+## 3. Agent files
+Files: adapters/claude/agents/**, crates/sj-adapters/assets/claude/agents/**, .claude/agents/**, crates/sj-adapters/tests/**
+- [ ] 3.1 Replace the waiting line of the four agent files `sj-tests.md`, `sj-implement.md`, `sj-single.md` and `sj-review.md` with the new rule (ADAPT-130)
+
+## 4. Docs
 Files: README.md, CHANGELOG.md
-- [ ] 3.1 Describe the waiting rules and the controller's check in README.md, where the sentence on `sj-implement` and `sj-single` ending their background runs now covers `sj-tests` too, list `no-scenario-tasks.md` in its table of reference files, and add the CHANGELOG entry (no-scenario: docs)
+- [ ] 4.1 Describe the waiting rules and the controller's check in README.md, where the sentence on `sj-implement` and `sj-single` ending their background runs now covers `sj-tests` too, list `no-scenario-tasks.md` in its table of reference files, and add the CHANGELOG entry (no-scenario: docs)

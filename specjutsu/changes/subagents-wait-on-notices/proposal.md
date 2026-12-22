@@ -45,6 +45,7 @@ Kind: bug
 - The three prompts say to start nothing to wait for a run, to end the turn without a report until
   the run's completion notice arrives, and that only that notice or the run's exit ends it.
 - All three have the SKILL-137 rule.
+- The agent files of `sj-tests`, `sj-implement`, `sj-single` and `sj-review` say how to wait too.
 - The controller doesn't count a report while the app shows that subagent's background work still
   running.
 - `SKILL.md` has 2 bytes left of its 6,000, so the rules for tasks with no scenario move word for
@@ -57,6 +58,7 @@ Kind: bug
   user's answer on 2026-12-22).
 - Should `sj-tests`, `sj-implement` and `sj-single` lose the `Monitor` tool? → No. It is a possible
   follow-up if timers still appear.
+- Should the agent files get the rule too? → Yes (the user's answer on 2026-12-22).
 
 ## Unchanged Behaviour
 
@@ -68,4 +70,5 @@ Kind: bug
 
 `skills/sj-apply/` and its copies under `crates/sj-adapters/assets/skills/`, `.claude/skills/` and
 `.agents/skills/`; the reference list in `crates/sj-adapters/src/claude.rs`; tests in
-`crates/sj-adapters/tests/skills.rs`; `README.md`; `CHANGELOG.md`.
+`crates/sj-adapters/tests/`; the agent files in `adapters/claude/agents/` and their copies;
+`README.md`; `CHANGELOG.md`.
