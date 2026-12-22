@@ -2725,14 +2725,14 @@ spec folders and logs:
 | Skill | Use it to | Replaces |
 | --- | --- | --- |
 | `sj-explore` | brainstorm and think an idea through before specifying it: go wide, then narrow to two or three options | Superpowers brainstorming, OpenSpec explore |
-| `sj-propose` | write the proposal, delta specs, design and tasks, or draft scenarios from existing tests with `sj spec infer`, have the plan [reviewed](#approving-a-change), and ask you to approve them | Superpowers writing-plans; OpenSpec propose, update; Spec Kit specify, plan, tasks, analyze |
+| `sj-propose` | write the proposal, delta specs, design and tasks, or draft scenarios from existing tests with `sj spec infer`, check each SHALL clause against a scenario and each `(no-scenario: …)` task against the requirement it touches, have the plan [reviewed](#approving-a-change), and ask you to approve them | Superpowers writing-plans; OpenSpec propose, update; Spec Kit specify, plan, tasks, analyze |
 | `sj-clarify` | resolve `[NEEDS CLARIFICATION]` markers with the user, find decisions hidden in `(no-scenario: …)` tasks, have the plan reviewed, and ask you to approve the result | Spec Kit clarify |
 | `sj-principles` | create or amend `<spec_root>/principles.md` | Spec Kit constitution |
 | `sj-apply` | implement tasks test-first: a test-writer subagent writes the failing tests, an implementer subagent makes them pass, and a fresh reviewer subagent checks each task, in parallel where `[P]` allows | Superpowers TDD, executing-plans, subagent and parallel-agent skills; OpenSpec apply; Spec Kit implement |
 | `sj-debug` | find a bug's root cause in four phases, capture it as a failing scenario test, then fix it | Superpowers systematic-debugging |
 | `sj-review` | review a plan before you approve it, or a diff, against its scenarios and the principles | Superpowers code review; Spec Kit checklist |
 | `sj-verify` | check `sj verify` before calling anything done | Superpowers verification-before-completion |
-| `sj-finish` | verify, archive, and open the PR, asking before each push, PR and merge | Superpowers finishing-a-branch, git worktrees; OpenSpec archive, sync |
+| `sj-finish` | verify, archive, and open the PR, asking before each push, PR and merge, with what came after the final review's approval reviewed too | Superpowers finishing-a-branch, git worktrees; OpenSpec archive, sync |
 | `sj-retro` | after a change's PR merges, turn what went wrong (repeated reds, review rounds, blocked subagents, clarify questions, token use) into proposals for `principles.md`, `[models]`, `[review]` and the templates, each applied only on your yes | — |
 | `sj-onboard` | walk a newcomer through one toy change, then remove it | OpenSpec onboard |
 
@@ -2770,6 +2770,13 @@ rather than rebases, so the pushed branch never needs `--force`. The `sj-finish`
 fetches, merges and runs the same two checks before it opens a PR, and stops and reports a
 conflict it can't settle without changing behaviour.
 
+When a final `sj-review` approved the change, the approved commit must be the PR's head: a
+fresh `sj-review` checks what came after the approval (archive, merge) before the push, and a
+CI fix before the merge. The `sj-finish` subagent can't start a reviewer, so its brief names
+the approved commit or `no final review`. Unless the brief names the last commit as approved
+or says `no final review`, it stops before the first push and reports back, and after a CI
+fix it reports the new head as not yet approved.
+
 `sj-finish` brings the branch up to date before it verifies: `git fetch origin`,
 `sj ids rebase --base origin/<default>`, a commit of any renumber, then
 `git merge origin/<default>` and `sj verify`. It archives only after that merge, so
@@ -2791,7 +2798,9 @@ output, writes the failing tests, records red and commits `test(<ID>): red`. The
 a cheaper one fill it in. A fresh reviewer subagent
 (`sj-review`), which never sees the others' reports, checks the scenario, the diff and
 `sj verify`, and answers `APPROVED` or `CHANGES_REQUESTED`. Fixes go to a fresh
-re-reviewer, for at most 2 rounds by default (`max_rounds`) before the user decides. Only
+re-reviewer, for at most 2 rounds by default (`max_rounds`) before the user decides. A fix
+covers every case of the finding's class, not only the one named, within the task or, for a
+final-review finding, within the change, and the re-review checks the class. Only
 the main agent runs `sj task done`, and the change ends with a whole-change `sj-review` in a
 fresh subagent. The `review:` line of `sj next` says which reviews run; see
 [Models per stage](#models-per-stage). Tools without named subagents run the same prompts in
@@ -2825,6 +2834,8 @@ only at the step that needs it:
 | `sj-apply` | `test-writer-prompt.md`, `implementer-prompt.md`, `single-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`, `writing-good-tests.md`, `no-scenario-tasks.md` |
 | `sj-debug` | `root-cause-tracing.md`, `defense-in-depth.md`, `condition-based-waiting.md` |
 | `sj-explore` | `brainstorming.md` |
+| `sj-finish` | `refused-cleanup.md` |
+| `sj-propose` | `existing-tests.md` |
 
 `sj-apply`, `sj-debug` and `sj-verify` also list the rationalizations that lead agents to
 skip a step, and the red flags that mean stop and go back.
@@ -3043,8 +3054,9 @@ The `specjutsu` setup skill runs the same commands (see
   `sj-finish` without the user naming a skill.
 - **The subagents** in `.claude/agents/` (`sj-tests`, `sj-single`, `sj-implement`, `sj-review`,
   `sj-finish`) are dispatched by name from `sj-apply` (`sj-review` also for the
-  [plan review](#approving-a-change)), each on its stage's model and with
-  only the tools its stage uses (see [The subagents' tools](#the-subagents-tools)).
+  [plan review](#approving-a-change) and by `sj-finish` after the final review), each on its
+  stage's model and with only the tools its stage uses (see
+  [The subagents' tools](#the-subagents-tools)).
 - **`sj status` and `sj next`** tell the agent where the change is and what to do next: the
   task, its scenarios, its test command and the `review:` line. The agent doesn't have to
   remember the chain; specjutsu tells it the next step. Claude Code's session-start hook
@@ -3151,9 +3163,11 @@ refused, so some review always runs. A change whose only task names a scenario g
 final review while `per_task` is on, since it would read the same diff twice; a fix made
 after that task's review gets a fresh reviewer instead. When both run, the final review
 is narrower: it looks for what crosses tasks (shared names, docs against behaviour, the
-spec deltas against each other and against `specs/`). Keep `per_task = true` when the implementer runs on a
-cheaper model, since it catches drift early; run the reviewer on a mid-tier model to cut its
-cost instead. The gate, the ledger and `sj audit` are the same whatever the settings.
+spec deltas against each other and against `specs/`). Once a final review approved the
+change, `sj-finish` has what came after the approval reviewed too. Keep `per_task = true` when
+the implementer runs on a cheaper model, since it catches drift early; run the reviewer on a
+mid-tier model to cut its cost instead. The gate, the ledger and `sj audit` are the same
+whatever the settings.
 
 #### Recommended models
 
