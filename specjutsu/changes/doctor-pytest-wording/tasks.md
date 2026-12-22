@@ -1,0 +1,5 @@
+# Tasks
+
+## 1. Wording
+Files: README.md, site/manual.html, crates/sj-cli/tests/it/doctor_cmd.rs
+- [ ] 1.1 Add to CONF-011's tests the one place its WHEN names that they miss, pytest in a `.venv` without `uv` on `PATH`; and say in the README and the manual that `sj migrate`'s list of files left to review skips a file it can't read as UTF-encoded text (CONF-011)
