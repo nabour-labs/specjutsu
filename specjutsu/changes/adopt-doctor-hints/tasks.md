@@ -16,4 +16,4 @@ Files: crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/doctor_cmd.rs
 
 ## 4. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 4.1 Update the README's and the manual's `sj adopt` and `sj doctor` text and the changelog, and run each example against the built `sj` (no-scenario: docs)
+- [x] 4.1 Update the README's and the manual's `sj adopt` and `sj doctor` text and the changelog, and run each example against the built `sj` (no-scenario: docs)
