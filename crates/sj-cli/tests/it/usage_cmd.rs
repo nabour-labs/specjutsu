@@ -816,6 +816,30 @@ fn loop_169_nothing_selected() {
     );
 }
 
+#[test]
+fn loop_232_a_known_session_with_no_call_since_the_given_time_is_not_an_error() {
+    let f = Fixture::new();
+    f.main_session(
+        "s1",
+        &[
+            f.user("s1", "go"),
+            f.call("s1", "msg_a", "a", "2026-12-01T10:00:00Z", [1, 0, 0, 0]),
+        ],
+    );
+    let args = ["--session", "s1", "--since", "2026-12-01T11:00:00Z"];
+
+    let out = f.usage(&args);
+    let stdout = text(&out.stdout);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(
+        stdout.contains("no usage recorded for the selected work"),
+        "stdout:\n{stdout}"
+    );
+
+    let v = f.usage_json(&args);
+    assert_eq!(v["total"]["calls"], serde_json::json!(0), "{v}");
+}
+
 impl Fixture {
     /// An assistant call in `session` on `branch` whose content is a Bash `tool_use` running
     /// `command`, with the four token counts.
