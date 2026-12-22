@@ -551,9 +551,10 @@ The Claude Code copy of a skill SHALL have `model:` and `effort:` frontmatter li
 `description`, for each one its stage has, a stage left out of `[models]` having its balanced
 model and effort, except that `model = "inherit"` SHALL write no `model:` line while an effort
 set beside it is still written: explore for `sj-explore`, `sj-propose` and
-`sj-clarify`; review for `sj-review`; finish for `sj-verify` and `sj-finish`. The copy under
-`.agents/skills/` SHALL have neither. `sj update` SHALL rewrite unedited skills and agents when
-`[models]` changes, and an invalid `specjutsu.toml` SHALL stop it before anything is written.
+`sj-clarify`; review for `sj-review` and, as ADAPT-126 says, `sj-retro`; finish for `sj-verify`
+and `sj-finish`. The copy under `.agents/skills/` SHALL have neither. `sj update` SHALL rewrite
+unedited skills and agents when `[models]` changes, and an invalid `specjutsu.toml` SHALL stop it
+before anything is written.
 
 #### Scenario: ADAPT-083 The explore model goes on the planning skills
 - **WHEN** `specjutsu.toml` has `[models]` with `explore = { model = "opus", effort = "high" }`, and `sj init --agents claude,codex` runs
