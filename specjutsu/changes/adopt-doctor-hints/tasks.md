@@ -2,7 +2,7 @@
 
 ## 1. Adopt
 Files: crates/sj-core/src/adopt.rs, crates/sj-cli/tests/it/adopt_cmd.rs
-- [ ] 1.1 Use the vitest config's literal `include`, or the default globs with a note (CONF-092, CONF-093, CONF-094)
+- [x] 1.1 Use the vitest config's literal `include`, or the default globs with a note (CONF-092, CONF-093, CONF-094)
 - [ ] 1.2 Name the package's other vitest configs (CONF-095)
 
 ## 2. Doctor
