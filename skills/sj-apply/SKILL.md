@@ -9,6 +9,8 @@ You are the controller: don't write code; hand out tasks, judge reviews, close t
 
 **Subagents.** Dispatch `sj-tests`, `sj-implement`, `sj-single` and `sj-review` by name, on
 `specjutsu.toml`'s `[models]`. Without them, use a general subagent, same prompt.
+A subagent's report doesn't count while the app shows its background work still running: wait
+for its next notice. If only a timer or watch is left, tell the subagent to stop it.
 
 **Review settings.** Follow `sj next`'s `review:` line: `plan` adds plan review, `per-task`
 reviews each task, `final` runs final review, and `<N> rounds` caps each fix loop.
