@@ -1,4 +1,4 @@
-//! GATE-209, GATE-211 and GATE-212 (specjutsu/changes/base-spec-read-errors): a file of the base
+//! GATE-209 to GATE-212 (specjutsu/changes/base-spec-read-errors): a file of the base
 //! that git can't read stops the command; one the base doesn't have, or holds in a form that
 //! can't be parsed, doesn't.
 
@@ -8,8 +8,8 @@ use std::process::Output;
 use assert_cmd::Command;
 
 use crate::gate_batch_reads::loose_object;
-use crate::gate_id_clash::{failures, math_spec};
-use crate::support::Repo;
+use crate::gate_id_clash::{failures, math_spec, on_main};
+use crate::support::{spec_md, Repo};
 
 const LIB: &str = "pub fn add(a: i32, b: i32) -> i32 { a + b }\n";
 
@@ -137,6 +137,70 @@ fn only_gate_failure(repo: &Repo, parts: &[&str]) -> serde_json::Value {
         assert!(failures[0].contains(part), "no `{part}` in:\n{all}");
     }
     v
+}
+
+#[test]
+fn gate_210_an_unreadable_specjutsu_toml_on_the_base_is_an_environment_error() {
+    const DRY_RUN: &[&str] = &["ids", "rebase", "--dry-run"];
+    let repo = Repo::with_lib(LIB);
+    fs::remove_dir_all(repo.path().join("openspec")).unwrap();
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
+    repo.write("specjutsu.toml", &config("myspecs"));
+    repo.write(
+        "myspecs/specs/math/spec.md",
+        &math_spec(&[("MATH-001", "Adds")]),
+    );
+    repo.commit("main: specs in myspecs");
+    repo.branch("feature");
+    repo.write("specjutsu.toml", &config("other"));
+    fs::rename(repo.path().join("myspecs"), repo.path().join("other")).unwrap();
+    repo.write("other/changes/mult/proposal.md", "## Why\n\nTest.\n");
+    repo.write(
+        "other/changes/mult/specs/math/spec.md",
+        &spec_md(&[("MATH-002", "Multiplies")]),
+    );
+    repo.commit("move the specs and propose mult");
+    on_main(&repo, |r| {
+        r.write(
+            "specjutsu.toml",
+            &format!("# Where the specs live.\n{}", config("myspecs")),
+        );
+        r.write(
+            "myspecs/specs/math/spec.md",
+            &math_spec(&[("MATH-001", "Adds"), ("MATH-002", "Subtracts")]),
+        );
+    });
+
+    // With every object present the fixture holds a clash, which a dry run exits 1 on.
+    let out = sj(&repo, DRY_RUN);
+    let all = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{all}");
+    assert!(
+        all.lines()
+            .any(|l| l == "would renumber MATH-002 to MATH-003 (Multiplies)"),
+        "{all}"
+    );
+
+    // `main`'s file, which differs from the merge-base's, so only the tip's object goes.
+    let id = repo.git(&["rev-parse", "main:specjutsu.toml"]);
+    fs::remove_file(loose_object(&repo, id.trim())).unwrap();
+
+    for args in [DRY_RUN, &["gate"], &["verify"]] {
+        let out = sj(&repo, args);
+        let all = text(&out);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {all}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains("reading ") && stderr.contains(":specjutsu.toml failed"),
+            "{args:?}: no read error for specjutsu.toml on stderr:\n{all}"
+        );
+        assert!(
+            !all.lines().any(|l| l.contains("0 clashes")
+                || l.starts_with("gate:")
+                || l.starts_with("verify:")),
+            "{args:?}: {all}"
+        );
+    }
 }
 
 #[test]
