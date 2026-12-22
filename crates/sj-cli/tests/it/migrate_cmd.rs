@@ -1773,3 +1773,114 @@ fn mig_023_the_preview_never_prints_the_baseline_line() {
         "{out}"
     );
 }
+
+/// A pnpm and vitest OpenSpec project without a `specjutsu.toml`, committed, with things
+/// `sj adopt` notes: a vitest `include` taken from a variable, a second vitest config and a
+/// package with no runner.
+fn noted_repo() -> support::Repo {
+    let repo = support::Repo {
+        dir: tempfile::tempdir().unwrap(),
+    };
+    repo.git(&["init", "-q", "-b", "main"]);
+    repo.write("package.json", r#"{"name":"root","private":true}"#);
+    repo.write("pnpm-workspace.yaml", "packages:\n  - apps/*\n");
+    repo.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+    repo.write(
+        "apps/api/package.json",
+        r#"{"name":"api","devDependencies":{"vitest":"^3.0.0"}}"#,
+    );
+    repo.write(
+        "apps/api/vitest.config.ts",
+        "const tests = [\"src/**/*.test.ts\"];\nexport default { test: { include: tests } };\n",
+    );
+    repo.write("apps/api/vitest.deployed.config.ts", "export default {};\n");
+    repo.write("apps/web/package.json", r#"{"name":"web"}"#);
+    repo.write("openspec/specs/math/spec.md", SPEC);
+    repo.write("openspec/changes/.gitkeep", "");
+    repo.commit("openspec project");
+    repo
+}
+
+/// What `sj adopt --dry-run` prints for `repo`: the config on stdout and the notes on stderr.
+fn adopt_dry_run(repo: &support::Repo) -> (String, String) {
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["adopt", "--dry-run", "--root"])
+        .arg(repo.path())
+        .assert()
+        .success()
+        .get_output()
+        .clone();
+    (
+        String::from_utf8(out.stdout).unwrap(),
+        String::from_utf8(out.stderr).unwrap(),
+    )
+}
+
+/// The stdout and stderr of `sj migrate --from openspec` run as a preview, with `--diff` and
+/// with `--write`, in that order, after checking each run's exit code and first line. The
+/// write exits 1: `sj doctor` reports what [`noted_repo`] is missing.
+fn migrate_every_way(repo: &support::Repo) -> [(&'static str, String, String); 3] {
+    const PREVIEW: &str = "migrate: openspec (dry run; --write applies it)\n";
+    [
+        ("", 0, PREVIEW),
+        ("--diff", 0, PREVIEW),
+        ("--write", 1, "migrate: wrote openspec\n"),
+    ]
+    .map(|(flag, code, first)| {
+        let mut args = vec!["--from", "openspec"];
+        args.extend(Some(flag).filter(|f| !f.is_empty()));
+        let out = migrate(repo.path(), &args)
+            .assert()
+            .code(code)
+            .get_output()
+            .clone();
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        let stderr = String::from_utf8(out.stderr).unwrap();
+        assert!(stdout.starts_with(first), "{flag}: {stdout}\n{stderr}");
+        // `--diff` plans the migration a second time.
+        if flag == "--diff" {
+            assert!(stdout.contains("\n--- a/"), "{stdout}");
+        }
+        (flag, stdout, stderr)
+    })
+}
+
+/// The `note` lines of `text`, in the order they are printed.
+fn note_lines(text: &str) -> Vec<&str> {
+    text.lines().filter(|l| l.starts_with("note ")).collect()
+}
+
+/// MIG-027 (specjutsu/changes/migrate-keeps-adopt-notes).
+#[test]
+fn mig_027_a_project_with_a_config_gets_no_adopt_notes() {
+    let repo = noted_repo();
+    let (config, _) = adopt_dry_run(&repo);
+    repo.write("specjutsu.toml", &config);
+    repo.commit("config");
+
+    for (flag, stdout, stderr) in migrate_every_way(&repo) {
+        assert_eq!(note_lines(&stdout), Vec::<&str>::new(), "{flag}: {stdout}");
+        assert_eq!(note_lines(&stderr), Vec::<&str>::new(), "{flag}: {stderr}");
+    }
+}
+
+/// MIG-026 (specjutsu/changes/migrate-keeps-adopt-notes).
+#[test]
+fn mig_026_a_migration_that_creates_the_config_prints_adopts_notes() {
+    let repo = noted_repo();
+    let (_, adopt) = adopt_dry_run(&repo);
+    let expected = note_lines(&adopt);
+    for note in [
+        "note    vitest: could not use include from apps/api/vitest.config.ts; check the tests of apps/api:vitest",
+        "note    vitest: apps/api/vitest.deployed.config.ts is not a suite; add one by hand if its tests prove scenarios",
+        "note    no runner detected: apps/web",
+    ] {
+        assert_eq!(expected.iter().filter(|l| **l == note).count(), 1, "{adopt}");
+    }
+
+    for (flag, stdout, stderr) in migrate_every_way(&repo) {
+        assert_eq!(note_lines(&stderr), expected, "{flag}: {stderr}");
+        assert_eq!(note_lines(&stdout), Vec::<&str>::new(), "{flag}: {stdout}");
+    }
+}

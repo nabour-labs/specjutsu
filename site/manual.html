@@ -1047,7 +1047,7 @@ Files: src/auth/**, tests/auth/**
 
     <section id="migrating">
       <h2>Migrating from other tools</h2>
-      <p><code>sj migrate</code> replaces the old tool in one step, so two workflows don't compete for your agent. Every run writes <code>specjutsu.toml</code> if it's missing, installs the Claude Code adapter, lists the files that still name the replaced tool, then prints the problems <code>sj doctor</code> finds and <code>sj spec validate</code>. Review with <code>git diff</code>; undo with <code>sj migrate --undo</code>.</p>
+      <p><code>sj migrate</code> replaces the old tool in one step, so two workflows don't compete for your agent. Every run writes <code>specjutsu.toml</code> as <code>sj adopt</code> does if it's missing, installs the Claude Code adapter, lists the files that still name the replaced tool, then prints the problems <code>sj doctor</code> finds and <code>sj spec validate</code>. Review with <code>git diff</code>; undo with <code>sj migrate --undo</code>.</p>
       <div class="tbl"><table>
         <thead><tr><th>From</th><th>What <code>sj migrate</code> does</th></tr></thead>
         <tbody>
@@ -1057,7 +1057,7 @@ Files: src/auth/**, tests/auth/**
         </tbody>
       </table></div>
       <h3>Preview, apply, undo</h3>
-      <p>The preview lists every file it would create, change or remove; the <code>.claude/settings.json</code> line says your hooks stay, as in <code>change .claude/settings.json (adapter) (merged: 1 existing hook kept)</code>. Then come the files left to review. <code>--diff</code> adds a unified diff per file, a new file diffed against nothing. The preview runs on a copy without gitignored files, so a step that reads one, such as a gitignored <code>.claude/settings.json</code>, can preview differently from the write.</p>
+      <p>The preview lists every file it would create, change or remove; the <code>.claude/settings.json</code> line says your hooks stay, as in <code>change .claude/settings.json (adapter) (merged: 1 existing hook kept)</code>. Then come the files left to review. When the project has no <code>specjutsu.toml</code>, the preview, <code>--diff</code> and <code>--write</code> also print on stderr every note <a href="#commands"><code>sj adopt</code></a> would, such as <code>note    vitest: could not use include from apps/web/vitest.config.ts; check the tests of apps/web:vitest</code>; notes don't change the exit code. <code>--diff</code> adds a unified diff per file, a new file diffed against nothing. The preview runs on a copy without gitignored files, so a step that reads one, such as a gitignored <code>.claude/settings.json</code>, can preview differently from the write.</p>
 <pre class="code">$ sj migrate --from openspec --from superpowers --write
 <span class="c-m">…</span>
 review .github/workflows/ci.yml:8 (1 line names OpenSpec)
