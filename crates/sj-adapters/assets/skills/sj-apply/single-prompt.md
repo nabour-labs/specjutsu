@@ -54,6 +54,11 @@ Anything the controller adds after this brief is context from earlier tasks.
 - Read the failure excerpt `sj test` prints, not raw logs.
 - Run `sj test` one at a time. If a run moves to the background, wait for it and read its
   output; don't start a second copy of it.
+- Start nothing to wait for a run: no monitor, timer, `sleep` or process watch. To wait, end
+  your turn without a report and go on when the run's completion notice arrives. If your tool
+  sends no such notice, run the command in the foreground.
+- A run has ended only when its own completion notice or exit says so, not when a line of its
+  output looks final.
 
 ## Report
 
