@@ -3,8 +3,8 @@
 ### Requirement: The gate reads the base through a fixed number of git processes
 The number of git processes `sj gate --base <base>` starts SHALL NOT depend on how many archived
 changes, capability specs, open changes or test files the base has. It SHALL still read them all. A
-base file that can't be read SHALL be an environment error that names its path, never an empty or
-absent file.
+base spec file, live or archived, that can't be read SHALL be an environment error that names its
+path, never an empty or absent file.
 
 #### Scenario: GATE-198 Archived changes add no git processes
 - **WHEN** two projects differ only in that `main` has 3 archived changes in one and 60 in the

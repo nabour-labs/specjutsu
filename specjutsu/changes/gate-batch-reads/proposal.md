@@ -16,8 +16,8 @@ same way.
   changes, capabilities, open changes or test files the base has. `sj verify` gains the same, as it
   gathers its inputs through the gate.
 - The audit, the test-drift check and `sj ids rebase` read files at a commit the same way.
-- No result, output line, exit code or setting changes. A base file that can't be read is still an
-  environment error that names its path.
+- No result, output line, exit code or setting changes. A base spec file that can't be read is
+  still an environment error that names its path.
 
 ## Capabilities
 
