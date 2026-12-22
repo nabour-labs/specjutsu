@@ -807,7 +807,7 @@ reports them too, against the base tip as of the last fetch. With no test suite 
 `specjutsu.toml` suites and no root `Cargo.toml`), the gate exits 2 and suggests
 `sj adopt` instead of passing changes it can't test.
 
-When git can't read a file the base has, because its object is missing or corrupt, the
+When git can't read a base file the gate needs, because its object is missing or corrupt, the
 gate exits 2 and names the file, as `reading <commit>:specjutsu.toml failed: …`. It never
 takes such a file for one the base doesn't have. `sj verify`, `sj audit` and
 `sj ids rebase` do the same.
