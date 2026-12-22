@@ -2679,6 +2679,14 @@ sj usage                                # the current branch
 sj usage my-change --json               # {"v": 1, "change", "branches", "sessions", "since", "total", "stages", "models", "tasks", "skipped"}
 ```
 
+A `--session` id that matches no session in this repository's transcripts is an
+error: `sj usage` prints `error   no Claude Code session <id> in this
+repository's transcripts; check --session` on stderr for each such id, prints
+nothing on stdout and exits 1, even when other `--session` or `--branch` values
+match. When the selection matches no call (a branch with none, or a known session
+with none since `--since`), it prints `no usage recorded for the selected work`
+and exits 0; `--json` prints a report with `total.calls` 0.
+
 `--json` is a stable record for scripts: each totals object holds `calls`,
 `input`, `output`, `cache_write`, `cache_read` and `total`, and entries in
 `stages`, `models` and `tasks` add `stage`, `model` or `task`. Unreadable

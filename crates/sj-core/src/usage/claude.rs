@@ -299,6 +299,7 @@ impl Reader {
     }
 
     fn read(&mut self, text: &str, session: &str, stage: &str, task: Option<&str>) {
+        self.loaded.sessions.insert(session.to_string());
         for line in text.lines().filter(|l| !l.trim().is_empty()) {
             let Ok(v) = serde_json::from_str::<Value>(line) else {
                 self.loaded.skipped += 1;

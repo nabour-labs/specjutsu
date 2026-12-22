@@ -76,6 +76,9 @@ All notable changes are recorded here. The format follows
   in `sj doctor | head -1`, on Linux, macOS and Windows. It was a panic and exit code 101.
 - `sj doctor` looks for pytest's executable instead of running `uv run --no-sync`, which left an empty
   `.venv` behind.
+- `sj usage` fails, naming the id, when a `--session` id matches no session in the repository's
+  transcripts, instead of printing `no usage recorded for the selected work` or leaving the session
+  out of the totals. It exits 1 and prints nothing on stdout.
 
 ## [0.8.0] - 2026-12-21
 
