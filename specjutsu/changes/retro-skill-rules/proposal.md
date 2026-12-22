@@ -13,8 +13,8 @@ Three lessons from the retros of recent changes aren't in the shipped skills yet
 
 ## What Changes
 
-- `sj-finish`: before the push, a fresh reviewer approves the last commit when the archive or a merge
-  came after the final review, so the approved commit is the PR's head.
+- `sj-finish`: a fresh reviewer checks what came after the final review's approval, the archive or a
+  merge before the push and a CI fix before the merge, so the approved commit is the PR's head.
 - `sj-apply`: a fix covers every case of a finding's class, and the re-review checks the class.
 - `sj-propose`: check each SHALL clause against a named scenario, and each `(no-scenario: …)` task
   against the requirement it touches.
@@ -30,12 +30,13 @@ None.
 ### Modified Capabilities
 
 - `skills`: the three rules and the two reference files.
+- `adapters`: the description of the `sj-review` agent names `sj-finish` as a caller.
 
 ## Impact
 
-`skills/sj-finish/`, `skills/sj-apply/`, `skills/sj-propose/`, the agent files `sj-finish.md`,
-`sj-implement.md` and `sj-tests.md`, and their copies; the reference list in
-`crates/sj-adapters/src/claude.rs`; README, manual and changelog. No command changes.
+`skills/sj-finish/`, `skills/sj-apply/`, `skills/sj-propose/`, `skills/sj-review/`, the agent files `sj-finish.md`,
+`sj-implement.md` and `sj-tests.md`, and their copies; the reference list and the
+`sj-review` description in `crates/sj-adapters/src/claude.rs`; README, manual and changelog. No command changes.
 
 A fourth idea, a failing test before fixing a `DONE_WITH_CONCERNS`, is left out: it rests on one weak
 case.
