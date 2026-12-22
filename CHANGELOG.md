@@ -45,6 +45,10 @@ All notable changes are recorded here. The format follows
 - The `sj-orchestrate` skill goes on without usage when `sj usage` is missing (it was added in sj
   0.8.0) or fails: it writes `no usage` in the batch record, holds no feature for a `token_budget`
   and names what has no usage at the end of the batch.
+- `sj gate` and `sj verify` no longer start a git process for every spec, `approval`, `tasks.md` and
+  test file they read from the base, which slowed them down with every change a project archived. On
+  a small project a gate run starts 27 git processes with 3 archived changes and with 60; it was 41
+  and 155. `sj audit` and `sj ids rebase` read the base the same way.
 
 ## [0.8.0] - 2026-12-21
 
