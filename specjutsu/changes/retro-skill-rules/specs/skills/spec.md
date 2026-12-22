@@ -12,9 +12,8 @@ the approved commit, or that there was no final review, and SHALL report a commi
 - **THEN** after the item on `git fetch origin` and before the one that pushes the branch, the section
   says "When a final `sj-review` approved the change, the approved commit must be the PR's head: have a
   fresh `sj-review` check what came after the approval (archive, merge) before the push, and a CI fix before the merge"
-- **AND** the section says the subagent's brief "names the approved commit, or says there was no final
-  review", and the agent file says
-  "Unless your brief names the last commit as approved or says there was no final review, stop before the
+- **AND** the section says the subagent's brief "names the approved commit or `no final review`", and the agent file says
+  "Unless your brief names the last commit as approved or says `no final review`, stop before the
   first push and report it back" and "After a CI fix, report the new head as not yet approved"
 
 ### Requirement: A fix covers the finding's whole class

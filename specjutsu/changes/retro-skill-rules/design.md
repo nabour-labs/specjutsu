@@ -3,7 +3,7 @@
 A `SKILL.md` body holds at most 6,000 bytes. With `plan-review-before-approval` merged,
 `sj-propose` has 10 bytes left, `sj-apply` 159 and `sj-finish` 205. `red-history-before-push`, which
 lands first, uses 75 more in `sj-apply` and 118 in `sj-finish`. Drafted on the real files, all fit
-after both changes: `sj-apply` 5,988 bytes, `sj-finish` 6,008, `sj-propose` about 5,700.
+after both changes: `sj-apply` 5,988 bytes, `sj-finish` 5,994, `sj-propose` about 5,700.
 
 ## Goals / Non-Goals
 
