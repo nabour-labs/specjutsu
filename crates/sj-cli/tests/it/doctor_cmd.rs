@@ -1,6 +1,6 @@
 //! CONF-011 from specjutsu/changes/project-config: `sj doctor`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use assert_cmd::Command;
 use predicates::prelude::*;
@@ -27,30 +27,74 @@ fn project(packages: &str) -> tempfile::TempDir {
 const WORKER: &str = "\n[[package]]\npath = \"python/worker\"\nsources = []\n\n\
                       [[package.suite]]\nrunner = \"pytest\"\ntests = []\n";
 
-/// `sj doctor` with PATH set to `path` only.
-fn doctor(root: &Path, path: &Path) -> assert_cmd::assert::Assert {
-    Command::cargo_bin("sj")
-        .unwrap()
-        .args(["doctor", "--root"])
+/// A `sj doctor` command with PATH set to `path` only, and no uv or virtualenv settings
+/// inherited from the shell that runs the tests.
+fn doctor_command(root: &Path, path: &Path) -> Command {
+    let mut cmd = Command::cargo_bin("sj").unwrap();
+    cmd.args(["doctor", "--root"])
         .arg(root)
         .env("PATH", path)
-        .assert()
+        .env_remove("UV_PROJECT_ENVIRONMENT")
+        .env_remove("VIRTUAL_ENV");
+    cmd
+}
+
+/// `sj doctor` with PATH set to `path` only.
+fn doctor(root: &Path, path: &Path) -> assert_cmd::assert::Assert {
+    doctor_command(root, path).assert()
+}
+
+/// An executable script in `dir`: `name` running `unix`, or `name.cmd` running `windows`.
+fn script(dir: &Path, name: &str, unix: &str, windows: &str) -> PathBuf {
+    if cfg!(windows) {
+        let file = format!("{name}.cmd");
+        write(dir, &file, windows);
+        dir.join(file)
+    } else {
+        write(dir, name, unix);
+        let p = dir.join(name);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        p
+    }
 }
 
 /// A fake executable `name` in `dir`.
 fn fake_exe(dir: &Path, name: &str) {
-    if cfg!(windows) {
-        write(dir, &format!("{name}.cmd"), "@echo off\r\n");
-    } else {
-        write(dir, name, "#!/bin/sh\nexit 0\n");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let p = dir.join(name);
-            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-    }
+    script(dir, name, "#!/bin/sh\nexit 0\n", "@echo off\r\n");
 }
+
+/// A fake `uv` in `dir` that creates `.venv` in its working folder and then fails, as `uv run`
+/// does in a project without pytest. It is run once in a scratch folder, with only `dir` on
+/// PATH, to prove it works: otherwise a missing `.venv` would prove nothing about doctor.
+fn fake_uv(dir: &Path) {
+    let uv = script(
+        dir,
+        "uv",
+        "#!/bin/sh\n/bin/mkdir -p .venv\nexit 2\n",
+        "@echo off\r\nif not exist .venv mkdir .venv\r\nexit /b 2\r\n",
+    );
+    let scratch = tempfile::tempdir().unwrap();
+    let status = loop {
+        let run = std::process::Command::new(&uv)
+            .current_dir(scratch.path())
+            .env("PATH", dir)
+            .status();
+        match run {
+            // ETXTBSY: another test's child still holds the new script open for writing.
+            Err(e) if cfg!(unix) && e.raw_os_error() == Some(26) => std::thread::yield_now(),
+            run => break run.unwrap(),
+        }
+    };
+    assert_eq!(status.code(), Some(2));
+    assert!(scratch.path().join(".venv").is_dir());
+}
+
+/// The folder a virtual environment keeps its executables in.
+const VENV_BIN: &str = if cfg!(windows) { "Scripts" } else { "bin" };
 
 #[test]
 fn conf_011_doctor_reports_a_missing_runner_executable() {
@@ -211,4 +255,82 @@ fn conf_097_installed_dependencies_without_the_runner_get_no_hint() {
         "{shown}"
     );
     assert!(!shown.contains("dependencies are not installed"), "{shown}");
+}
+
+#[test]
+fn conf_098_looking_for_pytest_leaves_no_virtual_environment_behind() {
+    let bin = tempfile::tempdir().unwrap();
+    fake_uv(bin.path());
+    let hint = "hint    dependencies are not installed: run uv sync --frozen (1 suite)";
+
+    for root_venv in [true, false] {
+        let dir = project(&node_package(
+            "python/worker",
+            "pytest",
+            Some("uv sync --frozen"),
+        ));
+        write(
+            dir.path(),
+            "python/worker/test_worker.py",
+            "def test_worker():\n    pass\n",
+        );
+        if root_venv {
+            std::fs::create_dir(dir.path().join(".venv")).unwrap();
+        }
+
+        for run in 1..=2 {
+            let assert = doctor(dir.path(), bin.path()).code(1);
+            let stdout = String::from_utf8_lossy(&assert.get_output().stdout);
+            let lines: Vec<String> = stdout.lines().map(str::to_owned).collect();
+            let shown = format!("root .venv: {root_venv}, run {run}:\n{stdout}");
+
+            assert_eq!(
+                count(&lines, "missing runner pytest (python/worker)"),
+                1,
+                "{shown}"
+            );
+            assert!(
+                !dir.path().join("python/worker/.venv").exists(),
+                "the package got a .venv; {shown}"
+            );
+            if !root_venv {
+                assert_eq!(count(&lines, hint), 1, "{shown}");
+            }
+        }
+    }
+}
+
+#[test]
+fn conf_011_pytest_in_the_venv_of_the_package_or_a_parent_counts_with_uv_on_path() {
+    let bin = tempfile::tempdir().unwrap();
+    fake_uv(bin.path());
+    for venv in ["python/worker/.venv", "python/.venv", ".venv"] {
+        let dir = project(WORKER);
+        std::fs::create_dir_all(dir.path().join("python/worker")).unwrap();
+        fake_exe(&dir.path().join(venv).join(VENV_BIN), "pytest");
+
+        let assert = doctor(dir.path(), bin.path());
+        let out = assert.get_output();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(stdout, "doctor: ok\n", "pytest in {venv}");
+        assert_eq!(out.status.code(), Some(0), "pytest in {venv}");
+    }
+}
+
+#[test]
+fn conf_011_pytest_is_found_in_the_environment_uv_project_environment_names() {
+    let bin = tempfile::tempdir().unwrap();
+    fake_uv(bin.path());
+    let dir = project(WORKER);
+    std::fs::create_dir_all(dir.path().join("python/worker")).unwrap();
+    fake_exe(
+        &dir.path().join("python/worker/uv-env").join(VENV_BIN),
+        "pytest",
+    );
+
+    doctor_command(dir.path(), bin.path())
+        .env("UV_PROJECT_ENVIRONMENT", "uv-env")
+        .assert()
+        .success()
+        .stdout("doctor: ok\n");
 }
