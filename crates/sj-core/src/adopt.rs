@@ -107,9 +107,10 @@ pub fn detect(root: &Path) -> Result<Detected> {
     let manifests = scan(root)?;
     // path → suites found for it so far (several sources can contribute to one directory).
     let mut found: BTreeMap<String, Vec<Suite>> = BTreeMap::new();
+    let mut notes = Vec::new();
 
     for dir in js_packages(root, &manifests.package_json)? {
-        let suites = js_suites(root, &dir)?;
+        let suites = js_suites(root, &dir, &mut notes)?;
         found.entry(dir).or_default().extend(suites);
     }
     for dir in &manifests.pyproject {
@@ -145,7 +146,6 @@ pub fn detect(root: &Path) -> Result<Detected> {
     }
 
     let package_paths: Vec<String> = found.keys().cloned().collect();
-    let mut notes = Vec::new();
     let packages = found
         .into_iter()
         .map(|(path, mut suites)| {
@@ -513,7 +513,7 @@ fn globsets(patterns: &[String]) -> Result<(GlobSet, GlobSet)> {
     Ok((inc.build()?, exc.build()?))
 }
 
-fn js_suites(root: &Path, dir: &str) -> Result<Vec<Suite>> {
+fn js_suites(root: &Path, dir: &str, notes: &mut Vec<String>) -> Result<Vec<Suite>> {
     let text = read(root, &join(dir, "package.json"))?;
     let v: Json = serde_json::from_str(&text)
         .with_context(|| format!("cannot parse {}", join(dir, "package.json")))?;
@@ -555,7 +555,19 @@ fn js_suites(root: &Path, dir: &str) -> Result<Vec<Suite>> {
         (Runner::Jest, "jest", "jest.config"),
     ] {
         if has_dep(dep) || has_config(stem) || in_script(dep) || from_root(dep) {
-            suites.push(Suite::new(runner, vec![prefix(dir, JS_TESTS)]));
+            let mut tests = vec![prefix(dir, JS_TESTS)];
+            let config = config_file(root, dir, stem).filter(|_| runner == Runner::Vitest);
+            if let Some(file) = config {
+                match std::fs::read(&file).map(|b| vitest_include(&String::from_utf8_lossy(&b))) {
+                    Ok(Include::Globs(g)) => tests = g.iter().map(|g| prefix(dir, g)).collect(),
+                    Ok(Include::Unusable) => notes.push(format!(
+                        "vitest: could not use include from {}; check the tests of {dir}:vitest",
+                        rel(root, &file)
+                    )),
+                    Ok(Include::Absent) | Err(_) => {}
+                }
+            }
+            suites.push(Suite::new(runner, tests));
         }
     }
     if has_dep("@playwright/test") || has_config("playwright.config") {
@@ -611,6 +623,293 @@ pub(crate) fn config_file(root: &Path, dir: &str, stem: &str) -> Option<std::pat
         .iter()
         .map(|ext| root.join(join(dir, &format!("{stem}.{ext}"))))
         .find(|p| p.is_file())
+}
+
+/// What a vitest config says about its test files.
+#[derive(Debug, PartialEq, Eq)]
+enum Include {
+    /// Nothing: the default globs apply.
+    Absent,
+    /// A literal `test.include`, relative to the package.
+    Globs(Vec<String>),
+    /// Something the default globs may not match.
+    Unusable,
+}
+
+/// Read `test.include` from a config's text, without running it.
+fn vitest_include(text: &str) -> Include {
+    let Some(tokens) = js_tokens(text) else {
+        let named = text.split(|c: char| !is_js_word(c)).any(|w| w == "include");
+        return if named {
+            Include::Unusable
+        } else {
+            Include::Absent
+        };
+    };
+    // For each open bracket: whether it is `{`, and the property whose value is being read.
+    let mut open: Vec<(bool, Option<&str>)> = Vec::new();
+    let mut include = None;
+    let (mut moved, mut projects) = (false, false);
+    for (i, token) in tokens.iter().enumerate() {
+        let (name, quoted) = match token {
+            Token::Punct(c @ ('{' | '[' | '(')) => {
+                open.push((*c == '{', None));
+                continue;
+            }
+            Token::Punct('}' | ']' | ')') => {
+                open.pop();
+                continue;
+            }
+            Token::Punct(',' | ';') => {
+                if let Some(top) = open.last_mut() {
+                    top.1 = None;
+                }
+                continue;
+            }
+            Token::Word(w) => (w.as_str(), false),
+            Token::Str(s) => (s.as_str(), true),
+            _ => continue,
+        };
+        // A key follows `{` or `,`, so a ternary's `:` doesn't make one.
+        let after = i.checked_sub(1).map(|p| &tokens[p]);
+        if !matches!(open.last(), Some((true, _)))
+            || !matches!(after, Some(Token::Punct('{' | ',')))
+        {
+            continue;
+        }
+        let next = tokens.get(i + 1);
+        let colon = next == Some(&Token::Punct(':'));
+        // `{ include }`, or a method.
+        let short = !quoted && matches!(next, Some(Token::Punct(',' | '}' | '(')));
+        if !colon && !short {
+            continue;
+        }
+        let path: Vec<&str> = open[..open.len() - 1].iter().filter_map(|f| f.1).collect();
+        match (path.as_slice(), name) {
+            ([], "root") | (["test"], "root" | "dir") => moved = true,
+            (["test"], "projects" | "workspace") => projects = true,
+            (["test"], "include") => {
+                include = Some(match include {
+                    None if colon => string_array(&tokens[i + 2..]),
+                    _ => None,
+                });
+            }
+            _ => {}
+        }
+        if let Some(top) = open.last_mut().filter(|_| colon) {
+            top.1 = Some(name);
+        }
+    }
+    match include {
+        _ if projects => Include::Unusable,
+        None => Include::Absent,
+        Some(Some(globs)) if !moved => Include::Globs(globs),
+        Some(_) => Include::Unusable,
+    }
+}
+
+/// The globs of a non-empty array of plain strings that is a property's whole value.
+fn string_array(tokens: &[Token]) -> Option<Vec<String>> {
+    let mut rest = tokens.strip_prefix(&[Token::Punct('[')])?;
+    let mut globs = Vec::new();
+    loop {
+        let (Token::Str(s), tail) = rest.split_first()? else {
+            return None;
+        };
+        globs.push(package_glob(s)?);
+        rest = match tail {
+            [Token::Punct(','), Token::Punct(']'), after @ ..]
+            | [Token::Punct(']'), after @ ..] => {
+                let ends = matches!(after.first(), Some(Token::Punct(',' | '}')));
+                return ends.then_some(globs);
+            }
+            [Token::Punct(','), more @ ..] => more,
+            _ => return None,
+        };
+    }
+}
+
+/// `glob` without a leading `./`, when vitest and globset read it alike and it stays inside
+/// the package. An allow-list: globset compiles some other syntax but matches nothing with it.
+fn package_glob(glob: &str) -> Option<String> {
+    let glob = glob.trim_start_matches("./");
+    let plain = |c: char| c.is_alphanumeric() || "_-.@+~$ ".contains(c);
+    let mut chars = glob.chars();
+    // Inside `{…}`: the current alternative is empty, and there was a `,`.
+    let mut brace: Option<(bool, bool)> = None;
+    let mut last = None;
+    while let Some(c) = chars.next() {
+        match c {
+            '{' if brace.is_none() => brace = Some((true, false)),
+            ',' => match brace {
+                Some((false, _)) => brace = Some((true, true)),
+                _ => return None,
+            },
+            '}' if brace == Some((false, true)) => brace = None,
+            '.' if brace.is_some() && last == Some('.') => return None,
+            '/' if matches!(brace, Some((true, _))) => return None,
+            '[' => {
+                let mut empty = true;
+                loop {
+                    match chars.next()? {
+                        ']' if !empty => break,
+                        c if plain(c) => empty = false,
+                        _ => return None,
+                    }
+                }
+            }
+            c if plain(c) || "/*?".contains(c) => {}
+            _ => return None,
+        }
+        if let Some(b) = brace.as_mut().filter(|_| !matches!(c, '{' | ',')) {
+            b.0 = false;
+        }
+        last = Some(c);
+    }
+    let inside = !glob.is_empty() && !glob.starts_with('/') && !glob.split('/').any(|p| p == "..");
+    let compiles = GlobBuilder::new(glob)
+        .literal_separator(true)
+        .build()
+        .is_ok();
+    (brace.is_none() && inside && compiles).then(|| glob.to_string())
+}
+
+/// A JavaScript token, as far as [`vitest_include`] needs one.
+#[derive(Debug, PartialEq, Eq)]
+enum Token {
+    Word(String),
+    /// A string or template without `${}`, escapes left as written.
+    Str(String),
+    Punct(char),
+    /// A regular expression or a template with `${}`.
+    Other,
+}
+
+fn is_js_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || c == '$'
+}
+
+/// The tokens of `text` without comments. `None` when it ends inside a string, comment or
+/// bracket, or its brackets don't match.
+fn js_tokens(text: &str) -> Option<Vec<Token>> {
+    let c: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    // The closers still expected; a backtick stands for the `}` of a template's `${`.
+    let mut open = Vec::new();
+    let mut out = Vec::new();
+    while i < c.len() {
+        let ch = c[i];
+        let next = c.get(i + 1).copied();
+        i += 1;
+        match ch {
+            _ if ch.is_whitespace() => {}
+            '/' if next == Some('/') => {
+                while c.get(i).is_some_and(|&c| c != '\n') {
+                    i += 1;
+                }
+            }
+            '/' if next == Some('*') => {
+                i += 1;
+                while !(*c.get(i)? == '*' && c.get(i + 1) == Some(&'/')) {
+                    i += 1;
+                }
+                i += 2;
+            }
+            '/' if regex_may_start(out.last()) => {
+                let mut class = false;
+                loop {
+                    match *c.get(i)? {
+                        '\n' => return None,
+                        '\\' => i += 1,
+                        '[' => class = true,
+                        ']' => class = false,
+                        '/' if !class => break,
+                        _ => {}
+                    }
+                    i += 1;
+                }
+                i += 1;
+                out.push(Token::Other);
+            }
+            '\'' | '"' => {
+                let start = i;
+                while *c.get(i)? != ch {
+                    match c[i] {
+                        '\n' => return None,
+                        '\\' => i += 2,
+                        _ => i += 1,
+                    }
+                }
+                out.push(Token::Str(c[start..i].iter().collect()));
+                i += 1;
+            }
+            '`' => match template(&c, &mut i)? {
+                Some(s) => out.push(Token::Str(s)),
+                None => {
+                    open.push('`');
+                    out.push(Token::Punct('$'));
+                }
+            },
+            '}' if open.last() == Some(&'`') => {
+                if template(&c, &mut i)?.is_some() {
+                    open.pop();
+                    out.push(Token::Other);
+                }
+            }
+            '{' | '[' | '(' => {
+                open.push(match ch {
+                    '{' => '}',
+                    '[' => ']',
+                    _ => ')',
+                });
+                out.push(Token::Punct(ch));
+            }
+            '}' | ']' | ')' => {
+                if open.pop() != Some(ch) {
+                    return None;
+                }
+                out.push(Token::Punct(ch));
+            }
+            _ if is_js_word(ch) => {
+                let start = i - 1;
+                while c.get(i).is_some_and(|&c| is_js_word(c)) {
+                    i += 1;
+                }
+                out.push(Token::Word(c[start..i].iter().collect()));
+            }
+            _ => out.push(Token::Punct(ch)),
+        }
+    }
+    open.is_empty().then_some(out)
+}
+
+/// The rest of a template from `i`: its text, or `None` inside at a `${`.
+fn template(c: &[char], i: &mut usize) -> Option<Option<String>> {
+    let start = *i;
+    loop {
+        match *c.get(*i)? {
+            '`' => {
+                *i += 1;
+                return Some(Some(c[start..*i - 1].iter().collect()));
+            }
+            '$' if c.get(*i + 1) == Some(&'{') => {
+                *i += 2;
+                return Some(None);
+            }
+            '\\' => *i += 2,
+            _ => *i += 1,
+        }
+    }
+}
+
+/// Whether a `/` after `last` starts a regular expression rather than divides.
+fn regex_may_start(last: Option<&Token>) -> bool {
+    match last {
+        None => true,
+        Some(Token::Punct(c)) => !matches!(c, ')' | ']'),
+        Some(Token::Word(w)) => matches!(w.as_str(), "return" | "typeof" | "case" | "yield"),
+        Some(Token::Str(_) | Token::Other) => false,
+    }
 }
 
 /// `testDir` when it is a plain string literal, without a leading `./` or trailing `/`.
@@ -721,5 +1020,69 @@ fn rel(root: &Path, p: &Path) -> String {
         ".".into()
     } else {
         r
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn globs(g: &[&str]) -> Include {
+        Include::Globs(g.iter().map(|g| (*g).to_string()).collect())
+    }
+
+    #[test]
+    fn include_is_read_past_comments_strings_and_regexes() {
+        let text = r#"// include: ["no"] {
+/* test: { */
+const a = /[/"'`{]/g, b = `${ { x: "}" }.x } {`, c = 4 / 2;
+export default { plugins: [{ test: { include: ["no"] } }], test: {
+  name: ok ? "root" : dir, "include": [`a/**/{b,c}/[de]?.ts`,],
+  typecheck: { include: ["no"] },
+} };
+"#;
+        assert_eq!(vitest_include(text), globs(&["a/**/{b,c}/[de]?.ts"]));
+    }
+
+    #[test]
+    fn what_adopt_cant_follow_is_unusable() {
+        for text in [
+            "export default { test: { include } }",
+            "export default { test: { include: [] } }",
+            r#"export default { test: { include: ["a"] as const } }"#,
+            r#"export default { test: { include: ["a"].concat(b) } }"#,
+            r#"export default { test: { include: ["a"], include: ["b"] } }"#,
+            "export default { test: { include: [`${d}/a`] } }",
+            r#"export default { test: { include: ["a\\b"] } }"#,
+            "export default { test: { include: [\"é",
+            "include )",
+        ] {
+            assert_eq!(vitest_include(text), Include::Unusable, "{text}");
+        }
+        for text in ["", "é /* ü", "export default { ...base, root: 'x' }"] {
+            assert_eq!(vitest_include(text), Include::Absent, "{text}");
+        }
+    }
+
+    #[test]
+    fn only_the_shared_glob_syntax_is_kept() {
+        assert_eq!(package_glob("./a/*.ts").as_deref(), Some("a/*.ts"));
+        for glob in [
+            "",
+            "{a}",
+            "{,a}",
+            "{a,}",
+            "{a..b,c}",
+            "{a,{b,c}}",
+            "{/a,b}",
+            "a[",
+            "a[]",
+            "a}",
+            "a,b",
+            ".//a",
+            "a/../b",
+        ] {
+            assert_eq!(package_glob(glob), None, "{glob}");
+        }
     }
 }
