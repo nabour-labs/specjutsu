@@ -13,6 +13,9 @@ use crate::config::{default_spec_root, is_helper_dir, Config, Package, Runner, S
 /// Default vitest/jest test files.
 const JS_TESTS: &str = "**/*.{test,spec}.{ts,tsx,js,jsx,mts,cts}";
 
+/// The extensions a JS config file can have, the TypeScript ones first.
+const CONFIG_EXTS: [&str; 6] = ["ts", "mts", "cts", "js", "mjs", "cjs"];
+
 /// Suite order inside a package: unit runners first, end-to-end last.
 const SUITE_ORDER: [Runner; 6] = [
     Runner::Cargo,
@@ -111,6 +114,14 @@ pub fn detect(root: &Path) -> Result<Detected> {
 
     for dir in js_packages(root, &manifests.package_json)? {
         let suites = js_suites(root, &dir, &mut notes)?;
+        // CONF-095: name the package's other vitest configs; adopt reads only its own.
+        for file in &manifests.files {
+            if parent(file) == dir && is_other_vitest_config(file_name(file)) {
+                notes.push(format!(
+                    "vitest: {file} is not a suite; add one by hand if its tests prove scenarios"
+                ));
+            }
+        }
         found.entry(dir).or_default().extend(suites);
     }
     for dir in &manifests.pyproject {
@@ -619,10 +630,29 @@ fn has_js_test_file(root: &Path, dir: &str) -> bool {
 }
 
 pub(crate) fn config_file(root: &Path, dir: &str, stem: &str) -> Option<std::path::PathBuf> {
-    ["ts", "mts", "cts", "js", "mjs", "cjs"]
+    CONFIG_EXTS
         .iter()
         .map(|ext| root.join(join(dir, &format!("{stem}.{ext}"))))
         .find(|p| p.is_file())
+}
+
+/// Whether `name` is `vitest.<x>.config.<ext>` or `vitest.config.<x>.<ext>`, other than the
+/// type declaration `vitest.config.d.<ts ext>`.
+fn is_other_vitest_config(name: &str) -> bool {
+    let Some((stem, ext)) = name
+        .strip_prefix("vitest.")
+        .and_then(|rest| rest.rsplit_once('.'))
+    else {
+        return false;
+    };
+    if !CONFIG_EXTS.contains(&ext) {
+        return false;
+    }
+    let before = stem.strip_suffix(".config");
+    let after = stem
+        .strip_prefix("config.")
+        .filter(|&n| !(n == "d" && CONFIG_EXTS[..3].contains(&ext)));
+    before.or(after).is_some_and(|n| !n.is_empty())
 }
 
 /// What a vitest config says about its test files.
