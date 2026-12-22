@@ -11,14 +11,15 @@ because it asks for a red *run*, not a red *commit*.
 
 ## What Changes
 
-- `sj verify` reports each unpushed `feat(<IDs>)` commit that names a scenario with no earlier red
+- `sj verify` reports each unpushed `feat(<IDs>)` commit that names an ID with no earlier red
   commit, as `no-red-commit <IDs> (<commit> <subject>)` with a fix line. It is a problem in `guided`
   and `strict` mode and a warning in `advisory`.
 - Commits on the base branch or on any remote branch are never reported, so nothing already pushed
   starts to fail.
 - On a shallow clone, where the red commit may be out of reach, it prints a note instead.
-- The implementer and single prompts, their agent files, `sj-apply` and `sj-finish` say to name only
+- The implementer and single prompts, their agent files, `sj-apply` and `sj-debug` say to name only
   IDs with a red commit in a `feat` subject, and what to write for a `[keep]` scenario instead.
+  `sj-apply` and `sj-finish` run `sj verify` before each push.
 
 ## Capabilities
 
@@ -34,7 +35,8 @@ None.
 ## Impact
 
 `crates/sj-core/src/agent_loop/verify.rs`, the history reading in `crates/sj-core/src/gate.rs`, and
-the output of `sj verify` in `crates/sj-cli/src/main.rs`; `skills/sj-apply/`, `skills/sj-finish/`, the
+the output of `sj verify` in `crates/sj-cli/src/main.rs`; `skills/sj-apply/`, `skills/sj-finish/`,
+`skills/sj-debug/`, the
 agent files `sj-implement.md` and `sj-single.md`, and their copies; README, manual and changelog.
 
 A project that never runs `sj gate --since` gets the check too. Its fix is to reword a commit that
