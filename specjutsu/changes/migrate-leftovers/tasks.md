@@ -7,7 +7,7 @@ Files: crates/sj-core/src/migrate/**, crates/sj-cli/src/main.rs, crates/sj-cli/t
 
 ## 2. Baseline
 Files: crates/sj-core/src/migrate/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/migrate_cmd.rs
-- [ ] 2.1 Count the untested scenarios and point to `sj trace --write-baseline` before the rollback line (MIG-022, MIG-023)
+- [x] 2.1 Count the untested scenarios and point to `sj trace --write-baseline` before the rollback line (MIG-022, MIG-023)
 
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md

@@ -3448,13 +3448,19 @@ Every run then:
   would install for the agent files the project has (`AGENTS.md`, `.codex/`,
   `.cursor/`, `.clinerules/`, `.github/hooks/`, `.gemini/`, `GEMINI.md`,
   `.windsurf/`, `.kiro/`, `.agents/rules/`)
+- lists the files that still name the tool it replaced
+  (see [Files left to review](#files-left-to-review))
 - prints `sj doctor` and `sj spec validate`
+- says how many scenarios have no test, if any, and points to
+  `sj trace --write-baseline`
 
-It exits 0 when both are clean, and 1 with the problems listed otherwise. It
-exits 2, changing nothing, when the tree is dirty.
+It exits 0 when `sj doctor` and `sj spec validate` are clean, and 1 with the
+problems listed otherwise. Files left to review and untested scenarios don't
+change the exit code. It exits 2, changing nothing, when the tree is dirty.
 
-The preview prints one line per file it would create, change or remove. The adapter's
-line for `.claude/settings.json` says how many of your hook entries it keeps:
+The preview prints one line per file it would create, change or remove, then the
+[files left to review](#files-left-to-review). The adapter's line for
+`.claude/settings.json` says how many of your hook entries it keeps:
 
 ```
 change .claude/settings.json (adapter) (merged: 1 existing hook kept)
@@ -3486,15 +3492,20 @@ The preview works on a copy of the project without its gitignored files, so a st
 that reads one, such as a gitignored `.claude/settings.json`, can preview differently
 from the real write.
 
-`--write` leaves the changes uncommitted and ends with the counts and the rollback
-command:
+`--write` leaves the changes uncommitted and ends with the counts, the scenarios
+without a test and the rollback command:
 
 ```
-git: 20 created, 2 changed, 0 removed
+git: 37 created, 2 changed, 1 removed
+next: 2 scenarios have no test; commit the migration, then run sj trace --write-baseline
 rollback: sj migrate --undo
 ```
 
-Review them with `git diff`. The write records the commit it started from and every
+The `next:` line counts the gaps `sj trace` finds that `trace-baseline.txt` doesn't
+list, and is left out when there are none. Commit the baseline on its own, with the
+exemption [Adopting a baseline](#adopting-a-baseline) shows.
+
+Review the changes with `git diff`. The write records the commit it started from and every
 file it created, changed or removed, gitignored files included, with each file's hash
 and its content before the write, in
 `sj-migrate-undo.json` in the git directory (`git rev-parse --git-dir`), so it is
@@ -3505,7 +3516,7 @@ never committed. `sj migrate --undo` then:
   that leaves empty;
 - touches no other file, so work you added since, such as a new `notes.txt`, stays;
 - deletes the manifest, and leaves the result uncommitted:
-  `migrate: undone (2 files restored, 20 deleted; left uncommitted)`.
+  `migrate: undone (3 files restored, 37 deleted; left uncommitted)`.
 
 It works after you commit the migration too. It refuses, exiting 2 and changing
 nothing, when a recorded file was edited since, and names each one so you can
@@ -3513,6 +3524,31 @@ put it back by hand first. With no manifest it exits 2 with `nothing to undo`.
 Only the last `--write` can be undone. Limits: a restored file doesn't get its
 executable bit back; and git doesn't track empty folders, so a folder left empty by
 the deleted files goes even if it existed, empty, before the migration.
+
+#### Files left to review
+
+`sj migrate` never edits text you wrote yourself, so your own docs, scripts and CI can
+still name commands and skills that are gone. The preview and `--write` print one line
+for each such file, sorted by path, with its first matching line and the number of
+matching lines:
+
+```
+review .github/workflows/ci.yml:8 (1 line names OpenSpec)
+review AGENTS.md:12 (2 lines name OpenSpec or Superpowers)
+review openspec/principles.md:7 (1 line names Superpowers)
+```
+
+It looks only for the tools given with `--from`:
+
+| Tool | What counts |
+| --- | --- |
+| OpenSpec | `/opsx` commands, the names of its generated skills (`openspec-propose`), `@fission-ai/openspec`, and runs of the CLI such as `openspec validate` |
+| Superpowers | `superpowers:<skill>`, `superpowers@` and `docs/superpowers` |
+| Spec Kit | `/speckit` commands, the names of its generated skills (`speckit-plan`), `.specify/`, `specify init`, `specify check`, `specify-cli` and `github/spec-kit` |
+
+A path such as `openspec/specs` doesn't count, because the spec root stays, and neither
+does a tool's bare name in a sentence. Left out are files git ignores, symbolic links,
+the spec root's `specs/` and `changes/` folders, and files already listed as `(kept)`.
 
 ### Adopting a repo that already has OpenSpec specs
 
