@@ -1,5 +1,6 @@
 //! `sj verify`: the local check before a PR. Everything the gate checks except red-on-base.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Result};
@@ -22,14 +23,15 @@ use crate::run::{self, Outcome, Scope};
 pub struct Problem {
     /// `untested`, `not-property`, `failing`, `build-failed`, `unproven`, `orphan`, `baseline-added`,
     /// `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `id-clash`, `audit`, `drift`,
-    /// `spec-changed`, `unapproved` or `unarchived`.
+    /// `spec-changed`, `unapproved`, `unarchived` or `no-red-commit`.
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     /// The change a `spec-changed`, `unapproved` or `unarchived` line is about (LOOP-205, LOOP-229).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub change: Option<String>,
-    /// The scenario IDs that differ from a change's approval, in ID order (LOOP-205).
+    /// The scenario IDs that differ from a change's approval, in ID order (LOOP-205), or that a
+    /// `feat` commit names with no red commit (LOOP-233).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ids: Vec<String>,
     pub message: String,
@@ -64,6 +66,10 @@ pub struct VerifyReport {
     /// LOOP-208); shown on stdout with the result, never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub approval_warnings: Vec<Problem>,
+    /// `no-red-commit` lines in `advisory` mode, with the fix; shown on stdout with the result,
+    /// never failing (LOOP-233).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub history_warnings: Vec<Problem>,
     /// Checked changes whose tasks are all done but that are still open, as `unarchived` lines
     /// with the fix; shown on stdout with the result, never failing (LOOP-226..LOOP-229).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -660,6 +666,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
             crate::drift::Severity::Info => {}
         }
     }
+    history_check(root, &base, &scenarios, config.mode, &mut r)?;
     r.excluded = gate::excluded_files(&prep.changed_files, &prep.classifier, &prep.spec_root);
 
     const START: &str = "start the agent in this repository so its hook runs";
@@ -679,6 +686,77 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     r.slow_after = config.test_slow_after;
     r.ok = r.problems.is_empty();
     Ok(r)
+}
+
+/// Report each unpushed `feat` commit that names a scenario with no earlier `test(<ID>): red`
+/// commit, as a problem or a warning by `mode` (LOOP-233..LOOP-235). Unpushed means reachable
+/// from HEAD, but not from `base` or a remote-tracking branch. Only IDs with a prefix that a
+/// scenario uses count.
+fn history_check(
+    root: &Path,
+    base: &str,
+    scenarios: &[crate::spec::Scenario],
+    mode: Mode,
+    r: &mut VerifyReport,
+) -> Result<()> {
+    let prefix = |id: &str| id.rsplit_once('-').map(|(p, _)| p.to_string());
+    let prefixes: BTreeSet<_> = scenarios
+        .iter()
+        .filter_map(|s| prefix(s.id.as_deref()?))
+        .collect();
+    let judged = |id: &String| prefix(id).is_some_and(|p| prefixes.contains(&p));
+    let git = Git::new(root);
+    let unpushed: BTreeSet<String> =
+        gate::history_commits(&git, &["HEAD", "--not", base, "--remotes"])?
+            .into_iter()
+            .filter(|c| !c.red && c.ids.iter().any(judged))
+            .map(|c| c.hash)
+            .collect();
+    if unpushed.is_empty() {
+        return Ok(());
+    }
+    // The red commit may be anywhere earlier, pushed or not.
+    let mut red: BTreeSet<String> = BTreeSet::new();
+    for c in gate::history_commits(&git, &["HEAD"])? {
+        if c.red {
+            red.extend(c.ids);
+            continue;
+        }
+        if !unpushed.contains(&c.hash) {
+            continue;
+        }
+        let ids: Vec<String> = c
+            .ids
+            .into_iter()
+            .filter(|id| judged(id) && !red.contains(id))
+            .collect();
+        if ids.is_empty() {
+            continue;
+        }
+        let message = format!(
+            "no-red-commit {} ({} {})",
+            ids.join(", "),
+            c.hash,
+            c.subject
+        );
+        let p = Problem {
+            ids,
+            ..fixable(
+                "no-red-commit",
+                None,
+                message,
+                "before you push, reword it to name only IDs with an earlier test(<ID>): red \
+                 commit, or as refactor(<ID>): … for [keep] scenarios alone"
+                    .to_string(),
+            )
+        };
+        if mode == Mode::Advisory {
+            r.history_warnings.push(p);
+        } else {
+            r.problems.push(p);
+        }
+    }
+    Ok(())
 }
 
 /// Report change `c` as `spec-changed` or `unapproved` against its approval file, as a problem
