@@ -2803,12 +2803,11 @@ diverged history) it stops and tells you. Step 1 runs `sj verify`, rewords a com
 `origin/<default>` into the change's branch before it runs `sj verify` again, so verify
 checks the merged result while the change is still open; a scenario or ID conflict goes
 back through `sj-propose`, and any other conflict it can't settle is asked about. Right
-before the push it fetches again and, when the default branch moved, merges it and runs
-`sj spec validate` and `sj gate --base origin/<default>`. Moved or not, it runs
-`sj verify` again right before the push. It merges rather than rebases, so the pushed
-branch never needs `--force`. The `sj-finish` subagent fetches, merges and runs the same
-two checks before it opens a PR, and stops and reports a conflict it can't settle without
-changing behaviour.
+before the push it runs `sj verify` once more, fetches again and, when the default branch
+moved, merges it and runs `sj spec validate` and `sj gate --base origin/<default>`. It
+merges rather than rebases, so the pushed branch never needs `--force`. The `sj-finish`
+subagent runs `sj verify`, fetches, merges and runs the same two checks before it opens a
+PR, and stops and reports a conflict it can't settle without changing behaviour.
 
 `sj-finish` brings the branch up to date before it archives: `git fetch origin`,
 `sj ids rebase --base origin/<default>`, a commit of any renumber, `sj verify`, then
