@@ -4,7 +4,6 @@
 //! Probes never install, sync or build anything.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use crate::adopt::{PLACEHOLDER_COMMAND, PLACEHOLDER_REPORT};
 use crate::config::{self, Config, Package, Runner};
@@ -50,6 +49,36 @@ pub fn check(root: &Path) -> Vec<String> {
     out
 }
 
+/// The setup commands to run on a checkout without its dependencies, each with the number of
+/// suites waiting on it, in config order. Empty when the config doesn't load.
+pub fn setup_hints(root: &Path) -> Vec<(String, usize)> {
+    let Ok(config) = config::load(root) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(String, usize)> = Vec::new();
+    for p in &config.packages {
+        for s in &p.suites {
+            let folder = match s.runner {
+                Runner::Vitest | Runner::Jest | Runner::Playwright => "node_modules".into(),
+                Runner::Pytest => uv_environment(),
+                Runner::Cargo | Runner::Junit => continue,
+            };
+            let setup = s.setup.as_deref().map_or("", str::trim);
+            if setup.is_empty()
+                || up_to_root(root, &package_dir(root, p)).any(|d| d.join(&folder).is_dir())
+                || runner_available(root, p, s.runner)
+            {
+                continue;
+            }
+            match out.iter_mut().find(|(command, _)| command == setup) {
+                Some((_, suites)) => *suites += 1,
+                None => out.push((setup.to_owned(), 1)),
+            }
+        }
+    }
+    out
+}
+
 /// Drop the source excerpt (`  |` gutter lines) from a TOML error and join what is left.
 fn one_line(msg: &str) -> String {
     msg.lines()
@@ -68,12 +97,24 @@ fn missing_spec_dirs(root: &Path, config: &Config) -> Vec<String> {
         .collect()
 }
 
-fn runner_available(root: &Path, pkg: &Package, runner: Runner) -> bool {
-    let dir = if pkg.path == "." {
+fn package_dir(root: &Path, pkg: &Package) -> PathBuf {
+    if pkg.path == "." {
         root.to_path_buf()
     } else {
         root.join(&pkg.path)
-    };
+    }
+}
+
+/// `dir` and its parents up to and including `root`.
+fn up_to_root<'a>(root: &'a Path, dir: &'a Path) -> impl Iterator<Item = &'a Path> {
+    std::iter::successors(
+        Some(dir),
+        move |&d| if d == root { None } else { d.parent() },
+    )
+}
+
+fn runner_available(root: &Path, pkg: &Package, runner: Runner) -> bool {
+    let dir = package_dir(root, pkg);
     match runner {
         Runner::Cargo => on_path("cargo").is_some(),
         // An arbitrary shell command: nothing to probe.
@@ -87,34 +128,34 @@ fn runner_available(root: &Path, pkg: &Package, runner: Runner) -> bool {
             node_bin(root, &dir, bin)
         }
         Runner::Pytest => {
-            on_path("pytest").is_some()
-                || on_path("uv").is_some_and(|uv| {
-                    Command::new(uv)
-                        .args(["run", "--no-sync", "pytest", "--version"])
-                        .current_dir(&dir)
-                        .stdin(Stdio::null())
-                        .stdout(Stdio::null())
-                        .stderr(Stdio::null())
-                        .status()
-                        .is_ok_and(|s| s.success())
-                })
+            on_path("pytest").is_some() || (on_path("uv").is_some() && venv_pytest(&dir))
         }
     }
 }
 
+/// The environment `uv` uses for a project: a folder name, or an absolute path.
+fn uv_environment() -> PathBuf {
+    std::env::var_os("UV_PROJECT_ENVIRONMENT")
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| ".venv".into(), PathBuf::from)
+}
+
+/// `pytest` in the environment of `dir` or of any parent. The walk goes past the project root,
+/// which can be a subfolder of a uv workspace.
+fn venv_pytest(dir: &Path) -> bool {
+    let env = uv_environment();
+    let bin = if cfg!(windows) { "Scripts" } else { "bin" };
+    // A relative `.` has no parents.
+    std::path::absolute(dir).is_ok_and(|dir| {
+        dir.ancestors()
+            .any(|d| executable_in(&d.join(&env).join(bin), "pytest").is_some())
+    })
+}
+
 /// `node_modules/.bin/<name>` in `dir` or any parent up to and including `root`.
 fn node_bin(root: &Path, dir: &Path, name: &str) -> bool {
-    let mut cur = Some(dir);
-    while let Some(d) = cur {
-        if executable_in(&d.join("node_modules").join(".bin"), name).is_some() {
-            return true;
-        }
-        if d == root {
-            break;
-        }
-        cur = d.parent();
-    }
-    false
+    up_to_root(root, dir)
+        .any(|d| executable_in(&d.join("node_modules").join(".bin"), name).is_some())
 }
 
 /// The first `name` on `PATH`, honouring `PATHEXT` on Windows.

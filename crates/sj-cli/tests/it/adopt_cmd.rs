@@ -261,3 +261,231 @@ fn conf_068_manifests_in_one_directory_share_a_suite() {
         ]
     );
 }
+
+/// The default vitest globs adopt gives the package at `path`.
+fn default_js_globs(path: &str) -> String {
+    format!("{path}/**/*.{{test,spec}}.{{ts,tsx,js,jsx,mts,cts}}")
+}
+
+/// A package at `path` that depends on vitest, with `config` as its `vitest.config.ts`.
+fn vitest_package(root: &std::path::Path, path: &str, config: &str) {
+    let dir = root.join(path);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("package.json"),
+        r#"{"name":"x","devDependencies":{"vitest":"^3.0.0"}}"#,
+    )
+    .unwrap();
+    std::fs::write(dir.join("vitest.config.ts"), config).unwrap();
+}
+
+/// The `tests` globs of the vitest suite in the package at `path`.
+fn vitest_tests<'a>(config: &'a sj_core::config::Config, path: &str) -> &'a [String] {
+    let suite = config
+        .packages
+        .iter()
+        .find(|p| p.path == path)
+        .and_then(|p| {
+            p.suites
+                .iter()
+                .find(|s| s.runner == sj_core::config::Runner::Vitest)
+        });
+    &suite
+        .unwrap_or_else(|| panic!("no vitest suite in {path}: {:?}", config.packages))
+        .tests
+}
+
+/// CONF-094 (specjutsu/changes/adopt-doctor-hints).
+#[test]
+fn conf_094_a_vitest_config_without_a_test_include_keeps_the_default_globs() {
+    let dir = tempfile::tempdir().unwrap();
+    vitest_package(
+        dir.path(),
+        "apps/api",
+        "export default {\n  test: { coverage: { include: [\"src/**\"] } },\n};\n",
+    );
+
+    let (config, notes) = dry_run(dir.path());
+
+    assert_eq!(
+        vitest_tests(&config, "apps/api"),
+        [default_js_globs("apps/api")]
+    );
+    assert!(!notes.contains("vitest.config.ts"), "{notes}");
+}
+
+/// CONF-092 (specjutsu/changes/adopt-doctor-hints).
+#[test]
+fn conf_092_a_literal_include_becomes_the_suites_tests() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = dir.path();
+    // Were the config run, its first statement would write `ran.txt` beside it.
+    vitest_package(
+        r,
+        "apps/api",
+        r#"process.getBuiltinModule("node:fs").writeFileSync(new URL("./ran.txt", import.meta.url), "ran");
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  test: {
+    include: ["src/**/*.test.ts", './unit/**/*.spec.ts'],
+    coverage: { include: ["lib/**"] },
+  },
+});
+"#,
+    );
+    // The default globs would claim this file; the config's include doesn't.
+    std::fs::create_dir_all(r.join("apps/api/test/smoke")).unwrap();
+    std::fs::write(r.join("apps/api/test/smoke/health.test.ts"), "").unwrap();
+
+    let (config, notes) = dry_run(r);
+
+    assert_eq!(
+        vitest_tests(&config, "apps/api"),
+        ["apps/api/src/**/*.test.ts", "apps/api/unit/**/*.spec.ts"]
+    );
+    assert!(!notes.contains("vitest.config.ts"), "{notes}");
+    assert!(!r.join("apps/api/ran.txt").exists());
+    assert!(!r.join("ran.txt").exists());
+}
+
+/// CONF-093 (specjutsu/changes/adopt-doctor-hints).
+#[test]
+fn conf_093_an_include_adopt_cant_use_falls_back_to_the_default_globs() {
+    // Each case is a package folder and the body of its config object.
+    let cases = [
+        ("apps/api", "test: { include: testGlobs }"),
+        (
+            "apps/spread",
+            r#"test: { include: [...shared, "src/**/*.test.ts"] }"#,
+        ),
+        (
+            "apps/extglob",
+            r#"test: { include: ["src/**/*.test.?(c|m)ts"] }"#,
+        ),
+        (
+            "apps/group",
+            r#"test: { include: ["src/**/*.(test|spec).ts"] }"#,
+        ),
+        (
+            "apps/brace-range",
+            r#"test: { include: ["src/shard{1..3}/*.test.ts"] }"#,
+        ),
+        (
+            "apps/parent",
+            r#"test: { include: ["../shared/**/*.test.ts"] }"#,
+        ),
+        (
+            "apps/absolute",
+            r#"test: { include: ["/srv/**/*.test.ts"] }"#,
+        ),
+        (
+            "apps/negated",
+            r#"test: { include: ["!src/**/*.test.ts"] }"#,
+        ),
+        (
+            "apps/top-root",
+            r#"root: "src", test: { include: ["**/*.test.ts"] }"#,
+        ),
+        (
+            "apps/test-root",
+            r#"test: { include: ["**/*.test.ts"], root: "src" }"#,
+        ),
+        (
+            "apps/test-dir",
+            r#"test: { include: ["**/*.test.ts"], dir: "src" }"#,
+        ),
+        ("apps/projects", r#"test: { projects: ["unit"] }"#),
+        (
+            "apps/workspace",
+            r#"test: { workspace: "./vitest.workspace.ts" }"#,
+        ),
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    for (path, body) in cases {
+        vitest_package(dir.path(), path, &format!("export default {{ {body} }};\n"));
+    }
+
+    let (config, notes) = dry_run(dir.path());
+
+    for (path, body) in cases {
+        assert_eq!(
+            vitest_tests(&config, path),
+            [default_js_globs(path)],
+            "case {path}: {body}"
+        );
+        let file = format!("{path}/vitest.config.ts");
+        let named: Vec<&str> = notes.lines().filter(|l| l.contains(&file)).collect();
+        assert_eq!(
+            named,
+            [format!(
+                "note    vitest: could not use include from {file}; check the tests of {path}:vitest"
+            )],
+            "case {path}: {body}\n{notes}"
+        );
+    }
+}
+
+/// CONF-095 (specjutsu/changes/adopt-doctor-hints).
+#[test]
+fn conf_095_other_vitest_configs_are_named_not_adopted() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = dir.path();
+    vitest_package(
+        r,
+        "apps/api",
+        "export default { test: { include: [\"src/**/*.test.ts\"] } };\n",
+    );
+    std::fs::create_dir_all(r.join("apps/web")).unwrap();
+    for (file, text) in [
+        (
+            "apps/api/vitest.deployed.config.ts",
+            "export default { test: { include: [\"test/**/*.test.ts\"] } };\n",
+        ),
+        ("apps/api/vitest.config.smoke.ts", "export default {};\n"),
+        (
+            "apps/api/vitest.config.d.ts",
+            "declare const config: object;\nexport default config;\n",
+        ),
+        ("apps/web/package.json", r#"{"name":"web"}"#),
+        ("apps/web/vitest.deployed.config.ts", "export default {};\n"),
+    ] {
+        std::fs::write(r.join(file), text).unwrap();
+    }
+
+    let (config, notes) = dry_run(r);
+
+    let api = config.packages.iter().find(|p| p.path == "apps/api");
+    assert_eq!(api.map(|p| p.suites.len()), Some(1), "{config:?}");
+    assert_eq!(
+        vitest_tests(&config, "apps/api"),
+        ["apps/api/src/**/*.test.ts"]
+    );
+    assert!(
+        config
+            .packages
+            .iter()
+            .filter(|p| p.path == "apps/web")
+            .all(|p| p.suites.is_empty()),
+        "{config:?}"
+    );
+
+    let mut named: Vec<&str> = notes
+        .lines()
+        .filter(|l| l.contains("is not a suite"))
+        .collect();
+    named.sort();
+    assert_eq!(
+        named,
+        [
+            "apps/api/vitest.config.smoke.ts",
+            "apps/api/vitest.deployed.config.ts",
+            "apps/web/vitest.deployed.config.ts",
+        ]
+        .map(|file| format!(
+            "note    vitest: {file} is not a suite; add one by hand if its tests prove scenarios"
+        )),
+        "{notes}"
+    );
+    assert!(!notes.contains("vitest.config.d.ts"), "{notes}");
+}
