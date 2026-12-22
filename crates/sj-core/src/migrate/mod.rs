@@ -20,7 +20,7 @@ use crate::authoring::validate::{self, Report};
 use crate::config::{self, Config, FILE};
 use crate::git::Git;
 use crate::import::speckit::{self, Content};
-use crate::{adopt, doctor, ids};
+use crate::{adopt, doctor, ids, spec, testscan, trace};
 
 pub use config_yaml::to_principles;
 
@@ -968,6 +968,9 @@ pub struct Finish {
     pub created: usize,
     pub changed: usize,
     pub removed: usize,
+    /// Scenarios with no test that the trace baseline doesn't list; `None` when they can't be
+    /// counted.
+    pub untested: Option<usize>,
 }
 
 impl Finish {
@@ -993,7 +996,28 @@ pub fn finish(root: &Path, plan: &Plan) -> Result<Finish> {
         created,
         changed,
         removed,
+        untested: untested(root).ok(),
     })
+}
+
+/// The gaps `sj trace` reports that its baseline doesn't list.
+fn untested(root: &Path) -> Result<usize> {
+    let config = config::load(root)?;
+    let spec_dir = root.join(&config.spec_root);
+    let scenarios = spec::load_scenarios(&spec_dir)?;
+    let scan = testscan::scan_project(root, &config)?;
+    let report = trace::build_report(&scenarios, &scan.tests);
+    let file = spec_dir.join(trace::BASELINE_FILE);
+    let baseline = if file.exists() {
+        trace::Baseline::parse(&std::fs::read_to_string(&file)?)?
+    } else {
+        trace::Baseline::default()
+    };
+    Ok(report
+        .gaps
+        .iter()
+        .filter(|g| !baseline.knows_gap(g))
+        .count())
 }
 
 #[cfg(test)]

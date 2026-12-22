@@ -84,7 +84,8 @@ pub(super) fn text_on_disk(path: &Path) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
-/// One `review` line, in the order of `files`, for each of them that names one of `tools`. `read` gives a file's text by its path relative to `root`. Specs and changes under
+/// One `review` line, in the order of `files`, for each of them that names one of `tools`.
+/// `read` gives a file's text by its path relative to `root`. Specs and changes under
 /// `spec_root` aren't instructions, and with Superpowers `docs/superpowers/` is listed as kept.
 pub(super) fn scan(
     root: &Path,
