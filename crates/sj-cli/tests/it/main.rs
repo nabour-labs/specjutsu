@@ -13,6 +13,7 @@ mod approved;
 mod audit_cmd;
 mod audit_registry;
 mod badge_cmd;
+mod base_read_errors;
 mod base_source_proof;
 mod bugfix_cmd;
 mod cli;
