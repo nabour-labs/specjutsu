@@ -23,7 +23,8 @@ All notable changes are recorded here. The format follows
   as before, and prints `note    vitest: could not use include from <file>; check the tests of
   <package>:vitest`.
 - `sj adopt` names each other vitest config in a package's folder, such as
-  `vitest.deployed.config.ts`, in a note. It adds no suite for it.
+  `vitest.deployed.config.ts`, in a note. It adds no suite for it. A `.d.ts`, `.d.mts` or `.d.cts`
+  file is a type declaration, not a config, and gets no note.
 - `sj doctor` prints `hint    dependencies are not installed: run <setup> (<n> suites)`, once per
   setup command, when runners are missing and there is no `node_modules` (for pytest, no `.venv`). The
   `missing runner` lines and the exit code don't change.

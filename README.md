@@ -1416,7 +1416,8 @@ Two cases can get no note, so check the suite's `tests` yourself:
 A test file outside the suite's `tests` counts as source, so changing it needs a scenario, unless
 it is under a `tests/` or `fixtures/` folder. Add a suite for it, or a `non_source` glob if it
 proves none. Adopt names each other vitest config in the package's folder
-(`vitest.<name>.config.*` or `vitest.config.<name>.*`), and adds no suite for it:
+(`vitest.<name>.config.*` or `vitest.config.<name>.*`), and adds no suite for it. It leaves out
+type declarations (`.d.ts`, `.d.mts`, `.d.cts`):
 
 ```
 note    vitest: apps/api/vitest.deployed.config.ts is not a suite; add one by hand if its tests prove scenarios
