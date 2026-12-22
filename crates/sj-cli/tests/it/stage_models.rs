@@ -459,7 +459,7 @@ fn adapt_131_the_reviewers_description_names_its_three_callers() {
         .find(|l| l.starts_with("description:"))
         .unwrap_or_else(|| panic!("sj-review.md has no description: line: {lines:?}"));
     assert!(
-        description.ends_with("Dispatched by sj-propose, sj-clarify and sj-apply."),
+        description.ends_with("Dispatched by sj-propose, sj-clarify, sj-apply and sj-finish."),
         "{description}"
     );
 }

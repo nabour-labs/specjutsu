@@ -5664,3 +5664,65 @@ shows the PR merged, say so when you ask.";
     }
     assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
 }
+
+// spec: SKILL-161
+#[test]
+fn skill_161_what_follows_the_approval_is_reviewed_too() {
+    const APPROVED_HEAD: &str =
+        "When a final `sj-review` approved the change, the approved commit \
+                                 must be the PR's head: have a fresh `sj-review` check what came \
+                                 after the approval (archive, merge) before the push, and a CI fix \
+                                 before the merge";
+    const BRIEF: &str = "names the approved commit or `no final review`";
+    const AGENT: [&str; 2] = [
+        "Unless your brief names the last commit as approved or says `no final review`, stop \
+         before the first push and report it back",
+        "After a CI fix, report the new head as not yet approved",
+    ];
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    // `sj init --agents claude,codex` in an empty repository.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let agents = ["claude".to_string(), "codex".to_string()];
+    let steps = sj_adapters::agents::plan(root, &agents, false).unwrap();
+    sj_adapters::plan::apply(steps).unwrap();
+
+    let mut missing = Vec::new();
+    for folder in [".claude/skills/sj-finish", ".agents/skills/sj-finish"] {
+        let skill = std::fs::read_to_string(root.join(folder).join("SKILL.md")).unwrap();
+        let part = section(&skill, "3. open the pr")
+            .unwrap_or_else(|| panic!("{folder}/SKILL.md has no `## 3. Open the PR` section"));
+
+        let list: Vec<String> = items(part).into_iter().map(|(_, i)| flat(&i)).collect();
+        let at = |want: &str| list.iter().position(|i| i.contains(want));
+        let fetch = at("git fetch origin")
+            .unwrap_or_else(|| panic!("{folder}: no item on `git fetch origin`:\n{part}"));
+        let push = at("Push the branch and open the PR")
+            .unwrap_or_else(|| panic!("{folder}: no item that pushes the branch:\n{part}"));
+        match at(&flat(APPROVED_HEAD)) {
+            Some(rule) if fetch < rule && rule < push => {}
+            Some(_) => missing.push(format!(
+                "{folder}/SKILL.md: not between the `git fetch origin` item and the push item: {}",
+                flat(APPROVED_HEAD)
+            )),
+            None => missing.push(format!("{folder}/SKILL.md: {}", flat(APPROVED_HEAD))),
+        }
+
+        if !flat(part)
+            .split(". ")
+            .any(|s| s.contains(BRIEF) && s.to_lowercase().contains("brief"))
+        {
+            missing.push(format!("{folder}/SKILL.md: the subagent's brief {BRIEF}"));
+        }
+    }
+
+    let rel = ".claude/agents/sj-finish.md";
+    let agent = flat(&std::fs::read_to_string(root.join(rel)).unwrap());
+    for want in AGENT {
+        if !agent.contains(&flat(want)) {
+            missing.push(format!("{rel}: {}", flat(want)));
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
