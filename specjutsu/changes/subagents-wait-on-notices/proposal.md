@@ -18,7 +18,8 @@ Four merged changes showed it:
 **Root cause:** the prompts say what to wait for, never how. `test-writer-prompt.md`,
 `implementer-prompt.md` and `single-prompt.md` say "wait for it and read its output". The way that
 starts nothing, ending the turn without a report until the run's completion notice arrives, is
-written nowhere, so subagents invent a wait. The transcripts of this project's sessions on one Mac,
+written nowhere, so subagents invent a wait. The agent files of `sj-tests`, `sj-implement`,
+`sj-single` and `sj-review` have the same gap. The transcripts of this project's sessions on one Mac,
 read on 2026-12-22, show it:
 
 - 110 subagents made 408 `Monitor` calls. At least 390 were sleep timers or loops watching a run.

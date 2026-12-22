@@ -11,4 +11,4 @@ Files: skills/sj-apply/**, crates/sj-adapters/assets/skills/sj-apply/**, .claude
 
 ## 3. Docs
 Files: README.md, CHANGELOG.md
-- [ ] 3.1 Describe the waiting rules and the controller's check in README.md, list `no-scenario-tasks.md` in its table of reference files, and add the CHANGELOG entry (no-scenario: docs)
+- [ ] 3.1 Describe the waiting rules and the controller's check in README.md, where the sentence on `sj-implement` and `sj-single` ending their background runs now covers `sj-tests` too, list `no-scenario-tasks.md` in its table of reference files, and add the CHANGELOG entry (no-scenario: docs)

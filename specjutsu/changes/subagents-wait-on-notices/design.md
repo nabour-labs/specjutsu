@@ -1,7 +1,9 @@
 ## Context
 
-`sj next --brief <stage>` prints a prompt file, and that is all a subagent reads. The controller
-reads only `sj-apply/SKILL.md`, whose body is 5,998 of the 6,000 bytes the skill check allows.
+A subagent gets its brief, which `sj next --brief <stage>` prints from a prompt file, and in Claude
+Code also its agent file (`.claude/agents/sj-*.md`). The agent files of `sj-tests`, `sj-implement`,
+`sj-single` and `sj-review` say never to wait with `sleep`, but to run a command in the foreground,
+or "in the background and wait for it to finish". The controller reads only `sj-apply/SKILL.md`, whose body is 5,998 of the 6,000 bytes the skill check allows.
 
 In Claude Code, a subagent that ends its turn with a background run going is woken by the run's
 completion notice. The controller's notification for that turn says the agent "is waiting on its own
@@ -19,6 +21,8 @@ background work", whether or not it has reported.
 - Removing `Monitor` from the subagents' tools (possible follow-up).
 - Changing the reviewer's prompts. The controller check covers reviewers' reports too.
 - Changing any rule for tasks with no scenario.
+- Changing the agent files. Their line doesn't contradict the new rules, only leaves out how to wait,
+  and the brief now says how. Whether to update them too is an open question to the user.
 
 ## Decisions
 
