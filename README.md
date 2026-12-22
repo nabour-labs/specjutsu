@@ -3639,7 +3639,8 @@ It looks only for the tools given with `--from`:
 
 A path such as `openspec/specs` doesn't count, because the spec root stays, and neither
 does a tool's bare name in a sentence. Left out are files git ignores, symbolic links,
-the spec root's `specs/` and `changes/` folders, and files already listed as `(kept)`.
+files that aren't UTF-8, the spec root's `specs/` and `changes/` folders, and files already
+listed as `(kept)`.
 
 ### Adopting a repo that already has OpenSpec specs
 

@@ -571,7 +571,7 @@ sj init --agents auto    <span class="c-m"># an adapter for every agent found in
 <pre class="code">[models]
 explore   = { model = "opus",   effort = "high" }   <span class="c-m"># sj-explore, sj-propose, sj-clarify</span>
 tests     = { model = "opus",   effort = "medium" } <span class="c-m"># sj-tests: writes failing tests, records red</span>
-review    = { model = "opus",   effort = "high" }   <span class="c-m"># sj-review: plan, per-task and final review</span>
+review    = { model = "opus",   effort = "high" }   <span class="c-m"># sj-review: plan, per-task and final review; sj-retro</span>
 implement = { model = "sonnet", effort = "medium" } <span class="c-m"># sj-implement: makes red tests green</span>
 finish    = { model = "sonnet", effort = "low" }    <span class="c-m"># sj-verify, sj-finish, the sj-finish agent</span>
 
@@ -1071,7 +1071,7 @@ rollback: sj migrate --undo
 
 $ sj migrate --undo
 migrate: undone (3 files restored, 37 deleted; left uncommitted)</pre>
-      <p>Each <code>review</code> line names a file of yours that still uses the old tool's commands, skills, packages or removed folders, with its first matching line. Fix those by hand: <code>sj migrate</code> never edits them, and they don't change the exit code. Only the tools given with <code>--from</code> are looked for. Paths such as <code>openspec/specs</code>, a tool's bare name in a sentence, files git ignores, and the spec root's <code>specs/</code> and <code>changes/</code> folders don't count.</p>
+      <p>Each <code>review</code> line names a file of yours that still uses the old tool's commands, skills, packages or removed folders, with its first matching line. Fix those by hand: <code>sj migrate</code> never edits them, and they don't change the exit code. Only the tools given with <code>--from</code> are looked for. Paths such as <code>openspec/specs</code>, a tool's bare name in a sentence, files git ignores, symbolic links, files that aren't UTF-8, the spec root's <code>specs/</code> and <code>changes/</code> folders, and files listed as <code>(kept)</code> don't count.</p>
       <p>The <code>next:</code> line counts the scenarios without a test that <code>trace-baseline.txt</code> doesn't list, and is left out when there are none. Commit the migration first, then the baseline in a commit of its own, as <a href="#baseline">Adopting a baseline</a> shows.</p>
       <p><code>--write</code> records the start commit and every file it touched, gitignored files included, with its hash and its content before the write, in <code>sj-migrate-undo.json</code> in the git directory, so it's never committed. <code>sj migrate --undo</code> restores changed and removed files to their content before the write, byte for byte, deletes created files and the folders they leave empty, deletes the manifest, and touches nothing else: files you made since stay. It works after you commit the migration, and leaves the result uncommitted. It refuses, exiting 2 and changing nothing, when a recorded file was edited since, naming each one; with no manifest it says there is nothing to undo. Limits: a restored file doesn't get its executable bit back, and an empty folder that held created files goes even if it existed before.</p>
 
