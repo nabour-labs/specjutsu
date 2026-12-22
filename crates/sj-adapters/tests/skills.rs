@@ -5681,7 +5681,7 @@ fn skill_159_the_controller_knows_the_limit() {
 // spec: SKILL-160
 #[test]
 fn skill_160_sj_finish_checks_before_the_merge_and_before_the_push() {
-    const BEFORE_MERGE: &str = "Run `sj verify <change>` and reword a commit with a \
+    const BEFORE_MERGE: &str = "Run `sj verify` and reword a commit with a \
         `no-red-commit` line now: after the push only rewriting history can";
     const BEFORE_PUSH: &str = "Right before the push, run `sj verify`";
     const MERGE: &str = "git merge origin/<default>";
