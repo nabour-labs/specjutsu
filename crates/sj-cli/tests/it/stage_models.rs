@@ -418,3 +418,31 @@ fn adapt_110_sj_update_adds_the_tools_line_and_keeps_hand_edited_agents() {
         .stdout(predicate::str::contains("updated").not());
     assert_eq!(snapshot(root), before);
 }
+
+// spec: ADAPT-130
+#[test]
+fn adapt_130_the_agent_files_say_how_to_wait() {
+    let dir = project("");
+    let root = dir.path();
+    sj(root, &["init", "--agents", "claude"]).assert().success();
+    let wanted = [
+        "Start nothing to wait for a run: no monitor, timer, `sleep` or process watch. \
+         End your turn without a report and go on when the run's completion notice arrives",
+        "in the foreground with a timeout long enough",
+    ];
+    let mut misses = Vec::new();
+    for a in ["sj-tests", "sj-implement", "sj-single", "sj-review"] {
+        let rel = format!(".claude/agents/{a}.md");
+        // The files are wrapped, so compare with the line breaks flattened.
+        let text = read(root, &rel)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        for want in wanted {
+            if !text.contains(want) {
+                misses.push(format!("{rel} lacks \"{want}\""));
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{}", misses.join("\n"));
+}
