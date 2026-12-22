@@ -38,8 +38,8 @@ The shipped sj-clarify skill SHALL have the agent record a settled plan review b
 change folder, and nothing else, with the subject `spec(<change>): plan reviewed`, on the change's
 branch and never on the default branch. New files in the folder SHALL be part of that commit. It
 SHALL say how to find that commit and compare the change folder with it, that no such commit means
-the plan has not been reviewed, and that the plan counts as reviewed and unchanged when only the `approval` file,
-`Files:` lines or IDs renumbered by `sj ids rebase` differ.
+the plan has not been reviewed, and that the plan counts as reviewed and unchanged when only the
+`approval` file, `Files:` lines or IDs renumbered by `sj ids rebase` differ.
 
 #### Scenario: SKILL-153 The record is written and can be checked
 - **WHEN** the plan review step of the shipped sj-clarify SKILL.md is read
@@ -98,12 +98,11 @@ no current record.
   runs it before task 1 only when the plan has no review on record or changed since
 
 ### Requirement: sj-propose and sj-clarify end with the user's approval
-The shipped sj-propose and sj-clarify skills SHALL say that once `sj spec check <change>` reports
-no `clarify` line and the plan review is settled, the agent shows the user the proposal and scenario
-list, asks whether they
-approve it, and runs `sj spec approve <change>` only after the user says yes; that a change
-marked `Size: small` or `Kind: bug` needs no approval; and that the agent never approves on its
-own judgment.
+The shipped sj-propose and sj-clarify skills SHALL say that once `sj spec check <change>` reports no
+`clarify` line and the plan review is settled, the agent shows the user the proposal and scenario
+list, asks whether they approve it, and runs `sj spec approve <change>` only after the user says
+yes; that a change marked `Size: small` or `Kind: bug` needs no approval; and that the agent never
+approves on its own judgment.
 
 #### Scenario: SKILL-101 sj-propose asks before it approves
 - **WHEN** the shipped sj-propose SKILL.md is read

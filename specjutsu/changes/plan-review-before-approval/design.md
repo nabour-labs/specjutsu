@@ -30,9 +30,10 @@ check allows a `SKILL.md` body 6,000 bytes: `sj-propose` has 5 left, `sj-apply` 
 - **The record is a commit, `spec(<change>): plan reviewed`.** `sj-apply` finds it by subject and
   compares the change folder with it, so a new session can tell, a rebase of the branch keeps it,
   and the diff shows what changed. No such commit means no review. The folder is added before the
-  commit, since `git commit -- <path>` alone leaves new files out. Rejected: a line in `proposal.md`, which would change the file it
-  vouches for; a file of hashes, which can't show what changed; taking `approval` as the proof,
-  which doesn't cover `design.md` or `tasks.md` and doesn't exist for small changes.
+  commit, since `git commit -- <path>` alone leaves new files out. Rejected: a line in
+  `proposal.md`, which would change the file it vouches for; a file of hashes, which can't show what
+  changed; taking `approval` as the proof, which doesn't cover `design.md` or `tasks.md` and doesn't
+  exist for small changes.
 - **Some edits don't count as a change to the plan:** the `approval` file, `Files:` lines (an
   orchestrator sends a feature back for those) and IDs that `sj ids rebase` renumbered. None changes
   what the reviewer judged.
