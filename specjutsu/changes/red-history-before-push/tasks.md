@@ -1,0 +1,14 @@
+# Tasks
+
+## 1. sj verify
+Files: crates/sj-core/src/agent_loop/verify.rs, crates/sj-core/src/gate.rs, crates/sj-core/src/git.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/**
+- [ ] 1.1 Report unpushed `feat` commits without a red commit, by mode, reading subjects through one function shared with `gate::history`; fix a test fixture only where its history has such a commit (LOOP-233, LOOP-234, LOOP-235)
+- [ ] 1.2 Print the note on a shallow clone (LOOP-236)
+
+## 2. Prompts and skills
+Files: skills/sj-apply/**, skills/sj-finish/**, adapters/claude/agents/**, crates/sj-adapters/assets/**, .claude/skills/**, .agents/skills/**, .claude/agents/**, crates/sj-adapters/tests/skills.rs
+- [ ] 2.1 Say in the implementer and single prompts, their agent files, `sj-apply` and `sj-finish` what a `feat` subject may name (SKILL-158, SKILL-159, SKILL-160)
+
+## 3. Docs
+Files: README.md, site/manual.html, CONTRIBUTING.md, CHANGELOG.md
+- [ ] 3.1 Describe the check under `sj verify`, name it where README and the manual describe the commit pair, `sj gate --since` and the commit-msg hook, and add the rule to CONTRIBUTING.md's green step and a changelog entry that names the new problem line for projects that squash red and green locally (no-scenario: docs)
