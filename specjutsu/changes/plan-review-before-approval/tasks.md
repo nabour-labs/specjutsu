@@ -12,7 +12,7 @@ Files: skills/sj-apply/**, crates/sj-adapters/assets/skills/sj-apply/**, .claude
 
 ## 3. Batch
 Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate/**, .claude/skills/sj-orchestrate/**, crates/sj-adapters/tests/skills.rs
-- [ ] 3.1 Put the plan review in step 3 of the feature brief's chain and in its fix path (SKILL-156; unchanged: SKILL-124)
+- [x] 3.1 Put the plan review in step 3 of the feature brief's chain and in its fix path (SKILL-156; unchanged: SKILL-124)
 
 ## 4. Agent file
 Files: crates/sj-adapters/src/claude.rs, .claude/agents/**, crates/sj-cli/tests/it/stage_models.rs
