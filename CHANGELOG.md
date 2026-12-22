@@ -76,6 +76,10 @@ All notable changes are recorded here. The format follows
   in `sj doctor | head -1`, on Linux, macOS and Windows. It was a panic and exit code 101.
 - `sj doctor` looks for pytest's executable instead of running `uv run --no-sync`, which left an empty
   `.venv` behind.
+- `sj audit`, `sj gate`, `sj verify` and `sj ids rebase` exit 2 and name the file when git can't read
+  a file the base has, because its object is missing or corrupt. They took a changed file, a manifest
+  or the base's `specjutsu.toml` for absent, so the audit could print `audit: clean` for a weakened
+  test, and the others could miss a scenario ID that was already taken.
 - `sj usage` fails, naming the id, when a `--session` id matches no session in the repository's
   transcripts, instead of printing `no usage recorded for the selected work` or leaving the session
   out of the totals. It exits 1 and prints nothing on stdout.

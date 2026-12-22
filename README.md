@@ -805,6 +805,11 @@ reports them too, against the base tip as of the last fetch. With no test suite 
 `specjutsu.toml` suites and no root `Cargo.toml`), the gate exits 2 and suggests
 `sj adopt` instead of passing changes it can't test.
 
+When git can't read a file the base has, because its object is missing or corrupt, the
+gate exits 2 and names the file, as `reading <commit>:specjutsu.toml failed: …`. It never
+takes such a file for one the base doesn't have. `sj verify`, `sj audit` and
+`sj ids rebase` do the same.
+
 A source change with no scenario and no exemption fails as `unspecified change`,
 followed by its fix:
 
@@ -1222,7 +1227,8 @@ gate's JSON has the same pair under `fixes`, keyed by the failure or warning lin
 no requests, and an unreachable registry only warns. `sj gate` runs the test
 checks (not the registry ones) on every change and fails on their failures. The
 output and exit codes match the gate's (`--json`, `--format markdown`,
-`--annotations <file>`; 0 pass, 1 fail, 2 error).
+`--annotations <file>`; 0 pass, 1 fail, 2 error). A changed file whose base version git
+can't read is an error that names it, not a new file.
 
 ## Spec drift
 
@@ -1751,7 +1757,8 @@ $ git merge origin/main
 - **`--dry-run`** prints `would renumber …`, writes nothing and exits 1 when there is a
   clash.
 - **It refuses** (exit 2, nothing written) an unknown base, a git merge, rebase,
-  cherry-pick, revert or `git am` in progress (commit or abort it first), and a clash whose branch side is already archived into
+  cherry-pick, revert or `git am` in progress (commit or abort it first), a base file git
+  can't read, which it names, and a clash whose branch side is already archived into
   `specs/`: renumber that one by hand.
 - **It doesn't commit.** `sj-finish` runs it after fetching and before merging the
   default branch, then commits the renumber.
