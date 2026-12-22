@@ -833,6 +833,8 @@ fn run() -> Result<ExitCode> {
             Ok(code)
         }
         Command::Doctor { root } => {
+            // Before `check`, whose runner probes can create the folders the hints look for.
+            let setups = sj_core::doctor::setup_hints(&root);
             let problems = sj_core::doctor::check(&root);
             if problems.is_empty() {
                 println!("doctor: ok");
@@ -841,6 +843,12 @@ fn run() -> Result<ExitCode> {
             }
             for p in &problems {
                 println!("{p}");
+            }
+            for (setup, suites) in &setups {
+                println!(
+                    "hint    dependencies are not installed: run {setup} ({})",
+                    plural(*suites, "suite")
+                );
             }
             let levels = sj_adapters::enforcement::levels(&root);
             for (agent, level) in &levels {
