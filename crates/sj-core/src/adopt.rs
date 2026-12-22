@@ -649,9 +649,29 @@ fn vitest_include(text: &str) -> Include {
     // For each open bracket: whether it is `{`, the property whose value is being read, and
     // its token's index.
     let mut open: Vec<(bool, Option<&str>, usize)> = Vec::new();
+    // For the top level and each open bracket: whether it sits inside a condition, and
+    // whether one has started at this level.
+    let mut conditions = vec![(false, false)];
     let mut include = None;
     let (mut moved, mut projects) = (false, false);
     for (i, token) in tokens.iter().enumerate() {
+        match token {
+            Token::Punct('{' | '[' | '(') => {
+                let inside = conditions.last().is_some_and(|&(a, b)| a || b);
+                conditions.push((inside, false));
+            }
+            Token::Punct('}' | ']' | ')') => {
+                conditions.pop();
+            }
+            _ => {
+                let before = i.checked_sub(1).map(|p| &tokens[p]);
+                if let (Some(now), Some(level)) =
+                    (starts_condition(token, before), conditions.last_mut())
+                {
+                    level.1 = now;
+                }
+            }
+        }
         let (name, quoted) = match token {
             Token::Punct(c @ ('{' | '[' | '(')) => {
                 open.push((*c == '{', None, i));
@@ -693,8 +713,9 @@ fn vitest_include(text: &str) -> Include {
                 let whole = open
                     .last()
                     .is_some_and(|f| is_whole_value(tokens.as_slice(), f.2));
+                let unsure = conditions.last().is_some_and(|&(a, b)| a || b);
                 include = Some(match include {
-                    None if colon && whole => string_array(&tokens[i + 2..]),
+                    None if colon && whole && !unsure => string_array(&tokens[i + 2..]),
                     _ => None,
                 });
             }
@@ -709,6 +730,27 @@ fn vitest_include(text: &str) -> Include {
         None => Include::Absent,
         Some(Some(globs)) if !moved => Include::Globs(globs),
         Some(_) => Include::Unusable,
+    }
+}
+
+/// Whether `token`, after `before`, starts (`true`) or ends (`false`) a conditional
+/// expression or statement at its level.
+fn starts_condition(token: &Token, before: Option<&Token>) -> Option<bool> {
+    match token {
+        Token::Punct('?' | '&' | '|') => Some(true),
+        Token::Punct(',' | ';') => Some(false),
+        Token::Word(w) => match w.as_str() {
+            "if" | "else" | "case" => Some(true),
+            "export" | "const" | "let" | "var" => Some(false),
+            // `if (x) return`, `else return` and `case y: return` stay conditional.
+            "return" => match before {
+                Some(Token::Punct(')' | ':')) => None,
+                Some(Token::Word(w)) if w == "else" => None,
+                _ => Some(false),
+            },
+            _ => None,
+        },
+        _ => None,
     }
 }
 
@@ -1088,11 +1130,24 @@ export default { plugins: [{ test: { include: ["no"] } }], test: {
             "export default { test: { include: [`${d}/a`] } }",
             r#"export default { test: { include: ["a\\b"] } }"#,
             "export default { test: { include: [\"é",
+            r#"export default { ...(process.env.CI ? { test: { include: ["ci/**/*.test.ts"] } } : {}) }"#,
+            r#"export default process.env.CI ? { test: { include: ["ci/**/*.test.ts"] } } : {}"#,
+            r#"export default process.env.CI ? defineConfig({ test: { include: ["a"] } }) : {}"#,
+            r#"export default defineConfig(() => { if (ci) { return { test: { include: ["a"] } } } return {} })"#,
+            r#"export default defineConfig(() => { if (ci) return { test: { include: ["a"] } }; return {} })"#,
+            r#"export default defineConfig(() => { switch (m) { case "ci": return { test: { include: ["a"] } } } })"#,
             "include )",
             r#"export default { test: { ...(process.env.CI ? { include: ["ci/**/*.test.ts"] } : {}) } }"#,
             r#"export default { test: process.env.CI ? { include: ["ci/**/*.test.ts"] } : {} }"#,
         ] {
             assert_eq!(vitest_include(text), Include::Unusable, "{text}");
+        }
+        for text in [
+            "const ci = a || b\nexport default defineConfig({ test: { include: [\"a\"] } })",
+            r#"export default mergeConfig(base, defineConfig({ test: { retry: ci ? 2 : 0, include: ["a"] } }))"#,
+            r#"export default defineConfig(({ mode }) => { const x = mode ? 1 : 2; return { define: { y: x || 3 }, test: { include: ["a"] } } })"#,
+        ] {
+            assert_eq!(vitest_include(text), globs(&["a"]), "{text}");
         }
         for text in ["", "é /* ü", "export default { ...base, root: 'x' }"] {
             assert_eq!(vitest_include(text), Include::Absent, "{text}");
