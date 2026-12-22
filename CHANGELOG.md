@@ -18,6 +18,15 @@ All notable changes are recorded here. The format follows
 - `sj migrate --write` prints how many scenarios have no test and points to
   `sj trace --write-baseline`, on the line before the rollback line. Without new gaps it prints
   nothing about it.
+- `sj adopt` takes a vitest suite's `tests` from a literal `test.include` in the package's
+  `vitest.config.*`, without running it. When it can't use the `include`, it writes the default globs,
+  as before, and prints `note    vitest: could not use include from <file>; check the tests of
+  <package>:vitest`.
+- `sj adopt` names each other vitest config in a package's folder, such as
+  `vitest.deployed.config.ts`, in a note. It adds no suite for it.
+- `sj doctor` prints `hint    dependencies are not installed: run <setup> (<n> suites)`, once per
+  setup command, when runners are missing and there is no `node_modules` (for pytest, no `.venv`). The
+  `missing runner` lines and the exit code don't change.
 
 ### Changed
 - **BREAKING** `sj gate --base` fails when the branch checks a change's last task and leaves the
@@ -63,6 +72,10 @@ All notable changes are recorded here. The format follows
   test file they read from the base, which slowed them down with every change a project archived. On
   a small project a gate run starts 27 git processes with 3 archived changes and with 60; it was 41
   and 155. `sj audit` and `sj ids rebase` read the base the same way.
+- `sj` ends with no message and exit code 141 when the reader of its output closes the pipe early, as
+  in `sj doctor | head -1`, on Linux, macOS and Windows. It was a panic and exit code 101.
+- `sj doctor` looks for pytest's executable instead of running `uv run --no-sync`, which left an empty
+  `.venv` behind.
 
 ## [0.8.0] - 2026-12-21
 
