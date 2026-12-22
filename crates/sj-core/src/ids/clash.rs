@@ -51,7 +51,8 @@ pub fn find(
     added: &BTreeMap<String, BTreeSet<String>>,
 ) -> Result<Clashes> {
     let mut highest = crate::ids::highest_numbers(head_spec_root)?;
-    let mut paths = git.ls_tree(base_sha)?;
+    let tree = git.tree(base_sha)?;
+    let mut paths = tree.paths();
     let tip_root = base_spec_root(git, base_sha, spec_root, &paths);
     let specs_dir = under_root(&tip_root, "specs/");
     let changes_dir = under_root(&tip_root, "changes/");
@@ -63,7 +64,7 @@ pub fn find(
         if !under || !path.ends_with("/spec.md") {
             continue;
         }
-        let content = git.show(base_sha, path)?;
+        let content = tree.show(path)?;
         let live = spec::is_spec_path(path, &tip_root);
         for (s, text) in spec::scenario_texts(Path::new(path), &content) {
             let Some(id) = s.id else { continue };
