@@ -455,16 +455,16 @@ struct Side {
 }
 
 /// The changed files in `paths` and their tests, read with `read` (which returns `None` for a
-/// file absent on that side).
+/// file absent on that side, and an error for one it can't read).
 fn read_side(
     root: &Path,
     config: Option<&Config>,
     paths: &[String],
-    read: impl Fn(&str) -> Option<String>,
+    read: impl Fn(&str) -> Result<Option<String>>,
 ) -> Result<Side> {
     let mut contents: BTreeMap<String, String> = BTreeMap::new();
     for rel in paths {
-        if let Some(c) = read(rel) {
+        if let Some(c) = read(rel)? {
             contents.insert(rel.clone(), c);
         }
     }
@@ -1096,11 +1096,9 @@ pub fn run(opts: &Options) -> Result<AuditReport> {
         .as_ref()
         .map(|c| c.assert_helpers.clone())
         .unwrap_or_default();
-    let base_side = read_side(root, config.as_ref(), &changed, |rel| {
-        base_tree.show(rel).ok()
-    })?;
+    let base_side = read_side(root, config.as_ref(), &changed, |rel| base_tree.read(rel))?;
     let head_side = read_side(root, config.as_ref(), &changed, |rel| {
-        std::fs::read_to_string(root.join(rel)).ok()
+        Ok(std::fs::read_to_string(root.join(rel)).ok())
     })?;
     let [(base, base_helpers), (head, head_helpers)] = scan_sides(&base_side, &head_side, &helpers);
     let classifier = match &config {
@@ -1123,10 +1121,10 @@ pub fn run(opts: &Options) -> Result<AuditReport> {
             let Some(eco) = crate::registry::Ecosystem::for_manifest(rel) else {
                 continue;
             };
-            let before = base_tree
-                .show(rel)
-                .ok()
-                .map(|t| crate::registry::dependencies(eco, &t))
+            let before = base_side
+                .contents
+                .get(rel)
+                .map(|t| crate::registry::dependencies(eco, t))
                 .unwrap_or_default();
             let after = std::fs::read_to_string(root.join(rel))
                 .map(|t| crate::registry::dependencies(eco, &t))
@@ -1245,7 +1243,7 @@ mod tests {
         ))
         .unwrap();
         read_side(Path::new("."), Some(&config), &[rel.to_string()], |_| {
-            content.map(str::to_string)
+            Ok(content.map(str::to_string))
         })
         .unwrap()
     }
