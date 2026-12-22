@@ -2,7 +2,7 @@
 
 ## 1. Prompts
 Files: skills/sj-apply/**, crates/sj-adapters/assets/skills/sj-apply/**, .claude/skills/sj-apply/**, .agents/skills/sj-apply/**, crates/sj-adapters/tests/skills.rs
-- [ ] 1.1 Say in `## Rules` of `test-writer-prompt.md`, `implementer-prompt.md` and `single-prompt.md` how to wait and when a run has ended, and open the test-writer's `## Report` with the rule the other two have (SKILL-137, SKILL-146, SKILL-147; unchanged: SKILL-138)
+- [x] 1.1 Say in `## Rules` of `test-writer-prompt.md`, `implementer-prompt.md` and `single-prompt.md` how to wait and when a run has ended, and open the test-writer's `## Report` with the rule the other two have (SKILL-137, SKILL-146, SKILL-147; unchanged: SKILL-138)
 
 ## 2. Controller
 Files: skills/sj-apply/**, crates/sj-adapters/assets/skills/sj-apply/**, .claude/skills/sj-apply/**, .agents/skills/sj-apply/**, crates/sj-adapters/src/claude.rs, crates/sj-adapters/tests/skills.rs
