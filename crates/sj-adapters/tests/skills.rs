@@ -5185,3 +5185,41 @@ the task from step 1.",
     }
     assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
 }
+
+// spec: SKILL-148
+#[test]
+fn skill_148_a_report_does_not_count_while_its_senders_work_is_running() {
+    const WAIT: &str = "A subagent's report doesn't count while the app shows its background \
+                        work still running: wait for its next notice";
+    const STOP: &str = "If only a timer or watch is left, tell the subagent to stop it";
+
+    // `sj init --agents claude,codex` in an empty repository.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let agents = ["claude".to_string(), "codex".to_string()];
+    let steps = sj_adapters::agents::plan(root, &agents, false).unwrap();
+    sj_adapters::plan::apply(steps).unwrap();
+
+    for folder in [".claude/skills/sj-apply", ".agents/skills/sj-apply"] {
+        let skill = std::fs::read_to_string(root.join(folder).join("SKILL.md")).unwrap();
+        // The `**Subagents.**` paragraph, up to the next blank line.
+        let paragraph = skill
+            .split("\n\n")
+            .find(|p| p.starts_with("**Subagents.**"))
+            .unwrap_or_else(|| panic!("{folder}/SKILL.md has no **Subagents.** paragraph"))
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let after = paragraph
+            .split_once(WAIT)
+            .unwrap_or_else(|| {
+                panic!("{folder}/SKILL.md, **Subagents.** lacks \"{WAIT}\":\n{paragraph}")
+            })
+            .1;
+        assert!(
+            after.contains(STOP),
+            "{folder}/SKILL.md, **Subagents.** does not say \"{STOP}\" after the wait rule:\n\
+             {paragraph}"
+        );
+    }
+}
