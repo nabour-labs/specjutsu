@@ -16,7 +16,7 @@ Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate
 
 ## 4. Agent file
 Files: crates/sj-adapters/src/claude.rs, .claude/agents/**, crates/sj-cli/tests/it/stage_models.rs
-- [ ] 4.1 Name the three dispatching skills in the `sj-review` agent's description (ADAPT-131)
+- [x] 4.1 Name the three dispatching skills in the `sj-review` agent's description (ADAPT-131)
 
 ## 5. Docs
 Files: README.md, site/**, CHANGELOG.md
