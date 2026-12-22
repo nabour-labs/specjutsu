@@ -10,8 +10,8 @@ Files: skills/sj-apply/**, crates/sj-adapters/assets/skills/sj-apply/**, .claude
 - [x] 2.2 Add the controller's check to the **Subagents.** paragraph of `SKILL.md` (SKILL-148)
 
 ## 3. Agent files
-Files: adapters/claude/agents/**, crates/sj-adapters/assets/claude/agents/**, .claude/agents/**, crates/sj-adapters/tests/**
-- [ ] 3.1 Replace the waiting line of the four agent files `sj-tests.md`, `sj-implement.md`, `sj-single.md` and `sj-review.md` with the new rule (ADAPT-130)
+Files: adapters/claude/agents/**, crates/sj-adapters/assets/claude/agents/**, .claude/agents/**, crates/sj-cli/tests/it/stage_models.rs
+- [x] 3.1 Replace the waiting line of the four agent files `sj-tests.md`, `sj-implement.md`, `sj-single.md` and `sj-review.md` with the new rule (ADAPT-130)
 
 ## 4. Docs
 Files: README.md, CHANGELOG.md

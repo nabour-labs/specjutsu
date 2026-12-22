@@ -70,5 +70,6 @@ Kind: bug
 
 `skills/sj-apply/` and its copies under `crates/sj-adapters/assets/skills/`, `.claude/skills/` and
 `.agents/skills/`; the reference list in `crates/sj-adapters/src/claude.rs`; tests in
-`crates/sj-adapters/tests/`; the agent files in `adapters/claude/agents/` and their copies;
+`crates/sj-adapters/tests/skills.rs` and
+`crates/sj-cli/tests/it/stage_models.rs`; the agent files in `adapters/claude/agents/` and their copies;
 `README.md`; `CHANGELOG.md`.
