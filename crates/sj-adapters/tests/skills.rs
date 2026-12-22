@@ -5444,3 +5444,29 @@ fn skill_154_sj_propose_runs_the_plan_review_before_it_asks() {
         ],
     );
 }
+
+// spec: SKILL-157
+#[test]
+fn skill_157_plan_mode_says_who_runs_it_and_when() {
+    let text = shipped_skill("sj-review");
+    let mode = section(text, "plan mode")
+        .unwrap_or_else(|| panic!("sj-review has no `## Plan mode` section:\n{text}"));
+    let what = "sj-review's plan mode section";
+    assert_sentence_with(
+        what,
+        mode,
+        &[
+            "`sj-propose` and `sj-clarify` run it",
+            "before the user approves",
+        ],
+    );
+    assert_sentence_with(
+        what,
+        mode,
+        &[
+            "`sj-apply` runs it",
+            "before task 1",
+            "only when the plan has no review on record or changed since",
+        ],
+    );
+}
