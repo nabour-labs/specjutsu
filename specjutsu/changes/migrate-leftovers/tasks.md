@@ -3,7 +3,7 @@
 ## 1. Leftovers
 Files: crates/sj-core/src/migrate/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/migrate_cmd.rs
 - [x] 1.1 After `--write`, list the files that still name a tool given with `--from` (MIG-019, MIG-020, MIG-021, MIG-025)
-- [ ] 1.2 List them in the preview too, from the planned text, with a second MIG-024 test where the constitution of a `--from speckit` migration names `/speckit.plan` (MIG-024)
+- [x] 1.2 List them in the preview too, from the planned text, with a second MIG-024 test where the constitution of a `--from speckit` migration names `/speckit.plan` (MIG-024)
 
 ## 2. Baseline
 Files: crates/sj-core/src/migrate/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/migrate_cmd.rs
