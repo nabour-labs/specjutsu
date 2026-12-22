@@ -623,7 +623,13 @@ impl Tree {
                 Ok(String::from_utf8_lossy(&bytes).into_owned())
             }
             // The process isn't kept: git exits on a corrupt object.
-            Err(error) => bail!("reading {name} failed: {error:#}: {}", batch.stop()),
+            Err(error) => {
+                let mut stderr = batch.stop();
+                if !stderr.is_empty() {
+                    stderr.insert_str(0, ": ");
+                }
+                bail!("reading {name} failed: {error:#}{stderr}")
+            }
         }
     }
 }
