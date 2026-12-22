@@ -113,19 +113,21 @@ A cheaper model or subagent can draft tasks.md from the scenarios.
 ## 6. Check it
 
 ```bash
-sj spec validate <change>  # format, IDs, WHEN/THEN, SHALL, deltas, tasks
-sj spec check <change>     # uncovered scenarios, unknown IDs, open questions
+sj spec validate <change>
+sj spec check <change>
 ```
 
-Fix what they report until both are clean, except `clarify` lines, which go to `sj-clarify`
-with the user. Show the user the proposal and scenarios (`sj status <change>`), not the
-folder, and ask them to approve. On their yes, run `sj spec approve <change>`,
-never on your own judgment. Small and bug changes skip it.
+Fix what they report until both are clean, except `clarify` lines: those go to `sj-clarify`
+with the user, which goes on to the plan review and the approval. With none, run the plan
+review, step 5 of `sj-clarify`. Then show the user the proposal and scenarios
+(`sj status <change>`), not the folder, and ask them to approve. On their yes, run
+`sj spec approve <change>`, never on your own judgment. Small and bug changes skip the approval,
+not the review.
 
 ## From existing tests
 
 ```bash
-sj spec infer <paths> [--capability <name>]  # dry run: drafts and counts
+sj spec infer <paths> [--capability <name>]
 sj spec infer <paths> [--capability <name>] --write
 ```
 
@@ -139,4 +141,4 @@ sj spec infer <paths> [--capability <name>] --write
 - Run `sj spec check <change>` until no `clarify` lines remain, answering from the
   test, not with sj-clarify. The scenarios are `[keep]`: don't change the test bodies.
   Then `sj task done <change> all` closes every task.
-<!-- specjutsu:generated d5c95d537c079ae3 -->
+<!-- specjutsu:generated 09f1acecd0ee674b -->
