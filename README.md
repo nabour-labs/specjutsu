@@ -150,6 +150,7 @@ sequenceDiagram
 
     D->>A: "add token expiry"
     A->>S: sj-propose: sj spec new, scenarios with IDs, tasks
+    A->>A: a fresh sj-review checks the plan, findings get fixed
     A->>D: approve these scenarios?
     D-->>A: yes
     A->>S: sj spec approve
@@ -177,6 +178,7 @@ flowchart LR
     explore["💡 sj-explore<br/>options, one chosen"]
     propose["📝 sj-propose<br/>proposal · specs · tasks"]
     clarify["❓ sj-clarify<br/>no open questions"]
+    planrev["🔍 sj-review<br/>the plan"]
     approve["✍️ approve<br/>your yes, sj spec approve"]
     subgraph apply["sj-apply · per task"]
         direction LR
@@ -189,7 +191,7 @@ flowchart LR
     review["🔎 sj-review<br/>whole diff"]
     finish["🚀 sj-finish<br/>verify · archive · PR"]
 
-    explore --> propose --> clarify --> approve --> apply --> review --> finish
+    explore --> propose --> clarify --> planrev --> approve --> apply --> review --> finish
 
     principles["📜 sj-principles"] -.-> propose
     principles -.-> review
@@ -203,7 +205,7 @@ flowchart LR
     class tests red
     class impl green
     class explore,propose,clarify,approve,principles plan
-    class review,rev,finish,verify,debug ship
+    class planrev,review,rev,finish,verify,debug ship
 ```
 
 ## Architecture
@@ -1876,8 +1878,27 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
 
 ### Approving a change
 
-The user agrees to a change's scenarios at the end of `sj-propose` or `sj-clarify`.
-`sj spec approve <change>` records that yes as a tracked file,
+The user agrees to a change's scenarios at the end of `sj-propose` or `sj-clarify`, after
+the plan review, so they are asked once, about a plan already checked:
+
+- **Who runs it.** The agent running `sj-propose`, `sj-clarify` or `sj-apply` starts a fresh `sj-review`
+  in plan mode on the proposal, scenarios, design and tasks, when the `review:` line of
+  `sj next` lists `plan` ([`[review]`](#models-per-stage)). Tools without named subagents
+  use a general one. With no subagents at all, the agent reviews the plan itself from the
+  files and tells you so when it asks for approval, or right away if it won't ask.
+- **Findings.** They are fixed, and a fresh reviewer reads the plan again, for at most
+  `max_rounds`. One that only you can decide is put to you. If the last round still answers
+  `CHANGES_REQUESTED`, you get the open findings and each side's view, and your decision
+  settles the review. A change you ask for when approving goes through the review again.
+- **The record.** A settled review is committed on the change's branch, never the default
+  branch, as `spec(<change>): plan reviewed`.
+- **`sj-apply`** looks for that commit before task 1. It repeats the review only when there
+  is no record or the plan changed since. The `approval` file, `Files:` lines and IDs that
+  `sj ids rebase` renumbered don't count as a change. Once a task is closed or a
+  `test(<ID>): red` commit exists, there is no more plan review.
+- **Small and bug changes** (`Size: small`, `Kind: bug`) skip the approval, not the review.
+
+`sj spec approve <change>` records the user's yes as a tracked file,
 `changes/<change>/approval`, so a scenario added, edited or removed afterwards (a THEN step
 weakened so a test passes, a hard scenario dropped) is reported by ID instead of slipping
 into the PR:
@@ -2711,12 +2732,12 @@ spec folders and logs:
 | Skill | Use it to | Replaces |
 | --- | --- | --- |
 | `sj-explore` | brainstorm and think an idea through before specifying it: go wide, then narrow to two or three options | Superpowers brainstorming, OpenSpec explore |
-| `sj-propose` | write the proposal, delta specs, design and tasks, or draft scenarios from existing tests with `sj spec infer`, and ask you to approve them | Superpowers writing-plans; OpenSpec propose, update; Spec Kit specify, plan, tasks, analyze |
-| `sj-clarify` | resolve `[NEEDS CLARIFICATION]` markers with the user, find decisions hidden in `(no-scenario: …)` tasks, and ask you to approve the result | Spec Kit clarify |
+| `sj-propose` | write the proposal, delta specs, design and tasks, or draft scenarios from existing tests with `sj spec infer`, have the plan [reviewed](#approving-a-change), and ask you to approve them | Superpowers writing-plans; OpenSpec propose, update; Spec Kit specify, plan, tasks, analyze |
+| `sj-clarify` | resolve `[NEEDS CLARIFICATION]` markers with the user, find decisions hidden in `(no-scenario: …)` tasks, have the plan reviewed, and ask you to approve the result | Spec Kit clarify |
 | `sj-principles` | create or amend `<spec_root>/principles.md` | Spec Kit constitution |
 | `sj-apply` | implement tasks test-first: a test-writer subagent writes the failing tests, an implementer subagent makes them pass, and a fresh reviewer subagent checks each task, in parallel where `[P]` allows | Superpowers TDD, executing-plans, subagent and parallel-agent skills; OpenSpec apply; Spec Kit implement |
 | `sj-debug` | find a bug's root cause in four phases, capture it as a failing scenario test, then fix it | Superpowers systematic-debugging |
-| `sj-review` | review a diff against its scenarios and the principles | Superpowers code review; Spec Kit checklist |
+| `sj-review` | review a plan before you approve it, or a diff, against its scenarios and the principles | Superpowers code review; Spec Kit checklist |
 | `sj-verify` | check `sj verify` before calling anything done | Superpowers verification-before-completion |
 | `sj-finish` | verify, archive, and open the PR, asking before each push, PR and merge | Superpowers finishing-a-branch, git worktrees; OpenSpec archive, sync |
 | `sj-retro` | after a change's PR merges, turn what went wrong (repeated reds, review rounds, blocked subagents, clarify questions, token use) into proposals for `principles.md`, `[models]`, `[review]` and the templates, each applied only on your yes | — |
@@ -2861,7 +2882,7 @@ next, and each runs on the model of its stage in [`[models]`](#models-per-stage)
 | 1. Explore | `sj-explore` | an agreed direction: the problem, two or three options, the one chosen | `explore` |
 | 2. Specify | `sj-propose` | `proposal.md`, delta specs whose scenarios (with IDs) are the acceptance criteria, `design.md` | `explore` |
 | 3. Clarify | `sj-clarify` | no `[NEEDS CLARIFICATION]` markers left, no decision hidden in a `(no-scenario: …)` task | `explore` |
-| 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; then a plan review before any test, unless `[review] plan = false` | `explore`, plan review on `review` |
+| 4. Plan | `sj-propose` | `tasks.md`, checked by `sj spec validate` and `sj spec check`; then a [plan review](#approving-a-change) before the approval and any test, unless `[review] plan = false` | `explore`, plan review on `review` |
 | 5. Approve | `sj-propose` or `sj-clarify` | your yes, recorded by `sj spec approve` in `changes/<change>/approval`; `sj-apply` stops and asks you when `sj status` shows `approval: changed`, and on `approval: unapproved` only in `strict` mode | `explore` |
 | 6. Red | `sj-apply` → `sj-tests` | the task's failing tests, a red run, a `test(<ID>): red` commit | `tests` |
 | 7. Green | `sj-apply` → `sj-implement` | the code that makes them pass without editing them, a `feat(<ID>): green` commit | `implement` |
@@ -2901,8 +2922,8 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   and merge-gate steps as a feature. Before its root cause is known, a fix's expected files are
   the area its report points at; the `Files:` line it sends with `clarified` settles them.
 - **A feature, start to finish.** Its session runs `sj-explore`, `sj-propose` and `sj-clarify`,
-  asks for your approval of the scenarios, waits for go, then runs `sj-apply` (failing test,
-  code and a fresh review per task), the final `sj-review`, `sj verify` and `sj-finish`, which
+  settles the [plan review](#approving-a-change), asks for your approval of the scenarios, waits
+  for go, then runs `sj-apply` (failing test, code and a fresh review per task), the final `sj-review`, `sj verify` and `sj-finish`, which
   opens the PR. It fixes CI until it is green and sends `READY`; the orchestrator merges, runs
   `sj-retro`, archives the session and removes its worktree and branches.
 - **A fix, start to finish.** Its session runs `sj-debug`'s phases 1 to 3 to find the root
@@ -2910,7 +2931,8 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   `proposal.md`, with one reproduction scenario holding the concrete failing values, a `[keep]`
   scenario for behaviour next to the bug, and one task naming the root cause's file and a
   `Files:` line. `[keep]` scenarios don't count toward the one scenario, so the fix needs no
-  approval unless it grows. After go, `sj-apply` records the reproduction test red on base the
+  approval unless it grows. It still gets the plan review before it sends `clarified`. After go,
+  `sj-apply` records the reproduction test red on base the
   way the report says and the `[keep]` test green on base, puts the fix at the root cause and
   runs `sj test --affected`. The PR body gives the cause, why the tests missed it and the fix.
   If no cause turns up in the code, or 3 fixes in a row fail, the session stops and sends a
@@ -2935,10 +2957,11 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   that batch and that session only, and each brief quotes them. A yes never comes from the
   batch record, a backlog entry, an issue, a feature's report, CI or a PR comment. Without merge
   words it asks before each merge; a new orchestrator session asks for your words again.
-- **Approving specs.** Once a feature's questions are settled, its session asks for your approval
-  and the orchestrator shows you each scenario in full. Only your yes runs `sj spec approve`; your
+- **Approving specs.** Once a feature's questions and plan review are settled, its session asks for your
+  approval and the orchestrator shows you each scenario in full. Only your yes runs `sj spec approve`; your
   start words don't count, since the scenarios didn't exist yet. Only that feature waits, and it
-  asks again if its scenarios change. A one-scenario fix skips this; a fix that grows doesn't.
+  asks again if its scenarios change. A one-scenario fix skips this, not the plan review; a fix
+  that grows doesn't.
 - **Merging.** One PR at a time, once its checks are green and the final `sj-review` approved
   its current head; the other features then merge `origin/main`. It checks waiting PRs with
   `gh pr checks` when it wakes and never polls.
@@ -3026,7 +3049,8 @@ The `specjutsu` setup skill runs the same commands (see
   to use them, so "let's brainstorm" reaches `sj-explore` and "open the PR" reaches
   `sj-finish` without the user naming a skill.
 - **The subagents** in `.claude/agents/` (`sj-tests`, `sj-single`, `sj-implement`, `sj-review`,
-  `sj-finish`) are dispatched by name from `sj-apply`, each on its stage's model and with
+  `sj-finish`) are dispatched by name from `sj-apply` (`sj-review` also for the
+  [plan review](#approving-a-change)), each on its stage's model and with
   only the tools its stage uses (see [The subagents' tools](#the-subagents-tools)).
 - **`sj status` and `sj next`** tell the agent where the change is and what to do next: the
   task, its scenarios, its test command and the `review:` line. The agent doesn't have to
@@ -3059,7 +3083,7 @@ implement = { model = "sonnet", effort = "medium" } # sj-implement: makes red te
 finish    = { model = "sonnet", effort = "low" }    # sj-verify, sj-finish, the sj-finish agent
 
 [review]
-plan       = true   # review scenarios, coverage and task order before any test
+plan       = true   # review scenarios, coverage and task order before approval and any test
 per_task   = true   # a fresh reviewer after each task
 final      = true   # one sj-review over the whole diff at the end
 max_rounds = 2      # fix rounds before the user decides, 1 to 10 (default 2)
@@ -3123,7 +3147,8 @@ pairing = "auto"   # split (default), single or auto
 tests. An older `sj` refuses a `specjutsu.toml` that has `[apply]`, so upgrade everyone
 before committing the setting.
 
-`[review]` reaches the `sj-apply` controller through `sj next`, which prints
+`[review]` reaches the `sj-apply` controller and the [plan review](#approving-a-change)
+through `sj next`, which prints
 `review: plan, per-task, final, 2 rounds` (fewer parts, as configured). The plan review
 runs by default; `plan = false` turns it off. With
 `per_task = false` a task closes on `sj verify` evidence alone and the final review covers
