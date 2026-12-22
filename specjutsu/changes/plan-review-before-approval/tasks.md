@@ -8,7 +8,7 @@ Files: skills/sj-clarify/**, skills/sj-propose/**, skills/sj-review/**, crates/s
 
 ## 2. No repeat in sj-apply
 Files: skills/sj-apply/**, crates/sj-adapters/assets/skills/sj-apply/**, .claude/skills/sj-apply/**, .agents/skills/sj-apply/**, crates/sj-adapters/tests/skills.rs
-- [ ] 2.1 Have the plan review section of `sj-apply` check the record first (SKILL-155; unchanged: SKILL-035)
+- [x] 2.1 Have the plan review section of `sj-apply` check the record first (SKILL-155; unchanged: SKILL-035)
 
 ## 3. Batch
 Files: skills/sj-orchestrate/**, crates/sj-adapters/assets/skills/sj-orchestrate/**, .claude/skills/sj-orchestrate/**, crates/sj-adapters/tests/skills.rs
