@@ -882,7 +882,14 @@ pub fn preview_leftovers(root: &Path, plan: &Plan) -> Vec<String> {
             .map(|f| rel(f, Path::new("")))
             .collect()
     };
-    files.extend(principles.iter().map(|(path, _)| rel(path, root)));
+    // A planned file not on disk yet is in neither list; the write won't list it if git ignores it.
+    files.extend(
+        principles
+            .iter()
+            .filter(|(path, _)| !path.exists())
+            .map(|(path, _)| rel(path, root))
+            .filter(|f| !git.is_ignored(f).unwrap_or(false)),
+    );
     files.sort();
     files.dedup();
     files.retain(|f| {
