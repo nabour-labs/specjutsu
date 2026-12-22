@@ -92,15 +92,8 @@ once, each with its own subagents and fix loop.
 
 ## Tasks with no scenario
 
-Dispatch a `(no-scenario: …)` task without the test steps, to `sj-implement`. Do it yourself
-only if it edits no source files. Run it on its own, not in a `[P]` batch. Always review a
-`(no-scenario: …)` task that edits source files, whatever its stated reason; its brief has
-the task line in place of scenario text. Review any other only if it changes behaviour or
-files other than its stated kind.
-
-For a decision the code should keep that no scenario describes, stop: add the scenario with
-`sj-propose`, name it in the task in place of `(no-scenario: …)`, revert that code and redo
-the task from step 1.
+Before a `(no-scenario: …)` task, read `no-scenario-tasks.md`. Always review a
+`(no-scenario: …)` task that edits source files, whatever its stated reason.
 
 ## Gate, once
 
@@ -137,4 +130,4 @@ Back to the loop if:
 - A test you didn't touch fails. Use `sj-debug`.
 - Code with no scenario needs an exemption line in the
   proposal; ask the user.
-<!-- specjutsu:generated e93ff08ecb893ebb -->
+<!-- specjutsu:generated bc2a8bed472cfc01 -->

@@ -100,7 +100,7 @@ pub const CLAUDE_REFERENCES: [(&str, &str, &str); 5] = [
 ];
 
 /// Reference files shipped next to a skill's `SKILL.md`, as (skill, file name, source text).
-pub const REFERENCES: [(&str, &str, &str); 10] = [
+pub const REFERENCES: [(&str, &str, &str); 11] = [
     (
         "sj-apply",
         "test-writer-prompt.md",
@@ -130,6 +130,11 @@ pub const REFERENCES: [(&str, &str, &str); 10] = [
         "sj-apply",
         "writing-good-tests.md",
         include_str!("../assets/skills/sj-apply/writing-good-tests.md"),
+    ),
+    (
+        "sj-apply",
+        "no-scenario-tasks.md",
+        include_str!("../assets/skills/sj-apply/no-scenario-tasks.md"),
     ),
     (
         "sj-debug",
