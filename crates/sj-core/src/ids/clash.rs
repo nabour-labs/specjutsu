@@ -53,7 +53,7 @@ pub fn find(
     let mut highest = crate::ids::highest_numbers(head_spec_root)?;
     let tree = git.tree(base_sha)?;
     let mut paths = tree.paths();
-    let tip_root = base_spec_root(git, base_sha, spec_root, &paths);
+    let tip_root = base_spec_root(&tree, spec_root, &paths)?;
     let specs_dir = under_root(&tip_root, "specs/");
     let changes_dir = under_root(&tip_root, "changes/");
     // `specs/` first, as the gate orders the merge-base's, so its copy is the one named.

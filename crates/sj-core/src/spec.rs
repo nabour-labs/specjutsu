@@ -8,7 +8,7 @@ use anyhow::Result;
 use regex::Regex;
 use serde::Serialize;
 
-use crate::git::Git;
+use crate::git::Tree;
 
 /// One `#### Scenario:` heading.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -345,26 +345,25 @@ pub(crate) fn under_root(root: &str, name: &str) -> String {
 
 /// The spec root base scenarios are read from (GATE-044): the head's when it holds specs at
 /// base, otherwise the base commit's own setting or default, so moving the folder changes nothing.
-pub(crate) fn base_spec_root(git: &Git, rev: &str, head: &str, paths: &[String]) -> String {
+pub(crate) fn base_spec_root(tree: &Tree, head: &str, paths: &[String]) -> Result<String> {
     if paths.iter().any(|p| is_spec_path(p, head)) {
-        return head.to_string();
+        return Ok(head.to_string());
     }
-    let set = git
-        .show(rev, crate::config::FILE)
-        .ok()
+    let set = tree
+        .read(crate::config::FILE)?
         .and_then(|text| toml::from_str::<toml::Table>(&text).ok())
         .and_then(|t| t.get("spec_root")?.as_str().map(str::to_string));
     if let Some(root) = set {
-        return root;
+        return Ok(root);
     }
     let has = |dir: &str| paths.iter().any(|p| p.starts_with(&format!("{dir}/")));
     let (default, legacy) = (
         crate::config::DEFAULT_SPEC_ROOT,
         crate::config::LEGACY_SPEC_ROOT,
     );
-    if !has(default) && has(legacy) {
+    Ok(if !has(default) && has(legacy) {
         legacy.to_string()
     } else {
         default.to_string()
-    }
+    })
 }

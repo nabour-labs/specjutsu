@@ -807,6 +807,11 @@ reports them too, against the base tip as of the last fetch. With no test suite 
 `specjutsu.toml` suites and no root `Cargo.toml`), the gate exits 2 and suggests
 `sj adopt` instead of passing changes it can't test.
 
+When git can't read a base file the gate needs, because its object is missing or corrupt, the
+gate exits 2 and names the file, as `reading <commit>:specjutsu.toml failed: …`. It never
+takes such a file for one the base doesn't have. `sj verify`, `sj audit` and
+`sj ids rebase` do the same.
+
 A source change with no scenario and no exemption fails as `unspecified change`,
 followed by its fix:
 
@@ -1224,7 +1229,8 @@ gate's JSON has the same pair under `fixes`, keyed by the failure or warning lin
 no requests, and an unreachable registry only warns. `sj gate` runs the test
 checks (not the registry ones) on every change and fails on their failures. The
 output and exit codes match the gate's (`--json`, `--format markdown`,
-`--annotations <file>`; 0 pass, 1 fail, 2 error).
+`--annotations <file>`; 0 pass, 1 fail, 2 error). A changed file whose base version git
+can't read is an error that names it, not a new file.
 
 ## Spec drift
 
@@ -1418,7 +1424,8 @@ Two cases can get no note, so check the suite's `tests` yourself:
 A test file outside the suite's `tests` counts as source, so changing it needs a scenario, unless
 it is under a `tests/` or `fixtures/` folder. Add a suite for it, or a `non_source` glob if it
 proves none. Adopt names each other vitest config in the package's folder
-(`vitest.<name>.config.*` or `vitest.config.<name>.*`), and adds no suite for it:
+(`vitest.<name>.config.*` or `vitest.config.<name>.*`), and adds no suite for it. It leaves out
+type declarations (`.d.ts`, `.d.mts`, `.d.cts`):
 
 ```
 note    vitest: apps/api/vitest.deployed.config.ts is not a suite; add one by hand if its tests prove scenarios
@@ -1753,7 +1760,8 @@ $ git merge origin/main
 - **`--dry-run`** prints `would renumber …`, writes nothing and exits 1 when there is a
   clash.
 - **It refuses** (exit 2, nothing written) an unknown base, a git merge, rebase,
-  cherry-pick, revert or `git am` in progress (commit or abort it first), and a clash whose branch side is already archived into
+  cherry-pick, revert or `git am` in progress (commit or abort it first), a base file git
+  can't read, which it names, and a clash whose branch side is already archived into
   `specs/`: renumber that one by hand.
 - **It doesn't commit.** `sj-finish` runs it after fetching and before merging the
   default branch, then commits the renumber.
@@ -3019,12 +3027,15 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   it follows `sj-orchestrate/usage.md`: usage per feature before archiving and its own at the
   end of the batch. With a `token_budget`, each time it wakes it reads each running feature's
   tokens, holds a feature over the budget and asks you whether to let it go on. If `sj usage` is
-  missing or fails, it carries on without usage. A budget without `usage = true`, a `usage` that
-  isn't true or false, a budget below 1, an empty `issue_label` and an unknown key are errors. A
-  `model` or `feature_model` that isn't a model name or alias and an `effort` or
-  `feature_effort` outside the five values are errors too. An older `sj` refuses a
-  `specjutsu.toml` that has `[orchestrate]`, or one of the model keys it doesn't know, so
-  upgrade everyone before committing the table.
+  missing or fails, it carries on without usage. An unknown session (`no Claude Code session
+  <id>`, perhaps one that has just started) doesn't turn usage off for the batch: the
+  orchestrator names that feature to you once, doesn't hold it, checks it again later, and
+  writes `no usage` only if it is still unknown when it records the usage. A budget without
+  `usage = true`, a `usage` that isn't true or false, a budget below 1, an empty `issue_label`
+  and an unknown key are errors. A `model` or `feature_model` that isn't a model name or alias
+  and an `effort` or `feature_effort` outside the five values are errors too. An older `sj`
+  refuses a `specjutsu.toml` that has `[orchestrate]`, or one of the model keys it doesn't know,
+  so upgrade everyone before committing the table.
 - **The orchestrator's model.** By default the orchestrator runs on the model of the session
   you start it in, and the feature sessions inherit it. A skill's own model line would last
   one turn, and the orchestrator wakes for every feature message, so `model` and `effort` are
@@ -3696,7 +3707,8 @@ It looks only for the tools given with `--from`:
 
 A path such as `openspec/specs` doesn't count, because the spec root stays, and neither
 does a tool's bare name in a sentence. Left out are files git ignores, symbolic links,
-the spec root's `specs/` and `changes/` folders, and files already listed as `(kept)`.
+files that aren't UTF-8, the spec root's `specs/` and `changes/` folders, and files already
+listed as `(kept)`.
 
 ### Adopting a repo that already has OpenSpec specs
 

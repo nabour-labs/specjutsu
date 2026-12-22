@@ -338,6 +338,46 @@ fn conf_011_pytest_is_found_in_the_environment_uv_project_environment_names() {
 }
 
 #[test]
+fn conf_011_pytest_in_the_package_venv_is_missing_without_uv_on_path() {
+    let dir = project(WORKER);
+    fake_exe(
+        &dir.path().join("python/worker/.venv").join(VENV_BIN),
+        "pytest",
+    );
+
+    let lines = failing_doctor_lines(dir.path());
+    let shown = lines.join("\n");
+    assert_eq!(
+        count(&lines, "missing runner pytest (python/worker)"),
+        1,
+        "{shown}"
+    );
+}
+
+#[test]
+fn conf_011_pytest_only_in_venv_is_missing_when_uv_project_environment_names_another_folder() {
+    let bin = tempfile::tempdir().unwrap();
+    fake_uv(bin.path());
+    let dir = project(WORKER);
+    fake_exe(
+        &dir.path().join("python/worker/.venv").join(VENV_BIN),
+        "pytest",
+    );
+
+    let assert = doctor_command(dir.path(), bin.path())
+        .env("UV_PROJECT_ENVIRONMENT", "uv-env")
+        .assert()
+        .code(1);
+    let stdout = String::from_utf8_lossy(&assert.get_output().stdout);
+    let lines: Vec<String> = stdout.lines().map(str::to_owned).collect();
+    assert_eq!(
+        count(&lines, "missing runner pytest (python/worker)"),
+        1,
+        "{stdout}"
+    );
+}
+
+#[test]
 fn conf_097_the_uv_project_environment_folder_without_pytest_gets_no_hint() {
     let bin = tempfile::tempdir().unwrap();
     fake_uv(bin.path());
