@@ -112,7 +112,7 @@ The orchestrator answers with `MERGED` once it merges the PR.
 
 - `STATUS <feature> <stage>: <one line>` at each stage: started, proposed, clarified,
   task n/m red, task n/m green, reviewed, PR open, CI green. `STATUS <feature> note: …` for
-  a finding outside the feature.
+  a finding outside the feature, or a plan you reviewed yourself.
 - `QUESTION <feature>: <question> | options: a / b | recommended: a`
 - `BLOCKED <feature>: <what the user must do>` when only the user can act: an account, a key,
   a purchase.
@@ -137,4 +137,4 @@ or deploy.
 Stop the servers and background processes you started, by their id. Then send `DONE` with the
 PR and every branch you used, helper branches included. Don't archive your own session: the
 orchestrator records your usage first and archives it.
-<!-- specjutsu:generated e139fd21ea7e03e4 -->
+<!-- specjutsu:generated 256bd208469fd8b2 -->

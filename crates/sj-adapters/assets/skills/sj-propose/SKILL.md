@@ -117,10 +117,10 @@ sj spec validate <change>
 sj spec check <change>
 ```
 
-Fix what they report until clean. `clarify` lines aren't yours: take them to
+Fix what they report until clean. `clarify` lines go to
 `sj-clarify`, which goes on to the plan review and the approval. With none, run the plan review,
 step 5 of `sj-clarify`. Show the user the proposal and scenarios (`sj status <change>`),
-not the folder, and ask them to approve, as its step 6 says. On their yes, run
+not the folder, and ask them to approve, as step 6 of `sj-clarify` says. On their yes, run
 `sj spec approve <change>`, never on your own judgment. Small and bug changes skip the approval,
 not the review.
 

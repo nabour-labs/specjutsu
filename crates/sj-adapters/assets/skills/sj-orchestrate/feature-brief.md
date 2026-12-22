@@ -112,7 +112,7 @@ The orchestrator answers with `MERGED` once it merges the PR.
 
 - `STATUS <feature> <stage>: <one line>` at each stage: started, proposed, clarified,
   task n/m red, task n/m green, reviewed, PR open, CI green. `STATUS <feature> note: …` for
-  a finding outside the feature.
+  a finding outside the feature, or a plan you reviewed yourself.
 - `QUESTION <feature>: <question> | options: a / b | recommended: a`
 - `BLOCKED <feature>: <what the user must do>` when only the user can act: an account, a key,
   a purchase.
