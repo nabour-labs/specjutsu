@@ -2677,10 +2677,13 @@ fn migrate_cmd(root: &Path, from: &[String], write: bool, diff: bool) -> Result<
     for l in &plan.lines {
         println!("{l}");
     }
-    if write {
-        for l in migrate::leftovers(root, &plan) {
-            println!("{l}");
-        }
+    let leftovers = if write {
+        migrate::leftovers(root, &plan)
+    } else {
+        migrate::preview_leftovers(root, &plan)
+    };
+    for l in leftovers {
+        println!("{l}");
     }
     if diff {
         print!("{}", migrate::diff(root, &tools, &today)?);

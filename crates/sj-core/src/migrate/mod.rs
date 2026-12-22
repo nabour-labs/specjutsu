@@ -852,8 +852,53 @@ fn write_plan(root: &Path, plan: &Plan) -> Result<()> {
 
 /// The `review` lines for the files on disk that still name a replaced tool.
 pub fn leftovers(root: &Path, plan: &Plan) -> Vec<String> {
-    leftovers::scan(root, &plan.spec_root, &plan.tools, |f| {
+    // A migration already written must not fail here, so a failed listing lists nothing.
+    let files = Git::new(root).files().unwrap_or_default();
+    leftovers::scan(root, &plan.spec_root, &plan.tools, &files, |f| {
         leftovers::text_on_disk(&root.join(f))
+    })
+}
+
+/// The `review` lines [`leftovers`] will give after the write, before it: the planned
+/// `principles.md` and `.claude/settings.json` are read, and the files to be removed aren't.
+pub fn preview_leftovers(root: &Path, plan: &Plan) -> Vec<String> {
+    let principles = match &plan.principles {
+        Some((path, text)) => Some((path.clone(), text.clone())),
+        None => plan
+            .import
+            .as_ref()
+            .and_then(|i| i.principles.as_ref())
+            .and_then(|o| match &o.content {
+                Content::Copy(src) => Some((o.path.clone(), leftovers::text_on_disk(src)?)),
+                _ => None,
+            }),
+    };
+    let git = Git::new(root);
+    let mut files = if git.is_repo() {
+        git.files().unwrap_or_default()
+    } else {
+        project_files(root)
+            .iter()
+            .map(|f| rel(f, Path::new("")))
+            .collect()
+    };
+    files.extend(principles.iter().map(|(path, _)| rel(path, root)));
+    files.sort();
+    files.dedup();
+    files.retain(|f| {
+        let path = root.join(f);
+        !plan.remove_files.contains(&path) && !plan.remove_dirs.iter().any(|d| path.starts_with(d))
+    });
+    leftovers::scan(root, &plan.spec_root, &plan.tools, &files, |f| {
+        let path = root.join(f);
+        match principles
+            .iter()
+            .chain(&plan.settings)
+            .find(|p| p.0 == path)
+        {
+            Some((_, text)) => Some(text.clone()),
+            None => leftovers::text_on_disk(&path),
+        }
     })
 }
 

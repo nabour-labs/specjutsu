@@ -6,7 +6,6 @@ use std::path::Path;
 use regex::Regex;
 
 use super::{plural, Tool};
-use crate::git::Git;
 
 /// What a line must hold to name `tool`.
 fn pattern(tool: Tool) -> Regex {
@@ -26,7 +25,7 @@ fn pattern(tool: Tool) -> Regex {
             r"|\.specify/|\bspecify (?:init|check)(?:$|[^\w-])|\bspecify-cli\b",
             r"|\bgithub/spec-kit\b",
         ),
-        Tool::Superpowers => r"\bsuperpowers(?::\w|@)|\bdocs/superpowers\b",
+        Tool::Superpowers => r"\bsuperpowers(?::\w|@)|\bdocs/superpowers(?:$|[^\w-])",
     };
     Regex::new(pattern).expect("a leftover pattern is valid")
 }
@@ -85,13 +84,13 @@ pub(super) fn text_on_disk(path: &Path) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
-/// One `review` line, sorted by path, for each file git tracks or would track that names one of
-/// `tools`. `read` gives a file's text by its path relative to `root`. Specs and changes under
+/// One `review` line, in the order of `files`, for each of them that names one of `tools`. `read` gives a file's text by its path relative to `root`. Specs and changes under
 /// `spec_root` aren't instructions, and with Superpowers `docs/superpowers/` is listed as kept.
 pub(super) fn scan(
     root: &Path,
     spec_root: &Path,
     tools: &[Tool],
+    files: &[String],
     read: impl Fn(&str) -> Option<String>,
 ) -> Vec<String> {
     let mut left_out = vec![spec_root.join("specs"), spec_root.join("changes")];
@@ -99,10 +98,7 @@ pub(super) fn scan(
         left_out.push(root.join("docs").join("superpowers"));
     }
     let tools: Vec<(Tool, Regex)> = tools.iter().map(|t| (*t, pattern(*t))).collect();
-    // A migration already written must not fail here, so a failed listing lists nothing.
-    Git::new(root)
-        .files()
-        .unwrap_or_default()
+    files
         .iter()
         .filter(|f| !left_out.iter().any(|d| root.join(f).starts_with(d)))
         .filter_map(|f| review(f, &read(f)?, &tools))
