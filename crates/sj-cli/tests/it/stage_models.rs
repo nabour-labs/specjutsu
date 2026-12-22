@@ -446,3 +446,20 @@ fn adapt_130_the_agent_files_say_how_to_wait() {
     }
     assert!(misses.is_empty(), "{}", misses.join("\n"));
 }
+
+// spec: ADAPT-131
+#[test]
+fn adapt_131_the_reviewers_description_names_its_three_callers() {
+    let dir = project("");
+    let root = dir.path();
+    sj(root, &["init", "--agents", "claude"]).assert().success();
+    let lines = front(root, ".claude/agents/sj-review.md");
+    let description = lines
+        .iter()
+        .find(|l| l.starts_with("description:"))
+        .unwrap_or_else(|| panic!("sj-review.md has no description: line: {lines:?}"));
+    assert!(
+        description.ends_with("Dispatched by sj-propose, sj-clarify and sj-apply."),
+        "{description}"
+    );
+}
