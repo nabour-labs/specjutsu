@@ -7,7 +7,7 @@ Files: skills/sj-finish/**, skills/sj-propose/**, adapters/claude/agents/**, cra
 
 ## 2. sj-apply
 Files: skills/sj-apply/**, skills/sj-review/**, adapters/claude/agents/**, crates/sj-adapters/assets/**, .claude/skills/**, .agents/skills/**, .claude/agents/**, crates/sj-adapters/tests/skills.rs
-- [ ] 2.1 Fix the whole class, and check it in the re-review (SKILL-162, SKILL-163)
+- [x] 2.1 Fix the whole class, and check it in the re-review (SKILL-162, SKILL-163)
 
 ## 3. sj-propose
 Files: skills/sj-propose/**, crates/sj-adapters/assets/**, .claude/skills/**, .agents/skills/**, crates/sj-adapters/tests/skills.rs
