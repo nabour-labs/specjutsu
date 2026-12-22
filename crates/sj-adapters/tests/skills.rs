@@ -1204,15 +1204,7 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
             *skill,
             "## Tasks with no scenario",
             "## Final review",
-            &[
-                "Dispatch a `(no-scenario: …)` task without the test steps",
-                "Do it yourself only if it edits no source files.",
-                "Run it on its own, not in a `[P]` batch.",
-                "Always review a `(no-scenario: …)` task that edits source files, whatever its stated reason",
-                "the task line in place of scenario text",
-                "Review any other only if it changes behaviour or files other than its stated kind.",
-                "For a decision the code should keep that no scenario describes, stop: add the scenario with `sj-propose`, name it in the task in place of `(no-scenario: …)`, revert that code and redo the task from step 1.",
-            ][..],
+            &["Always review a `(no-scenario: …)` task that edits source files, whatever its stated reason"][..],
         ),
         (
             reviewer,
@@ -1283,6 +1275,23 @@ fn skill_028_a_no_scenario_task_that_edits_source_goes_to_a_reviewer() {
             if !part.contains(want) {
                 missing.push(format!("{from}: {want}"));
             }
+        }
+    }
+    let rules = apply_reference("no-scenario-tasks.md")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for want in [
+        "Dispatch a `(no-scenario: …)` task without the test steps",
+        "Do it yourself only if it edits no source files.",
+        "Run it on its own, not in a `[P]` batch.",
+        "Always review a `(no-scenario: …)` task that edits source files, whatever its stated reason",
+        "the task line in place of scenario text",
+        "Review any other only if it changes behaviour or files other than its stated kind.",
+        "For a decision the code should keep that no scenario describes, stop: add the scenario with `sj-propose`, name it in the task in place of `(no-scenario: …)`, revert that code and redo the task from step 1.",
+    ] {
+        if !rules.contains(want) {
+            missing.push(format!("no-scenario-tasks.md: {want}"));
         }
     }
     assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
@@ -5124,4 +5133,55 @@ fn skill_140_the_retro_still_goes_on_when_sj_usage_finds_no_session() {
         item.contains(NO_SESSION),
         "the `sj usage` item of sj-retro lacks \"{NO_SESSION}\":\n{item}"
     );
+}
+
+// spec: SKILL-149
+#[test]
+fn skill_149_no_rule_for_a_task_with_no_scenario_is_lost_in_the_move() {
+    // Both paragraphs of `## Tasks with no scenario` in `sj-apply/SKILL.md` at b3fdf72f.
+    const MOVED: [&str; 2] = [
+        "Dispatch a `(no-scenario: …)` task without the test steps, to `sj-implement`. Do it yourself
+only if it edits no source files. Run it on its own, not in a `[P]` batch. Always review a
+`(no-scenario: …)` task that edits source files, whatever its stated reason; its brief has
+the task line in place of scenario text. Review any other only if it changes behaviour or
+files other than its stated kind.",
+        "For a decision the code should keep that no scenario describes, stop: add the scenario with
+`sj-propose`, name it in the task in place of `(no-scenario: …)`, revert that code and redo
+the task from step 1.",
+    ];
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    // `sj init --agents claude,codex` in an empty repository.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let agents = ["claude".to_string(), "codex".to_string()];
+    let steps = sj_adapters::agents::plan(root, &agents, false).unwrap();
+    sj_adapters::plan::apply(steps).unwrap();
+
+    let mut missing = Vec::new();
+    for folder in [".claude/skills/sj-apply", ".agents/skills/sj-apply"] {
+        match std::fs::read_to_string(root.join(folder).join("no-scenario-tasks.md")) {
+            Ok(text) => {
+                let text = flat(&text);
+                for paragraph in MOVED.map(flat) {
+                    if !text.contains(&paragraph) {
+                        missing.push(format!("{folder}/no-scenario-tasks.md: {paragraph}"));
+                    }
+                }
+            }
+            Err(e) => missing.push(format!("{folder}/no-scenario-tasks.md: {e}")),
+        }
+
+        let skill = std::fs::read_to_string(root.join(folder).join("SKILL.md")).unwrap();
+        let part = flat(section(&skill, "tasks with no scenario").unwrap_or(""));
+        for want in [
+            "Before a `(no-scenario: …)` task, read `no-scenario-tasks.md`",
+            "Always review a `(no-scenario: …)` task that edits source files, whatever its stated reason",
+        ] {
+            if !part.contains(want) {
+                missing.push(format!("{folder}/SKILL.md, `## Tasks with no scenario`: {want}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
 }
