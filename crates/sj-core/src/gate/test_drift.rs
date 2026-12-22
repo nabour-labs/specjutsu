@@ -43,8 +43,13 @@ pub(super) fn check(
 
     let before = gate.failures.len();
     for (commit, ids) in &commits {
-        let paths = git.ls_tree(commit)?;
-        let tests = testscan::scan_listed(root, config, &paths, |p| git.show(commit, p))?;
+        // The reader is dropped here, so no git process stays open during the replay.
+        let (paths, tests) = {
+            let tree = git.tree(commit)?;
+            let paths = tree.paths();
+            let tests = testscan::scan_listed(root, config, &paths, |p| tree.show(p))?;
+            (paths, tests)
+        };
         // A file that is as the base has it, and that none of the branch's own commits touched
         // since the test commit, was changed by the base (GATE-163).
         let touched = git.run(&[

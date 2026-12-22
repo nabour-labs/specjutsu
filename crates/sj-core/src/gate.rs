@@ -12,7 +12,7 @@ use sj_runners::cargo::{
 };
 
 use crate::config::{Config, RedOnBase, Runner};
-use crate::git::Git;
+use crate::git::{Git, Tree};
 use crate::run::suite::{self, JoinedOutcome, Pick};
 use crate::spec::{self, base_spec_root, under_root, Fingerprint};
 use crate::testscan;
@@ -1170,12 +1170,13 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     let mut base_texts: BTreeSet<String> = BTreeSet::new();
     // Texts of base scenarios without an ID: gaining one is not a change (GATE-036).
     let mut base_unidentified: BTreeSet<String> = BTreeSet::new();
-    let mut base_paths = git.ls_tree(&mb)?;
+    let base_tree = git.tree(&mb)?;
+    let mut base_paths = base_tree.paths();
     let base_root = base_spec_root(&git, &mb, &spec_root, &base_paths);
     // The baseline as it is on the merge base, never the head copy (GATE-050/051).
     let baseline_path = under_root(&base_root, BASELINE_FILE);
     let baseline = if base_paths.contains(&baseline_path) {
-        let text = git.show(&mb, &baseline_path)?;
+        let text = base_tree.show(&baseline_path)?;
         Baseline::parse(&text).with_context(|| format!("{baseline_path} on {base}"))?
     } else {
         Baseline::default()
@@ -1186,7 +1187,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     base_paths.sort_by_key(|p| (!p.starts_with(&specs_dir), p.clone()));
     for path in &base_paths {
         if spec::is_spec_path(path, &base_root) {
-            let content = git.show(&mb, path)?;
+            let content = base_tree.show(path)?;
             base_fps.extend(spec::fingerprints(&content));
             for (s, t) in spec::scenario_texts(Path::new(path), &content) {
                 if s.id.is_none() {
@@ -1229,10 +1230,10 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         match file {
             _ if name == "archive" => {}
             "approval" => {
-                base_approvals.insert(name.to_string(), git.show(&mb, path)?);
+                base_approvals.insert(name.to_string(), base_tree.show(path)?);
             }
             "tasks.md" => {
-                let tasks = crate::authoring::tasks_in(&git.show(&mb, path)?);
+                let tasks = crate::authoring::tasks_in(&base_tree.show(path)?);
                 if crate::authoring::is_finished(&tasks) {
                     base_finished.insert(name.to_string());
                 }
@@ -1317,7 +1318,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     let property = spec::property_ids(&scenarios);
 
     // GATE-023: unchanged scenarios that gain their first test are in scope.
-    let base_mapped = base_mapped_tests(&git, root, config, &mb, &base_root)?;
+    let base_mapped = base_mapped_tests(&base_tree, root, config, &base_root)?;
     for m in &report.mapped {
         if let Some(c) = changes.get_mut(&m.id) {
             if *c == Change::Unchanged && !base_mapped.contains_key(&m.id) {
@@ -2110,25 +2111,21 @@ fn archived_keep(
 /// The untouched-test keys ([`crate::audit::untouched_key`]) of the tests base links to each
 /// scenario ID, for the IDs base tests.
 fn base_mapped_tests(
-    git: &Git,
+    tree: &Tree,
     root: &Path,
     config: &Config,
-    rev: &str,
     spec_root: &str,
 ) -> Result<BTreeMap<String, BTreeSet<String>>> {
     let mut scenarios = Vec::new();
-    let paths = git.ls_tree(rev)?;
+    let paths = tree.paths();
     for path in &paths {
         if spec::is_spec_path(path, spec_root) {
-            scenarios.extend(spec::parse_scenarios(
-                Path::new(path),
-                &git.show(rev, path)?,
-            ));
+            scenarios.extend(spec::parse_scenarios(Path::new(path), &tree.show(path)?));
         }
     }
     let mut contents: BTreeMap<String, String> = BTreeMap::new();
     let tests = testscan::scan_listed(root, config, &paths, |p| {
-        let text = git.show(rev, p)?;
+        let text = tree.show(p)?;
         contents.insert(p.to_string(), text.clone());
         Ok(text)
     })?;

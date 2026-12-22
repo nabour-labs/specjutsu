@@ -1091,16 +1091,13 @@ pub fn run(opts: &Options) -> Result<AuditReport> {
     } else {
         None
     };
-    let base_files: BTreeSet<String> = git.ls_tree(&mb)?.into_iter().collect();
+    let base_tree = git.tree(&mb)?;
     let helpers = config
         .as_ref()
         .map(|c| c.assert_helpers.clone())
         .unwrap_or_default();
     let base_side = read_side(root, config.as_ref(), &changed, |rel| {
-        base_files
-            .contains(rel)
-            .then(|| git.show(&mb, rel).ok())
-            .flatten()
+        base_tree.show(rel).ok()
     })?;
     let head_side = read_side(root, config.as_ref(), &changed, |rel| {
         std::fs::read_to_string(root.join(rel)).ok()
@@ -1126,10 +1123,9 @@ pub fn run(opts: &Options) -> Result<AuditReport> {
             let Some(eco) = crate::registry::Ecosystem::for_manifest(rel) else {
                 continue;
             };
-            let before = base_files
-                .contains(rel)
-                .then(|| git.show(&mb, rel).ok())
-                .flatten()
+            let before = base_tree
+                .show(rel)
+                .ok()
                 .map(|t| crate::registry::dependencies(eco, &t))
                 .unwrap_or_default();
             let after = std::fs::read_to_string(root.join(rel))

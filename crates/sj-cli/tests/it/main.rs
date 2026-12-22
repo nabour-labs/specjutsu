@@ -28,6 +28,7 @@ mod gate_approval;
 mod gate_archived_exempt;
 mod gate_assumed;
 mod gate_audit;
+mod gate_batch_reads;
 mod gate_config;
 mod gate_counterexample;
 mod gate_drift;
