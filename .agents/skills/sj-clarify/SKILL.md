@@ -62,10 +62,44 @@ sj spec validate <change>
 
 Done when `sj spec check` has no `clarify` lines and both commands are clean.
 
-## 5. Approve
+## 5. Review the plan
 
-Once `sj spec check` is clean, ask the user to approve the change.
+Run this step when `sj next <change>` lists `plan` in its `review:` line. Skip it once a task is
+closed or a `test(<ID>): red` commit exists for the change.
+
+First check whether the plan is already reviewed:
+
+```bash
+git log -1 --format=%H --fixed-strings --grep="spec(<change>): plan reviewed"
+git diff <that commit> -- <spec_root>/changes/<change>
+git status --short -- <spec_root>/changes/<change>
+```
+
+If the first command prints nothing, the plan has not been reviewed, so run the review. Otherwise,
+go on to the approval step when only the `approval` file, `Files:` lines or IDs renumbered by
+`sj ids rebase` changed since that commit. Any other change needs a new review.
+
+1. Start `sj-review` in plan mode when the `review:` line lists `plan`, for small and bug changes
+   too. Give the reviewer the change's name and none of your reasoning. Use a general subagent
+   when the tool has no named ones. With no subagents at all, review the plan yourself from the
+   files in plan mode, and tell the user so when you ask for approval.
+2. Fix findings with `sj-propose`. Ask the user about a finding only the user can decide. Then
+   start a fresh reviewer after the fixes, for at most the rounds in the `review:` line. If the
+   last round is still `CHANGES_REQUESTED`, tell the user the open findings and each side's view,
+   and let the user decide. That settles the review.
+3. Record it after the review is settled. Commit on the change's branch, never the default branch.
+   If you are on the default branch, first run `git switch -c spec/<change>`.
+
+   ```bash
+   git add <spec_root>/changes/<change>
+   git commit --allow-empty -m "spec(<change>): plan reviewed" -- <spec_root>/changes/<change>
+   ```
+
+## 6. Approve
+
+Once `sj spec check` is clean and the plan review is settled, ask the user to approve the change.
+If the user asks for a change, make it, then repeat the plan review step before asking again.
 
 On their yes, run `sj spec approve <change>`, never on your own judgment. Small and bug
-changes skip this.
-<!-- specjutsu:generated 2b1c9e99bc34d8f3 -->
+changes skip approval.
+<!-- specjutsu:generated a72d59401abf426a -->
