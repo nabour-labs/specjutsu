@@ -1900,10 +1900,15 @@ fn adopt_cmd(root: &Path, dry_run: bool, force: bool) -> Result<ExitCode> {
             println!("package {}  {runners}", p.path);
         }
     }
-    for n in &detected.notes {
+    print_notes(&detected.notes);
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Adopt's notes, on stderr.
+fn print_notes(notes: &[String]) {
+    for n in notes {
         eprintln!("note    {n}");
     }
-    Ok(ExitCode::SUCCESS)
 }
 
 /// Load the project file (failing on a bad one) and pick the spec root: the flag, then the file.
@@ -2738,6 +2743,7 @@ fn migrate_cmd(root: &Path, from: &[String], write: bool, diff: bool) -> Result<
     for l in &plan.lines {
         println!("{l}");
     }
+    print_notes(&plan.notes);
     let leftovers = if write {
         migrate::leftovers(root, &plan)
     } else {

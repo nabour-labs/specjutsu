@@ -51,6 +51,9 @@ impl Tool {
 pub struct Plan {
     pub tools: Vec<Tool>,
     pub lines: Vec<String>,
+    /// What `sj adopt` could not settle when the migration creates the config; empty when the
+    /// project has one.
+    pub notes: Vec<String>,
     spec_root: PathBuf,
     adopt: Option<Config>,
     prefixes: BTreeMap<String, String>,
@@ -195,15 +198,17 @@ pub fn plan(root: &Path, tools: &[Tool], today: &str) -> Result<Plan> {
         bail!("pass --from openspec, speckit or superpowers");
     }
     let has_config = root.join(FILE).is_file();
-    let config = if has_config {
-        config::load(root)?
+    let (config, notes) = if has_config {
+        (config::load(root)?, Vec::new())
     } else {
-        adopt::detect(root)?.config
+        let detected = adopt::detect(root)?;
+        (detected.config, detected.notes)
     };
     let spec_root = root.join(&config.spec_root);
     let mut p = Plan {
         tools: tools.clone(),
         lines: Vec::new(),
+        notes,
         spec_root: spec_root.clone(),
         adopt: None,
         prefixes: config.id_prefixes.clone(),
