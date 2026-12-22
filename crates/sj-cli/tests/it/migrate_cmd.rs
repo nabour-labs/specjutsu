@@ -1169,19 +1169,28 @@ fn mig_019_every_superpowers_pattern_is_looked_for() {
     );
 }
 
+/// `CONFIG_YAML` with a task rule that names a Superpowers skill.
+fn config_naming_superpowers() -> String {
+    let task_rule = "    - \"Commit the failing test first\"\n";
+    CONFIG_YAML.replace(
+        task_rule,
+        &format!("{task_rule}    - Follow superpowers:test-driven-development for every task\n"),
+    )
+}
+
+/// The 1-based number of the first line of `openspec/principles.md` holding `needle`.
+fn principles_line(repo: &support::Repo, needle: &str) -> usize {
+    let principles = read(repo, "openspec/principles.md");
+    1 + principles
+        .lines()
+        .position(|l| l.contains(needle))
+        .unwrap_or_else(|| panic!("{needle} was not moved:\n{principles}"))
+}
+
 #[test]
 fn mig_020_guidance_files_in_the_spec_root_are_checked() {
     let repo = openspec_repo();
-    let task_rule = "    - \"Commit the failing test first\"\n";
-    repo.write(
-        "openspec/config.yaml",
-        &CONFIG_YAML.replace(
-            task_rule,
-            &format!(
-                "{task_rule}    - Follow superpowers:test-driven-development for every task\n"
-            ),
-        ),
-    );
+    repo.write("openspec/config.yaml", &config_naming_superpowers());
     repo.write(
         "openspec/AGENTS.md",
         "# OpenSpec Instructions\n\nRun openspec validate --strict\n",
@@ -1194,11 +1203,7 @@ fn mig_020_guidance_files_in_the_spec_root_are_checked() {
         "migrate: wrote openspec, superpowers\n",
     );
 
-    let principles = read(&repo, "openspec/principles.md");
-    let line = 1 + principles
-        .lines()
-        .position(|l| l.contains("superpowers:test-driven-development"))
-        .unwrap_or_else(|| panic!("the rule was not moved:\n{principles}"));
+    let line = principles_line(&repo, "superpowers:test-driven-development");
     let named: Vec<&str> = review_lines(&out)
         .into_iter()
         .filter(|l| l.contains("openspec/principles.md"))
@@ -1309,6 +1314,174 @@ fn mig_021_spec_kit_names_in_prose_and_ignored_files_are_not_leftovers() {
             "{path}\n{out}"
         );
     }
+}
+
+/// MIG-021: a project's own path that only starts like `docs/superpowers` isn't a leftover.
+#[test]
+fn mig_021_a_project_path_starting_like_docs_superpowers_is_not_a_leftover() {
+    let repo = openspec_repo();
+    repo.write("docs/superpowers-notes.md", "# Notes\n");
+    repo.write("CONTRIBUTING.md", "Read docs/superpowers-notes.md first.\n");
+    repo.commit("own notes");
+
+    let out = migrated(
+        &repo,
+        &["--from", "superpowers", "--write"],
+        "migrate: wrote superpowers\n",
+    );
+
+    assert_eq!(
+        review_lines(&out),
+        ["review docs/superpowers/plans/2026-01-01-plan.md (kept)"],
+        "{out}"
+    );
+}
+
+/// MIG-021: a file that isn't UTF-8 and, on Unix, a symbolic link aren't listed.
+#[test]
+fn mig_021_files_that_are_not_utf_8_and_symbolic_links_are_not_leftovers() {
+    let repo = openspec_repo();
+    repo.write(".gitignore", "target/\nCargo.lock\nlocal/\n");
+    repo.write("local/old.md", "/opsx:apply\n");
+    std::fs::create_dir_all(repo.path().join("notes")).unwrap();
+    std::fs::write(
+        repo.path().join("notes/latin1.md"),
+        b"Run /opsx:apply, caf\xe9.\n",
+    )
+    .unwrap();
+    // Only following the link would reach the ignored file it points to.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("../local/old.md", repo.path().join("notes/linked.md")).unwrap();
+    repo.commit("bytes and a link");
+
+    let out = migrated(
+        &repo,
+        &["--from", "openspec", "--write"],
+        "migrate: wrote openspec\n",
+    );
+
+    for path in ["notes/latin1.md", "notes/linked.md"] {
+        assert!(
+            !review_lines(&out).iter().any(|l| l.contains(path)),
+            "{path}\n{out}"
+        );
+    }
+}
+
+/// Stdout of a preview run with `args`, after checking that it exits 0, starts with `first`
+/// and leaves the tree clean.
+fn previewed(repo: &support::Repo, args: &[&str], first: &str) -> String {
+    let out = migrate(repo.path(), args)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.starts_with(first), "{out}");
+    assert_eq!(status(repo), "", "{out}");
+    out
+}
+
+/// The `review` lines that aren't `(kept)`, in the order they are printed.
+fn leftover_lines(out: &str) -> Vec<&str> {
+    out.lines()
+        .filter(|l| l.starts_with("review ") && !l.ends_with("(kept)"))
+        .collect()
+}
+
+/// An `AGENTS.md` whose line 12 names an OpenSpec command.
+fn agents_naming_opsx() -> String {
+    numbered_lines(12, &[(12, "Start with `/opsx:propose`.")])
+}
+
+#[test]
+fn mig_024_the_preview_lists_the_same_files_as_the_write() {
+    let repo = openspec_repo();
+    repo.write("AGENTS.md", &agents_naming_opsx());
+    repo.write("openspec/config.yaml", &config_naming_superpowers());
+    repo.commit("agent rules");
+
+    let preview = previewed(
+        &repo,
+        &["--from", "openspec", "--from", "superpowers"],
+        "migrate: openspec, superpowers (dry run; --write applies it)\n",
+    );
+    let written = migrated(
+        &repo,
+        &["--from", "openspec", "--from", "superpowers", "--write"],
+        "migrate: wrote openspec, superpowers\n",
+    );
+
+    let line = principles_line(&repo, "superpowers:test-driven-development");
+    let expected = [
+        "review AGENTS.md:12 (1 line names OpenSpec)".to_string(),
+        format!("review openspec/principles.md:{line} (1 line names Superpowers)"),
+    ];
+    assert_eq!(leftover_lines(&preview), expected, "{preview}");
+    assert_eq!(leftover_lines(&written), expected, "{written}");
+    assert_eq!(review_lines(&preview), review_lines(&written));
+    assert!(
+        !review_lines(&preview)
+            .iter()
+            .any(|l| l.contains("openspec-propose")),
+        "{preview}"
+    );
+}
+
+/// MIG-024: the constitution is read as the `principles.md` the import would write.
+#[test]
+fn mig_024_the_preview_lists_the_principles_a_spec_kit_import_would_write() {
+    let repo = speckit_repo();
+    let path = ".specify/memory/constitution.md";
+    let constitution = read(&repo, path);
+    repo.write(
+        path,
+        &format!("{constitution}\nPlan every feature with `/speckit.plan`.\n"),
+    );
+    repo.commit("constitution naming a command");
+
+    let preview = previewed(
+        &repo,
+        &["--from", "speckit"],
+        "migrate: speckit (dry run; --write applies it)\n",
+    );
+    let written = migrated(
+        &repo,
+        &["--from", "speckit", "--write"],
+        "migrate: wrote speckit\n",
+    );
+
+    let line = principles_line(&repo, "/speckit.plan");
+    let expected = [format!(
+        "review openspec/principles.md:{line} (1 line names Spec Kit)"
+    )];
+    assert_eq!(leftover_lines(&preview), expected, "{preview}");
+    assert_eq!(leftover_lines(&written), expected, "{written}");
+}
+
+/// MIG-024: with `--diff` the `review` lines come before the diff.
+#[test]
+fn mig_024_the_preview_prints_the_review_lines_before_the_diff() {
+    let repo = openspec_repo();
+    repo.write("AGENTS.md", &agents_naming_opsx());
+    repo.commit("agent rules");
+
+    let out = previewed(
+        &repo,
+        &["--from", "openspec", "--from", "superpowers", "--diff"],
+        "migrate: openspec, superpowers (dry run; --write applies it)\n",
+    );
+
+    let (before, diff) = out
+        .split_once("\n--- a/")
+        .unwrap_or_else(|| panic!("no diff:\n{out}"));
+    assert_eq!(
+        leftover_lines(before),
+        ["review AGENTS.md:12 (1 line names OpenSpec)"],
+        "{out}"
+    );
+    assert_eq!(leftover_lines(diff), Vec::<&str>::new(), "{out}");
 }
 
 #[test]
