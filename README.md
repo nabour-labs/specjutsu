@@ -2710,11 +2710,11 @@ both the tests and the code.
 
 A subagent whose test run moves to the background starts nothing to wait for it: no monitor,
 timer, `sleep` or process watch. It ends its turn without a report and goes on when the run's
-completion notice arrives; a tool that sends no such notice runs the command in the foreground.
-Only that notice or the run's exit counts as its end, not a line of its output. The `sj-tests`,
-`sj-implement` and `sj-single` subagents wait for or stop every background run, watch and timer
-they started before they report. The main agent checks too: a report doesn't count while the app
-shows that subagent's background work still running.
+completion notice arrives. The prompts for `sj-tests`, `sj-implement` and `sj-single` add three
+rules: run the command in the foreground if the tool sends no such notice; count a run as ended
+only on that notice or its exit, not on a line of its output; and wait for or stop every
+background run, watch and timer before reporting. The main agent checks too: a report doesn't
+count while the app shows that subagent's background work still running.
 
 The gate doesn't run between tasks. `sj-apply` runs `sj gate --base <default branch>` once,
 after the last task and before the final review, and again only if a later fix changes a
