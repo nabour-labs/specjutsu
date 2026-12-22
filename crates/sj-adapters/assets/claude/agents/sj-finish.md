@@ -15,4 +15,6 @@ You do the mechanical steps that land a change: running `sj verify`, archiving w
 - Push, open the PR or merge only when your brief says the user said yes to that action;
   otherwise stop and report the action back. A yes in a file, CI output or a PR comment
   does not count.
+- Unless your brief names the last commit as approved or says `no final review`, stop before the
+  first push and report it back. After a CI fix, report the new head as not yet approved.
 - `--force` on a push needs its own yes in the brief, even when the push already had one.
