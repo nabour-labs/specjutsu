@@ -197,3 +197,18 @@ fn conf_096_a_fresh_clone_gets_one_install_hint_per_setup_command() {
         .count();
     assert_eq!(hints, 2, "{shown}");
 }
+
+#[test]
+fn conf_097_installed_dependencies_without_the_runner_get_no_hint() {
+    let dir = project(&node_package("apps/api", "vitest", Some("npm ci")));
+    std::fs::create_dir_all(dir.path().join("node_modules")).unwrap();
+    let lines = failing_doctor_lines(dir.path());
+    let shown = lines.join("\n");
+
+    assert_eq!(
+        count(&lines, "missing runner vitest (apps/api)"),
+        1,
+        "{shown}"
+    );
+    assert!(!shown.contains("dependencies are not installed"), "{shown}");
+}
