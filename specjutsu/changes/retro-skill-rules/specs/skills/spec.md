@@ -1,19 +1,20 @@
 ## ADDED Requirements
 
 ### Requirement: The approved commit is the PR's head
-When `review:` lists `final`, the installed `sj-finish/SKILL.md` SHALL have a fresh `sj-review` check
-what came after the final review's approval: the archive and any merge before the push, and a CI fix
-before the merge. The `sj-finish` subagent, which can't start a reviewer, SHALL be told the approved
-commit in its brief and SHALL report a commit without approval back.
+When a final `sj-review` approved the change, the installed `sj-finish/SKILL.md` SHALL have a fresh
+`sj-review` check what came after that approval: the archive and any merge before the push, and a CI fix
+before the merge. The `sj-finish` subagent, which can't start a reviewer, SHALL be told in its brief
+the approved commit, or that there was no final review, and SHALL report a commit without approval back.
 
 #### Scenario: SKILL-161 What follows the approval is reviewed too
 - **WHEN** the `## 3. Open the PR` section of the installed `sj-finish/SKILL.md` and the agent file
   `sj-finish.md` are read
 - **THEN** after the item on `git fetch origin` and before the one that pushes the branch, the section
-  says "When `review:` lists `final`, the approved commit must be the PR's head: have a fresh `sj-review`
-  check what came after the approval (archive, merge) before the push, and a CI fix before the merge"
-- **AND** the section says the subagent's brief "names the approved commit", and the agent file says
-  "When `review:` lists `final` and your brief doesn't name the last commit as approved, stop before the
+  says "When a final `sj-review` approved the change, the approved commit must be the PR's head: have a
+  fresh `sj-review` check what came after the approval (archive, merge) before the push, and a CI fix before the merge"
+- **AND** the section says the subagent's brief "names the approved commit, or says there was no final
+  review", and the agent file says
+  "Unless your brief names the last commit as approved or says there was no final review, stop before the
   first push and report it back" and "After a CI fix, report the new head as not yet approved"
 
 ### Requirement: A fix covers the finding's whole class
@@ -29,12 +30,13 @@ other cases as part of the fix when a review is received.
 - **THEN** the fix-loop section says "A fix covers every case of the finding's class, not only the one
   named"; both prompts and both agent files say "Fix every case of a finding's class in this task, or in
   the change for a final-review finding, not only the one named" and "name a case outside it in your
-  report"; and `sj-review` says "Other cases of the same mistake are part of the fix"
+  report"; the implementer prompt's rule on files outside the task's scope says "except for other cases
+  of a final-review finding's class"; and `sj-review` says "Other cases of the same mistake are part of the fix"
 
 #### Scenario: SKILL-163 The re-review checks the class
 - **WHEN** the installed `sj-apply/re-review-prompt.md` is read
-- **THEN** it says "Look for other cases of the finding's class in the files of this task: one left makes
-  it `not fixed`"; its rule on reading only the new commits says "except to look for other cases of a
+- **THEN** it says "Look for other cases of the finding's class in the files of this task, or of the
+  change for a final-review finding: one left makes it `not fixed`"; its rule on reading only the new commits says "except to look for other cases of a
   finding's class"; and its rule on not reopening accepted parts says "except for another case of an
   earlier finding's class"
 
