@@ -5726,3 +5726,151 @@ fn skill_161_what_follows_the_approval_is_reviewed_too() {
     }
     assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
 }
+
+/// `sj init --agents claude,codex` in an empty repository.
+fn installed_for_claude_and_codex() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let agents = ["claude".to_string(), "codex".to_string()];
+    let steps = sj_adapters::agents::plan(dir.path(), &agents, false).unwrap();
+    sj_adapters::plan::apply(steps).unwrap();
+    dir
+}
+
+/// The `### ` section of `text` whose heading starts with `heading`, up to the next `## ` or
+/// `### ` heading.
+fn subsection<'a>(text: &'a str, heading: &str) -> Option<&'a str> {
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        if line.starts_with(heading) {
+            let rest = &text[at + line.len()..];
+            let end = ["\n## ", "\n### "]
+                .iter()
+                .filter_map(|h| rest.find(h))
+                .min()
+                .map_or(rest.len(), |i| i + 1);
+            return Some(&text[at..at + line.len() + end]);
+        }
+        at += line.len();
+    }
+    None
+}
+
+// spec: SKILL-162
+#[test]
+fn skill_162_the_fix_covers_every_case_of_the_class() {
+    const FIX_LOOP: &str = "A fix covers every case of the finding's class, not only the one named";
+    const SUBAGENT: [&str; 2] = [
+        "Fix every case of a finding's class in this task, or in the change for a final-review \
+         finding, not only the one named",
+        "name a case outside it in your report",
+    ];
+    const SCOPE_EXCEPTION: &str = "except for other cases of a final-review finding's class";
+    const RECEIVING: &str = "Other cases of the same mistake are part of the fix";
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    let dir = installed_for_claude_and_codex();
+    let root = dir.path();
+    let read = |rel: &str| {
+        std::fs::read_to_string(root.join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+    };
+
+    let mut missing = Vec::new();
+    for base in [".claude/skills", ".agents/skills"] {
+        let rel = format!("{base}/sj-apply/SKILL.md");
+        let skill = read(&rel);
+        let part = subsection(&skill, "### 5. The fix loop")
+            .unwrap_or_else(|| panic!("{rel} has no `### 5. The fix loop` section"));
+        if !flat(part).contains(FIX_LOOP) {
+            missing.push(format!("{rel}, `### 5. The fix loop`: {FIX_LOOP}"));
+        }
+
+        for file in ["implementer-prompt.md", "test-writer-prompt.md"] {
+            let rel = format!("{base}/sj-apply/{file}");
+            let text = flat(&read(&rel));
+            for want in SUBAGENT {
+                if !text.contains(&flat(want)) {
+                    missing.push(format!("{rel}: {}", flat(want)));
+                }
+            }
+        }
+
+        let rel = format!("{base}/sj-apply/implementer-prompt.md");
+        let prompt = read(&rel);
+        let rules =
+            section(&prompt, "rules").unwrap_or_else(|| panic!("{rel} has no `## Rules` section"));
+        let scope = items(rules)
+            .into_iter()
+            .map(|(_, i)| flat(&i))
+            .find(|i| i.contains("files outside this task's scope"))
+            .unwrap_or_else(|| panic!("{rel} has no rule on files outside this task's scope"));
+        if !scope.contains(SCOPE_EXCEPTION) {
+            missing.push(format!(
+                "{rel}, the rule on files outside the task's scope: {SCOPE_EXCEPTION}"
+            ));
+        }
+
+        let rel = format!("{base}/sj-review/SKILL.md");
+        let skill = read(&rel);
+        let part = section(&skill, "receiving a review")
+            .unwrap_or_else(|| panic!("{rel} has no `## Receiving a review` section"));
+        if !flat(part).contains(RECEIVING) {
+            missing.push(format!("{rel}, `## Receiving a review`: {RECEIVING}"));
+        }
+    }
+
+    for rel in [
+        ".claude/agents/sj-implement.md",
+        ".claude/agents/sj-tests.md",
+    ] {
+        let text = flat(&read(rel));
+        for want in SUBAGENT {
+            if !text.contains(&flat(want)) {
+                missing.push(format!("{rel}: {}", flat(want)));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
+
+// spec: SKILL-163
+#[test]
+fn skill_163_the_re_review_checks_the_class() {
+    const LOOK: &str = "Look for other cases of the finding's class in the files of this task, or \
+                        of the change for a final-review finding: one left makes it `not fixed`";
+    // (the rule's opening words, what the rule must now say)
+    const EXCEPTIONS: [(&str, &str); 2] = [
+        (
+            "Read only the commits",
+            "except to look for other cases of a finding's class",
+        ),
+        (
+            "Don't reopen the parts",
+            "except for another case of an earlier finding's class",
+        ),
+    ];
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    let dir = installed_for_claude_and_codex();
+    let root = dir.path();
+
+    let mut missing = Vec::new();
+    for base in [".claude/skills", ".agents/skills"] {
+        let rel = format!("{base}/sj-apply/re-review-prompt.md");
+        let prompt =
+            std::fs::read_to_string(root.join(&rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        if !flat(&prompt).contains(&flat(LOOK)) {
+            missing.push(format!("{rel}: {}", flat(LOOK)));
+        }
+        for (rule, exception) in EXCEPTIONS {
+            let item = items(&prompt)
+                .into_iter()
+                .map(|(_, i)| flat(&i))
+                .find(|i| i.contains(rule))
+                .unwrap_or_else(|| panic!("{rel} has no rule `{rule} …`:\n{prompt}"));
+            if !item.contains(exception) {
+                missing.push(format!("{rel}, the rule `{rule} …`: {exception}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
