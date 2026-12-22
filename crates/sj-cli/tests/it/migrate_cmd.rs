@@ -986,3 +986,394 @@ fn migrate_refuses_an_unresolvable_prefix_clash() {
         ));
     assert_eq!(status(&repo), "");
 }
+
+/// Stdout of `sj migrate` run with `args`, whatever it exits with, after checking that it
+/// starts with `first`.
+fn migrated(repo: &support::Repo, args: &[&str], first: &str) -> String {
+    let out = migrate(repo.path(), args).output().unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(
+        stdout.starts_with(first),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    stdout
+}
+
+/// The `review` lines of `sj migrate` output, sorted.
+fn review_lines(out: &str) -> Vec<&str> {
+    let mut lines: Vec<&str> = out.lines().filter(|l| l.starts_with("review ")).collect();
+    lines.sort_unstable();
+    lines
+}
+
+/// `count` numbered lines of filler, with the given 1-based lines replaced.
+fn numbered_lines(count: usize, replaced: &[(usize, &str)]) -> String {
+    (1..=count)
+        .map(|n| match replaced.iter().find(|(at, _)| *at == n) {
+            Some((_, text)) => format!("{text}\n"),
+            None => format!("Line {n}.\n"),
+        })
+        .collect()
+}
+
+#[test]
+fn mig_019_files_that_still_name_the_replaced_tools_are_listed() {
+    let repo = openspec_repo();
+    let agents = numbered_lines(
+        20,
+        &[
+            (12, "Start with `/opsx:propose`."),
+            (20, "Use superpowers:test-driven-development."),
+        ],
+    );
+    let ci = numbered_lines(
+        8,
+        &[
+            (1, "on: push"),
+            (2, "jobs:"),
+            (3, "  spec:"),
+            (4, "    runs-on: ubuntu-latest"),
+            (5, "    steps:"),
+            (6, "      - uses: actions/checkout@v4"),
+            (7, "      - uses: actions/setup-node@v4"),
+            (8, "      - run: npm install -g @fission-ai/openspec@1.14.0"),
+        ],
+    );
+    repo.write("AGENTS.md", &agents);
+    repo.write(".github/workflows/ci.yml", &ci);
+    repo.commit("agent rules and CI");
+
+    let out = migrate(
+        repo.path(),
+        &["--from", "openspec", "--from", "superpowers", "--write"],
+    )
+    .assert()
+    .success()
+    .get_output()
+    .stdout
+    .clone();
+    let out = String::from_utf8(out).unwrap();
+
+    assert_eq!(
+        review_lines(&out),
+        [
+            "review .github/workflows/ci.yml:8 (1 line names OpenSpec)",
+            "review AGENTS.md:12 (2 lines name OpenSpec or Superpowers)",
+            "review docs/superpowers/plans/2026-01-01-plan.md (kept)",
+        ],
+        "{out}"
+    );
+    assert_eq!(read(&repo, ".github/workflows/ci.yml"), ci);
+    let after = read(&repo, "AGENTS.md");
+    let added = after
+        .strip_prefix(&agents)
+        .unwrap_or_else(|| panic!("AGENTS.md was rewritten:\n{after}"))
+        .trim();
+    assert!(added.starts_with("<!-- specjutsu:begin -->"), "{after}");
+    assert!(added.ends_with("<!-- specjutsu:end -->"), "{after}");
+}
+
+/// Writes each text as line 1 of its own file under `notes/`, commits them, runs `sj migrate`
+/// with `args` and checks that every file is listed as naming `tool`.
+fn assert_each_is_listed(
+    repo: &support::Repo,
+    texts: &[String],
+    args: &[&str],
+    first: &str,
+    tool: &str,
+) {
+    for (i, text) in texts.iter().enumerate() {
+        repo.write(&format!("notes/{i:02}.md"), &format!("{text}\n"));
+    }
+    repo.commit("notes");
+    let out = migrated(repo, args, first);
+    let listed = review_lines(&out);
+    let missing: Vec<&str> = texts
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| {
+            let line = format!("review notes/{i:02}.md:1 (1 line names {tool})");
+            !listed.contains(&line.as_str())
+        })
+        .map(|(_, text)| text.as_str())
+        .collect();
+    assert!(missing.is_empty(), "not listed: {missing:#?}\n{out}");
+}
+
+/// MIG-019: every OpenSpec command, skill, package and removed folder is looked for.
+#[test]
+fn mig_019_every_openspec_pattern_is_looked_for() {
+    let mut texts: Vec<String> = vec!["Run /opsx:apply.".into(), "npx @fission-ai/openspec".into()];
+    for skill in ["explore", "propose", "onboard", "sync-specs"] {
+        texts.push(format!("Use the openspec-{skill} skill."));
+    }
+    for skill in [
+        "new",
+        "continue",
+        "apply",
+        "ff",
+        "update",
+        "verify",
+        "archive",
+        "bulk-archive",
+    ] {
+        texts.push(format!("Use the openspec-{skill}-change skill."));
+    }
+    for command in [
+        "init",
+        "update",
+        "list",
+        "view",
+        "validate",
+        "show",
+        "archive",
+        "status",
+        "instructions",
+        "templates",
+        "schemas",
+        "new",
+        "config",
+        "completion",
+        "feedback",
+        "--version",
+        "-V",
+        "--help",
+        "-h",
+    ] {
+        texts.push(format!("Run `openspec {command}`."));
+    }
+    assert_each_is_listed(
+        &openspec_repo(),
+        &texts,
+        &["--from", "openspec", "--write"],
+        "migrate: wrote openspec\n",
+        "OpenSpec",
+    );
+}
+
+/// MIG-019: every Superpowers skill, plugin and folder reference is looked for.
+#[test]
+fn mig_019_every_superpowers_pattern_is_looked_for() {
+    let texts: Vec<String> = vec![
+        "Use superpowers:brainstorming.".into(),
+        "Install superpowers@superpowers-marketplace.".into(),
+        "Plans live in docs/superpowers.".into(),
+    ];
+    assert_each_is_listed(
+        &openspec_repo(),
+        &texts,
+        &["--from", "openspec", "--from", "superpowers", "--write"],
+        "migrate: wrote openspec, superpowers\n",
+        "Superpowers",
+    );
+}
+
+#[test]
+fn mig_020_guidance_files_in_the_spec_root_are_checked() {
+    let repo = openspec_repo();
+    let task_rule = "    - \"Commit the failing test first\"\n";
+    repo.write(
+        "openspec/config.yaml",
+        &CONFIG_YAML.replace(
+            task_rule,
+            &format!(
+                "{task_rule}    - Follow superpowers:test-driven-development for every task\n"
+            ),
+        ),
+    );
+    repo.write(
+        "openspec/AGENTS.md",
+        "# OpenSpec Instructions\n\nRun openspec validate --strict\n",
+    );
+    repo.commit("guidance");
+
+    let out = migrated(
+        &repo,
+        &["--from", "openspec", "--from", "superpowers", "--write"],
+        "migrate: wrote openspec, superpowers\n",
+    );
+
+    let principles = read(&repo, "openspec/principles.md");
+    let line = 1 + principles
+        .lines()
+        .position(|l| l.contains("superpowers:test-driven-development"))
+        .unwrap_or_else(|| panic!("the rule was not moved:\n{principles}"));
+    let named: Vec<&str> = review_lines(&out)
+        .into_iter()
+        .filter(|l| l.contains("openspec/principles.md"))
+        .collect();
+    assert_eq!(
+        named,
+        [format!(
+            "review openspec/principles.md:{line} (1 line names Superpowers)"
+        )],
+        "{out}"
+    );
+    assert!(
+        review_lines(&out).contains(&"review openspec/AGENTS.md:3 (1 line names OpenSpec)"),
+        "{out}"
+    );
+}
+
+#[test]
+fn mig_021_spec_paths_specs_and_archived_changes_are_not_leftovers() {
+    let repo = openspec_repo();
+    repo.write(
+        "astro.config.ts",
+        "export default { specs: \"../../openspec/specs\" };\n",
+    );
+    repo.write(
+        "openspec/changes/archive/2026-01-01-add/tasks.md",
+        "## 1. Add\n\n- [x] 1.1 Run `/opsx:apply`\n",
+    );
+    repo.write(
+        "openspec/specs/math/spec.md",
+        &SPEC.replace("Math.\n", "Math, built with `/opsx:apply`.\n"),
+    );
+    repo.commit("paths and history");
+
+    let out = migrated(
+        &repo,
+        &["--from", "openspec", "--write"],
+        "migrate: wrote openspec\n",
+    );
+
+    for path in [
+        "astro.config.ts",
+        "openspec/changes/archive/2026-01-01-add/tasks.md",
+        "openspec/specs/math/spec.md",
+    ] {
+        assert!(
+            !review_lines(&out).iter().any(|l| l.contains(path)),
+            "{path}\n{out}"
+        );
+    }
+}
+
+/// MIG-021: a project's own names, product names in prose and ignored files aren't
+/// leftovers, and a `docs/superpowers/` file is listed only as kept.
+#[test]
+fn mig_021_own_names_prose_and_ignored_files_are_not_leftovers() {
+    let repo = openspec_repo();
+    repo.write(
+        "NOTES.md",
+        "We moved from OpenSpec to specjutsu.\n\
+         Superpowers is an ordinary word, and so are superpowers.\n\
+         An openspec change, an openspec spec and an openspec schema.\n\
+         Our openspec-notes skill stays.\n",
+    );
+    repo.write(
+        "docs/superpowers/plans/2026-01-01-plan.md",
+        "# Plan\n\nUse superpowers:executing-plans.\n",
+    );
+    repo.write(".gitignore", "target/\nCargo.lock\nlocal/\n");
+    repo.commit("notes");
+    repo.write("local/old.md", "/opsx:apply\nsuperpowers:brainstorming\n");
+
+    let out = migrated(
+        &repo,
+        &["--from", "openspec", "--from", "superpowers", "--write"],
+        "migrate: wrote openspec, superpowers\n",
+    );
+
+    assert_eq!(
+        review_lines(&out),
+        ["review docs/superpowers/plans/2026-01-01-plan.md (kept)"],
+        "{out}"
+    );
+}
+
+/// MIG-021: the Spec Kit product names, a project's own `speckit-` name and ignored files
+/// aren't leftovers.
+#[test]
+fn mig_021_spec_kit_names_in_prose_and_ignored_files_are_not_leftovers() {
+    let repo = speckit_repo();
+    repo.write(
+        "CONTRIBUTING.md",
+        "We planned with Spec Kit, also written spec-kit.\nOur speckit-notes skill stays.\n",
+    );
+    repo.write(".gitignore", "target/\nCargo.lock\nlocal/\n");
+    repo.commit("notes");
+    repo.write("local/old.md", "/speckit.plan\n");
+
+    let out = migrated(
+        &repo,
+        &["--from", "speckit", "--write"],
+        "migrate: wrote speckit\n",
+    );
+
+    for path in ["CONTRIBUTING.md", "local/old.md"] {
+        assert!(
+            !review_lines(&out).iter().any(|l| l.contains(path)),
+            "{path}\n{out}"
+        );
+    }
+}
+
+#[test]
+fn mig_025_only_the_tools_being_replaced_are_looked_for() {
+    let repo = speckit_repo();
+    repo.write(
+        "CONTRIBUTING.md",
+        &numbered_lines(
+            6,
+            &[
+                (4, "Plan with `/speckit.plan`."),
+                (6, "Brainstorm with superpowers:brainstorming."),
+            ],
+        ),
+    );
+    repo.commit("contributing guide");
+
+    let out = migrated(
+        &repo,
+        &["--from", "speckit", "--write"],
+        "migrate: wrote speckit\n",
+    );
+
+    let named: Vec<&str> = review_lines(&out)
+        .into_iter()
+        .filter(|l| l.contains("CONTRIBUTING.md"))
+        .collect();
+    assert_eq!(
+        named,
+        ["review CONTRIBUTING.md:4 (1 line names Spec Kit)"],
+        "{out}"
+    );
+}
+
+/// MIG-025: every Spec Kit command, skill, package and removed folder is looked for.
+#[test]
+fn mig_025_every_spec_kit_pattern_is_looked_for() {
+    let mut texts: Vec<String> = vec![
+        "Run /speckit to start.".into(),
+        "The templates are in .specify/templates.".into(),
+        "Run `specify init`.".into(),
+        "Run `specify check`.".into(),
+        "uv tool install specify-cli".into(),
+        "See github/spec-kit.".into(),
+    ];
+    for name in [
+        "constitution",
+        "specify",
+        "clarify",
+        "plan",
+        "tasks",
+        "analyze",
+        "implement",
+        "checklist",
+        "taskstoissues",
+        "git-commit",
+    ] {
+        texts.push(format!("Use the speckit-{name} skill."));
+        texts.push(format!("Run speckit.{name}."));
+    }
+    assert_each_is_listed(
+        &speckit_repo(),
+        &texts,
+        &["--from", "speckit", "--write"],
+        "migrate: wrote speckit\n",
+        "Spec Kit",
+    );
+}
