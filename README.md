@@ -536,7 +536,8 @@ sj migrate --undo   # put back what the last sj migrate --write changed
 When a program that reads `sj`'s output closes the pipe while `sj` is still printing, as
 `sj doctor | head -1` can, `sj` stops with no message and exits 141, on Linux, macOS and
 Windows. That is the code a shell reports for `git` or `cat` in the same place, and it is
-never a pass: under `pipefail`, a cut-off `sj gate` still fails the step.
+never a pass: under `pipefail`, a cut-off `sj gate` still fails the step. Only `--help` and
+`--version` end with 0 there.
 
 ## How tracing works
 
@@ -1395,7 +1396,7 @@ note    vitest: could not use include from apps/web/vitest.config.ts; check the 
 
 That happens when the `include`:
 
-- is a variable, or holds a spread or a template with `${}`;
+- is empty or a variable, or holds a spread or a template with `${}`;
 - applies only under a condition, such as `process.env.CI ? { … } : {}`;
 - has a glob that `sj` and vitest would read differently, such as `*.(test|spec).ts`,
   `*.?(c|m)ts` or `{1..3}`, or one that leaves the package or starts with `!`;
@@ -1404,18 +1405,18 @@ That happens when the `include`:
 A config with `test.projects` or `test.workspace` gets the note too. A config with no
 `include` at all keeps the default globs, with no note.
 
-Two cases get no note, so check the suite's `tests` yourself:
+Two cases can get no note, so check the suite's `tests` yourself:
 
-- **The config picks its settings with control flow:** an early return
-  (`if (ci) { return a }`), a loop, or a `switch`. Adopt can still use the literal `include` it
-  finds, although vitest may use other settings.
+- **The config picks its settings with control flow:** the `include` comes after an early return
+  (`if (ci) { return a }`), or sits in a loop, in a `switch`'s `default:` or after the `switch`.
+  Adopt can still use that literal `include`, although vitest may use other settings.
 - **Another file holds an `include`:** adopt doesn't follow `mergeConfig`, a spread or an import,
   and doesn't read `vite.config.*`.
 
-A test file outside the suite's `tests` counts as source, so changing it needs a scenario. Add a
-suite for it, or a `non_source` glob if it proves none. Adopt names each other vitest config in
-the package's folder (`vitest.<name>.config.*` or `vitest.config.<name>.*`), and adds no suite
-for it:
+A test file outside the suite's `tests` counts as source, so changing it needs a scenario, unless
+it is under a `tests/` or `fixtures/` folder. Add a suite for it, or a `non_source` glob if it
+proves none. Adopt names each other vitest config in the package's folder
+(`vitest.<name>.config.*` or `vitest.config.<name>.*`), and adds no suite for it:
 
 ```
 note    vitest: apps/api/vitest.deployed.config.ts is not a suite; add one by hand if its tests prove scenarios
@@ -1524,7 +1525,8 @@ folder `UV_PROJECT_ENVIRONMENT` names) of the package or a parent folder, and fo
 
 In a fresh clone, every runner can be missing only because nothing is installed yet. When a missing
 runner's suite has a `setup`, and neither its package nor a parent up to the project root has a
-`node_modules` (for pytest, a `.venv`), `sj doctor` also prints the `setup` to run, once per command:
+`node_modules` (for pytest, a `.venv` or the folder `UV_PROJECT_ENVIRONMENT` names), `sj doctor`
+also prints the `setup` to run, once per command:
 
 ```
 doctor: 3 problems
@@ -3516,7 +3518,7 @@ Every run then:
   `.windsurf/`, `.kiro/`, `.agents/rules/`)
 - lists the files that still name the tool it replaced
   (see [Files left to review](#files-left-to-review))
-- prints `sj doctor` and `sj spec validate`
+- prints the problems `sj doctor` finds, and `sj spec validate`
 - says how many scenarios have no test, if any, and points to
   `sj trace --write-baseline`
 
