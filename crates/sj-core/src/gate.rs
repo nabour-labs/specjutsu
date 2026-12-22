@@ -1172,7 +1172,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     let mut base_unidentified: BTreeSet<String> = BTreeSet::new();
     let base_tree = git.tree(&mb)?;
     let mut base_paths = base_tree.paths();
-    let base_root = base_spec_root(&git, &mb, &spec_root, &base_paths);
+    let base_root = base_spec_root(&base_tree, &spec_root, &base_paths)?;
     // The baseline as it is on the merge base, never the head copy (GATE-050/051).
     let baseline_path = under_root(&base_root, BASELINE_FILE);
     let baseline = if base_paths.contains(&baseline_path) {

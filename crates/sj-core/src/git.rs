@@ -1,7 +1,7 @@
 //! Thin wrapper over the `git` CLI.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -35,6 +35,8 @@ pub struct Tree {
     rev: String,
     /// Each path's object id.
     ids: BTreeMap<String, String>,
+    /// The paths whose entry is a submodule: a commit of another repository.
+    submodules: BTreeSet<String>,
     /// Started by the first read, and again by the first read after a failed one.
     batch: RefCell<Option<Batch>>,
 }
@@ -337,18 +339,26 @@ impl Git {
     /// A reader of the files of `rev` under the root.
     pub fn tree(&self, rev: &str) -> Result<Tree> {
         // Each entry is `<mode> <type> <id>\t<path>`.
-        let ids = self
-            .run(&["ls-tree", "-r", "-z", rev])?
-            .split('\0')
-            .filter_map(|entry| entry.split_once('\t'))
-            .filter_map(|(meta, path)| {
-                Some((path.to_string(), meta.split(' ').nth(2)?.to_string()))
-            })
-            .collect();
+        let mut ids = BTreeMap::new();
+        let mut submodules = BTreeSet::new();
+        for entry in self.run(&["ls-tree", "-r", "-z", rev])?.split('\0') {
+            let Some((meta, path)) = entry.split_once('\t') else {
+                continue;
+            };
+            let mut fields = meta.split(' ').skip(1);
+            let (Some(kind), Some(id)) = (fields.next(), fields.next()) else {
+                continue;
+            };
+            if kind == "commit" {
+                submodules.insert(path.to_string());
+            }
+            ids.insert(path.to_string(), id.to_string());
+        }
         Ok(Tree {
             root: self.root.clone(),
             rev: rev.to_string(),
             ids,
+            submodules,
             batch: RefCell::new(None),
         })
     }
@@ -604,6 +614,15 @@ impl Tree {
     /// Every file path in the tree, relative to the root.
     pub fn paths(&self) -> Vec<String> {
         self.ids.keys().cloned().collect()
+    }
+
+    /// Contents of `path`, or `None` when the tree has no file there: no entry, or a submodule.
+    /// A file git can't read is an error.
+    pub fn read(&self, path: &str) -> Result<Option<String>> {
+        if !self.ids.contains_key(path) || self.submodules.contains(path) {
+            return Ok(None);
+        }
+        self.show(path).map(Some)
     }
 
     /// Contents of `path`, decoded as [`Git::show`] decodes it.

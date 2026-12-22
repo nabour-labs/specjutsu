@@ -105,7 +105,7 @@ pub fn rebase(
     // The IDs on the merge-base, as the gate reads them.
     let mb_tree = git.tree(&mb)?;
     let mb_paths = mb_tree.paths();
-    let mb_root = base_spec_root(&git, &mb, &spec_root, &mb_paths);
+    let mb_root = base_spec_root(&mb_tree, &spec_root, &mb_paths)?;
     let mut mb_ids = BTreeSet::new();
     for path in &mb_paths {
         if spec::is_spec_path(path, &mb_root) {
@@ -121,7 +121,7 @@ pub fn rebase(
     let mut originals: BTreeSet<CopyKey> = BTreeSet::new();
     let tip_tree = git.tree(&base_sha)?;
     let tip_paths = tip_tree.paths();
-    let tip_root = base_spec_root(&git, &base_sha, &spec_root, &tip_paths);
+    let tip_root = base_spec_root(&tip_tree, &spec_root, &tip_paths)?;
     for path in &tip_paths {
         let Some(cap) = path
             .strip_prefix(tip_root.trim_end_matches('/'))

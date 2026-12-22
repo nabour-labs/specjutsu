@@ -208,7 +208,7 @@ fn gate_200_a_base_spec_path_with_spaces_and_accents_is_read() {
 
 /// The loose object file of blob `id`, made writable: git writes them read-only.
 #[allow(clippy::permissions_set_readonly_false)]
-fn loose_object(repo: &Repo, id: &str) -> PathBuf {
+pub(crate) fn loose_object(repo: &Repo, id: &str) -> PathBuf {
     let (dir, file) = id.split_at(2);
     let object = repo.path().join(".git/objects").join(dir).join(file);
     let mut permissions = fs::metadata(&object).unwrap().permissions();
