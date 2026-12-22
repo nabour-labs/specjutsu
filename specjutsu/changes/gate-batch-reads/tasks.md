@@ -8,7 +8,8 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ids/clash.rs, crates/sj-cl
 
 ## 3. The other loops over files at a commit
 Files: crates/sj-core/src/audit.rs, crates/sj-core/src/gate/test_drift.rs, crates/sj-core/src/ids/rebase.rs
-- [ ] 3.1 `audit::run`, the test-drift scans and `sj ids rebase`'s loops over base files read through the reader; what each does with an unreadable file stays as it is (no-scenario: pure move, covered by the existing AUDIT, test-drift and IDS tests)
+- [ ] 3.1 The test-drift check's scan of the files at a `test(<ID>)` commit reads through the reader; `list_edits` stays on `git show` (GATE-204)
+- [ ] 3.2 `audit::run` and `sj ids rebase`'s loops over base files read through the reader; what each does with an unreadable file stays as it is (no-scenario: pure move, covered by the existing AUDIT and IDS tests)
 
 ## 4. Docs
 Files: CHANGELOG.md

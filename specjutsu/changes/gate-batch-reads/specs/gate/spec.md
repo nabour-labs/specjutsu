@@ -40,3 +40,9 @@ path, never an empty or absent file.
   of `b.md` is missing, and one reader is asked for the three in turn
 - **THEN** the first two are errors that name `a.md` and `b.md`, and the third returns the content
   of `c.md`
+
+#### Scenario: GATE-204 Test files on the base add no git processes to the test-drift check
+- **WHEN** two projects differ only in that `main` has 2 test files in one and 20 in the other, the
+  branch in both adds `MATH-002` in an open change with a `test(MATH-002): red` commit and a
+  `feat(MATH-002): green` commit, and `sj gate --base main` runs in both
+- **THEN** both runs exit 0 and start the same number of git processes
