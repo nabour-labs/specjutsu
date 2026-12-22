@@ -2,7 +2,7 @@
 
 ## 1. Room and sj-finish
 Files: skills/sj-finish/**, skills/sj-propose/**, adapters/claude/agents/**, crates/sj-adapters/assets/**, crates/sj-adapters/src/claude.rs, .claude/skills/**, .agents/skills/**, .claude/agents/**, crates/sj-adapters/tests/skills.rs, crates/sj-cli/tests/it/**
-- [ ] 1.1 Move the `sj spec infer` list and the refused-cleanup text to their reference files, ship both through `REFERENCES`, and point to them (SKILL-165, SKILL-021)
+- [x] 1.1 Move the `sj spec infer` list and the refused-cleanup text to their reference files, ship both through `REFERENCES`, and point to them (SKILL-165, SKILL-021)
 - [ ] 1.2 Have what follows the approval reviewed, and name `sj-finish` in the `sj-review` agent's description (SKILL-161, ADAPT-131)
 
 ## 2. sj-apply
