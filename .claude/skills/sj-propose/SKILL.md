@@ -119,7 +119,11 @@ sj spec validate <change>
 sj spec check <change>
 ```
 
-Fix what they report until clean. `clarify` lines go to
+Check each clause of a SHALL sentence against a named scenario: a clause with none gets a
+scenario or comes out. Read each `(no-scenario: …)` task against the requirement it touches: if
+it builds part of one, name that part's scenario instead.
+
+Fix what the two commands report until clean. `clarify` lines go to
 `sj-clarify`, which goes on to the plan review and the approval. With none, run the plan review,
 step 5 of `sj-clarify`. Show the user the proposal and scenarios (`sj status <change>`),
 not the folder, and ask them to approve, as step 6 of `sj-clarify` says. On their yes, run
@@ -133,14 +137,6 @@ sj spec infer <paths> [--capability <name>]
 sj spec infer <paths> [--capability <name>] --write
 ```
 
-- Run without `--write` first. Narrow the paths to one area a reviewer can judge.
-- `--write` creates `changes/infer-<capability>/` (or `--change <name>`) and adds a
-  `spec:` comment above each test.
-- Each scenario has a WHEN and THEN drafted from its test and a `[NEEDS CLARIFICATION:
-  confirm the drafted steps — see <file>:<line>]` line. Check the draft against the
-  test, reword it with its values, then remove the line. Replace
-  any step left as a marker. Rename weak headings.
-- Run `sj spec check <change>` until no `clarify` lines remain, answering from the
-  test, not with sj-clarify. The scenarios are `[keep]`: don't change the test bodies.
-  Then `sj task done <change> all` closes every task.
-<!-- specjutsu:generated eb695de2fa44290e -->
+Read `existing-tests.md` before you run it. `--write` adds a change with drafted steps: replace
+each `[NEEDS CLARIFICATION` marker from the test, until `sj spec check` is clean.
+<!-- specjutsu:generated a0baabe9b82c8404 -->

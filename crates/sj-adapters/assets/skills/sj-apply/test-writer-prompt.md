@@ -32,6 +32,9 @@ Anything the controller adds after this brief is context from earlier tasks.
    red. If it passes, stop and report `NEEDS_CONTEXT`: either the behaviour exists or the
    test doesn't test the scenario.
 4. **Commit** the tests only: `test(<ID>): red`.
+5. **Answer review findings.** When the controller sends them, fix them and commit
+   `test(<ID>): ...`. Fix every case of a finding's class in this task, or in the change for
+   a final-review finding, not only the one named; name a case outside it in your report.
 
 ## Rules
 

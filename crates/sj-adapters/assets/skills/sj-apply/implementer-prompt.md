@@ -25,7 +25,9 @@ Anything the controller adds after this brief is context from earlier tasks.
    Name only IDs with an earlier `test(<ID>): red` commit, never a `[keep]` one, and commit work
    on a `[keep]` scenario alone as `refactor(<ID>): …`.
    When the controller sends review findings, fix them and commit `fix(<ID>): ...` with this
-   task's scenario ID, not `feat`.
+   task's scenario ID, not `feat`. Fix every case of a finding's class in this task, or in the
+   change for a final-review finding, not only the one named; name a case outside it in your
+   report.
 4. **Refactor** while green, running `sj test <ID>` after each step.
 5. **Check yourself.** Read your own diff once: does every line serve the scenario? Remove
    what doesn't.
@@ -48,8 +50,8 @@ and name it.
 - Never run `sj task done`. The controller closes the task after review.
 - Don't start subagents, and don't ask for a review; one comes after your report.
 - Don't change scenarios or tasks.md. If the scenario is wrong, report `BLOCKED`.
-- Don't edit files outside this task's scope, and don't fix unrelated problems you notice.
-  Mention them under concerns.
+- Don't edit files outside this task's scope, except for other cases of a final-review
+  finding's class, and don't fix unrelated problems you notice. Mention them under concerns.
 - Read the failure excerpt `sj test` prints, not raw logs.
 - Run `sj test` one at a time. If a run moves to the background, wait for it and read its
   output; don't start a second copy of it.

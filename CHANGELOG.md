@@ -68,6 +68,19 @@ All notable changes are recorded here. The format follows
   `# Default model per stage; uncomment to change. model = "inherit" uses the session's model.`
 - The commented `[models]` and `[orchestrate]` blocks that `sj init` and `sj adopt` write name
   `claude-opus-5-6` and `claude-sonnet-5-6` in place of the 5.5 versions, at the same efforts.
+- When a final `sj-review` approved a change, the `sj-finish` skill has a fresh `sj-review` check
+  what came after the approval: the archive and any merge before the push, and a CI fix before the
+  merge. The `sj-finish` subagent stops before the first push unless its brief names the last commit
+  as approved or says `no final review`, and reports the head after a CI fix as not yet approved.
+  The `sj-review` agent's description names `sj-finish` as a caller.
+- A fix for a review finding covers every case of the finding's class, not only the one named: in
+  the task, or in the change for a final-review finding. The re-review checks the class, and
+  `sj-review` counts the other cases as part of the fix when you receive a review.
+- `sj-propose` checks each clause of a SHALL sentence against a named scenario, and each
+  `(no-scenario: …)` task against the requirement it touches.
+- The `sj-propose` skill's details on drafting specs from existing tests moved to
+  `existing-tests.md`, and the `sj-finish` skill's on a refused cleanup to `refused-cleanup.md`,
+  word for word.
 
 ### Fixed
 - The `sj-apply` test-writer, implementer and single prompts tell the agent to wait for or stop

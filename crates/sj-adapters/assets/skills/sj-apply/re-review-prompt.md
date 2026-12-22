@@ -29,11 +29,13 @@ An `awaiting-gate` line from `sj verify` is not a finding: the gate proves it be
 review.
 
 Read only the commits listed under **New commits**: the brief names this task's own
-commits, so other tasks' commits stay out of this review. `<BASE>` is the commit the fixes
-started from.
+commits, so other tasks' commits stay out of this review, except to look for other cases of a
+finding's class. `<BASE>` is the commit the fixes started from.
 
 1. For each earlier finding, read the code it names and decide: `fixed` or `not fixed`,
-   with one line of evidence (`file:line`, or the `sj verify` line).
+   with one line of evidence (`file:line`, or the `sj verify` line). Look for other cases of
+   the finding's class in the files of this task, or of the change for a final-review finding:
+   one left makes it `not fixed`.
 2. Read the new diff for new problems it introduces: a weaker assertion, a removed test,
    behaviour no scenario describes (with no scenario, that the task line doesn't describe
    either), or a fix in the wrong place. A lost assertion with
@@ -42,7 +44,7 @@ started from.
    clause went; any other weaker assertion stays a finding. With no scenario, also report a decision no scenario in the change's `specs/` or
    `<spec_root>/specs/` describes, as a blocking finding, even if the task line asks for it.
 3. Don't reopen the parts of the task the earlier review accepted unless the new diff
-   touches them.
+   touches them, except for another case of an earlier finding's class.
 
 ## Answer
 

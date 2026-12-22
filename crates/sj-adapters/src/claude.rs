@@ -100,7 +100,7 @@ pub const CLAUDE_REFERENCES: [(&str, &str, &str); 5] = [
 ];
 
 /// Reference files shipped next to a skill's `SKILL.md`, as (skill, file name, source text).
-pub const REFERENCES: [(&str, &str, &str); 11] = [
+pub const REFERENCES: [(&str, &str, &str); 13] = [
     (
         "sj-apply",
         "test-writer-prompt.md",
@@ -155,6 +155,16 @@ pub const REFERENCES: [(&str, &str, &str); 11] = [
         "sj-explore",
         "brainstorming.md",
         include_str!("../assets/skills/sj-explore/brainstorming.md"),
+    ),
+    (
+        "sj-propose",
+        "existing-tests.md",
+        include_str!("../assets/skills/sj-propose/existing-tests.md"),
+    ),
+    (
+        "sj-finish",
+        "refused-cleanup.md",
+        include_str!("../assets/skills/sj-finish/refused-cleanup.md"),
     ),
 ];
 
@@ -866,7 +876,7 @@ pub const AGENTS: [(&str, Stage, &str, &str, &str); 5] = [
     (
         "sj-review",
         Stage::Review,
-        "specjutsu reviewer with fresh eyes: plan review, per-task review, re-review and the final sj-review. Dispatched by sj-propose, sj-clarify and sj-apply.",
+        "specjutsu reviewer with fresh eyes: plan review, per-task review, re-review and the final sj-review. Dispatched by sj-propose, sj-clarify, sj-apply and sj-finish.",
         REVIEWER_TOOLS,
         include_str!("../assets/claude/agents/sj-review.md"),
     ),

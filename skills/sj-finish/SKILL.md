@@ -27,7 +27,7 @@ merge (step 4).
 ## 1. Verify
 
 Bring the branch up to date with the latest default branch first, so verify checks the
-merged result while the change is still open. A change merged first may have taken this
+merged result while the change is open. A change merged first may have taken this
 change's scenario IDs, so renumber them before the merge:
 
 ```bash
@@ -84,17 +84,21 @@ Run `sj spec validate` afterwards. The merged specs must be clean.
   has new commits, run `git merge origin/<default>` and settle any conflict as in step 1, then
   run `sj spec validate` and `sj gate --base origin/<default>`. Push only when verify is ok and
   both pass.
+- When a final `sj-review` approved the change, the approved commit must be the PR's head: have a
+  fresh `sj-review` check what came after the approval (archive, merge) before the push, and a CI
+  fix before the merge.
 - Push the branch and open the PR against the default branch. The description says what
   changed and why, the scenario IDs it proves, and anything a reviewer should look at first
   (decisions from design.md, recorded principle deviations).
 - CI runs `sj gate --base <default branch>`, which repeats verify's checks and adds
-  red-on-base. If it fails, read its `fail` lines and fix the cause. Don't re-run hoping for
-  a pass. Only in the main session, mechanical fixes (formatting, a lint, a flaky setup) can
-  go to the `sj-finish` subagent, which runs on the `finish` model from `[models]`; a failing
+  red-on-base. If it fails, read its `fail` lines and fix the cause. Don't re-run hoping for a
+  pass. Only in the main session, mechanical fixes (formatting, a lint, a flaky setup) can go
+  to the `sj-finish` subagent, which runs on the `finish` model from `[models]`; a failing
   scenario test goes through `sj-debug`. Inside the `sj-finish` subagent, which can't start
-  subagents, make the fixes yourself. When work goes to the `sj-finish` subagent, its brief
-  names each action the user said yes to. Once the push had a yes, pushes of CI fixes to the
-  same PR branch need no new ask. `--force` on a push always asks.
+  subagents, make them yourself. When work goes to the `sj-finish` subagent, its brief
+  names the approved commit or `no final review`, and each action the user said yes to. Once
+  the push had a yes, pushes of CI fixes to the same PR branch need no new ask. `--force` on a
+  push always asks.
 
 ## 4. After the PR merges
 
@@ -103,10 +107,8 @@ skip the offer in a session started for a batch that runs the retro itself. Then
 main checkout, pull the default branch and remove every worktree and branch you used for
 the change: its own (`git worktree remove ../<repo>-<change>`), one you used to archive,
 and one an agent tool created, such as `.claude/worktrees/<name>`. Delete their local
-branches with `git branch -d`. If `remove` or `-d` refuses, check what is left
-(`git status` in the worktree, `git log origin/<default>..<branch>`) and ask before using
-`--force` or `-D`. After a squash or rebase merge `-d` usually refuses; when `gh pr view`
-shows the PR merged, say so when you ask.
+branches with `git branch -d`. If `remove` or `-d` refuses, read
+`refused-cleanup.md` before using `--force` or `-D`.
 
 Then check `git worktree list`: a copy left behind shows up in searches as a second copy of
 the project. Remove only the ones for this change; leave others' worktrees alone.

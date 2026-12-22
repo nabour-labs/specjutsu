@@ -71,11 +71,11 @@ that edits source, or reported `DONE_WITH_CONCERNS`.
 ### 5. The fix loop: at most the `review:` rounds (default 2 rounds)
 
 On `CHANGES_REQUESTED`, note `git rev-parse HEAD` and send the findings, as written, to
-`sj-implement` (`sj-tests` for a test finding), never `sj-single`. Then start a fresh
-`sj-review` with `sj next --brief re-review --since <that HEAD>`, the findings appended. The
-first review is round 1. If the last round is `CHANGES_REQUESTED`, stop and tell the user
-the open findings and each side's view. If a finding is wrong, say why next round, never
-drop it quietly.
+`sj-implement` (`sj-tests` for a test finding), never `sj-single`. A fix covers every case
+of the finding's class, not only the one named. Then start a fresh `sj-review` with
+`sj next --brief re-review --since <that HEAD>`, the findings appended. The first review is
+round 1. If the last round is `CHANGES_REQUESTED`, stop and tell the user the open findings
+and each side's view. If a finding is wrong, say why next round, never drop it quietly.
 
 ### 6. Close the task
 

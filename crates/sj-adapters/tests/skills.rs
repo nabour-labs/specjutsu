@@ -5718,3 +5718,313 @@ fn skill_160_sj_finish_checks_before_the_merge_and_before_the_push() {
     }
     assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
 }
+
+// spec: SKILL-165
+#[test]
+fn skill_165_no_rule_is_lost_in_the_moves() {
+    // The list of `## From existing tests` in `sj-propose/SKILL.md` at 2ab5bd67.
+    const EXISTING_TESTS: &str =
+        "Run without `--write` first. Narrow the paths to one area a reviewer can judge.
+- `--write` creates `changes/infer-<capability>/` (or `--change <name>`) and adds a
+  `spec:` comment above each test.
+- Each scenario has a WHEN and THEN drafted from its test and a `[NEEDS CLARIFICATION:
+  confirm the drafted steps — see <file>:<line>]` line. Check the draft against the
+  test, reword it with its values, then remove the line. Replace
+  any step left as a marker. Rename weak headings.
+- Run `sj spec check <change>` until no `clarify` lines remain, answering from the
+  test, not with sj-clarify. The scenarios are `[keep]`: don't change the test bodies.
+  Then `sj task done <change> all` closes every task.";
+    // Part of `## 4. After the PR merges` in `sj-finish/SKILL.md` at 2ab5bd67.
+    const REFUSED_CLEANUP: &str = "If `remove` or `-d` refuses, check what is left
+(`git status` in the worktree, `git log origin/<default>..<branch>`) and ask before using
+`--force` or `-D`. After a squash or rebase merge `-d` usually refuses; when `gh pr view`
+shows the PR merged, say so when you ask.";
+    // (skill, reference file, moved text, section heading, the pointer it has)
+    const MOVES: [(&str, &str, &str, &str, &str); 2] = [
+        (
+            "sj-propose",
+            "existing-tests.md",
+            EXISTING_TESTS,
+            "from existing tests",
+            "Read `existing-tests.md` before you run it",
+        ),
+        (
+            "sj-finish",
+            "refused-cleanup.md",
+            REFUSED_CLEANUP,
+            "after the pr merges",
+            "If `remove` or `-d` refuses, read `refused-cleanup.md` before using `--force` or `-D`",
+        ),
+    ];
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    // `sj init --agents claude,codex` in an empty repository.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let agents = ["claude".to_string(), "codex".to_string()];
+    let steps = sj_adapters::agents::plan(root, &agents, false).unwrap();
+    sj_adapters::plan::apply(steps).unwrap();
+
+    let mut missing = Vec::new();
+    for base in [".claude/skills", ".agents/skills"] {
+        for (name, file, moved, heading, pointer) in MOVES {
+            let folder = format!("{base}/{name}");
+            match std::fs::read_to_string(root.join(&folder).join(file)) {
+                Ok(text) => {
+                    if !flat(&text).contains(&flat(moved)) {
+                        missing.push(format!("{folder}/{file}: {}", flat(moved)));
+                    }
+                }
+                Err(e) => missing.push(format!("{folder}/{file}: {e}")),
+            }
+
+            let skill = std::fs::read_to_string(root.join(&folder).join("SKILL.md")).unwrap();
+            let part = flat(section(&skill, heading).unwrap_or(""));
+            if !part.contains(pointer) {
+                missing.push(format!("{folder}/SKILL.md, `{heading}` section: {pointer}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
+
+// spec: SKILL-161
+#[test]
+fn skill_161_what_follows_the_approval_is_reviewed_too() {
+    const APPROVED_HEAD: &str =
+        "When a final `sj-review` approved the change, the approved commit \
+                                 must be the PR's head: have a fresh `sj-review` check what came \
+                                 after the approval (archive, merge) before the push, and a CI fix \
+                                 before the merge";
+    const BRIEF: &str = "names the approved commit or `no final review`";
+    const AGENT: [&str; 2] = [
+        "Unless your brief names the last commit as approved or says `no final review`, stop \
+         before the first push and report it back",
+        "After a CI fix, report the new head as not yet approved",
+    ];
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    // `sj init --agents claude,codex` in an empty repository.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let agents = ["claude".to_string(), "codex".to_string()];
+    let steps = sj_adapters::agents::plan(root, &agents, false).unwrap();
+    sj_adapters::plan::apply(steps).unwrap();
+
+    let mut missing = Vec::new();
+    for folder in [".claude/skills/sj-finish", ".agents/skills/sj-finish"] {
+        let skill = std::fs::read_to_string(root.join(folder).join("SKILL.md")).unwrap();
+        let part = section(&skill, "3. open the pr")
+            .unwrap_or_else(|| panic!("{folder}/SKILL.md has no `## 3. Open the PR` section"));
+
+        let list: Vec<String> = items(part).into_iter().map(|(_, i)| flat(&i)).collect();
+        let at = |want: &str| list.iter().position(|i| i.contains(want));
+        let fetch = at("git fetch origin")
+            .unwrap_or_else(|| panic!("{folder}: no item on `git fetch origin`:\n{part}"));
+        let push = at("Push the branch and open the PR")
+            .unwrap_or_else(|| panic!("{folder}: no item that pushes the branch:\n{part}"));
+        match at(&flat(APPROVED_HEAD)) {
+            Some(rule) if fetch < rule && rule < push => {}
+            Some(_) => missing.push(format!(
+                "{folder}/SKILL.md: not between the `git fetch origin` item and the push item: {}",
+                flat(APPROVED_HEAD)
+            )),
+            None => missing.push(format!("{folder}/SKILL.md: {}", flat(APPROVED_HEAD))),
+        }
+
+        if !flat(part)
+            .split(". ")
+            .any(|s| s.contains(BRIEF) && s.to_lowercase().contains("brief"))
+        {
+            missing.push(format!("{folder}/SKILL.md: the subagent's brief {BRIEF}"));
+        }
+    }
+
+    let rel = ".claude/agents/sj-finish.md";
+    let agent = flat(&std::fs::read_to_string(root.join(rel)).unwrap());
+    for want in AGENT {
+        if !agent.contains(&flat(want)) {
+            missing.push(format!("{rel}: {}", flat(want)));
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
+
+/// `sj init --agents claude,codex` in an empty repository.
+fn installed_for_claude_and_codex() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let agents = ["claude".to_string(), "codex".to_string()];
+    let steps = sj_adapters::agents::plan(dir.path(), &agents, false).unwrap();
+    sj_adapters::plan::apply(steps).unwrap();
+    dir
+}
+
+/// The `### ` section of `text` whose heading starts with `heading`, up to the next `## ` or
+/// `### ` heading.
+fn subsection<'a>(text: &'a str, heading: &str) -> Option<&'a str> {
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        if line.starts_with(heading) {
+            let rest = &text[at + line.len()..];
+            let end = ["\n## ", "\n### "]
+                .iter()
+                .filter_map(|h| rest.find(h))
+                .min()
+                .map_or(rest.len(), |i| i + 1);
+            return Some(&text[at..at + line.len() + end]);
+        }
+        at += line.len();
+    }
+    None
+}
+
+// spec: SKILL-162
+#[test]
+fn skill_162_the_fix_covers_every_case_of_the_class() {
+    const FIX_LOOP: &str = "A fix covers every case of the finding's class, not only the one named";
+    const SUBAGENT: [&str; 2] = [
+        "Fix every case of a finding's class in this task, or in the change for a final-review \
+         finding, not only the one named",
+        "name a case outside it in your report",
+    ];
+    const SCOPE_EXCEPTION: &str = "except for other cases of a final-review finding's class";
+    const RECEIVING: &str = "Other cases of the same mistake are part of the fix";
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    let dir = installed_for_claude_and_codex();
+    let root = dir.path();
+    let read = |rel: &str| {
+        std::fs::read_to_string(root.join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+    };
+
+    let mut missing = Vec::new();
+    for base in [".claude/skills", ".agents/skills"] {
+        let rel = format!("{base}/sj-apply/SKILL.md");
+        let skill = read(&rel);
+        let part = subsection(&skill, "### 5. The fix loop")
+            .unwrap_or_else(|| panic!("{rel} has no `### 5. The fix loop` section"));
+        if !flat(part).contains(FIX_LOOP) {
+            missing.push(format!("{rel}, `### 5. The fix loop`: {FIX_LOOP}"));
+        }
+
+        for file in ["implementer-prompt.md", "test-writer-prompt.md"] {
+            let rel = format!("{base}/sj-apply/{file}");
+            let text = flat(&read(&rel));
+            for want in SUBAGENT {
+                if !text.contains(&flat(want)) {
+                    missing.push(format!("{rel}: {}", flat(want)));
+                }
+            }
+        }
+
+        let rel = format!("{base}/sj-apply/implementer-prompt.md");
+        let prompt = read(&rel);
+        let rules =
+            section(&prompt, "rules").unwrap_or_else(|| panic!("{rel} has no `## Rules` section"));
+        let scope = items(rules)
+            .into_iter()
+            .map(|(_, i)| flat(&i))
+            .find(|i| i.contains("files outside this task's scope"))
+            .unwrap_or_else(|| panic!("{rel} has no rule on files outside this task's scope"));
+        if !scope.contains(SCOPE_EXCEPTION) {
+            missing.push(format!(
+                "{rel}, the rule on files outside the task's scope: {SCOPE_EXCEPTION}"
+            ));
+        }
+
+        let rel = format!("{base}/sj-review/SKILL.md");
+        let skill = read(&rel);
+        let part = section(&skill, "receiving a review")
+            .unwrap_or_else(|| panic!("{rel} has no `## Receiving a review` section"));
+        if !flat(part).contains(RECEIVING) {
+            missing.push(format!("{rel}, `## Receiving a review`: {RECEIVING}"));
+        }
+    }
+
+    for rel in [
+        ".claude/agents/sj-implement.md",
+        ".claude/agents/sj-tests.md",
+    ] {
+        let text = flat(&read(rel));
+        for want in SUBAGENT {
+            if !text.contains(&flat(want)) {
+                missing.push(format!("{rel}: {}", flat(want)));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
+
+// spec: SKILL-163
+#[test]
+fn skill_163_the_re_review_checks_the_class() {
+    const LOOK: &str = "Look for other cases of the finding's class in the files of this task, or \
+                        of the change for a final-review finding: one left makes it `not fixed`";
+    // (the rule's opening words, what the rule must now say)
+    const EXCEPTIONS: [(&str, &str); 2] = [
+        (
+            "Read only the commits",
+            "except to look for other cases of a finding's class",
+        ),
+        (
+            "Don't reopen the parts",
+            "except for another case of an earlier finding's class",
+        ),
+    ];
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    let dir = installed_for_claude_and_codex();
+    let root = dir.path();
+
+    let mut missing = Vec::new();
+    for base in [".claude/skills", ".agents/skills"] {
+        let rel = format!("{base}/sj-apply/re-review-prompt.md");
+        let prompt =
+            std::fs::read_to_string(root.join(&rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        if !flat(&prompt).contains(&flat(LOOK)) {
+            missing.push(format!("{rel}: {}", flat(LOOK)));
+        }
+        for (rule, exception) in EXCEPTIONS {
+            let item = items(&prompt)
+                .into_iter()
+                .map(|(_, i)| flat(&i))
+                .find(|i| i.contains(rule))
+                .unwrap_or_else(|| panic!("{rel} has no rule `{rule} …`:\n{prompt}"));
+            if !item.contains(exception) {
+                missing.push(format!("{rel}, the rule `{rule} …`: {exception}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
+
+// spec: SKILL-164
+#[test]
+fn skill_164_each_shall_clause_and_no_scenario_task_is_read_against_the_specs() {
+    const THEN: [&str; 4] = [
+        "Check each clause of a SHALL sentence against a named scenario",
+        "a clause with none gets a scenario or comes out",
+        "Read each `(no-scenario: …)` task against the requirement it touches",
+        "if it builds part of one, name that part's scenario instead",
+    ];
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    let dir = installed_for_claude_and_codex();
+    let root = dir.path();
+
+    let mut missing = Vec::new();
+    for base in [".claude/skills", ".agents/skills"] {
+        let rel = format!("{base}/sj-propose/SKILL.md");
+        let skill =
+            std::fs::read_to_string(root.join(&rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        let part = section(&skill, "6. check it")
+            .unwrap_or_else(|| panic!("{rel} has no `## 6. Check it` section"));
+        let part = flat(part);
+        for want in THEN {
+            if !part.contains(want) {
+                missing.push(format!("{rel}, `## 6. Check it`: {want}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
