@@ -138,3 +138,62 @@ fn conf_069_doctor_flags_a_placeholder_junit_suite() {
         "{stdout}"
     );
 }
+
+/// A `[[package]]` at `path` with one suite; `setup` is its setup command, if it has one.
+fn node_package(path: &str, runner: &str, setup: Option<&str>) -> String {
+    let setup = setup.map_or(String::new(), |s| format!("setup = \"{s}\"\n"));
+    format!(
+        "\n[[package]]\npath = \"{path}\"\nsources = []\n\n\
+         [[package.suite]]\nrunner = \"{runner}\"\ntests = []\n{setup}"
+    )
+}
+
+/// The stdout lines of a `sj doctor` run that exits 1, with no runner on PATH.
+fn failing_doctor_lines(root: &Path) -> Vec<String> {
+    let empty = tempfile::tempdir().unwrap();
+    let run = doctor(root, empty.path()).code(1);
+    String::from_utf8_lossy(&run.get_output().stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+fn count(lines: &[String], line: &str) -> usize {
+    lines.iter().filter(|l| *l == line).count()
+}
+
+#[test]
+fn conf_096_a_fresh_clone_gets_one_install_hint_per_setup_command() {
+    let pnpm = Some("pnpm install --frozen-lockfile");
+    let dir = project(
+        &[
+            node_package("apps/web", "vitest", pnpm),
+            node_package("apps/api", "vitest", pnpm),
+            node_package("packages/ui", "vitest", pnpm),
+            node_package("apps/e2e", "playwright", Some("npm ci")),
+            node_package("packages/util", "vitest", None),
+        ]
+        .concat(),
+    );
+    let lines = failing_doctor_lines(dir.path());
+    let shown = lines.join("\n");
+
+    assert_eq!(count(&lines, "doctor: 5 problems"), 1, "{shown}");
+    for line in [
+        "missing runner vitest (apps/web)",
+        "missing runner vitest (apps/api)",
+        "missing runner vitest (packages/ui)",
+        "missing runner playwright (apps/e2e)",
+        "missing runner vitest (packages/util)",
+        "hint    dependencies are not installed: run pnpm install --frozen-lockfile (3 suites)",
+        "hint    dependencies are not installed: run npm ci (1 suite)",
+    ] {
+        assert_eq!(count(&lines, line), 1, "{line:?} in:\n{shown}");
+    }
+    // The suite with no `setup` adds no third hint.
+    let hints = lines
+        .iter()
+        .filter(|l| l.contains("dependencies are not installed"))
+        .count();
+    assert_eq!(hints, 2, "{shown}");
+}
