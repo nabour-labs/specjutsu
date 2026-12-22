@@ -15,4 +15,4 @@ Files: skills/sj-propose/**, crates/sj-adapters/assets/**, .claude/skills/**, .a
 
 ## 4. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 4.1 Describe the three rules where README and the manual describe `sj-finish`, the fix loop, `sj-propose`, what `[review] final` turns on and which skills dispatch `sj-review`; search both for phrases describing the old behaviour; list the two new files in README's table of reference files, and add the changelog entry (no-scenario: docs)
+- [x] 4.1 Describe the three rules where README and the manual describe `sj-finish`, the fix loop, `sj-propose`, what `[review] final` turns on and which skills dispatch `sj-review`; search both for phrases describing the old behaviour; list the two new files in README's table of reference files, and add the changelog entry (no-scenario: docs)
