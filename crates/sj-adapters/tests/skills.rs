@@ -5677,3 +5677,44 @@ fn skill_159_the_controller_knows_the_limit() {
     }
     assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
 }
+
+// spec: SKILL-160
+#[test]
+fn skill_160_sj_finish_checks_before_the_merge_and_before_the_push() {
+    const BEFORE_MERGE: &str = "Run `sj verify <change>` and reword a commit with a \
+        `no-red-commit` line now: after the push only rewriting history can";
+    const BEFORE_PUSH: &str = "Right before the push, run `sj verify`";
+    const MERGE: &str = "git merge origin/<default>";
+    let dir = init_claude_and_codex();
+    let mut missing = Vec::new();
+    for folder in [".claude/skills", ".agents/skills"] {
+        let file = format!("{folder}/sj-finish/SKILL.md");
+        let skill = std::fs::read_to_string(dir.path().join(&file)).unwrap();
+        // The numbered step, up to the next step or section, on one line.
+        let step = |heading: &str| {
+            let start = skill
+                .find(&format!("\n{heading}"))
+                .unwrap_or_else(|| panic!("{file} has no `{heading}` step"));
+            let rest = &skill[start + 1..];
+            let end = rest.find("\n## ").unwrap_or(rest.len());
+            rest[..end].split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+
+        let verify = step("## 1. ");
+        let merge = verify
+            .find(MERGE)
+            .unwrap_or_else(|| panic!("{file}, step 1 does not name `{MERGE}`:\n{verify}"));
+        match verify.find(BEFORE_MERGE) {
+            None => missing.push(format!("{file}, step 1: {BEFORE_MERGE}")),
+            Some(at) if at > merge => missing.push(format!(
+                "{file}, step 1, before `{MERGE}` (it comes after): {BEFORE_MERGE}"
+            )),
+            Some(_) => {}
+        }
+
+        for want in lacks_exact(&step("## 3. "), &[BEFORE_PUSH]) {
+            missing.push(format!("{file}, step 3: {want}"));
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
