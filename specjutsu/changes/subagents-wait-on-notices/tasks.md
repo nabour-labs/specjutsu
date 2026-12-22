@@ -15,4 +15,4 @@ Files: adapters/claude/agents/**, crates/sj-adapters/assets/claude/agents/**, .c
 
 ## 4. Docs
 Files: README.md, CHANGELOG.md
-- [ ] 4.1 Describe the waiting rules and the controller's check in README.md, where the sentence on `sj-implement` and `sj-single` ending their background runs now covers `sj-tests` too, list `no-scenario-tasks.md` in its table of reference files, and add the CHANGELOG entry (no-scenario: docs)
+- [x] 4.1 Describe the waiting rules and the controller's check in README.md, where the sentence on `sj-implement` and `sj-single` ending their background runs now covers `sj-tests` too, list `no-scenario-tasks.md` in its table of reference files, and add the CHANGELOG entry (no-scenario: docs)
