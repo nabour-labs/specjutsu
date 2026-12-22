@@ -5874,3 +5874,34 @@ fn skill_163_the_re_review_checks_the_class() {
     }
     assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
 }
+
+// spec: SKILL-164
+#[test]
+fn skill_164_each_shall_clause_and_no_scenario_task_is_read_against_the_specs() {
+    const THEN: [&str; 4] = [
+        "Check each clause of a SHALL sentence against a named scenario",
+        "a clause with none gets a scenario or comes out",
+        "Read each `(no-scenario: …)` task against the requirement it touches",
+        "if it builds part of one, name that part's scenario instead",
+    ];
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    let dir = installed_for_claude_and_codex();
+    let root = dir.path();
+
+    let mut missing = Vec::new();
+    for base in [".claude/skills", ".agents/skills"] {
+        let rel = format!("{base}/sj-propose/SKILL.md");
+        let skill =
+            std::fs::read_to_string(root.join(&rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        let part = section(&skill, "6. check it")
+            .unwrap_or_else(|| panic!("{rel} has no `## 6. Check it` section"));
+        let part = flat(part);
+        for want in THEN {
+            if !part.contains(want) {
+                missing.push(format!("{rel}, `## 6. Check it`: {want}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
