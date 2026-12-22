@@ -560,11 +560,11 @@ fn js_suites(root: &Path, dir: &str, notes: &mut Vec<String>) -> Result<Vec<Suit
             if let Some(file) = config {
                 match std::fs::read(&file).map(|b| vitest_include(&String::from_utf8_lossy(&b))) {
                     Ok(Include::Globs(g)) => tests = g.iter().map(|g| prefix(dir, g)).collect(),
-                    Ok(Include::Unusable) => notes.push(format!(
+                    Ok(Include::Unusable) | Err(_) => notes.push(format!(
                         "vitest: could not use include from {}; check the tests of {dir}:vitest",
                         rel(root, &file)
                     )),
-                    Ok(Include::Absent) | Err(_) => {}
+                    Ok(Include::Absent) => {}
                 }
             }
             suites.push(Suite::new(runner, tests));
@@ -646,14 +646,15 @@ fn vitest_include(text: &str) -> Include {
             Include::Absent
         };
     };
-    // For each open bracket: whether it is `{`, and the property whose value is being read.
-    let mut open: Vec<(bool, Option<&str>)> = Vec::new();
+    // For each open bracket: whether it is `{`, the property whose value is being read, and
+    // its token's index.
+    let mut open: Vec<(bool, Option<&str>, usize)> = Vec::new();
     let mut include = None;
     let (mut moved, mut projects) = (false, false);
     for (i, token) in tokens.iter().enumerate() {
         let (name, quoted) = match token {
             Token::Punct(c @ ('{' | '[' | '(')) => {
-                open.push((*c == '{', None));
+                open.push((*c == '{', None, i));
                 continue;
             }
             Token::Punct('}' | ']' | ')') => {
@@ -672,7 +673,7 @@ fn vitest_include(text: &str) -> Include {
         };
         // A key follows `{` or `,`, so a ternary's `:` doesn't make one.
         let after = i.checked_sub(1).map(|p| &tokens[p]);
-        if !matches!(open.last(), Some((true, _)))
+        if !matches!(open.last(), Some((true, ..)))
             || !matches!(after, Some(Token::Punct('{' | ',')))
         {
             continue;
@@ -689,8 +690,11 @@ fn vitest_include(text: &str) -> Include {
             ([], "root") | (["test"], "root" | "dir") => moved = true,
             (["test"], "projects" | "workspace") => projects = true,
             (["test"], "include") => {
+                let whole = open
+                    .last()
+                    .is_some_and(|f| is_whole_value(tokens.as_slice(), f.2));
                 include = Some(match include {
-                    None if colon => string_array(&tokens[i + 2..]),
+                    None if colon && whole => string_array(&tokens[i + 2..]),
                     _ => None,
                 });
             }
@@ -706,6 +710,33 @@ fn vitest_include(text: &str) -> Include {
         Some(Some(globs)) if !moved => Include::Globs(globs),
         Some(_) => Include::Unusable,
     }
+}
+
+/// Whether the object opened at `tokens[start]` is all of a property's value, not one side
+/// of a condition or a spread.
+fn is_whole_value(tokens: &[Token], start: usize) -> bool {
+    let keyed = matches!(
+        &tokens[..start],
+        [
+            ..,
+            Token::Punct('{' | ','),
+            Token::Word(_) | Token::Str(_),
+            Token::Punct(':')
+        ]
+    );
+    let mut depth = 0usize;
+    for (i, token) in tokens.iter().enumerate().skip(start) {
+        match token {
+            Token::Punct('{') => depth += 1,
+            Token::Punct('}') => depth -= 1,
+            _ => continue,
+        }
+        if depth == 0 {
+            let next = tokens.get(i + 1);
+            return keyed && matches!(next, Some(Token::Punct(',' | '}')));
+        }
+    }
+    false
 }
 
 /// The globs of a non-empty array of plain strings that is a property's whole value.
@@ -741,6 +772,8 @@ fn package_glob(glob: &str) -> Option<String> {
     while let Some(c) = chars.next() {
         match c {
             '{' if brace.is_none() => brace = Some((true, false)),
+            // globset and picomatch read `**` inside braces differently.
+            '*' if brace.is_some() && last == Some('*') => return None,
             ',' => match brace {
                 Some((false, _)) => brace = Some((true, true)),
                 _ => return None,
@@ -1056,12 +1089,32 @@ export default { plugins: [{ test: { include: ["no"] } }], test: {
             r#"export default { test: { include: ["a\\b"] } }"#,
             "export default { test: { include: [\"é",
             "include )",
+            r#"export default { test: { ...(process.env.CI ? { include: ["ci/**/*.test.ts"] } : {}) } }"#,
+            r#"export default { test: process.env.CI ? { include: ["ci/**/*.test.ts"] } : {} }"#,
         ] {
             assert_eq!(vitest_include(text), Include::Unusable, "{text}");
         }
         for text in ["", "é /* ü", "export default { ...base, root: 'x' }"] {
             assert_eq!(vitest_include(text), Include::Absent, "{text}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_vitest_config_that_cant_be_read_is_unusable() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("package.json"), "{}").unwrap();
+        let config = dir.path().join("vitest.config.ts");
+        std::fs::write(&config, "").unwrap();
+        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Root reads it anyway.
+        if std::fs::read(&config).is_ok() {
+            return;
+        }
+        let mut notes = Vec::new();
+        js_suites(dir.path(), ".", &mut notes).unwrap();
+        assert_eq!(notes.len(), 1, "{notes:?}");
     }
 
     #[test]
@@ -1081,8 +1134,12 @@ export default { plugins: [{ test: { include: ["no"] } }], test: {
             "a,b",
             ".//a",
             "a/../b",
+            "{a,**}/b",
+            "{**/a,b}",
         ] {
             assert_eq!(package_glob(glob), None, "{glob}");
         }
+        let both = "{src,test}/**/*.test.ts";
+        assert_eq!(package_glob(both).as_deref(), Some(both));
     }
 }
