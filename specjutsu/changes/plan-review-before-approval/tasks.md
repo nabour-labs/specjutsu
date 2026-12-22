@@ -4,7 +4,7 @@
 Files: skills/sj-clarify/**, skills/sj-propose/**, skills/sj-review/**, crates/sj-adapters/assets/skills/sj-clarify/**, crates/sj-adapters/assets/skills/sj-propose/**, crates/sj-adapters/assets/skills/sj-review/**, .claude/skills/sj-clarify/**, .claude/skills/sj-propose/**, .claude/skills/sj-review/**, .agents/skills/sj-clarify/**, .agents/skills/sj-propose/**, .agents/skills/sj-review/**, crates/sj-adapters/tests/skills.rs
 - [x] 1.1 Add the plan review step to `sj-clarify`, before the approval step, with its record (SKILL-150, SKILL-151, SKILL-152, SKILL-153; unchanged: SKILL-102)
 - [x] 1.2 Point `sj-propose`'s check step at it, before the approval (SKILL-154; unchanged: SKILL-101)
-- [ ] 1.3 Name the callers in `sj-review`'s plan mode (SKILL-157; unchanged: SKILL-036)
+- [x] 1.3 Name the callers in `sj-review`'s plan mode (SKILL-157; unchanged: SKILL-036)
 
 ## 2. No repeat in sj-apply
 Files: skills/sj-apply/**, crates/sj-adapters/assets/skills/sj-apply/**, .claude/skills/sj-apply/**, .agents/skills/sj-apply/**, crates/sj-adapters/tests/skills.rs
