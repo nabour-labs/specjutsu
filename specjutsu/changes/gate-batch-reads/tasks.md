@@ -1,6 +1,6 @@
 ## 1. Reader
 Files: crates/sj-core/src/git.rs, crates/sj-core/tests/git_tree.rs
-- [ ] 1.1 `Git::tree(rev)`: list once, read every file through one `git cat-file --batch` (GATE-202, GATE-203)
+- [x] 1.1 `Git::tree(rev)`: list once, read every file through one `git cat-file --batch` (GATE-202, GATE-203)
 
 ## 2. Gate
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/ids/clash.rs, crates/sj-cli/tests/it/gate_batch_reads.rs, crates/sj-cli/tests/it/main.rs
