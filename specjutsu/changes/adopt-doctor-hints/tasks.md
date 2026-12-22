@@ -12,7 +12,7 @@ Files: crates/sj-core/src/doctor.rs, crates/sj-cli/src/main.rs, crates/sj-cli/te
 
 ## 3. Closed pipe
 Files: crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/doctor_cmd.rs
-- [ ] 3.1 End quietly with exit code 141 when the reader closes the pipe; the test checks that each full output is over 75,000 bytes (CONF-099)
+- [x] 3.1 End quietly with exit code 141 when the reader closes the pipe; the test checks that each full output is over 75,000 bytes (CONF-099)
 
 ## 4. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
