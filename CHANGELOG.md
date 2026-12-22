@@ -68,7 +68,10 @@ All notable changes are recorded here. The format follows
   or fails, as it already does when `sj usage` finds no session.
 - The `sj-orchestrate` skill goes on without usage when `sj usage` is missing (it was added in sj
   0.8.0) or fails: it writes `no usage` in the batch record, holds no feature for a `token_budget`
-  and names what has no usage at the end of the batch.
+  and names what has no usage at the end of the batch. An unknown session
+  (`no Claude Code session <id>`) doesn't turn usage off for the batch: on a budget check it names
+  that feature once, doesn't hold it and tries it again, and it writes `no usage` only if the
+  session is still unknown when it records its usage.
 - `sj gate` and `sj verify` no longer start a git process for every spec, `approval`, `tasks.md` and
   test file they read from the base, which slowed them down with every change a project archived. On
   a small project a gate run starts 27 git processes with 3 archived changes and with 60; it was 41
