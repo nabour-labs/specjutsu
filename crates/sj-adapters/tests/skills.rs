@@ -5595,3 +5595,72 @@ fn skill_156_a_feature_session_settles_the_plan_review_before_its_approval_quest
         ],
     );
 }
+
+// spec: SKILL-165
+#[test]
+fn skill_165_no_rule_is_lost_in_the_moves() {
+    // The list of `## From existing tests` in `sj-propose/SKILL.md` at 2ab5bd67.
+    const EXISTING_TESTS: &str =
+        "Run without `--write` first. Narrow the paths to one area a reviewer can judge.
+- `--write` creates `changes/infer-<capability>/` (or `--change <name>`) and adds a
+  `spec:` comment above each test.
+- Each scenario has a WHEN and THEN drafted from its test and a `[NEEDS CLARIFICATION:
+  confirm the drafted steps — see <file>:<line>]` line. Check the draft against the
+  test, reword it with its values, then remove the line. Replace
+  any step left as a marker. Rename weak headings.
+- Run `sj spec check <change>` until no `clarify` lines remain, answering from the
+  test, not with sj-clarify. The scenarios are `[keep]`: don't change the test bodies.
+  Then `sj task done <change> all` closes every task.";
+    // Part of `## 4. After the PR merges` in `sj-finish/SKILL.md` at 2ab5bd67.
+    const REFUSED_CLEANUP: &str = "If `remove` or `-d` refuses, check what is left
+(`git status` in the worktree, `git log origin/<default>..<branch>`) and ask before using
+`--force` or `-D`. After a squash or rebase merge `-d` usually refuses; when `gh pr view`
+shows the PR merged, say so when you ask.";
+    // (skill, reference file, moved text, section heading, the pointer it has)
+    const MOVES: [(&str, &str, &str, &str, &str); 2] = [
+        (
+            "sj-propose",
+            "existing-tests.md",
+            EXISTING_TESTS,
+            "from existing tests",
+            "Read `existing-tests.md` before you run it",
+        ),
+        (
+            "sj-finish",
+            "refused-cleanup.md",
+            REFUSED_CLEANUP,
+            "after the pr merges",
+            "If `remove` or `-d` refuses, read `refused-cleanup.md` before using `--force` or `-D`",
+        ),
+    ];
+    let flat = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    // `sj init --agents claude,codex` in an empty repository.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let agents = ["claude".to_string(), "codex".to_string()];
+    let steps = sj_adapters::agents::plan(root, &agents, false).unwrap();
+    sj_adapters::plan::apply(steps).unwrap();
+
+    let mut missing = Vec::new();
+    for base in [".claude/skills", ".agents/skills"] {
+        for (name, file, moved, heading, pointer) in MOVES {
+            let folder = format!("{base}/{name}");
+            match std::fs::read_to_string(root.join(&folder).join(file)) {
+                Ok(text) => {
+                    if !flat(&text).contains(&flat(moved)) {
+                        missing.push(format!("{folder}/{file}: {}", flat(moved)));
+                    }
+                }
+                Err(e) => missing.push(format!("{folder}/{file}: {e}")),
+            }
+
+            let skill = std::fs::read_to_string(root.join(&folder).join("SKILL.md")).unwrap();
+            let part = flat(section(&skill, heading).unwrap_or(""));
+            if !part.contains(pointer) {
+                missing.push(format!("{folder}/SKILL.md, `{heading}` section: {pointer}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
