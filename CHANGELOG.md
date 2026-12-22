@@ -12,6 +12,12 @@ All notable changes are recorded here. The format follows
   still ends with `verify: ok`.
 - `[gate] unarchived = "warn"` in `specjutsu.toml` makes the gate's new `unarchived` failure a
   warning. The default is `"fail"`.
+- `sj migrate` lists the project's files that still name a tool given with `--from`, in the preview
+  and after `--write`: `review AGENTS.md:12 (2 lines name OpenSpec or Superpowers)`. It never edits
+  them, and they don't change the exit code.
+- `sj migrate --write` prints how many scenarios have no test and points to
+  `sj trace --write-baseline`, on the line before the rollback line. Without new gaps it prints
+  nothing about it.
 
 ### Changed
 - **BREAKING** `sj gate --base` fails when the branch checks a change's last task and leaves the

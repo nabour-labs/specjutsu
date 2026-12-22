@@ -1047,7 +1047,7 @@ Files: src/auth/**, tests/auth/**
 
     <section id="migrating">
       <h2>Migrating from other tools</h2>
-      <p><code>sj migrate</code> replaces the old tool in one step, so two workflows don't compete for your agent. Every run writes <code>specjutsu.toml</code> if it's missing, installs the Claude Code adapter, then prints <code>sj doctor</code> and <code>sj spec validate</code>. Review with <code>git diff</code>; undo with <code>sj migrate --undo</code>.</p>
+      <p><code>sj migrate</code> replaces the old tool in one step, so two workflows don't compete for your agent. Every run writes <code>specjutsu.toml</code> if it's missing, installs the Claude Code adapter, lists the files that still name the replaced tool, then prints <code>sj doctor</code> and <code>sj spec validate</code>. Review with <code>git diff</code>; undo with <code>sj migrate --undo</code>.</p>
       <div class="tbl"><table>
         <thead><tr><th>From</th><th>What <code>sj migrate</code> does</th></tr></thead>
         <tbody>
@@ -1057,14 +1057,22 @@ Files: src/auth/**, tests/auth/**
         </tbody>
       </table></div>
       <h3>Preview, apply, undo</h3>
-      <p>The preview lists every file it would create, change or remove; the <code>.claude/settings.json</code> line says your hooks stay, as in <code>change .claude/settings.json (adapter) (merged: 1 existing hook kept)</code>. <code>--diff</code> adds a unified diff per file, a new file diffed against nothing. The preview runs on a copy without gitignored files, so a step that reads one, such as a gitignored <code>.claude/settings.json</code>, can preview differently from the write.</p>
+      <p>The preview lists every file it would create, change or remove; the <code>.claude/settings.json</code> line says your hooks stay, as in <code>change .claude/settings.json (adapter) (merged: 1 existing hook kept)</code>. Then come the files left to review. <code>--diff</code> adds a unified diff per file, a new file diffed against nothing. The preview runs on a copy without gitignored files, so a step that reads one, such as a gitignored <code>.claude/settings.json</code>, can preview differently from the write.</p>
 <pre class="code">$ sj migrate --from openspec --from superpowers --write
 <span class="c-m">…</span>
-git: 20 created, 2 changed, 0 removed
+review .github/workflows/ci.yml:8 (1 line names OpenSpec)
+review AGENTS.md:12 (2 lines name OpenSpec or Superpowers)
+review openspec/principles.md:7 (1 line names Superpowers)
+doctor  ok
+validate ok
+git: 37 created, 2 changed, 1 removed
+next: 2 scenarios have no test; commit the migration, then run sj trace --write-baseline
 rollback: sj migrate --undo
 
 $ sj migrate --undo
-migrate: undone (2 files restored, 20 deleted; left uncommitted)</pre>
+migrate: undone (3 files restored, 37 deleted; left uncommitted)</pre>
+      <p>Each <code>review</code> line names a file of yours that still uses the old tool's commands, skills, packages or removed folders, with its first matching line. Fix those by hand: <code>sj migrate</code> never edits them, and they don't change the exit code. Only the tools given with <code>--from</code> are looked for. Paths such as <code>openspec/specs</code>, a tool's bare name in a sentence, files git ignores, and the spec root's <code>specs/</code> and <code>changes/</code> folders don't count.</p>
+      <p>The <code>next:</code> line counts the scenarios without a test that <code>trace-baseline.txt</code> doesn't list, and is left out when there are none. Commit the migration first, then the baseline in a commit of its own, as <a href="#baseline">Adopting a baseline</a> shows.</p>
       <p><code>--write</code> records the start commit and every file it touched, gitignored files included, with its hash and its content before the write, in <code>sj-migrate-undo.json</code> in the git directory, so it's never committed. <code>sj migrate --undo</code> restores changed and removed files to their content before the write, byte for byte, deletes created files and the folders they leave empty, deletes the manifest, and touches nothing else: files you made since stay. It works after you commit the migration, and leaves the result uncommitted. It refuses, exiting 2 and changing nothing, when a recorded file was edited since, naming each one; with no manifest it says there is nothing to undo. Limits: a restored file doesn't get its executable bit back, and an empty folder that held created files goes even if it existed before.</p>
 
       <h3>Where each workflow went</h3>
