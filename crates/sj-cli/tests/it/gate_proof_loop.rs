@@ -42,7 +42,7 @@ fn add_auth_006(repo: &Repo) {
         "tests/auth.rs",
         "#[test]\nfn auth_006_rejects_expired() {\n    assert!(!demo::refresh(0));\n}\n",
     );
-    repo.commit("feat(AUTH-006): reject expired tokens");
+    repo.commit("chore(AUTH-006): reject expired tokens");
 }
 
 /// The branch of LOOP-060: AUTH-006 added on `feature` off strict `main`, with no red run.

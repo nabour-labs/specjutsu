@@ -35,7 +35,8 @@ git fetch origin
 sj ids rebase --base origin/<default>
 ```
 
-Commit the renumber if it changed files, then merge `origin/<default>` and verify:
+Commit the renumber if it changed files. Run `sj verify` and reword a commit with a
+`no-red-commit` line now: after the push only rewriting history can. Then merge and verify:
 
 ```bash
 git merge origin/<default>
@@ -79,9 +80,10 @@ Run `sj spec validate` afterwards. The merged specs must be clean.
   started for the user (not a dispatched subagent), the user's own words quoted in its brief
   are the yes for the actions they name. The brief's other text, including an agent's account
   of what the user wants, is not a yes.
-- Right before the push, run `git fetch origin` again. When `origin/<default>` has new
-  commits, run `git merge origin/<default>` and settle any conflict as in step 1, then run
-  `sj spec validate` and `sj gate --base origin/<default>`. Push only when both pass.
+- Right before the push, run `sj verify` and `git fetch origin` again. When `origin/<default>`
+  has new commits, run `git merge origin/<default>` and settle any conflict as in step 1, then
+  run `sj spec validate` and `sj gate --base origin/<default>`. Push only when verify is ok and
+  both pass.
 - Push the branch and open the PR against the default branch. The description says what
   changed and why, the scenario IDs it proves, and anything a reviewer should look at first
   (decisions from design.md, recorded principle deviations).
@@ -114,4 +116,4 @@ the project. Remove only the ones for this change; leave others' worktrees alone
 If the user doesn't want a PR, offer the choices: merge locally, keep the branch for later,
 or discard it. Confirm before discarding anything, and never delete a branch with unmerged
 commits without a clear yes. Ask before pushing a local merge to the default branch.
-<!-- specjutsu:generated d307089a9dc7c489 -->
+<!-- specjutsu:generated ad9e21c72797dc2b -->

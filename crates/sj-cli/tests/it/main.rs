@@ -122,6 +122,7 @@ mod verify_drift;
 mod verify_fix_lines;
 mod verify_non_source;
 mod verify_property;
+mod verify_red_history;
 mod verify_slow;
 mod verify_unarchived;
 mod verify_unchecked_edits;

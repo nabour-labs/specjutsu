@@ -9,9 +9,10 @@ use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
 
 use anyhow::{bail, Context, Result};
 
-/// A commit's subject and body.
+/// A commit's short hash, subject and body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Commit {
+    pub hash: String,
     pub subject: String,
     pub body: String,
 }
@@ -435,18 +436,35 @@ impl Git {
 
     /// Commits in `range`, oldest first.
     pub fn log(&self, range: &str) -> Result<Vec<Commit>> {
-        let raw = self.run(&["log", "--reverse", "--format=%s%x00%b%x1e", range])?;
+        self.log_revs(&[range])
+    }
+
+    /// Commits `git log` lists for the revision arguments `revs`, oldest first.
+    pub fn log_revs(&self, revs: &[&str]) -> Result<Vec<Commit>> {
+        let mut args = vec!["log", "--reverse", "--format=%h%x00%s%x00%b%x1e"];
+        args.extend_from_slice(revs);
+        // A file or folder named like a revision would otherwise make the name ambiguous.
+        args.push("--");
+        let raw = self.run(&args)?;
         Ok(raw
             .split('\x1e')
             .filter(|c| !c.trim().is_empty())
             .map(|c| {
-                let (subject, body) = c.split_once('\0').unwrap_or((c, ""));
+                let mut parts = c.splitn(3, '\0');
+                let mut field = || parts.next().unwrap_or("").trim().to_string();
+                let (hash, subject, body) = (field(), field(), field());
                 Commit {
-                    subject: subject.trim().to_string(),
-                    body: body.trim().to_string(),
+                    hash,
+                    subject,
+                    body,
                 }
             })
             .collect())
+    }
+
+    /// Whether the clone lacks history below a cut, as after `git clone --depth`.
+    pub fn is_shallow(&self) -> Result<bool> {
+        Ok(self.run(&["rev-parse", "--is-shallow-repository"])?.trim() == "true")
     }
 
     pub fn worktree_add(&self, path: &Path, rev: &str) -> Result<()> {

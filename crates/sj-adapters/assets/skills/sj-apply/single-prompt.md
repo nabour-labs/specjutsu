@@ -34,6 +34,8 @@ Anything the controller adds after this brief is context from earlier tasks.
    reason: the controller sends it to `sj-tests` to fix.
 5. **Make it pass.** Write the least code that makes the tests pass. Run `sj test <ID>`.
    Then run `sj test --affected` to check nothing else broke. Commit: `feat(<ID>): green`.
+   Name only IDs with an earlier `test(<ID>): red` commit, never a `[keep]` one, and commit work
+   on a `[keep]` scenario alone as `refactor(<ID>): …`.
 6. **Refactor** while green, running `sj test <ID>` after each step.
 7. **Check yourself.** Read your own diff once: does every line serve the scenario? Remove
    what doesn't.

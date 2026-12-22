@@ -22,6 +22,8 @@ Anything the controller adds after this brief is context from earlier tasks.
    interface: the names, arguments and results they use are the ones to build.
 3. **Make it pass.** Write the least code that makes the tests pass. Run `sj test <ID>`.
    Then run `sj test --affected` to check nothing else broke. Commit: `feat(<ID>): green`.
+   Name only IDs with an earlier `test(<ID>): red` commit, never a `[keep]` one, and commit work
+   on a `[keep]` scenario alone as `refactor(<ID>): …`.
    When the controller sends review findings, fix them and commit `fix(<ID>): ...` with this
    task's scenario ID, not `feat`.
 4. **Refactor** while green, running `sj test <ID>` after each step.

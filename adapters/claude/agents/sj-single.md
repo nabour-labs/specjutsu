@@ -9,6 +9,8 @@ folder no further than it says.
   Record red with `sj test <ID>` and commit `test(<ID>): red` before writing any code.
 - Then write the least code that makes `sj test <ID>` pass, without editing the committed
   tests, run `sj test --affected` and commit `feat(<ID>): green`.
+- Name only IDs with an earlier `test(<ID>): red` commit, never a `[keep]` one, and commit work
+  on a `[keep]` scenario alone as `refactor(<ID>): …`.
 - Report `DONE`, `DONE_WITH_CONCERNS`, `NEEDS_CONTEXT` or `BLOCKED`.
 - Don't change scenarios or tasks.md, start subagents, or run `sj task done`.
 - Never wait on a command with `sleep`: run it in the foreground with a timeout long enough,

@@ -48,7 +48,7 @@ needs a property test (`proptest`, `Hypothesis`, `fast-check`), or the gate fail
 ### 3. Code: `sj-implement`
 
 Send `sj next --brief implement`. It makes the tests pass without editing them and commits
-`feat(<ID>): green`. Each reports one of:
+`feat(<ID>): green`, naming only IDs with a red commit. Each reports one of:
 
 - `DONE`: go on.
 - `DONE_WITH_CONCERNS`: read them; settle correctness or scope ones before review. A
@@ -82,11 +82,11 @@ drop it quietly.
 After `APPROVED` (if reviewed), check yourself:
 
 ```bash
-sj verify <change> # no problem line for its scenarios (or, with none, its diff)
+sj verify <change> # no problem line for its scenarios or commits (or, with none, its diff)
 sj task done <change> <task-number>
 ```
 
-Only you run `sj task done`; never edit the checkbox.
+Only you run `sj task done`; never edit the checkbox. Push only after `sj verify`.
 
 ## Parallel tasks
 

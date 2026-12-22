@@ -2762,24 +2762,49 @@ pub fn expand_ids(list: &str) -> Vec<String> {
     out
 }
 
-/// Check that every ID in a `feat(<IDs>)` subject after `since` has an earlier `test(<IDs>): red`.
-pub fn history(root: &Path, since: &str) -> Result<GateReport> {
+/// A commit with a `test(<IDs>): red` or `feat(<IDs>)` subject.
+pub(crate) struct HistoryCommit {
+    pub hash: String,
+    pub subject: String,
+    /// `test(…): red` rather than `feat(…)`.
+    pub red: bool,
+    pub ids: Vec<String>,
+}
+
+/// The red and `feat` commits `git log` lists for `revs`, oldest first.
+pub(crate) fn history_commits(git: &Git, revs: &[&str]) -> Result<Vec<HistoryCommit>> {
     static SUBJECT: OnceLock<Regex> = OnceLock::new();
     let re = SUBJECT.get_or_init(|| Regex::new(r"^(test|feat)\(([^)]*)\)(:\s*red\b)?").unwrap());
+    let mut out = Vec::new();
+    for c in git.log_revs(revs)? {
+        let Some(m) = re.captures(&c.subject) else {
+            continue;
+        };
+        let red = &m[1] == "test" && m.get(3).is_some();
+        if red || &m[1] == "feat" {
+            out.push(HistoryCommit {
+                red,
+                ids: expand_ids(&m[2]),
+                hash: c.hash,
+                subject: c.subject,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Check that every ID in a `feat(<IDs>)` subject after `since` has an earlier `test(<IDs>): red`.
+pub fn history(root: &Path, since: &str) -> Result<GateReport> {
     let git = Git::new(root);
     let since = git.resolve(since)?;
     let mut red: BTreeSet<String> = BTreeSet::new();
     let mut proven: BTreeSet<String> = BTreeSet::new();
     let mut r = GateReport::default();
-    for c in git.log(&format!("{since}..HEAD"))? {
-        let Some(m) = re.captures(&c.subject) else {
-            continue;
-        };
-        let ids = expand_ids(&m[2]);
-        if &m[1] == "test" && m.get(3).is_some() {
-            red.extend(ids);
-        } else if &m[1] == "feat" {
-            for id in ids {
+    for c in history_commits(&git, &[&format!("{since}..HEAD")])? {
+        if c.red {
+            red.extend(c.ids);
+        } else {
+            for id in c.ids {
                 if red.contains(&id) {
                     proven.insert(id);
                 } else if !r.failures.contains(&format!("no red commit {id}")) {
