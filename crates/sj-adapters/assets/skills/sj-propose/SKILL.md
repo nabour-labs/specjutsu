@@ -117,7 +117,11 @@ sj spec validate <change>
 sj spec check <change>
 ```
 
-Fix what they report until clean. `clarify` lines go to
+Check each clause of a SHALL sentence against a named scenario: a clause with none gets a
+scenario or comes out. Read each `(no-scenario: …)` task against the requirement it touches: if
+it builds part of one, name that part's scenario instead.
+
+Fix what the two commands report until clean. `clarify` lines go to
 `sj-clarify`, which goes on to the plan review and the approval. With none, run the plan review,
 step 5 of `sj-clarify`. Show the user the proposal and scenarios (`sj status <change>`),
 not the folder, and ask them to approve, as step 6 of `sj-clarify` says. On their yes, run
