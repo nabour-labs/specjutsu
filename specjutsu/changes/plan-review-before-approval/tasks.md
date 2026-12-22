@@ -20,4 +20,4 @@ Files: crates/sj-adapters/src/claude.rs, .claude/agents/**, crates/sj-cli/tests/
 
 ## 5. Docs
 Files: README.md, site/**, CHANGELOG.md
-- [ ] 5.1 Correct every place in README.md and site/ that puts the plan review in `sj-apply` or after the approval, or says only `sj-apply` dispatches `sj-review`, and add the changelog entries (no-scenario: docs)
+- [x] 5.1 Correct every place in README.md and site/ that puts the plan review in `sj-apply` or after the approval, or says only `sj-apply` dispatches `sj-review`, and add the changelog entries (no-scenario: docs)
