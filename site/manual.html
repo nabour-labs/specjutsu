@@ -456,7 +456,7 @@ next AUTH-003</pre>
           <h3>Check the plan</h3>
 <pre class="code">sj spec validate add-token-expiry   <span class="c-m"># format, IDs, deltas, task links, archive's merge</span>
 sj spec check add-token-expiry      <span class="c-m"># uncovered scenarios, open questions</span></pre>
-          <p>With the skills, a fresh <code>sj-review</code> then reads the plan, so the user is asked once, about a plan already checked. Once the check is clean and the user agrees to the scenarios, record the approval, so a later edit to them is reported:</p>
+          <p>With the skills, a fresh <code>sj-review</code> then reads the plan by default, so the user is asked once, about a plan already checked. Once the check is clean and the user agrees to the scenarios, record the approval, so a later edit to them is reported:</p>
 <pre class="code"><span class="c-m">$</span> sj spec approve add-token-expiry
 approved add-token-expiry: 1 scenario</pre>
         </li>

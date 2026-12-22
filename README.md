@@ -1891,7 +1891,7 @@ the plan review, so they are asked once, about a plan already checked:
   `test(<ID>): red` commit exists, there is no more plan review.
 - **Small and bug changes** (`Size: small`, `Kind: bug`) skip the approval, not the review.
 
-`sj spec approve <change>` records that yes as a tracked file,
+`sj spec approve <change>` records the user's yes as a tracked file,
 `changes/<change>/approval`, so a scenario added, edited or removed afterwards (a THEN step
 weakened so a test passes, a hard scenario dropped) is reported by ID instead of slipping
 into the PR:
@@ -2730,7 +2730,7 @@ spec folders and logs:
 | `sj-principles` | create or amend `<spec_root>/principles.md` | Spec Kit constitution |
 | `sj-apply` | implement tasks test-first: a test-writer subagent writes the failing tests, an implementer subagent makes them pass, and a fresh reviewer subagent checks each task, in parallel where `[P]` allows | Superpowers TDD, executing-plans, subagent and parallel-agent skills; OpenSpec apply; Spec Kit implement |
 | `sj-debug` | find a bug's root cause in four phases, capture it as a failing scenario test, then fix it | Superpowers systematic-debugging |
-| `sj-review` | review a diff against its scenarios and the principles | Superpowers code review; Spec Kit checklist |
+| `sj-review` | review a plan before you approve it, or a diff, against its scenarios and the principles | Superpowers code review; Spec Kit checklist |
 | `sj-verify` | check `sj verify` before calling anything done | Superpowers verification-before-completion |
 | `sj-finish` | verify, archive, and open the PR, asking before each push, PR and merge | Superpowers finishing-a-branch, git worktrees; OpenSpec archive, sync |
 | `sj-retro` | after a change's PR merges, turn what went wrong (repeated reds, review rounds, blocked subagents, clarify questions, token use) into proposals for `principles.md`, `[models]`, `[review]` and the templates, each applied only on your yes | — |
