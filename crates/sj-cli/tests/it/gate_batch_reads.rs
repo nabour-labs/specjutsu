@@ -1,5 +1,6 @@
-//! GATE-198..201 (specjutsu/changes/gate-batch-reads): `sj gate` reads the base's files without
-//! a git process for each, so the count doesn't grow with the project, and reads them as before.
+//! GATE-198..201 and GATE-204 (specjutsu/changes/gate-batch-reads): `sj gate` reads the files of
+//! the base and of a `test(<ID>)` commit without a git process for each, so the count doesn't grow
+//! with the project, and reads them as before.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -258,4 +259,55 @@ fn gate_201_an_unreadable_base_spec_file_is_an_environment_error() {
 
     assert_unreadable(&repo, MAIN_SPEC);
     assert_unreadable(&repo, ARCHIVED);
+}
+
+/// `sj gate --base main` on a project whose `main` has `count` test files, on a branch that adds
+/// MATH-002 in an open change, with a `test(MATH-002): red` and a `feat(MATH-002): green` commit.
+fn gate_on_red_green_branch(count: usize) -> Traced {
+    let repo = Repo::with_lib("pub fn add(a: i32, b: i32) -> i32 { a + b }\n");
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
+    repo.write("specjutsu.toml", CONFIG);
+    for i in 1..=count {
+        repo.write(
+            &format!("tests/base_{i:02}.rs"),
+            &format!("#[test]\nfn base_{i:02}() {{}}\n"),
+        );
+    }
+    repo.commit("main: the project");
+    repo.branch("feature");
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    repo.write(
+        "openspec/changes/mult/tasks.md",
+        "# Tasks\n\n- [ ] 1.1 Multiply (MATH-002)\n",
+    );
+    repo.write(
+        "tests/mult.rs",
+        "#[test]\nfn math_002_multiplies() {\n    assert_eq!(demo::mul(2, 3), 6);\n}\n",
+    );
+    repo.commit("test(MATH-002): red");
+    repo.write(
+        "src/lib.rs",
+        "pub fn add(a: i32, b: i32) -> i32 { a + b }\npub fn mul(a: i32, b: i32) -> i32 { a * b }\n",
+    );
+    repo.commit("feat(MATH-002): green");
+    traced(repo.path(), &["gate", "--base", "main"])
+}
+
+#[test]
+fn gate_204_test_files_on_the_base_add_no_git_processes_to_the_test_drift_check() {
+    // Two separate projects, so they can run at once.
+    let (few, many) = std::thread::scope(|s| {
+        let few = s.spawn(|| gate_on_red_green_branch(2));
+        let many = gate_on_red_green_branch(20);
+        (few.join().unwrap(), many)
+    });
+    assert_eq!(few.out.status.code(), Some(0), "{}", text(&few.out));
+    assert_eq!(many.out.status.code(), Some(0), "{}", text(&many.out));
+    assert_eq!(
+        few.processes(),
+        many.processes(),
+        "git processes with 2 test files on main: {:?}\nwith 20: {:?}",
+        few.git,
+        many.git
+    );
 }
