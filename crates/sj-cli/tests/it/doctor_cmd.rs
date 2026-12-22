@@ -1,6 +1,8 @@
 //! CONF-011 from specjutsu/changes/project-config: `sj doctor`.
 
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
 use assert_cmd::Command;
 use predicates::prelude::*;
@@ -362,4 +364,67 @@ fn conf_097_the_uv_project_environment_folder_without_pytest_gets_no_hint() {
         !stdout.contains("dependencies are not installed"),
         "{stdout}"
     );
+}
+
+/// Asserts that `sj`, as `command` starts it, ends with exit code 141 and nothing on standard
+/// error when its reader takes one line and closes the pipe. Returns the whole output, captured
+/// first: it is more than a 64 KiB pipe and the reader's 8 KiB buffer hold, so `sj` is still
+/// writing when the reader goes.
+fn assert_ends_quietly_when_the_reader_leaves(
+    command: impl Fn() -> std::process::Command,
+) -> String {
+    let full = String::from_utf8(command().output().unwrap().stdout).unwrap();
+    assert!(full.len() > 75_000, "only {} bytes of output", full.len());
+
+    let mut child = command()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut reader = BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    reader.read_line(&mut line).unwrap();
+    drop(reader);
+    let out = child.wait_with_output().unwrap();
+
+    assert_eq!(line.lines().next(), full.lines().next());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    // On Unix a death by signal has no exit code, so it fails here too.
+    assert_eq!((stderr.as_ref(), out.status.code()), ("", Some(141)));
+    full
+}
+
+#[test]
+fn conf_099_doctor_ends_quietly_when_its_reader_leaves() {
+    let packages: String = (1..=3000)
+        .map(|n| {
+            format!(
+                "\n[[package]]\npath = \"packages/a-long-enough-package-name-{n:04}\"\n\
+                 sources = []\n"
+            )
+        })
+        .collect();
+    let dir = project(&packages);
+    let empty = tempfile::tempdir().unwrap();
+
+    let full = assert_ends_quietly_when_the_reader_leaves(|| {
+        let mut cmd = std::process::Command::new(assert_cmd::cargo::cargo_bin("sj"));
+        cmd.args(["doctor", "--root"])
+            .arg(dir.path())
+            .env("PATH", empty.path())
+            .env_remove("UV_PROJECT_ENVIRONMENT")
+            .env_remove("VIRTUAL_ENV");
+        cmd
+    });
+    assert_eq!(full.lines().next(), Some("doctor: 3000 problems"));
+}
+
+#[test]
+fn conf_099_completions_end_quietly_when_their_reader_leaves() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_ends_quietly_when_the_reader_leaves(|| {
+        let mut cmd = std::process::Command::new(assert_cmd::cargo::cargo_bin("sj"));
+        cmd.current_dir(dir.path()).args(["completions", "bash"]);
+        cmd
+    });
 }
