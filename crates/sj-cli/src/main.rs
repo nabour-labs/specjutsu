@@ -5,6 +5,41 @@ use anyhow::{Context, Result};
 use clap::{CommandFactory, Parser, Subcommand};
 use sj_core::usage;
 
+/// `std`'s `print!`, but a reader that has closed the pipe ends `sj` quietly.
+macro_rules! print {
+    ($($arg:tt)*) => {
+        crate::write_stdout(format_args!($($arg)*))
+    };
+}
+
+/// `std`'s `println!`, through `print!` above.
+macro_rules! println {
+    () => {
+        print!("\n")
+    };
+    ($($arg:tt)*) => {
+        print!("{}\n", format_args!($($arg)*))
+    };
+}
+
+/// The unwind payload for a closed stdout pipe.
+struct ReaderGone;
+
+/// Exit code when the reader closes stdout: 128 + SIGPIPE, on every OS.
+const READER_GONE_EXIT: u8 = 141;
+
+/// Writes to stdout. A closed pipe unwinds to `main` with `ReaderGone`, running destructors but
+/// not the panic hook; any other error panics as `std`'s `print!` does.
+fn write_stdout(args: std::fmt::Arguments) {
+    use std::io::Write as _;
+    if let Err(e) = std::io::stdout().write_fmt(args) {
+        if e.kind() == std::io::ErrorKind::BrokenPipe {
+            std::panic::resume_unwind(Box::new(ReaderGone));
+        }
+        panic!("failed printing to stdout: {e}");
+    }
+}
+
 /// specjutsu — make AI coding agents prove their work.
 #[derive(Parser)]
 #[command(name = "sj", version = env!("SJ_VERSION"), about)]
@@ -617,9 +652,13 @@ fn main() -> ExitCode {
             }
         });
     match worker {
-        Ok(handle) => handle
-            .join()
-            .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+        Ok(handle) => handle.join().unwrap_or_else(|panic| {
+            if panic.is::<ReaderGone>() {
+                ExitCode::from(READER_GONE_EXIT)
+            } else {
+                std::panic::resume_unwind(panic)
+            }
+        }),
         Err(e) => {
             eprintln!("sj: starting: {e}");
             ExitCode::from(2)
@@ -776,7 +815,10 @@ fn run() -> Result<ExitCode> {
         } => Ok(hook_cmd(&agent, &event, file, root)),
         Command::Completions { shell } => {
             let shell: clap_complete::Shell = shell.into();
-            clap_complete::generate(shell, &mut Cli::command(), "sj", &mut std::io::stdout());
+            // `generate` panics on a write error, so it writes to a buffer.
+            let mut script = Vec::new();
+            clap_complete::generate(shell, &mut Cli::command(), "sj", &mut script);
+            print!("{}", String::from_utf8(script)?);
             Ok(ExitCode::SUCCESS)
         }
         Command::Update {
