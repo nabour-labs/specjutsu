@@ -1629,3 +1629,142 @@ fn mig_025_every_spec_kit_pattern_is_looked_for() {
         "Spec Kit",
     );
 }
+
+/// A spec with `count` scenarios, numbered `MATH-001` onwards when `ids` is set and without
+/// IDs otherwise, which the migration then assigns.
+fn spec_with(count: usize, ids: bool) -> String {
+    let mut spec = "# math Specification\n\n## Purpose\nMath.\n\n## Requirements\n\n\
+                    ### Requirement: Add\nThe system SHALL add.\n"
+        .to_string();
+    for n in 1..=count {
+        let id = if ids {
+            format!("MATH-{n:03} ")
+        } else {
+            String::new()
+        };
+        spec.push_str(&format!(
+            "\n#### Scenario: {id}Adds {n}\n- **WHEN** {n} is added to 0\n- **THEN** the result is {n}\n"
+        ));
+    }
+    spec
+}
+
+/// A Cargo project using OpenSpec with one spec, not yet committed.
+fn math_repo(spec: &str) -> support::Repo {
+    let repo = support::Repo::with_lib("");
+    repo.write("openspec/specs/math/spec.md", spec);
+    repo.write("openspec/changes/.gitkeep", "");
+    repo
+}
+
+/// Stdout of `sj migrate --from openspec --write`, after checking that it exits 0.
+fn written_openspec(repo: &support::Repo) -> String {
+    let out = migrate(repo.path(), &["--from", "openspec", "--write"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    String::from_utf8(out).unwrap()
+}
+
+fn last_two_lines(out: &str) -> Vec<&str> {
+    let lines: Vec<&str> = out.lines().collect();
+    lines[lines.len().saturating_sub(2)..].to_vec()
+}
+
+#[test]
+fn mig_022_a_project_with_untested_scenarios_is_told_about_the_baseline() {
+    let repo = math_repo(&spec_with(40, false));
+    repo.commit("40 untested scenarios");
+
+    let out = written_openspec(&repo);
+
+    assert_eq!(
+        last_two_lines(&out),
+        [
+            "next: 40 scenarios have no test; commit the migration, then run sj trace --write-baseline",
+            "rollback: sj migrate --undo",
+        ],
+        "{out}"
+    );
+}
+
+#[test]
+fn mig_022_one_untested_scenario_is_counted_in_the_singular() {
+    let repo = math_repo(&spec_with(1, false));
+    repo.commit("one untested scenario");
+
+    let out = written_openspec(&repo);
+
+    assert_eq!(
+        last_two_lines(&out),
+        [
+            "next: 1 scenario has no test; commit the migration, then run sj trace --write-baseline",
+            "rollback: sj migrate --undo",
+        ],
+        "{out}"
+    );
+}
+
+/// MIG-022: of five scenarios, one has a test and the baseline lists two, so two are counted.
+#[test]
+fn mig_022_gaps_the_baseline_lists_are_not_counted() {
+    let repo = math_repo(&spec_with(5, true));
+    repo.write("tests/math.rs", "#[test]\nfn math_001_adds_1() {}\n");
+    repo.write(
+        "openspec/trace-baseline.txt",
+        "gap MATH-002\ngap MATH-003\n",
+    );
+    repo.commit("partly accepted gaps");
+
+    let out = written_openspec(&repo);
+
+    assert_eq!(
+        last_two_lines(&out),
+        [
+            "next: 2 scenarios have no test; commit the migration, then run sj trace --write-baseline",
+            "rollback: sj migrate --undo",
+        ],
+        "{out}"
+    );
+}
+
+#[test]
+fn mig_023_a_project_with_no_new_gaps_gets_no_baseline_line() {
+    let repo = math_repo(&spec_with(2, true));
+    repo.write("tests/math.rs", "#[test]\nfn math_001_adds_1() {}\n");
+    repo.write("openspec/trace-baseline.txt", "gap MATH-002\n");
+    repo.commit("one tested and one accepted scenario");
+
+    let out = written_openspec(&repo);
+
+    assert!(
+        !out.lines().any(|l| l.contains("--write-baseline")),
+        "{out}"
+    );
+    assert_eq!(
+        out.lines().last(),
+        Some("rollback: sj migrate --undo"),
+        "{out}"
+    );
+}
+
+/// MIG-023: only a write points to the baseline, so the preview never does, even with
+/// untested scenarios.
+#[test]
+fn mig_023_the_preview_never_prints_the_baseline_line() {
+    let repo = math_repo(&spec_with(2, true));
+    repo.commit("two untested scenarios");
+
+    let out = previewed(
+        &repo,
+        &["--from", "openspec"],
+        "migrate: openspec (dry run; --write applies it)\n",
+    );
+
+    assert!(
+        !out.lines().any(|l| l.contains("--write-baseline")),
+        "{out}"
+    );
+}
