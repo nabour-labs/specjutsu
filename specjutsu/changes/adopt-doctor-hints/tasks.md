@@ -8,7 +8,7 @@ Files: crates/sj-core/src/adopt.rs, crates/sj-cli/tests/it/adopt_cmd.rs
 ## 2. Doctor
 Files: crates/sj-core/src/doctor.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/doctor_cmd.rs
 - [x] 2.1 Hint at the setup command when dependencies aren't installed (CONF-096, CONF-097)
-- [ ] 2.2 Look for pytest's executable instead of calling `uv`; the test's fake `uv` must be able to create `.venv` with only itself on `PATH` (CONF-098)
+- [x] 2.2 Look for pytest's executable instead of calling `uv`; the test's fake `uv` must be able to create `.venv` with only itself on `PATH` (CONF-098)
 
 ## 3. Closed pipe
 Files: crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/doctor_cmd.rs
