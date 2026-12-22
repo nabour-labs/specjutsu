@@ -5470,3 +5470,50 @@ fn skill_157_plan_mode_says_who_runs_it_and_when() {
         ],
     );
 }
+
+// spec: SKILL-155
+#[test]
+fn skill_155_sj_apply_reviews_only_a_plan_with_no_current_record() {
+    const UNCHANGED: &str = "reviewed and unchanged since";
+    let text = shipped_skill("sj-apply");
+    let review = section(text, "plan review")
+        .unwrap_or_else(|| panic!("sj-apply has no `## Plan review` section:\n{text}"));
+    let what = "sj-apply's plan review section";
+    assert_sentence_with(
+        what,
+        review,
+        &[
+            "check the record",
+            "before task 1",
+            "as step 5 of `sj-clarify` says",
+        ],
+    );
+    let flat = flat_lower(review);
+    assert!(
+        sentences_of(&flat).iter().any(|s| {
+            s.contains(UNCHANGED)
+                && ["don't", "do not", "not", "never"]
+                    .iter()
+                    .any(|no| s.contains(&format!("{no} repeat the review")))
+        }),
+        "{what} does not say not to repeat the review for a plan \"{UNCHANGED}\":\n{review}"
+    );
+    assert_sentence_with(
+        what,
+        review,
+        &["otherwise", "run step 5", "before any test"],
+    );
+    assert_in_order(what, review, &[UNCHANGED, "otherwise"]);
+
+    // Step 5 of sj-clarify, the one sj-apply points at, is the plan review step.
+    let step = clarify_plan_review_step();
+    assert!(
+        step.starts_with("## 5. "),
+        "sj-clarify's plan review step is not step 5:\n{step}"
+    );
+    assert_sentence_with(
+        "step 5 of sj-clarify",
+        step,
+        &["start `sj-review` in plan mode"],
+    );
+}
