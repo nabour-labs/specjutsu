@@ -2,7 +2,7 @@
 
 ## 1. sj verify
 Files: crates/sj-core/src/agent_loop/verify.rs, crates/sj-core/src/gate.rs, crates/sj-core/src/git.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/**
-- [ ] 1.1 Report unpushed `feat` commits without a red commit, by mode, reading subjects through one function shared with `gate::history`; fix a test fixture only where its history has such a commit (LOOP-233..235)
+- [x] 1.1 Report unpushed `feat` commits without a red commit, by mode, reading subjects through one function shared with `gate::history`; fix a test fixture only where its history has such a commit (LOOP-233..235)
 - [ ] 1.2 Print the note on a shallow clone (LOOP-236)
 
 ## 2. Prompts and skills
