@@ -2698,8 +2698,7 @@ project (`sj` itself skips hidden folders, so its own commands don't see it).
 output, writes the failing tests, records red and commits `test(<ID>): red`. The
 `sj-implement` subagent makes them pass without editing them and commits
 `feat(<ID>): green`, so the stronger model can design the interface through the tests and
-a cheaper one fill it in. The `sj-implement` and `sj-single` subagents wait for or stop every
-background run, watch and timer they started before they report. A fresh reviewer subagent
+a cheaper one fill it in. A fresh reviewer subagent
 (`sj-review`), which never sees the others' reports, checks the scenario, the diff and
 `sj verify`, and answers `APPROVED` or `CHANGES_REQUESTED`. Fixes go to a fresh
 re-reviewer, for at most 2 rounds by default (`max_rounds`) before the user decides. Only
@@ -2708,6 +2707,14 @@ fresh subagent. The `review:` line of `sj next` says which reviews run; see
 [Models per stage](#models-per-stage). Tools without named subagents run the same prompts in
 general ones. With [`[apply] pairing`](#one-subagent-or-two-per-task) set, one subagent can write
 both the tests and the code.
+
+A subagent whose test run moves to the background starts nothing to wait for it: no monitor,
+timer, `sleep` or process watch. It ends its turn without a report and goes on when the run's
+completion notice arrives; a tool that sends no such notice runs the command in the foreground.
+Only that notice or the run's exit counts as its end, not a line of its output. The `sj-tests`,
+`sj-implement` and `sj-single` subagents wait for or stop every background run, watch and timer
+they started before they report. The main agent checks too: a report doesn't count while the app
+shows that subagent's background work still running.
 
 The gate doesn't run between tasks. `sj-apply` runs `sj gate --base <default branch>` once,
 after the last task and before the final review, and again only if a later fix changes a
@@ -2725,7 +2732,7 @@ only at the step that needs it:
 
 | Skill | Reference files |
 | --- | --- |
-| `sj-apply` | `test-writer-prompt.md`, `implementer-prompt.md`, `single-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`, `writing-good-tests.md` |
+| `sj-apply` | `test-writer-prompt.md`, `implementer-prompt.md`, `single-prompt.md`, `task-reviewer-prompt.md`, `re-review-prompt.md`, `writing-good-tests.md`, `no-scenario-tasks.md` |
 | `sj-debug` | `root-cause-tracing.md`, `defense-in-depth.md`, `condition-based-waiting.md` |
 | `sj-explore` | `brainstorming.md` |
 

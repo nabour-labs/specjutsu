@@ -28,6 +28,8 @@ All notable changes are recorded here. The format follows
 - The text output of `sj gate` prints a warning's `fix:` line under it, as it does for a failure.
 - The `sj-apply` skill says that an `unarchived` failure is expected at its gate run, before the
   final review.
+- The `sj-apply` skill's rules for `(no-scenario: …)` tasks moved, word for word, to a reference file,
+  `no-scenario-tasks.md`, which the skill says to read before such a task.
 - The `sj-finish` skill tells a project that archives after the merge to set
   `[gate] unarchived = "warn"`.
 - **BREAKING** A stage left out of `[models]`, or every stage when there is no `[models]` table,
@@ -43,9 +45,15 @@ All notable changes are recorded here. The format follows
   `claude-opus-5-6` and `claude-sonnet-5-6` in place of the 5.5 versions, at the same efforts.
 
 ### Fixed
-- The `sj-apply` implementer and single prompts tell the agent to wait for or stop every
-  background run, watch and timer it started, not only `sj test` runs, before it sends its
+- The `sj-apply` test-writer, implementer and single prompts tell the agent to wait for or stop
+  every background run, watch and timer it started, not only `sj test` runs, before it sends its
   report.
+- The same prompts, and the `sj-tests`, `sj-implement`, `sj-single` and `sj-review` agent files, say
+  how to wait for a background run: start no monitor, timer, `sleep` or process watch, end the turn
+  without a report, and go on when the run's completion notice arrives. The prompts add that only
+  that notice or the run's exit means it has ended.
+- The `sj-apply` skill tells the main agent not to count a subagent's report while the app shows its
+  background work still running.
 - The `sj-retro` skill goes on without usage when `sj usage` is missing (it was added in sj 0.8.0)
   or fails, as it already does when `sj usage` finds no session.
 - The `sj-orchestrate` skill goes on without usage when `sj usage` is missing (it was added in sj
