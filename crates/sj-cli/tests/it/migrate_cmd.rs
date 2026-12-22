@@ -1864,3 +1864,23 @@ fn mig_027_a_project_with_a_config_gets_no_adopt_notes() {
         assert_eq!(note_lines(&stderr), Vec::<&str>::new(), "{flag}: {stderr}");
     }
 }
+
+/// MIG-026 (specjutsu/changes/migrate-keeps-adopt-notes).
+#[test]
+fn mig_026_a_migration_that_creates_the_config_prints_adopts_notes() {
+    let repo = noted_repo();
+    let (_, adopt) = adopt_dry_run(&repo);
+    let expected = note_lines(&adopt);
+    for note in [
+        "note    vitest: could not use include from apps/api/vitest.config.ts; check the tests of apps/api:vitest",
+        "note    vitest: apps/api/vitest.deployed.config.ts is not a suite; add one by hand if its tests prove scenarios",
+        "note    no runner detected: apps/web",
+    ] {
+        assert_eq!(expected.iter().filter(|l| **l == note).count(), 1, "{adopt}");
+    }
+
+    for (flag, stdout, stderr) in migrate_every_way(&repo) {
+        assert_eq!(note_lines(&stderr), expected, "{flag}: {stderr}");
+        assert_eq!(note_lines(&stdout), Vec::<&str>::new(), "{flag}: {stdout}");
+    }
+}
