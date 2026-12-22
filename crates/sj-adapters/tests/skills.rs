@@ -4988,7 +4988,11 @@ fn skill_133_a_reviewer_does_not_flag_an_allowed_dropped_then_clause() {
 fn skill_137_the_implementer_reports_only_once_its_background_runs_have_ended() {
     const RULE: &str = "Before you send the report, wait for or stop every background run, \
                         watch and timer you started, not only `sj test` runs";
-    for file in ["implementer-prompt.md", "single-prompt.md"] {
+    for file in [
+        "test-writer-prompt.md",
+        "implementer-prompt.md",
+        "single-prompt.md",
+    ] {
         let text = apply_reference(file);
         let report = section(text, "report")
             .unwrap_or_else(|| panic!("sj-apply/{file} has no `## Report` section:\n{text}"));
@@ -5023,6 +5027,62 @@ fn skill_138_a_background_sj_test_run_is_still_waited_for() {
         assert!(
             flat.contains(RULE),
             "the `sj test` rule of sj-apply/{file} lacks \"{RULE}\""
+        );
+    }
+}
+
+/// The `## Rules` section of the embedded `sj-apply/<file>`, whitespace flattened.
+fn apply_rules(file: &str) -> String {
+    let text = apply_reference(file);
+    let rules = section(text, "rules")
+        .unwrap_or_else(|| panic!("sj-apply/{file} has no `## Rules` section:\n{text}"));
+    rules.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+// spec: SKILL-146
+#[test]
+fn skill_146_a_subagent_waits_by_ending_its_turn() {
+    const RULES: [&str; 3] = [
+        "Start nothing to wait for a run: no monitor, timer, `sleep` or process watch",
+        "To wait, end your turn without a report and go on when the run's completion notice \
+         arrives",
+        "If your tool sends no such notice, run the command in the foreground",
+    ];
+    for file in [
+        "test-writer-prompt.md",
+        "implementer-prompt.md",
+        "single-prompt.md",
+    ] {
+        let flat = apply_rules(file);
+        let mut rest = flat.as_str();
+        for rule in RULES {
+            rest = rest
+                .split_once(rule)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "the `## Rules` section of sj-apply/{file} lacks \"{rule}\", or has it \
+                         out of order:\n{flat}"
+                    )
+                })
+                .1;
+        }
+    }
+}
+
+// spec: SKILL-147
+#[test]
+fn skill_147_only_its_own_notice_or_exit_ends_a_run() {
+    const RULE: &str = "A run has ended only when its own completion notice or exit says so, \
+                        not when a line of its output looks final";
+    for file in [
+        "test-writer-prompt.md",
+        "implementer-prompt.md",
+        "single-prompt.md",
+    ] {
+        let flat = apply_rules(file);
+        assert!(
+            flat.contains(RULE),
+            "the `## Rules` section of sj-apply/{file} lacks \"{RULE}\":\n{flat}"
         );
     }
 }
