@@ -1368,6 +1368,41 @@ fn mig_021_files_that_are_not_utf_8_and_symbolic_links_are_not_leftovers() {
     }
 }
 
+/// MIG-021: an ignored `principles.md` the import would write isn't listed, in the preview
+/// or after the write.
+#[test]
+fn mig_021_an_ignored_principles_file_is_not_a_leftover() {
+    let repo = openspec_repo();
+    repo.write(
+        ".gitignore",
+        "target/\nCargo.lock\nopenspec/principles.md\n",
+    );
+    repo.write("openspec/config.yaml", &config_naming_superpowers());
+    repo.commit("ignored principles");
+
+    let preview = previewed(
+        &repo,
+        &["--from", "openspec", "--from", "superpowers"],
+        "migrate: openspec, superpowers (dry run; --write applies it)\n",
+    );
+    let written = migrated(
+        &repo,
+        &["--from", "openspec", "--from", "superpowers", "--write"],
+        "migrate: wrote openspec, superpowers\n",
+    );
+
+    // The rule was moved into the ignored file, so there was a line to list.
+    principles_line(&repo, "superpowers:test-driven-development");
+    for out in [&preview, &written] {
+        assert!(
+            !review_lines(out)
+                .iter()
+                .any(|l| l.contains("openspec/principles.md")),
+            "{out}"
+        );
+    }
+}
+
 /// Stdout of a preview run with `args`, after checking that it exits 0, starts with `first`
 /// and leaves the tree clean.
 fn previewed(repo: &support::Repo, args: &[&str], first: &str) -> String {
@@ -1482,6 +1517,50 @@ fn mig_024_the_preview_prints_the_review_lines_before_the_diff() {
         "{out}"
     );
     assert_eq!(leftover_lines(diff), Vec::<&str>::new(), "{out}");
+}
+
+/// MIG-024: a project folder that isn't a git work tree gets the same preview lines, and
+/// files `.gitignore` excludes still aren't listed.
+#[test]
+fn mig_024_the_preview_outside_a_git_work_tree_lists_the_same_files() {
+    let repo = openspec_repo();
+    repo.write("AGENTS.md", &agents_naming_opsx());
+    repo.write("openspec/config.yaml", &config_naming_superpowers());
+    repo.write(".gitignore", "target/\nCargo.lock\nlocal/\n");
+    repo.write("local/old.md", "/opsx:apply\n");
+    let plain = support::Repo {
+        dir: tempfile::tempdir().unwrap(),
+    };
+    copy(repo.path(), plain.path());
+    std::fs::remove_dir_all(plain.path().join(".git")).unwrap();
+
+    let out = migrate(
+        plain.path(),
+        &["--from", "openspec", "--from", "superpowers"],
+    )
+    .assert()
+    .success()
+    .get_output()
+    .stdout
+    .clone();
+    let preview = String::from_utf8(out).unwrap();
+
+    // Only a git work tree can be written, so the line number comes from writing the original.
+    repo.commit("agent rules");
+    migrated(
+        &repo,
+        &["--from", "openspec", "--from", "superpowers", "--write"],
+        "migrate: wrote openspec, superpowers\n",
+    );
+    let line = principles_line(&repo, "superpowers:test-driven-development");
+    assert_eq!(
+        leftover_lines(&preview),
+        [
+            "review AGENTS.md:12 (1 line names OpenSpec)".to_string(),
+            format!("review openspec/principles.md:{line} (1 line names Superpowers)"),
+        ],
+        "{preview}"
+    );
 }
 
 #[test]
