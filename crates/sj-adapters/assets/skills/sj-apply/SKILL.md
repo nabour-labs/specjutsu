@@ -17,8 +17,9 @@ reviews each task, `final` runs final review, and `<N> rounds` caps each fix loo
 
 ## Plan review (when `review:` lists `plan`)
 
-Before task 1, check the record as step 5 of `sj-clarify` says. If the plan was reviewed and
-unchanged since, don't repeat the review. Otherwise run step 5 before any test.
+Before task 1, check the record as step 5 of `sj-clarify` says. If the plan is reviewed and
+unchanged since, don't repeat the review. Otherwise run step 5 before any test. Then go on to the
+loop, whose step 1 checks the approval.
 
 ## The loop, one task at a time
 
