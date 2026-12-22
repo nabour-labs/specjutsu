@@ -5538,7 +5538,7 @@ fn skill_156_a_feature_session_settles_the_plan_review_before_its_approval_quest
     assert_sentence_with(
         "step 2 of the chain",
         propose,
-        &["plan review", "approval", "wait", "step 3"],
+        &["the plan review and the approval wait for step 3"],
     );
 
     let what = "step 3 of the chain";
@@ -5552,7 +5552,16 @@ fn skill_156_a_feature_session_settles_the_plan_review_before_its_approval_quest
         .filter_map(|q| flat.find(q))
         .min()
         .unwrap_or_else(|| panic!("{what} does not name the one approval question:\n{clarify}"));
-    assert!(flat.contains("settl"), "{what} does not settle:\n{clarify}");
+    let settled = [
+        at("settle every open question"),
+        at("settle the plan review"),
+        question,
+    ];
+    assert!(
+        settled.windows(2).all(|w| w[0] < w[1]),
+        "{what} does not settle the open questions, then the plan review, before the approval \
+         question:\n{clarify}"
+    );
     let order = [
         at("open question"),
         at("plan review"),
