@@ -47,7 +47,9 @@ The default globs and a note are used when `test.include`:
   and backslashes fall back. `globset` compiles several of these but matches nothing with them, and
   the suite would silently claim no tests;
 - holds a glob that leaves the package or excludes: a leading `/` or `!`, or a `..` part;
-- is resolved against another folder, because the config sets `root`, `test.root` or `test.dir`.
+- is resolved against another folder, because the config sets `root`, `test.root` or `test.dir`;
+- applies only sometimes: at any level around it there is a `?`, `&`, `|`, `if`, `else` or `case` in the
+  same expression or statement. The check is cautious, so `?.` or `??` there falls back too.
 
 A config with `test.projects` or `test.workspace` also gets the default globs and the note, because
 its projects hold the globs. A config with none of these keeps the default globs with no note.
@@ -112,6 +114,9 @@ dropping the output, because `sj watch | head` would never end.
 
 ## Risks / Trade-offs
 
+- [A config that returns early (`if (ci) { return a }`) or chooses in a loop or a `switch` `default:`
+  still has its one literal `include` used] → the scanner doesn't follow control flow, and such a
+  config is rare. The suite's `tests` line shows what was taken.
 - [Tests outside `include` become source, so a change to one needs a scenario] → that is what the
   config says; the note names the other config, and the README says to add a suite or a `non_source`
   glob.
