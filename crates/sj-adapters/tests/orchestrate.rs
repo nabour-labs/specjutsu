@@ -337,3 +337,27 @@ fn skill_144_a_feature_over_budget_is_still_held_when_sj_usage_works() {
         );
     }
 }
+
+// spec: SKILL-166
+#[test]
+fn skill_166_one_unknown_session_does_not_turn_usage_off_for_the_batch() {
+    let text = embedded("sj-orchestrate", "usage.md");
+    let body = flat(section(text, "Without usage"));
+    let at = |phrase: &str| -> usize {
+        body.find(phrase)
+            .unwrap_or_else(|| panic!("`## Without usage` does not say `{phrase}`: {body}"))
+    };
+
+    // The last of SKILL-143's rules for a missing or failing `sj usage` ends here.
+    let rules = at("show the totals you have, name what has no usage, and finish the batch");
+    let unknown = at(
+        "The error `no Claude Code session <id>` is not such a failure: only that session is unknown, perhaps because it has just started",
+    );
+    assert!(
+        unknown > rules,
+        "the unknown-session error comes before the rules for a missing or failing `sj usage`: {body}"
+    );
+
+    at("On a budget check, name its feature to the user once in the batch, don't hold it, keep checking the others, and try it again the next time you wake");
+    at("Write `no usage` for a session only if it is still unknown when you record its usage");
+}
