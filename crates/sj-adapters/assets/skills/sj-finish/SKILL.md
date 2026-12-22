@@ -82,7 +82,8 @@ Run `sj spec validate` afterwards. The merged specs must be clean.
   of what the user wants, is not a yes.
 - Right before the push, run `sj verify` and `git fetch origin` again. When `origin/<default>`
   has new commits, run `git merge origin/<default>` and settle any conflict as in step 1, then
-  run `sj spec validate` and `sj gate --base origin/<default>`. Push only when verify is ok and both pass.
+  run `sj spec validate` and `sj gate --base origin/<default>`. Push only when verify is ok and
+  both pass.
 - Push the branch and open the PR against the default branch. The description says what
   changed and why, the scenario IDs it proves, and anything a reviewer should look at first
   (decisions from design.md, recorded principle deviations).
