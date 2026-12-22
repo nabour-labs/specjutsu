@@ -19,7 +19,7 @@ because it asks for a red *run*, not a red *commit*.
 - On a shallow clone, where the red commit may be out of reach, it prints a note instead.
 - The implementer and single prompts, their agent files, `sj-apply` and `sj-debug` say to name only
   IDs with a red commit in a `feat` subject, and what to write for a `[keep]` scenario instead.
-  `sj-apply` and `sj-finish` run `sj verify` before each push.
+  `sj-apply` and `sj-finish` run `sj verify` before the push.
 
 ## Capabilities
 
