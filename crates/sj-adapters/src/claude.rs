@@ -866,7 +866,7 @@ pub const AGENTS: [(&str, Stage, &str, &str, &str); 5] = [
     (
         "sj-review",
         Stage::Review,
-        "specjutsu reviewer with fresh eyes: plan review, per-task review, re-review and the final sj-review. Dispatched by sj-apply.",
+        "specjutsu reviewer with fresh eyes: plan review, per-task review, re-review and the final sj-review. Dispatched by sj-propose, sj-clarify and sj-apply.",
         REVIEWER_TOOLS,
         include_str!("../assets/claude/agents/sj-review.md"),
     ),

@@ -47,9 +47,10 @@ the fix. Lead with blocking findings. Say plainly when there are none.
 
 ## Plan mode
 
-Before any test or code exists (`sj-apply` runs this when `sj next` prints `plan` in its
-`review:` line), review the plan instead of a diff. Read proposal.md, design.md (if any), the delta
-specs and tasks.md, and `sj spec check <change>`. Check:
+Before any test or code exists, review the plan instead of a diff. This runs when the `review:`
+line of `sj next` lists `plan`. `sj-propose` and `sj-clarify` run it before the user approves.
+`sj-apply` runs it before task 1, only when the plan has no review on record or changed since. Read
+proposal.md, design.md (if any), the delta specs and tasks.md, and `sj spec check <change>`. Check:
 
 - **Scenarios:** each is concrete and testable, with values in its WHEN and THEN, and says
   one thing. Vague or overlapping scenarios are findings.
@@ -87,4 +88,4 @@ For each comment:
 4. Don't make changes nobody asked for while addressing a comment.
 
 Run `sj verify <change>` after the fixes.
-<!-- specjutsu:generated ff3da9ba5ce5d4d3 -->
+<!-- specjutsu:generated 95bebfff090b468c -->

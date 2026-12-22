@@ -56,12 +56,14 @@ old branch in `DONE`. Work and run every `sj` command there. Follow the project'
 1. `sj-explore`: think the feature through.
 2. `sj-propose`: write the change, named `<feature>`: proposal, specs with scenario IDs,
    design and tasks, each task with its `Files:` line. Send `STATUS <feature> proposed:
-   <change>`. Don't ask for approval here: it waits for step 3.
-3. `sj-clarify`: settle every open question. Then ask once for the user's approval, as
-   "Approval" below says. Run `sj spec approve <change>` only on the user's yes, as the
-   orchestrator quotes it, and commit the approval. Then send `STATUS <feature> clarified`
-   and wait for the orchestrator's go before the next step; on hold, keep waiting. If sent
-   back for `Files:` lines, add them to the tasks and send `STATUS <feature> clarified` again.
+   <change>`. Don't ask for approval here: the plan review and the approval wait for step 3.
+3. `sj-clarify`: settle every open question. Then settle the plan review, its step 5; a
+   finding only the user can decide goes as a `QUESTION`. Then ask once for the user's
+   approval, as "Approval" below says. Run `sj spec approve <change>` only on the user's yes,
+   as the orchestrator quotes it, and commit the approval. Then send `STATUS <feature>
+   clarified` and wait for the orchestrator's go before the next step; on hold, keep waiting.
+   If sent back for `Files:` lines, add them to the tasks and send `STATUS <feature> clarified`
+   again.
 4. `sj-apply`: the test-first loop for each task.
 5. `sj-review`: review the whole change; only `APPROVED` goes on. Run `sj verify`; only
    `verify: ok` counts.
@@ -76,19 +78,22 @@ a `[keep]` scenario for neighbouring behaviour that must not change. Write one t
 scenarios, the root cause's file and function, and a `Files:` line. `[keep]` scenarios don't
 count toward the one scenario that lets a fix skip approval. If no cause is found in the code,
 send a `QUESTION` with what was ruled out and how, and plan no fix. Otherwise send `STATUS
-<feature> proposed: <change>`. Go on from `sj-clarify` (step 3): send `clarified` and wait for
-go as there. A one-scenario fix skips the approval. If it grows past one scenario, drop
-`Size: small` from proposal.md, write design.md, and ask for approval as below before you go
-on. At step 4 the reproduction test fails on base the way the report says, and each `[keep]`
-test passes on base. Put the fix at the root cause, not where the symptom showed, and run
-`sj test --affected` to check nothing else broke. After 3 failed fixes, stop and send a
-`QUESTION` with what each attempt showed, not a fourth. The PR body gives the cause, why the
-tests missed it, and the fix.
+<feature> proposed: <change>`. Go on from `sj-clarify` (step 3): run the plan review before
+`clarified`, then send `clarified` and wait for go as there. A one-scenario fix skips the approval,
+not the plan review. If you reviewed that plan yourself, having no subagents, say so in a
+`STATUS <feature> note: …`. If it grows past one scenario, drop `Size: small` from proposal.md,
+write design.md, settle the plan review again and ask for approval as below before you send
+`clarified` or go on, even though it is a bug change. At step 4 the reproduction test fails on
+base the way the report says, and each `[keep]` test passes on base. Put the fix at the root
+cause, not where the symptom showed, and run `sj test --affected` to check nothing else broke.
+After 3 failed fixes, stop and send a `QUESTION` with what each attempt showed, not a fourth. The
+PR body gives the cause, why the tests missed it, and the fix.
 
 Test only what changed: the scenario tests and `sj test --affected`.
 
 ## Approval
 
+- Before each ask, re-asks included, settle the plan review as `sj-clarify` step 5 says.
 - Ask for approval with a `QUESTION`: a short summary of the change, then each scenario's ID,
   name, WHEN and THEN in full.
 - If the scenarios change after the yes, at any step, ask again the same way, marking what
@@ -107,7 +112,7 @@ The orchestrator answers with `MERGED` once it merges the PR.
 
 - `STATUS <feature> <stage>: <one line>` at each stage: started, proposed, clarified,
   task n/m red, task n/m green, reviewed, PR open, CI green. `STATUS <feature> note: …` for
-  a finding outside the feature.
+  a finding outside the feature, or a plan you reviewed yourself.
 - `QUESTION <feature>: <question> | options: a / b | recommended: a`
 - `BLOCKED <feature>: <what the user must do>` when only the user can act: an account, a key,
   a purchase.
