@@ -28,4 +28,5 @@ still gets none (CONF-095).
 
 ## Impact
 
-`crates/sj-core/src/adopt.rs`, `crates/sj-cli/tests/it/adopt_cmd.rs`, `README.md` and `CHANGELOG.md`.
+`crates/sj-core/src/adopt.rs`, `crates/sj-cli/tests/it/adopt_cmd.rs`, `README.md`, `site/manual.html` and
+`CHANGELOG.md`.

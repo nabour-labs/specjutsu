@@ -20,8 +20,9 @@ orchestrator says the budget can't be checked and holds none of the three.
 
 ## Expected Behaviour
 
-It leaves out only that feature, names it to the user once, and keeps checking the other two
-(SKILL-166).
+It names that feature to the user once, doesn't hold it, keeps checking the other two, and tries it
+again on the next wake, because a session that has just started may have no transcript yet. It writes
+`no usage` only if the id is still unknown when the usage is recorded (SKILL-166).
 
 ## Unchanged Behaviour
 

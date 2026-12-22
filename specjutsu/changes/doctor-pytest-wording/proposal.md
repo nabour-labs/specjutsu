@@ -20,7 +20,9 @@ Size: small
 ### Modified Capabilities
 
 - `config`
+- `migration`: the requirement's list of files left out; no scenario changes
 
 ## Impact
 
-`specjutsu/specs/config/spec.md`, `crates/sj-cli/tests/it/doctor_cmd.rs`, `README.md` and `site/manual.html`.
+`specjutsu/specs/config/spec.md`, `specjutsu/specs/migration/spec.md`,
+`crates/sj-cli/tests/it/doctor_cmd.rs`, `README.md`, `site/manual.html` and `CHANGELOG.md`.
