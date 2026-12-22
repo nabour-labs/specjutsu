@@ -3519,7 +3519,8 @@ for the agent. `--from` is repeatable: `openspec`, `speckit` or `superpowers`.
 
 Every run then:
 
-- writes `specjutsu.toml` with `sj adopt` if it's missing
+- writes `specjutsu.toml` as `sj adopt` does if it's missing, and prints adopt's
+  notes on stderr
 - installs the Claude Code adapter, plus every adapter `sj init --agents auto`
   would install for the agent files the project has (`AGENTS.md`, `.codex/`,
   `.cursor/`, `.clinerules/`, `.github/hooks/`, `.gemini/`, `GEMINI.md`,
@@ -3541,6 +3542,16 @@ The preview prints one line per file it would create, change or remove, then the
 ```
 change .claude/settings.json (adapter) (merged: 1 existing hook kept)
 ```
+
+When the project has no `specjutsu.toml`, the preview, `--diff` and `--write` also print on
+stderr every note `sj adopt` would, such as a vitest `include` it couldn't use:
+
+```
+note    vitest: could not use include from apps/web/vitest.config.ts; check the tests of apps/web:vitest
+```
+
+Check each note against the new `specjutsu.toml`; [The project file](#the-project-file)
+explains them. Notes don't change the exit code.
 
 `--diff` adds a unified diff (`--- a/<path>`, `+++ b/<path>`, `@@` hunks) for every
 file it would create or change, a new file diffed against nothing. It is preview only

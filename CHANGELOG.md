@@ -79,6 +79,9 @@ All notable changes are recorded here. The format follows
 - `sj usage` fails, naming the id, when a `--session` id matches no session in the repository's
   transcripts, instead of printing `no usage recorded for the selected work` or leaving the session
   out of the totals. It exits 1 and prints nothing on stdout.
+- `sj migrate` prints the notes `sj adopt` prints, on stderr, when it creates `specjutsu.toml`: in the
+  preview, with `--diff` and with `--write`. It dropped them, so a vitest `include` it couldn't use
+  became the default globs without a word.
 
 ## [0.8.0] - 2026-12-21
 
