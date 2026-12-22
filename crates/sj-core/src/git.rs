@@ -1,9 +1,11 @@
 //! Thin wrapper over the `git` CLI.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
 
 use anyhow::{bail, Context, Result};
 
@@ -25,6 +27,24 @@ pub struct Worktree {
     pub path: PathBuf,
     /// The checked-out branch without `refs/heads/`; `None` when detached or bare.
     pub branch: Option<String>,
+}
+
+/// The files of one commit, listed once and read through one `git cat-file --batch`.
+pub struct Tree {
+    root: PathBuf,
+    rev: String,
+    /// Each path's object id.
+    ids: BTreeMap<String, String>,
+    /// Started by the first read, and again by the first read after a failed one.
+    batch: RefCell<Option<Batch>>,
+}
+
+/// A running `git cat-file --batch`. Dropping it ends the process.
+struct Batch {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    stdout: Option<BufReader<ChildStdout>>,
+    stderr: Option<ChildStderr>,
 }
 
 impl Git {
@@ -59,8 +79,6 @@ impl Git {
 
     /// Like `run`, writing `input` to git's stdin: for path lists too long for argv.
     pub fn run_stdin(&self, args: &[&str], input: &str) -> Result<String> {
-        use std::io::Write;
-        use std::process::Stdio;
         let mut child = Command::new("git")
             .args(args)
             .current_dir(&self.root)
@@ -119,7 +137,6 @@ impl Git {
     /// trees. Each id must be a full hex object id ([`Git::object_id_len`]): git reads a
     /// shorter one as an abbreviation.
     pub fn object_types(&self, ids: &[&str]) -> Result<Vec<Option<String>>> {
-        use std::io::Write;
         let mut child = Command::new("git")
             .args(["cat-file", "--batch-check"])
             .current_dir(&self.root)
@@ -315,6 +332,25 @@ impl Git {
     pub fn show(&self, rev: &str, path: &str) -> Result<String> {
         // `./`: git reads `<rev>:<path>` from the repository's top otherwise.
         self.run(&["show", &format!("{rev}:./{path}")])
+    }
+
+    /// A reader of the files of `rev` under the root.
+    pub fn tree(&self, rev: &str) -> Result<Tree> {
+        // Each entry is `<mode> <type> <id>\t<path>`.
+        let ids = self
+            .run(&["ls-tree", "-r", "-z", rev])?
+            .split('\0')
+            .filter_map(|entry| entry.split_once('\t'))
+            .filter_map(|(meta, path)| {
+                Some((path.to_string(), meta.split(' ').nth(2)?.to_string()))
+            })
+            .collect();
+        Ok(Tree {
+            root: self.root.clone(),
+            rev: rev.to_string(),
+            ids,
+            batch: RefCell::new(None),
+        })
     }
 
     /// The object id and raw bytes of `path`, relative to the root, at `rev`, when it is a
@@ -562,6 +598,103 @@ fn parse_renames(out: &str) -> BTreeMap<String, String> {
         }
     }
     renames
+}
+
+impl Tree {
+    /// Every file path in the tree, relative to the root.
+    pub fn paths(&self) -> Vec<String> {
+        self.ids.keys().cloned().collect()
+    }
+
+    /// Contents of `path`, decoded as [`Git::show`] decodes it.
+    pub fn show(&self, path: &str) -> Result<String> {
+        let name = format!("{}:{path}", self.rev);
+        let Some(id) = self.ids.get(path) else {
+            bail!("reading {name} failed: the tree has no such file");
+        };
+        let mut slot = self.batch.borrow_mut();
+        let mut batch = match slot.take() {
+            Some(batch) => batch,
+            None => Batch::start(&self.root).with_context(|| format!("reading {name}"))?,
+        };
+        match batch.read(id) {
+            Ok(bytes) => {
+                *slot = Some(batch);
+                Ok(String::from_utf8_lossy(&bytes).into_owned())
+            }
+            // The process isn't kept: git exits on a corrupt object.
+            Err(error) => bail!("reading {name} failed: {error:#}: {}", batch.stop()),
+        }
+    }
+}
+
+impl Batch {
+    fn start(root: &Path) -> Result<Self> {
+        let mut child = Command::new("git")
+            .args(["cat-file", "--batch"])
+            .current_dir(root)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .context("running git (is it installed and on PATH?)")?;
+        Ok(Batch {
+            stdin: child.stdin.take(),
+            stdout: child.stdout.take().map(BufReader::new),
+            stderr: child.stderr.take(),
+            child,
+        })
+    }
+
+    /// Ask for blob `id` and read the whole reply: git answers before it reads on, so neither
+    /// side can block the other.
+    fn read(&mut self, id: &str) -> Result<Vec<u8>> {
+        let stdin = self.stdin.as_mut().context("opening git's stdin")?;
+        writeln!(stdin, "{id}")
+            .and_then(|()| stdin.flush())
+            .context("writing to git cat-file")?;
+        let stdout = self.stdout.as_mut().context("opening git's stdout")?;
+        let mut header = String::new();
+        stdout
+            .read_line(&mut header)
+            .context("reading from git cat-file")?;
+        // `<id> <type> <size>`, or `<id> missing`.
+        let fields: Vec<&str> = header.trim_end().split(' ').collect();
+        let &[_, "blob", size] = fields.as_slice() else {
+            bail!("git cat-file answered `{}`", header.trim_end());
+        };
+        let size: usize = size.parse().context("git cat-file gave no size")?;
+        // The content and the newline git puts after it.
+        let mut bytes = vec![0; size + 1];
+        stdout
+            .read_exact(&mut bytes)
+            .context("git cat-file ended early")?;
+        if bytes.pop() != Some(b'\n') {
+            bail!("git cat-file put no newline after the file");
+        }
+        Ok(bytes)
+    }
+
+    /// End the process and return its stderr. The order matters: git blocks on a reply nobody
+    /// reads, and keeps stderr open while stdin is.
+    fn stop(&mut self) -> String {
+        self.stdin = None;
+        self.stdout = None;
+        let mut errors = Vec::new();
+        if let Some(mut stderr) = self.stderr.take() {
+            // What could be read is kept; there is nothing to do about the rest.
+            let _ = stderr.read_to_end(&mut errors);
+        }
+        // Waiting only fails when the process is gone already.
+        let _ = self.child.wait();
+        String::from_utf8_lossy(&errors).trim().to_string()
+    }
+}
+
+impl Drop for Batch {
+    fn drop(&mut self) {
+        self.stop();
+    }
 }
 
 #[cfg(test)]
