@@ -9,7 +9,7 @@ use anyhow::{Context, Result};
 use regex::Regex;
 
 use crate::config::Config;
-use crate::git::Git;
+use crate::git::{Git, Tree};
 use crate::spec::{self, base_spec_root, Scenario};
 use crate::{testscan, trace};
 
@@ -103,12 +103,13 @@ pub fn rebase(
     let spec_root = spec_root_rel.to_string_lossy().replace('\\', "/");
 
     // The IDs on the merge-base, as the gate reads them.
-    let mb_paths = git.ls_tree(&mb)?;
+    let mb_tree = git.tree(&mb)?;
+    let mb_paths = mb_tree.paths();
     let mb_root = base_spec_root(&git, &mb, &spec_root, &mb_paths);
     let mut mb_ids = BTreeSet::new();
     for path in &mb_paths {
         if spec::is_spec_path(path, &mb_root) {
-            let content = git.show(&mb, path)?;
+            let content = mb_tree.show(path)?;
             mb_ids.extend(spec::fingerprints(&content).into_iter().map(|f| f.id));
         }
     }
@@ -118,7 +119,8 @@ pub fn rebase(
     // The `specs/` scenarios at head and on the base tip, by (capability, requirement, name):
     // a MODIFIED scenario matching one is a copy and keeps its ID (IDS-039, IDS-043).
     let mut originals: BTreeSet<CopyKey> = BTreeSet::new();
-    let tip_paths = git.ls_tree(&base_sha)?;
+    let tip_tree = git.tree(&base_sha)?;
+    let tip_paths = tip_tree.paths();
     let tip_root = base_spec_root(&git, &base_sha, &spec_root, &tip_paths);
     for path in &tip_paths {
         let Some(cap) = path
@@ -128,7 +130,7 @@ pub fn rebase(
         else {
             continue;
         };
-        let content = git.show(&base_sha, path)?;
+        let content = tip_tree.show(path)?;
         originals.extend(origin_keys(cap, Path::new(path), &content));
     }
     let mut head_ids: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -249,7 +251,7 @@ pub fn rebase(
     let test_links = if out.is_empty() {
         TestLinks::default()
     } else {
-        TestLinks::new(root, config, &git, &base_sha, &spec_root, &head_scenarios)?
+        TestLinks::new(root, config, &tip_tree, &tip_root, &head_scenarios)?
     };
     let mut edits = Edits::default();
     for r in &mut out {
@@ -372,26 +374,21 @@ impl TestLinks {
     fn new(
         root: &Path,
         config: &Config,
-        git: &Git,
-        base_sha: &str,
-        spec_root: &str,
+        tip: &Tree,
+        tip_root: &str,
         head_scenarios: &[Scenario],
     ) -> Result<Self> {
         let head_tests = testscan::scan_project(root, config)?.tests;
         let head = trace::build_report(head_scenarios, &head_tests);
 
-        let paths = git.ls_tree(base_sha)?;
-        let base_root = base_spec_root(git, base_sha, spec_root, &paths);
+        let paths = tip.paths();
         let mut scenarios = Vec::new();
         for path in &paths {
-            if spec::is_spec_path(path, &base_root) {
-                scenarios.extend(spec::parse_scenarios(
-                    Path::new(path),
-                    &git.show(base_sha, path)?,
-                ));
+            if spec::is_spec_path(path, tip_root) {
+                scenarios.extend(spec::parse_scenarios(Path::new(path), &tip.show(path)?));
             }
         }
-        let tests = testscan::scan_listed(root, config, &paths, |p| git.show(base_sha, p))?;
+        let tests = testscan::scan_listed(root, config, &paths, |p| tip.show(p))?;
         let base = trace::build_report(&scenarios, &tests)
             .mapped
             .into_iter()
