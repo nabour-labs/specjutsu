@@ -262,3 +262,26 @@ fn loop_235_a_red_commit_counts_wherever_it_comes_earlier_in_the_history() {
         out.all
     );
 }
+
+#[test]
+fn folders_named_like_the_base_branch_and_head_do_not_abort_verify() {
+    let repo = auth_specs_repo();
+    // Git can read `main` and `HEAD` as either a revision or one of these paths.
+    repo.write("main/notes.txt", "notes\n");
+    repo.write("HEAD/notes.txt", "notes\n");
+    repo.commit("folders");
+    repo.branch("feature");
+    let hash = commit(&repo, "feat(AUTH-005): green");
+
+    // The commit has no red commit, so both reads of the history run.
+    let out = verify(repo.path(), &[]);
+    assert_eq!(
+        out.no_red_lines(),
+        [format!(
+            "no-red-commit AUTH-005 ({hash} feat(AUTH-005): green)"
+        )],
+        "{}",
+        out.all
+    );
+    assert_eq!(out.code, Some(1), "{}", out.all);
+}
