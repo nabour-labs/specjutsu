@@ -261,3 +261,55 @@ fn conf_068_manifests_in_one_directory_share_a_suite() {
         ]
     );
 }
+
+/// The default vitest globs adopt gives the package at `path`.
+fn default_js_globs(path: &str) -> String {
+    format!("{path}/**/*.{{test,spec}}.{{ts,tsx,js,jsx,mts,cts}}")
+}
+
+/// A package at `path` that depends on vitest, with `config` as its `vitest.config.ts`.
+fn vitest_package(root: &std::path::Path, path: &str, config: &str) {
+    let dir = root.join(path);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("package.json"),
+        r#"{"name":"x","devDependencies":{"vitest":"^3.0.0"}}"#,
+    )
+    .unwrap();
+    std::fs::write(dir.join("vitest.config.ts"), config).unwrap();
+}
+
+/// The `tests` globs of the vitest suite in the package at `path`.
+fn vitest_tests<'a>(config: &'a sj_core::config::Config, path: &str) -> &'a [String] {
+    let suite = config
+        .packages
+        .iter()
+        .find(|p| p.path == path)
+        .and_then(|p| {
+            p.suites
+                .iter()
+                .find(|s| s.runner == sj_core::config::Runner::Vitest)
+        });
+    &suite
+        .unwrap_or_else(|| panic!("no vitest suite in {path}: {:?}", config.packages))
+        .tests
+}
+
+/// CONF-094 (specjutsu/changes/adopt-doctor-hints).
+#[test]
+fn conf_094_a_vitest_config_without_a_test_include_keeps_the_default_globs() {
+    let dir = tempfile::tempdir().unwrap();
+    vitest_package(
+        dir.path(),
+        "apps/api",
+        "export default {\n  test: { coverage: { include: [\"src/**\"] } },\n};\n",
+    );
+
+    let (config, notes) = dry_run(dir.path());
+
+    assert_eq!(
+        vitest_tests(&config, "apps/api"),
+        [default_js_globs("apps/api")]
+    );
+    assert!(!notes.contains("vitest.config.ts"), "{notes}");
+}
