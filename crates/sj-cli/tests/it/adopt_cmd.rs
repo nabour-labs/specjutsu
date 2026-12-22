@@ -425,3 +425,67 @@ fn conf_093_an_include_adopt_cant_use_falls_back_to_the_default_globs() {
         );
     }
 }
+
+/// CONF-095 (specjutsu/changes/adopt-doctor-hints).
+#[test]
+fn conf_095_other_vitest_configs_are_named_not_adopted() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = dir.path();
+    vitest_package(
+        r,
+        "apps/api",
+        "export default { test: { include: [\"src/**/*.test.ts\"] } };\n",
+    );
+    std::fs::create_dir_all(r.join("apps/web")).unwrap();
+    for (file, text) in [
+        (
+            "apps/api/vitest.deployed.config.ts",
+            "export default { test: { include: [\"test/**/*.test.ts\"] } };\n",
+        ),
+        ("apps/api/vitest.config.smoke.ts", "export default {};\n"),
+        (
+            "apps/api/vitest.config.d.ts",
+            "declare const config: object;\nexport default config;\n",
+        ),
+        ("apps/web/package.json", r#"{"name":"web"}"#),
+        ("apps/web/vitest.deployed.config.ts", "export default {};\n"),
+    ] {
+        std::fs::write(r.join(file), text).unwrap();
+    }
+
+    let (config, notes) = dry_run(r);
+
+    let api = config.packages.iter().find(|p| p.path == "apps/api");
+    assert_eq!(api.map(|p| p.suites.len()), Some(1), "{config:?}");
+    assert_eq!(
+        vitest_tests(&config, "apps/api"),
+        ["apps/api/src/**/*.test.ts"]
+    );
+    assert!(
+        config
+            .packages
+            .iter()
+            .filter(|p| p.path == "apps/web")
+            .all(|p| p.suites.is_empty()),
+        "{config:?}"
+    );
+
+    let mut named: Vec<&str> = notes
+        .lines()
+        .filter(|l| l.contains("is not a suite"))
+        .collect();
+    named.sort();
+    assert_eq!(
+        named,
+        [
+            "apps/api/vitest.config.smoke.ts",
+            "apps/api/vitest.deployed.config.ts",
+            "apps/web/vitest.deployed.config.ts",
+        ]
+        .map(|file| format!(
+            "note    vitest: {file} is not a suite; add one by hand if its tests prove scenarios"
+        )),
+        "{notes}"
+    );
+    assert!(!notes.contains("vitest.config.d.ts"), "{notes}");
+}
