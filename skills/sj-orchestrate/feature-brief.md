@@ -79,18 +79,21 @@ scenarios, the root cause's file and function, and a `Files:` line. `[keep]` sce
 count toward the one scenario that lets a fix skip approval. If no cause is found in the code,
 send a `QUESTION` with what was ruled out and how, and plan no fix. Otherwise send `STATUS
 <feature> proposed: <change>`. Go on from `sj-clarify` (step 3): run the plan review before
-`clarified`, then send it and wait for go as there. A one-scenario fix skips the approval, not the
-plan review. If it grows past one scenario, drop `Size: small` from proposal.md, write design.md,
-and ask for approval as below before you go on. At step 4 the reproduction test fails on base the
-way the report says, and each `[keep]` test passes on base. Put the fix at the root cause, not
-where the symptom showed, and run `sj test --affected` to check nothing else broke. After 3 failed
-fixes, stop and send a `QUESTION` with what each attempt showed, not a fourth. The PR body gives
-the cause, why the tests missed it, and the fix.
+`clarified`, then send `clarified` and wait for go as there. A one-scenario fix skips the approval,
+not the plan review. If you reviewed that plan yourself, having no subagents, say so in a
+`STATUS <feature> note: …`. If it grows past one scenario, drop `Size: small` from proposal.md,
+write design.md, settle the plan review again and ask for approval as below before you send
+`clarified` or go on, even though it is a bug change. At step 4 the reproduction test fails on
+base the way the report says, and each `[keep]` test passes on base. Put the fix at the root
+cause, not where the symptom showed, and run `sj test --affected` to check nothing else broke.
+After 3 failed fixes, stop and send a `QUESTION` with what each attempt showed, not a fourth. The
+PR body gives the cause, why the tests missed it, and the fix.
 
 Test only what changed: the scenario tests and `sj test --affected`.
 
 ## Approval
 
+- Before each ask, re-asks included, settle the plan review as `sj-clarify` step 5 says.
 - Ask for approval with a `QUESTION`: a short summary of the change, then each scenario's ID,
   name, WHEN and THEN in full.
 - If the scenarios change after the yes, at any step, ask again the same way, marking what
