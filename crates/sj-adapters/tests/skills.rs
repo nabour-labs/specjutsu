@@ -5400,3 +5400,47 @@ fn skill_153_the_plan_review_record_is_written_and_can_be_checked() {
         &["commit on the change's branch", "never the default branch"],
     );
 }
+
+/// Where `text` (lowercased, unwrapped) first says to ask someone to approve: the word `ask`
+/// or `asking`, with `approve` later in the same sentence.
+fn asks_to_approve(flat: &str) -> Option<usize> {
+    flat.match_indices("ask").map(|(at, _)| at).find(|&at| {
+        let starts_a_word = !flat[..at].ends_with(|c: char| c.is_alphanumeric());
+        let sentence = flat[at..].split(". ").next().unwrap_or_default();
+        starts_a_word && sentence.contains(" approve")
+    })
+}
+
+// spec: SKILL-154
+#[test]
+fn skill_154_sj_propose_runs_the_plan_review_before_it_asks() {
+    const REVIEW: &str = "step 5 of `sj-clarify`";
+    let text = shipped_skill("sj-propose");
+    let check = section(text, "check it")
+        .unwrap_or_else(|| panic!("sj-propose has no `## 6. Check it` step:\n{text}"));
+    let what = "sj-propose's check step";
+
+    assert_sentence_with(what, check, &["run the plan review", REVIEW]);
+    let flat = flat_lower(check);
+    let review = flat.find(REVIEW).unwrap();
+    let ask = asks_to_approve(&flat)
+        .unwrap_or_else(|| panic!("{what} does not say to ask the user to approve:\n{check}"));
+    assert!(
+        review < ask,
+        "{what} does not name the plan review before it says to ask for approval:\n{check}"
+    );
+    assert_sentence_with(
+        what,
+        check,
+        &["small and bug changes skip the approval", "not the review"],
+    );
+    assert_sentence_with(
+        what,
+        check,
+        &[
+            "`clarify` lines",
+            "`sj-clarify`",
+            "goes on to the plan review and the approval",
+        ],
+    );
+}
