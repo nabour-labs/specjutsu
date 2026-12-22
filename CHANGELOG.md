@@ -14,7 +14,7 @@ All notable changes are recorded here. The format follows
   warning. The default is `"fail"`.
 - `sj migrate` lists the project's files that still name a tool given with `--from`, in the preview
   and after `--write`: `review AGENTS.md:12 (2 lines name OpenSpec or Superpowers)`. It never edits
-  them, and they don't change the exit code.
+  them, and they don't change the exit code. A file that isn't UTF-8 isn't listed.
 - `sj migrate --write` prints how many scenarios have no test and points to
   `sj trace --write-baseline`, on the line before the rollback line. Without new gaps it prints
   nothing about it.
@@ -23,7 +23,8 @@ All notable changes are recorded here. The format follows
   as before, and prints `note    vitest: could not use include from <file>; check the tests of
   <package>:vitest`.
 - `sj adopt` names each other vitest config in a package's folder, such as
-  `vitest.deployed.config.ts`, in a note. It adds no suite for it.
+  `vitest.deployed.config.ts`, in a note. It adds no suite for it. A `.d.ts`, `.d.mts` or `.d.cts`
+  file is a type declaration, not a config, and gets no note.
 - `sj doctor` prints `hint    dependencies are not installed: run <setup> (<n> suites)`, once per
   setup command, when runners are missing and there is no `node_modules` (for pytest, no `.venv`). The
   `missing runner` lines and the exit code don't change.
@@ -74,7 +75,10 @@ All notable changes are recorded here. The format follows
   or fails, as it already does when `sj usage` finds no session.
 - The `sj-orchestrate` skill goes on without usage when `sj usage` is missing (it was added in sj
   0.8.0) or fails: it writes `no usage` in the batch record, holds no feature for a `token_budget`
-  and names what has no usage at the end of the batch.
+  and names what has no usage at the end of the batch. An unknown session
+  (`no Claude Code session <id>`) doesn't turn usage off for the batch: on a budget check it names
+  that feature once, doesn't hold it and tries it again, and it writes `no usage` only if the
+  session is still unknown when it records its usage.
 - `sj gate` and `sj verify` no longer start a git process for every spec, `approval`, `tasks.md` and
   test file they read from the base, which slowed them down with every change a project archived. On
   a small project a gate run starts 27 git processes with 3 archived changes and with 60; it was 41

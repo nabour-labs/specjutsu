@@ -69,7 +69,7 @@ Every repository file SHALL belong to the package whose `path` is the longest pr
 `sj doctor` SHALL report, one line each: config errors, packages without a runner, runners whose executable is not installed, `junit` suites whose `command` or `report` is still adopt's placeholder, and spec-root folders that are missing. It SHALL exit 0 when it finds nothing and 1 otherwise.
 
 #### Scenario: CONF-011 Doctor reports a missing runner executable
-- **WHEN** package `python/worker` uses runner `pytest` and `pytest` cannot be run (neither directly nor through `uv run`)
+- **WHEN** package `python/worker` uses runner `pytest` and `pytest` is neither on `PATH` nor, with `uv` on `PATH`, in the virtual environment of the package's folder or of a folder above it (`.venv`, or instead of it the one `UV_PROJECT_ENVIRONMENT` names when that is set)
 - **THEN** `sj doctor` prints `missing runner pytest (python/worker)` and exits 1
 
 #### Scenario: CONF-069 Doctor flags a placeholder junit suite
@@ -499,12 +499,16 @@ or an import brings in.
 
 ### Requirement: Adopt names a package's other vitest configs
 `sj adopt` SHALL print one note for each file in a JS package's own folder named
-`vitest.<name>.config.<ext>` or `vitest.config.<name>.<ext>`, except the type declaration
-`vitest.config.d.ts`, and SHALL NOT add a suite for it or take globs from it.
+`vitest.<name>.config.<ext>` or `vitest.config.<name>.<ext>`, except a type declaration
+(`.d.ts`, `.d.mts` or `.d.cts`), and SHALL NOT add a suite for it or take globs from it.
 
 #### Scenario: CONF-095 Other vitest configs are named, not adopted
 - **WHEN** `apps/api` depends on vitest and has `vitest.config.ts` with `include: ["src/**/*.test.ts"]`, `vitest.deployed.config.ts` with `include: ["test/**/*.test.ts"]`, `vitest.config.smoke.ts` and `vitest.config.d.ts`, `apps/web` has only `vitest.deployed.config.ts` and no other sign of vitest, and `sj adopt --dry-run` runs
 - **THEN** `apps/api` has one vitest suite with `tests = ["apps/api/src/**/*.test.ts"]`, `apps/web` has no suite, and stderr has `note    vitest: apps/api/vitest.deployed.config.ts is not a suite; add one by hand if its tests prove scenarios` and the same line for `apps/api/vitest.config.smoke.ts` and `apps/web/vitest.deployed.config.ts`, once each, and none for `vitest.config.d.ts`
+
+#### Scenario: CONF-100 A type declaration is not a vitest config
+- **WHEN** `apps/api` depends on vitest and has `vitest.config.ts`, `vitest.config.smoke.ts`, `vitest.config.smoke.d.ts`, `vitest.config.smoke.d.mts` and `vitest.config.smoke.d.cts`, and `sj adopt --dry-run` runs
+- **THEN** the only `is not a suite` note on stderr is the one for `apps/api/vitest.config.smoke.ts`
 
 ### Requirement: Doctor says when dependencies are not installed
 When a suite's runner is missing, the suite has a `setup`, and its install folder (`node_modules` for

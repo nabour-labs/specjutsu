@@ -122,7 +122,7 @@ matching line, `<n>` counts the matching lines and `<tools>` lists the tools fou
 by `or`. It SHALL print them in the preview and after `--write`, sorted by path. It SHALL match the
 tool's commands, generated skill names, package and removed folders, not a path under the spec root or
 the tool's bare name in prose. It SHALL leave out files git ignores, the spec root's `specs/` and
-`changes/` folders, and files already listed as `(kept)`. It SHALL NOT edit a listed file or change
+`changes/` folders, symbolic links, files that aren't UTF-8, and files already listed as `(kept)`. It SHALL NOT edit a listed file or change
 the exit code because of one.
 
 #### Scenario: MIG-019 Files that still name the replaced tools are listed

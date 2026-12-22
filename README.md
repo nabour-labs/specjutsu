@@ -1424,7 +1424,8 @@ Two cases can get no note, so check the suite's `tests` yourself:
 A test file outside the suite's `tests` counts as source, so changing it needs a scenario, unless
 it is under a `tests/` or `fixtures/` folder. Add a suite for it, or a `non_source` glob if it
 proves none. Adopt names each other vitest config in the package's folder
-(`vitest.<name>.config.*` or `vitest.config.<name>.*`), and adds no suite for it:
+(`vitest.<name>.config.*` or `vitest.config.<name>.*`), and adds no suite for it. It leaves out
+type declarations (`.d.ts`, `.d.mts`, `.d.cts`):
 
 ```
 note    vitest: apps/api/vitest.deployed.config.ts is not a suite; add one by hand if its tests prove scenarios
@@ -2992,12 +2993,15 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   it follows `sj-orchestrate/usage.md`: usage per feature before archiving and its own at the
   end of the batch. With a `token_budget`, each time it wakes it reads each running feature's
   tokens, holds a feature over the budget and asks you whether to let it go on. If `sj usage` is
-  missing or fails, it carries on without usage. A budget without `usage = true`, a `usage` that
-  isn't true or false, a budget below 1, an empty `issue_label` and an unknown key are errors. A
-  `model` or `feature_model` that isn't a model name or alias and an `effort` or
-  `feature_effort` outside the five values are errors too. An older `sj` refuses a
-  `specjutsu.toml` that has `[orchestrate]`, or one of the model keys it doesn't know, so
-  upgrade everyone before committing the table.
+  missing or fails, it carries on without usage. An unknown session (`no Claude Code session
+  <id>`, perhaps one that has just started) doesn't turn usage off for the batch: the
+  orchestrator names that feature to you once, doesn't hold it, checks it again later, and
+  writes `no usage` only if it is still unknown when it records the usage. A budget without
+  `usage = true`, a `usage` that isn't true or false, a budget below 1, an empty `issue_label`
+  and an unknown key are errors. A `model` or `feature_model` that isn't a model name or alias
+  and an `effort` or `feature_effort` outside the five values are errors too. An older `sj`
+  refuses a `specjutsu.toml` that has `[orchestrate]`, or one of the model keys it doesn't know,
+  so upgrade everyone before committing the table.
 - **The orchestrator's model.** By default the orchestrator runs on the model of the session
   you start it in, and the feature sessions inherit it. A skill's own model line would last
   one turn, and the orchestrator wakes for every feature message, so `model` and `effort` are
@@ -3667,7 +3671,8 @@ It looks only for the tools given with `--from`:
 
 A path such as `openspec/specs` doesn't count, because the spec root stays, and neither
 does a tool's bare name in a sentence. Left out are files git ignores, symbolic links,
-the spec root's `specs/` and `changes/` folders, and files already listed as `(kept)`.
+files that aren't UTF-8, the spec root's `specs/` and `changes/` folders, and files already
+listed as `(kept)`.
 
 ### Adopting a repo that already has OpenSpec specs
 

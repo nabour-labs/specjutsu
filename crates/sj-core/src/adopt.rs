@@ -636,8 +636,8 @@ pub(crate) fn config_file(root: &Path, dir: &str, stem: &str) -> Option<std::pat
         .find(|p| p.is_file())
 }
 
-/// Whether `name` is `vitest.<x>.config.<ext>` or `vitest.config.<x>.<ext>`, other than the
-/// type declaration `vitest.config.d.<ts ext>`.
+/// Whether `name` is `vitest.<x>.config.<ext>` or `vitest.config.<x>.<ext>`, other than a
+/// type declaration: `.d.ts`, `.d.mts` or `.d.cts`.
 fn is_other_vitest_config(name: &str) -> bool {
     let Some((stem, ext)) = name
         .strip_prefix("vitest.")
@@ -645,13 +645,12 @@ fn is_other_vitest_config(name: &str) -> bool {
     else {
         return false;
     };
-    if !CONFIG_EXTS.contains(&ext) {
+    let declaration = stem.ends_with(".d") && CONFIG_EXTS[..3].contains(&ext);
+    if declaration || !CONFIG_EXTS.contains(&ext) {
         return false;
     }
     let before = stem.strip_suffix(".config");
-    let after = stem
-        .strip_prefix("config.")
-        .filter(|&n| !(n == "d" && CONFIG_EXTS[..3].contains(&ext)));
+    let after = stem.strip_prefix("config.");
     before.or(after).is_some_and(|n| !n.is_empty())
 }
 
