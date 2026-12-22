@@ -11,7 +11,7 @@ Files: skills/sj-apply/**, skills/sj-review/**, adapters/claude/agents/**, crate
 
 ## 3. sj-propose
 Files: skills/sj-propose/**, crates/sj-adapters/assets/**, .claude/skills/**, .agents/skills/**, crates/sj-adapters/tests/skills.rs
-- [ ] 3.1 Read each SHALL clause and each no-scenario task against the specs (SKILL-164)
+- [x] 3.1 Read each SHALL clause and each no-scenario task against the specs (SKILL-164)
 
 ## 4. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
