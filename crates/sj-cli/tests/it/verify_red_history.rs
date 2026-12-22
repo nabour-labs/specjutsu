@@ -1,4 +1,4 @@
-//! LOOP-233..235 (specjutsu/changes/red-history-before-push): `sj verify` reports an unpushed
+//! LOOP-233..236 (specjutsu/changes/red-history-before-push): `sj verify` reports an unpushed
 //! `feat` commit that names a scenario with no earlier `test(<ID>): red` commit.
 
 use crate::support;
@@ -101,6 +101,29 @@ fn main_repo(mode: &str, lib: &str) -> Repo {
     );
     repo.commit("config");
     repo
+}
+
+/// A `file://` URL for `path`: git ignores `--depth` when it clones a plain local path. On
+/// Windows the path gets forward slashes and a slash before its drive letter.
+fn file_url(path: &Path) -> String {
+    let path = path.to_str().unwrap().replace('\\', "/");
+    format!("file:///{}", path.trim_start_matches('/'))
+}
+
+/// A clone of `origin` that holds only its last commit.
+fn shallow_clone(origin: &Repo) -> Repo {
+    let clone = Repo {
+        dir: tempfile::tempdir().unwrap(),
+    };
+    origin.git(&[
+        "clone",
+        "-q",
+        "--depth",
+        "1",
+        &file_url(origin.path()),
+        clone.path().to_str().unwrap(),
+    ]);
+    clone
 }
 
 /// `main_repo` in mode `guided` whose capability spec `auth` holds AUTH-005..007.
@@ -261,6 +284,36 @@ fn loop_235_a_red_commit_counts_wherever_it_comes_earlier_in_the_history() {
         "{}",
         out.all
     );
+}
+
+#[test]
+fn loop_236_a_shallow_clone_gets_a_note_instead() {
+    let origin = auth_specs_repo();
+    origin.commit("test(AUTH-005): red");
+    origin.commit("docs: describe login");
+    let repo = shallow_clone(&origin);
+    // The clone is cut above the origin's red commit.
+    assert_eq!(
+        repo.git(&["rev-parse", "--is-shallow-repository"]).trim(),
+        "true"
+    );
+    assert_eq!(
+        repo.git(&["log", "--format=%s"]).trim(),
+        "docs: describe login"
+    );
+    repo.branch("feature");
+    repo.commit("feat(AUTH-005): green");
+    repo.commit("test(AUTH-006): red");
+    repo.commit("feat(AUTH-006): green");
+
+    let out = verify(repo.path(), &[]);
+    let note = "note: shallow clone: no red commit in reach for AUTH-005; \
+                run git fetch --unshallow to check it";
+    let stderr = &out.all[out.stdout.len()..];
+    assert!(stderr.lines().any(|l| l == note), "{}", out.all);
+    assert!(out.no_red_lines().is_empty(), "{}", out.all);
+    assert!(out.has_line("verify: ok"), "{}", out.all);
+    assert_eq!(out.code, Some(0), "{}", out.all);
 }
 
 #[test]
