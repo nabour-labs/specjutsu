@@ -53,7 +53,9 @@ accepted: the hook is opt-in, tests come before code in every task, and teaching
 is a change of its own.
 
 **`sj-finish` runs `sj verify` before it merges the default branch and again right before the push.** A
-bad commit under a merge can't be amended, and commits can follow the first run.
+bad commit under a merge can't be amended, and commits can follow the first run. The first run is written
+as plain `sj verify`: SKILL-066 and SKILL-092 keep `sj verify <change>` for the run after the merge, and
+the check covers every unpushed commit, whatever change is named. SKILL-092 now says which run it means.
 
 **Text that stays.** The commit-msg hook's rules and README's table of them (ADAPT-089..100): the hook
 doesn't change. The `sj verify` comment in `sj-review` ("what CI would fail on, minus red-on-base"),
