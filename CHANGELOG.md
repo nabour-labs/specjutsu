@@ -42,6 +42,13 @@ All notable changes are recorded here. The format follows
   `no-scenario-tasks.md`, which the skill says to read before such a task.
 - The `sj-finish` skill tells a project that archives after the merge to set
   `[gate] unarchived = "warn"`.
+- You are asked to approve a change's scenarios once, after the plan review: `sj-propose` and
+  `sj-clarify` now have a fresh `sj-review` check the plan first. The review is recorded as the
+  commit `spec(<change>): plan reviewed`, and `sj-apply` repeats it only when there is no record or
+  the plan changed since.
+- `Size: small` and `Kind: bug` changes still skip approval and still get the plan review, and
+  `sj-orchestrate` feature sessions settle it before they ask you or send `clarified`.
+  `[review] plan = false` still turns it off.
 - **BREAKING** A stage left out of `[models]`, or every stage when there is no `[models]` table,
   runs on the balanced set: explore `claude-opus-5-6`/`high`, tests `claude-sonnet-5-6`/`high`,
   review `claude-opus-5-6`/`medium`, implement `claude-sonnet-5-6`/`medium`, finish

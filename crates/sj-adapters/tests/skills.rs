@@ -5223,3 +5223,375 @@ fn skill_148_a_report_does_not_count_while_its_senders_work_is_running() {
         );
     }
 }
+
+/// The shipped sj-clarify's plan review step: the numbered step right before its last one.
+fn clarify_plan_review_step() -> &'static str {
+    let text = shipped_skill("sj-clarify");
+    let last = last_numbered_step(text)
+        .unwrap_or_else(|| panic!("sj-clarify has no numbered steps:\n{text}"));
+    let before = &text[..text.find(last).unwrap()];
+    last_numbered_step(before)
+        .unwrap_or_else(|| panic!("sj-clarify has no numbered step before its last:\n{text}"))
+}
+
+/// Asserts that one sentence of `text` has every phrase of `wants` (case-insensitive, across
+/// line wraps).
+fn assert_sentence_with(what: &str, text: &str, wants: &[&str]) {
+    let flat = flat_lower(text);
+    assert!(
+        sentences_of(&flat)
+            .iter()
+            .any(|s| lacks(s, wants).is_empty()),
+        "{what} has no sentence saying {wants:?} together:\n{text}"
+    );
+}
+
+// spec: SKILL-150
+#[test]
+fn skill_150_the_plan_review_comes_before_the_approval() {
+    let step = clarify_plan_review_step();
+    let what = "the step before sj-clarify's last step";
+    assert_sentence_with(
+        what,
+        step,
+        &[
+            "start `sj-review` in plan mode",
+            "when the `review:` line lists `plan`",
+            "for small and bug changes too",
+        ],
+    );
+    assert_sentence_with(
+        what,
+        step,
+        &[
+            "skip",
+            "once a task is closed or a `test(<ID>): red` commit exists for the change",
+        ],
+    );
+
+    let text = shipped_skill("sj-clarify");
+    let last = last_numbered_step(text).unwrap();
+    let what = "sj-clarify's last step";
+    assert_sentence_with(
+        what,
+        last,
+        &[
+            "ask the user to approve",
+            "`sj spec check` is clean and the plan review is settled",
+        ],
+    );
+    assert_sentence_with(
+        what,
+        last,
+        &[
+            "the user asks for a change",
+            "repeat the plan review step",
+            "before asking again",
+        ],
+    );
+}
+
+// spec: SKILL-151
+#[test]
+fn skill_151_findings_are_fixed_reviewed_again_and_then_go_to_the_user() {
+    let step = clarify_plan_review_step();
+    let what = "sj-clarify's plan review step";
+    assert_sentence_with(what, step, &["fix findings with `sj-propose`"]);
+    assert_sentence_with(
+        what,
+        step,
+        &["ask the user about a finding only the user can decide"],
+    );
+    assert_sentence_with(
+        what,
+        step,
+        &[
+            "start a fresh reviewer",
+            "after the fixes",
+            "at most the rounds in the `review:` line",
+        ],
+    );
+    assert_item_with(
+        what,
+        step,
+        &[
+            "if the last round is still `CHANGES_REQUESTED`",
+            "tell the user the open findings and each side's view",
+            "let the user decide",
+        ],
+    );
+}
+
+// spec: SKILL-152
+#[test]
+fn skill_152_the_plan_review_works_without_named_subagents() {
+    let step = clarify_plan_review_step();
+    let what = "sj-clarify's plan review step";
+    assert_sentence_with(
+        what,
+        step,
+        &["give the reviewer the change's name and none of your reasoning"],
+    );
+    assert_sentence_with(
+        what,
+        step,
+        &["use a general subagent", "when the tool has no named ones"],
+    );
+    assert_item_with(
+        what,
+        step,
+        &[
+            "with no subagents at all",
+            "review the plan yourself from the files in plan mode",
+            "tell the user so when you ask for approval",
+        ],
+    );
+}
+
+// spec: SKILL-153
+#[test]
+fn skill_153_the_plan_review_record_is_written_and_can_be_checked() {
+    const LOG: &str =
+        r#"git log -1 --format=%H --fixed-strings --grep="spec(<change>): plan reviewed""#;
+    const DIFF: &str = "git diff <that commit> -- <spec_root>/changes/<change>";
+    const STATUS: &str = "git status --short -- <spec_root>/changes/<change>";
+    const ADD: &str = "git add <spec_root>/changes/<change>";
+    const COMMIT: &str = r#"git commit --allow-empty -m "spec(<change>): plan reviewed" -- <spec_root>/changes/<change>"#;
+    const START: &str = "start `sj-review`";
+
+    let step = clarify_plan_review_step();
+    let what = "sj-clarify's plan review step";
+
+    // The commands are matched with their case, however the lines wrap.
+    let flat = step.split_whitespace().collect::<Vec<_>>().join(" ");
+    let missing = lacks_exact(&flat, &[LOG, DIFF, STATUS, ADD, COMMIT]);
+    assert!(missing.is_empty(), "{what} lacks {missing:?}:\n{step}");
+    // The record is checked before a review starts, and written after it.
+    for check in [LOG, DIFF, STATUS] {
+        assert_in_order(what, step, &[check, START]);
+    }
+    assert_in_order(
+        what,
+        step,
+        &[START, "after the review is settled", ADD, COMMIT],
+    );
+
+    assert_sentence_with(
+        what,
+        step,
+        &[
+            "go on to the approval step",
+            "only the `approval` file, `Files:` lines or IDs renumbered by `sj ids rebase` \
+             changed since that commit",
+        ],
+    );
+    assert_sentence_with(
+        what,
+        step,
+        &[
+            "the first command prints nothing",
+            "the plan has not been reviewed",
+            "run the review",
+        ],
+    );
+    assert_sentence_with(
+        what,
+        step,
+        &["commit on the change's branch", "never the default branch"],
+    );
+}
+
+/// Where `text` (lowercased, unwrapped) first says to ask someone to approve: the word `ask`
+/// or `asking`, with `approve` later in the same sentence.
+fn asks_to_approve(flat: &str) -> Option<usize> {
+    flat.match_indices("ask").map(|(at, _)| at).find(|&at| {
+        let starts_a_word = !flat[..at].ends_with(|c: char| c.is_alphanumeric());
+        let sentence = flat[at..].split(". ").next().unwrap_or_default();
+        starts_a_word && sentence.contains(" approve")
+    })
+}
+
+// spec: SKILL-154
+#[test]
+fn skill_154_sj_propose_runs_the_plan_review_before_it_asks() {
+    const REVIEW: &str = "step 5 of `sj-clarify`";
+    let text = shipped_skill("sj-propose");
+    let check = section(text, "check it")
+        .unwrap_or_else(|| panic!("sj-propose has no `## 6. Check it` step:\n{text}"));
+    let what = "sj-propose's check step";
+
+    assert_sentence_with(what, check, &["run the plan review", REVIEW]);
+    let flat = flat_lower(check);
+    let review = flat.find(REVIEW).unwrap();
+    let ask = asks_to_approve(&flat)
+        .unwrap_or_else(|| panic!("{what} does not say to ask the user to approve:\n{check}"));
+    assert!(
+        review < ask,
+        "{what} does not name the plan review before it says to ask for approval:\n{check}"
+    );
+    assert_sentence_with(
+        what,
+        check,
+        &["small and bug changes skip the approval", "not the review"],
+    );
+    assert_sentence_with(
+        what,
+        check,
+        &[
+            "`clarify` lines",
+            "`sj-clarify`",
+            "goes on to the plan review and the approval",
+        ],
+    );
+}
+
+// spec: SKILL-157
+#[test]
+fn skill_157_plan_mode_says_who_runs_it_and_when() {
+    let text = shipped_skill("sj-review");
+    let mode = section(text, "plan mode")
+        .unwrap_or_else(|| panic!("sj-review has no `## Plan mode` section:\n{text}"));
+    let what = "sj-review's plan mode section";
+    assert_sentence_with(
+        what,
+        mode,
+        &[
+            "`sj-propose` and `sj-clarify` run it",
+            "before the user approves",
+        ],
+    );
+    assert_sentence_with(
+        what,
+        mode,
+        &[
+            "`sj-apply` runs it",
+            "before task 1",
+            "only when the plan has no review on record or changed since",
+        ],
+    );
+}
+
+// spec: SKILL-155
+#[test]
+fn skill_155_sj_apply_reviews_only_a_plan_with_no_current_record() {
+    const UNCHANGED: &str = "reviewed and unchanged since";
+    let text = shipped_skill("sj-apply");
+    let review = section(text, "plan review")
+        .unwrap_or_else(|| panic!("sj-apply has no `## Plan review` section:\n{text}"));
+    let what = "sj-apply's plan review section";
+    assert_sentence_with(
+        what,
+        review,
+        &[
+            "check the record",
+            "before task 1",
+            "as step 5 of `sj-clarify` says",
+        ],
+    );
+    let flat = flat_lower(review);
+    assert!(
+        sentences_of(&flat).iter().any(|s| {
+            s.contains(UNCHANGED)
+                && ["don't", "do not", "not", "never"]
+                    .iter()
+                    .any(|no| s.contains(&format!("{no} repeat the review")))
+        }),
+        "{what} does not say not to repeat the review for a plan \"{UNCHANGED}\":\n{review}"
+    );
+    assert_sentence_with(
+        what,
+        review,
+        &["otherwise", "run step 5", "before any test"],
+    );
+    assert_in_order(what, review, &[UNCHANGED, "otherwise"]);
+
+    // Step 5 of sj-clarify, the one sj-apply points at, is the plan review step.
+    let step = clarify_plan_review_step();
+    assert!(
+        step.starts_with("## 5. "),
+        "sj-clarify's plan review step is not step 5:\n{step}"
+    );
+    assert_sentence_with(
+        "step 5 of sj-clarify",
+        step,
+        &["start `sj-review` in plan mode"],
+    );
+}
+
+// spec: SKILL-156
+#[test]
+fn skill_156_a_feature_session_settles_the_plan_review_before_its_approval_question() {
+    let text = orchestrate_brief();
+    let chain = section(text, "the chain")
+        .unwrap_or_else(|| panic!("feature-brief.md has no `## The chain` section:\n{text}"));
+    // Step `n` of the chain, up to the next step.
+    let step = |n: usize| {
+        let at = |n: usize| {
+            chain
+                .find(&format!("\n{n}. "))
+                .unwrap_or_else(|| panic!("the chain has no step {n}:\n{chain}"))
+        };
+        &chain[at(n)..at(n + 1)]
+    };
+    let (propose, clarify) = (step(2), step(3));
+
+    assert_sentence_with(
+        "step 2 of the chain",
+        propose,
+        &["the plan review and the approval wait for step 3"],
+    );
+
+    let what = "step 3 of the chain";
+    let flat = flat_lower(clarify);
+    let at = |want: &str| {
+        flat.find(&flat_lower(want))
+            .unwrap_or_else(|| panic!("{what} does not name \"{want}\":\n{clarify}"))
+    };
+    let question = ["ask once", "one approval question"]
+        .iter()
+        .filter_map(|q| flat.find(q))
+        .min()
+        .unwrap_or_else(|| panic!("{what} does not name the one approval question:\n{clarify}"));
+    let settled = [
+        at("settle every open question"),
+        at("settle the plan review"),
+        question,
+    ];
+    assert!(
+        settled.windows(2).all(|w| w[0] < w[1]),
+        "{what} does not settle the open questions, then the plan review, before the approval \
+         question:\n{clarify}"
+    );
+    let order = [
+        at("open question"),
+        at("plan review"),
+        question,
+        at("`STATUS <feature> clarified`"),
+    ];
+    assert!(
+        order.windows(2).all(|w| w[0] < w[1]),
+        "{what} does not name the open questions, the plan review, the approval question and \
+         `STATUS <feature> clarified` in that order:\n{clarify}"
+    );
+    assert_sentence_with(
+        what,
+        clarify,
+        &["finding only the user can decide", "`QUESTION`"],
+    );
+
+    let fix = chain
+        .split("\n\n")
+        .find(|p| p.starts_with("**The fix path.**"))
+        .unwrap_or_else(|| panic!("feature-brief.md has no fix path:\n{chain}"));
+    let what = "the fix path";
+    assert_sentence_with(what, fix, &["run the plan review before `clarified`"]);
+    assert_sentence_with(
+        what,
+        fix,
+        &[
+            "one-scenario fix",
+            "skips the approval",
+            "not the plan review",
+        ],
+    );
+}

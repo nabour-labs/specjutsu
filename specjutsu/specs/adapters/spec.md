@@ -753,3 +753,12 @@ it can run a command in the foreground with a timeout long enough.
 #### Scenario: ADAPT-130 The agent files say how to wait
 - **WHEN** `sj init --agents claude` runs and `.claude/agents/sj-tests.md`, `sj-implement.md`, `sj-single.md` and `sj-review.md` are read
 - **THEN** each says "Start nothing to wait for a run: no monitor, timer, `sleep` or process watch. End your turn without a report and go on when the run's completion notice arrives", and still says to run a command "in the foreground with a timeout long enough"
+
+### Requirement: The reviewer agent names the skills that dispatch it
+The `description` of the `.claude/agents/sj-review.md` that the Claude Code adapter writes SHALL
+name `sj-propose`, `sj-clarify` and `sj-apply` as the skills that dispatch it, since the plan
+review runs before `sj-apply`.
+
+#### Scenario: ADAPT-131 The reviewer's description names its three callers
+- **WHEN** `sj init --agents claude` runs and `.claude/agents/sj-review.md` is read
+- **THEN** its `description:` line ends with `Dispatched by sj-propose, sj-clarify and sj-apply.`
