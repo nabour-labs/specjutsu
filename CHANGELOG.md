@@ -15,6 +15,10 @@ All notable changes are recorded here. The format follows
   Latin-1 `é` in a comment, as they already did the base's. They took it for a deleted file and
   reported each of its tests as `removed-test`. `sj audit --registry` also checks the dependencies a
   branch adds to such a manifest, which it skipped without a word.
+- `sj gate` no longer exits 2 with `overlaying <file> on base: Is a directory` or `File exists` when a
+  branch replaces a git submodule or a folder with a test file, or a file with a folder of test files.
+  Where the base has a symbolic link at such a path, the base run no longer writes through it to a
+  file outside its temporary checkout.
 
 ## [0.9.0] - 2026-12-22
 
