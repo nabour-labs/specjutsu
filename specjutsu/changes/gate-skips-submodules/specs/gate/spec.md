@@ -3,8 +3,8 @@
 ### Requirement: An unreadable base file is never taken for an absent one
 When a file the base has can't be read from git, `sj audit`, `sj gate`, `sj verify` and
 `sj ids rebase` SHALL stop with an environment error that names its path, never go on as if the base
-didn't have it. A path the base doesn't have SHALL count as absent, and so SHALL a submodule, in the
-base and in every other commit these commands read, whatever globs match its path. Only reading decides: a file that isn't UTF-8 or isn't valid TOML is not an unreadable one.
+didn't have it. A path the base doesn't have SHALL count as absent, and so SHALL a submodule
+when these commands read the files of the base or of another commit, whatever globs match its path. Only reading decides: a file that isn't UTF-8 or isn't valid TOML is not an unreadable one.
 
 #### Scenario: GATE-209 The audit stops at a base file it can't read
 - **WHEN** a branch cuts the test in `tests/a.rs` from 2 assertions to 1 and adds a dependency to `Cargo.toml`, and `sj audit --base main` runs with only the git object of `main`'s `tests/a.rs` missing, and `sj audit --base main --registry` with only that of `main`'s `Cargo.toml` missing
@@ -27,7 +27,7 @@ base and in every other commit these commands read, whatever globs match its pat
 - **THEN** the gate exits 0, and the rebase exits 1 and prints `would renumber MATH-002 to MATH-003 (Multiplies)`
 
 #### Scenario: GATE-214 The test-drift check skips a submodule
-- **WHEN** `main` has a submodule at `tests/js/vendor`, which a vitest suite's `tests = ["tests/js/**"]` matches, a branch adds `MATH-002` in an open change with a cargo test in a `test(MATH-002): red` commit and its code in a `feat(MATH-002): green` commit, a second `test(MATH-002): red` commit only moves the submodule to another commit, and `sj gate --base main` runs
+- **WHEN** `main` has a submodule at `tests/js/vendor`, which a vitest suite's `tests = ["tests/js/**"]` matches, a branch adds `MATH-002` in an open change with a cargo test in a `test(MATH-002): red` commit and its code in a `feat(MATH-002): green` commit, a second `test(MATH-002): red` commit only moves the submodule to another commit, a `chore: bump` commit moves it once more, and `sj gate --base main` runs
 - **THEN** it exits 0 and prints no `test-edited` line
 
 #### Scenario: GATE-215 [keep] An unreadable test file next to a submodule still stops the gate

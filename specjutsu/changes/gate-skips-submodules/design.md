@@ -9,6 +9,10 @@ second set that only `Tree::read` looks at.
 - Goal: a real file that can't be read is still an error.
 - Non-goal: tests inside a checked-out submodule. The scan of the working tree reads whatever is on
   disk, as before.
+- Non-goal: a branch that replaces a submodule with a plain file at the same path. The base run copies
+  the file onto the empty folder git checks out for the submodule and stops with `Is a directory`.
+  That is about writing a checkout, not reading a commit, 0.9.0 does it too, and it needs a scenario
+  of its own.
 
 ## Decisions
 
