@@ -1,6 +1,8 @@
 //! GATE-216 and GATE-217 (specjutsu/changes/audit-head-not-utf-8): a branch's test file that
 //! isn't UTF-8 is compared like any other; only a deleted one has its tests removed.
 
+use std::fs;
+
 use crate::base_read_errors::{
     assert_only_audit_problem, only_gate_failure, sj, text, write_latin_1, LIB, ONE_ASSERTION,
     TWO_ASSERTIONS,
@@ -50,4 +52,16 @@ fn gate_216_a_branchs_test_file_that_isnt_utf_8_is_still_compared() {
     );
 
     only_gate_failure(&repo, &["weakened-test", "tests/a.rs", "2 → 1 assertions"]);
+}
+
+#[test]
+fn gate_217_a_deleted_test_file_is_still_reported() {
+    let repo = branch_off(ONE_ASSERTION);
+    fs::remove_file(repo.path().join("tests/a.rs")).unwrap();
+    repo.commit("delete the test file");
+
+    let audit = sj(&repo, &["audit"]);
+    assert_only_audit_problem(&audit, "removed-test tests/a.rs › math_001_adds");
+
+    only_gate_failure(&repo, &["removed-test", "tests/a.rs", "math_001_adds"]);
 }
