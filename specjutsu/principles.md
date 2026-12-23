@@ -58,12 +58,16 @@ review caught it (a23dfbed).
 ### P6. A rule change's plan finds the text it makes wrong
 When a change adds or alters a rule, a setting or a failure, the plan review searches the
 skills, agent files, docs, specs and tests for text that makes wrong or incomplete, before the
-scenarios go to the user. Each hit is in a task, or the design says why it stays.
+scenarios go to the user. Each hit is in a task, or the design says why it stays. For a change to a
+skill or agent file, the search reads the existing scenarios for that file and compares their exact
+phrases with the new wording. When a finding changes the plan's rule, the search runs again.
 
 **Why:** on #242 `sj-finish` still described archiving after the merge without the new setting,
 so SKILL-145 was added after the docs task had closed, and two LOOP-130 fixtures had to change
 (d4cce259). On #246 the agent files (f0431d4d) and an older requirement (6255acff) came into the
-plan only after the first approval.
+plan only after the first approval. On #254 SKILL-160's approved wording clashed with SKILL-092,
+which needed a second approval (34704081). On #255 the second plan review found another rule that
+contradicted the change, of the same kind as the first review's (afc0f6b8, 7046f509).
 
 ### P7. CI's lint runs before the PR opens
 Before opening a PR, run every command of CI's `lint` job on current stable Rust. If this
@@ -81,6 +85,16 @@ absent from the config.
 CONF-089 and ADAPT-127 checked only stages that were set; each needed a spec fix (229dd979,
 190d4a8e) and a second approval.
 
+### P9. A skill step says when it runs and where it goes next
+A step added to or changed in a skill or agent file says when it runs, when it is skipped, where the
+agent goes on afterwards, and whether it runs again when something is repeated, such as a second
+approval. The plan review follows each of these paths, and checks that the step's condition can be
+true at the point where the step runs.
+
+**Why:** on #251 five fixes added such missing directions to the plan review's steps (a82fb029,
+afe83da3, a28519bf, 229caf93, 9ad2b794). On #255 a planned `sj-finish` step depended on a line that
+`sj next` no longer prints by then (7046f509).
+
 ## Amendments
 
 - 2026-12-20: added P1, P2 and P3 (from the orchestrator work's retro).
@@ -90,3 +104,6 @@ CONF-089 and ADAPT-127 checked only stages that were set; each needed a spec fix
 - 2026-12-22: added P8 (from the balanced-default-models retro).
 - 2026-12-22: amended P3 to search for the old behaviour's phrases (from the
   balanced-default-models retro).
+- 2026-12-23: amended P6 to cover existing scenarios' phrases and to search again after a finding
+  (from the red-history-before-push and retro-skill-rules retros).
+- 2026-12-23: added P9 (from the plan-review-before-approval and retro-skill-rules retros).
