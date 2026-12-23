@@ -45,6 +45,7 @@ mod gate_module_targets;
 mod gate_polyglot;
 mod gate_proof_loop;
 mod gate_property;
+mod gate_replaced_entries;
 mod gate_reworded;
 mod gate_setup_once;
 mod gate_submodules;
