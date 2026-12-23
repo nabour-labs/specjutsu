@@ -1,5 +1,6 @@
-//! TRACE-042..044 and RUN-059..061 (specjutsu/changes/scan-tests-not-utf-8): the scan of the
-//! working tree reads a test file that isn't UTF-8 like any other, and names one it can't read.
+//! TRACE-042..044, RUN-059..061 and GATE-219..220 (specjutsu/changes/scan-tests-not-utf-8): the
+//! scan of the working tree reads a test file that isn't UTF-8 like any other, and names one it
+//! can't read, and the gate's checks read it the same way.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -171,6 +172,7 @@ fn vitest_repo(test: &[u8]) -> Repo {
     repo.git(&["config", "core.trustctime", "false"]);
     repo.write("specjutsu.toml", VITEST_CONFIG);
     repo.write("pnpm-lock.yaml", "");
+    repo.write("src/math.ts", "export const add = (a, b) => a + b\n");
     repo.write(
         "openspec/specs/math/spec.md",
         &math_spec(&[("MATH-001", "Adds")]),
@@ -368,4 +370,128 @@ fn run_061_a_rust_file_that_cant_be_read_is_named() {
         text(&out)
     );
     assert!(!repo.path().join("ran").exists(), "a test ran");
+}
+
+/// `sj gate --base main` with a fake `pnpm` first on PATH. Its vitest run reports each of
+/// `cases`, (test file, test name, marker), whose file is there: as passed when `src/math.ts`
+/// holds the marker, and as failed when it doesn't.
+#[cfg(unix)]
+fn gate_with_fake_vitest(repo: &Repo, cases: &[(&str, &str, &str)]) -> Output {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut script = String::from(
+        r#"#!/bin/sh
+for a in "$@"; do
+  case "$a" in --outputFile.junit=*) out="${a#--outputFile.junit=}" ;; esac
+done
+body=""
+code=0
+report() {
+  [ -f "$1" ] || return 0
+  if grep -q "$3" src/math.ts; then
+    body="$body<testcase classname=\"$1\" name=\"$2\"/>"
+  else
+    body="$body<testcase classname=\"$1\" name=\"$2\"><failure message=\"expected true, got false\"/></testcase>"
+    code=1
+  fi
+}
+"#,
+    );
+    for (file, name, marker) in cases {
+        script.push_str(&format!("report '{file}' '{name}' '{marker}'\n"));
+    }
+    script.push_str(
+        "printf '<testsuites><testsuite name=\"vitest\">%s</testsuite></testsuites>' \"$body\" \
+         > \"$out\"\nexit $code\n",
+    );
+    let bin = tempfile::tempdir().unwrap();
+    let pnpm = bin.path().join("pnpm");
+    fs::write(&pnpm, script).unwrap();
+    fs::set_permissions(&pnpm, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut command = Command::cargo_bin("sj").unwrap();
+    command.env(
+        "PATH",
+        format!(
+            "{}:{}",
+            bin.path().display(),
+            std::env::var("PATH").unwrap()
+        ),
+    );
+    sj(command, repo, &["gate", "--base", "main"])
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_219_a_scenario_tested_in_a_file_that_isnt_utf_8_is_proven() {
+    let repo = vitest_repo(ADDS_TS.as_bytes());
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    repo.write(
+        "src/math.ts",
+        "export const add = (a, b) => a + b\nexport const multiply = (a, b) => a * b\n",
+    );
+    write_latin_1(
+        &repo,
+        "tests/b.test.ts",
+        "test('MATH-002 multiplies', () => { expect(multiply(2, 3)).toBe(6) })\n",
+    );
+    repo.commit("feat(MATH-002): multiply");
+
+    let out = gate_with_fake_vitest(
+        &repo,
+        &[
+            ("tests/a.test.ts", "MATH-001 adds", "add"),
+            ("tests/b.test.ts", "MATH-002 multiplies", "multiply"),
+        ],
+    );
+
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("1 scenario proven"),
+        "{}",
+        text(&out)
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_220_an_untouched_test_in_a_file_that_isnt_utf_8_is_recognised() {
+    let repo = vitest_repo(&[b"// caf\xe9\n", ADDS_TS.as_bytes()].concat());
+    repo.write(
+        "openspec/changes/negatives/proposal.md",
+        "## Why\n\nTest.\n",
+    );
+    repo.write(
+        "openspec/changes/negatives/specs/math/spec.md",
+        "## MODIFIED Requirements\n\n### Requirement: Math\nThe system SHALL do math.\n\n\
+         #### Scenario: MATH-001 Adds\n- **WHEN** called\n\
+         - **THEN** it works, also for negative numbers\n",
+    );
+    repo.write(
+        "src/math.ts",
+        "export const add = (a, b) => a + b // handles negatives\n",
+    );
+    repo.write(
+        "tests/c.test.ts",
+        "test('MATH-001 adds negatives', () => { expect(add(-1, -1)).toBe(-2) })\n",
+    );
+    repo.commit("feat(MATH-001): add negative numbers");
+
+    let out = gate_with_fake_vitest(
+        &repo,
+        &[
+            ("tests/a.test.ts", "MATH-001 adds", "add"),
+            ("tests/c.test.ts", "MATH-001 adds negatives", "negatives"),
+        ],
+    );
+
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(
+        has_line(
+            &out,
+            "info    green-on-base MATH-001 MATH-001 adds (untouched; MATH-001 is proven by \
+             MATH-001 adds negatives)"
+        ),
+        "{}",
+        text(&out)
+    );
 }
