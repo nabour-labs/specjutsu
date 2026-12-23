@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::RwLock;
+use std::sync::{Mutex, RwLock};
 
 /// Tests in this file run in parallel threads, and some write a script and then run it. A
 /// process started by one thread briefly inherits every open file of the test binary, so it
@@ -222,8 +222,17 @@ fn dist_005_a_folder_missing_from_path_gets_a_hint() {
 
 // ---- install.ps1 ----
 
-fn pwsh(args: &[&str], envs: &[(&str, &Path)], extra: &[(&str, &str)]) -> Output {
+/// PowerShell processes that share a startup cache can corrupt it when they run at the same time,
+/// and the next one then crashes with "The given assembly name was invalid"
+/// (https://github.com/PowerShell/PowerShell/issues/26528). `XDG_CACHE_HOME` gives each test its
+/// own cache on Linux and macOS. Windows ignores it, so there the tests take turns.
+static PWSH_LOCK: Mutex<()> = Mutex::new(());
+
+/// Run PowerShell for the test whose temporary folder is `t`.
+fn pwsh(t: &Path, args: &[&str], envs: &[(&str, &Path)], extra: &[(&str, &str)]) -> Output {
+    let _turn = cfg!(windows).then(|| PWSH_LOCK.lock().unwrap_or_else(|e| e.into_inner()));
     let mut cmd = Command::new("pwsh");
+    cmd.env("XDG_CACHE_HOME", t.join("cache"));
     // cargo passes build.rs's SJ_VERSION (the `sj --version` string) to tests; clear it so
     // the installer fetches `latest`, as install.sh's tests do.
     cmd.args(["-NoLogo", "-NoProfile", "-NonInteractive"])
@@ -252,6 +261,7 @@ fn ps1_install(t: &Path, tamper: bool) -> Output {
     let asset = format!("sj-{target}.zip");
     let zip = dir.join(&asset);
     let out = pwsh(
+        t,
         &[
             "-Command",
             "Compress-Archive -Path $env:PKG -DestinationPath $env:ZIP; (Get-FileHash -Algorithm SHA256 $env:ZIP).Hash.ToLower()",
@@ -268,6 +278,7 @@ fn ps1_install(t: &Path, tamper: bool) -> Output {
     std::fs::write(dir.join("SHA256SUMS"), format!("{sum}  {asset}\n")).unwrap();
 
     pwsh(
+        t,
         &[
             "-File",
             repo_root().join("scripts/install.ps1").to_str().unwrap(),
