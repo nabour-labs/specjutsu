@@ -2,7 +2,7 @@
 
 ## 1. A submodule is absent
 Files: crates/sj-core/src/git.rs, crates/sj-core/src/gate/test_drift.rs, crates/sj-core/tests/git_tree.rs, crates/sj-cli/tests/it/gate_submodules.rs, crates/sj-cli/tests/it/base_read_errors.rs, crates/sj-cli/tests/it/main.rs
-- [ ] 1.1 `Git::tree` leaves submodules out, so `Tree::paths()` lists files only (GATE-213; unchanged: GATE-209..212, GATE-215)
+- [x] 1.1 `Git::tree` leaves submodules out, so `Tree::paths()` lists files only (GATE-213; unchanged: GATE-209..212, GATE-215)
 - [ ] 1.2 The test-drift check's list of edits leaves submodules out of each side of its diff (GATE-214)
 
 ## 2. Docs
