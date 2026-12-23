@@ -1,7 +1,9 @@
-//! DIST-010..019 and DIST-024 from specjutsu/changes/public-repo-census: `scripts/census/count.sh`
+//! DIST-010..022 and DIST-024 from specjutsu/changes/public-repo-census. `scripts/census/count.sh`
 //! counts the public repositories that use specjutsu and refuses a doubtful count, run against
-//! the stub `gh` in `tests/fixtures/census/bin`. The scripts are shell and run on Linux and macOS only.
-//! `/bin/bash` is bash 3.2 on macOS, the oldest they must run on.
+//! the stub `gh` in `tests/fixtures/census/bin`. `scripts/census/publish.sh` keeps one row per day
+//! on the `sj-census` branch, run against a local bare repository as `origin`. The scripts are
+//! shell and run on Linux and macOS only. `/bin/bash` is bash 3.2 on macOS, the oldest they must
+//! run on.
 
 #![cfg(unix)]
 
@@ -294,4 +296,212 @@ fn dist_019_a_missing_token_is_named() {
     let out = github.count(&[], &[OURS, ("GITHUB_ACTIONS", "true"), ("GH_TOKEN", "")]);
     assert_refuses(&out, "set the CENSUS_TOKEN secret");
     assert!(!github.called(), "count.sh called gh:\n{}", both(&out));
+}
+
+/// Keep the machine's git config, hooks and identity from `command`, as on a bare runner.
+fn isolate<'a>(command: &'a mut Command, home: &Path) -> &'a mut Command {
+    for name in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_AUTHOR_NAME",
+        "GIT_AUTHOR_EMAIL",
+        "GIT_COMMITTER_NAME",
+        "GIT_COMMITTER_EMAIL",
+        "EMAIL",
+        "CENSUS_DATE",
+    ] {
+        command.env_remove(name);
+    }
+    command
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        // Never guess an identity from the machine: a commit needs one that is given.
+        .env("GIT_CONFIG_COUNT", "1")
+        .env("GIT_CONFIG_KEY_0", "user.useConfigOnly")
+        .env("GIT_CONFIG_VALUE_0", "true")
+        .stdin(Stdio::null())
+}
+
+/// A bare `origin` whose `main` holds one commit, and no `sj-census` branch.
+struct Remote {
+    dir: tempfile::TempDir,
+}
+
+impl Remote {
+    fn new() -> Self {
+        let remote = Remote {
+            dir: tempfile::tempdir().unwrap(),
+        };
+        let root = remote.dir.path();
+        remote.git(root, &["init", "-q", "--bare", "-b", "main", "origin.git"]);
+        remote.git(root, &["clone", "-q", "origin.git", "seed"]);
+        let seed = root.join("seed");
+        std::fs::write(seed.join("README.md"), "# specjutsu\n").unwrap();
+        remote.git(&seed, &["add", "."]);
+        remote.git(
+            &seed,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+                "commit",
+                "-qm",
+                "init",
+            ],
+        );
+        remote.git(&seed, &["push", "-q", "origin", "HEAD:main"]);
+        remote
+    }
+
+    fn git(&self, dir: &Path, args: &[&str]) -> String {
+        let mut git = Command::new("git");
+        git.arg("-C").arg(dir).args(args);
+        let out = isolate(&mut git, self.dir.path()).output().unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", both(&out));
+        stdout(&out)
+    }
+
+    /// Run git in `origin` itself.
+    fn origin(&self, args: &[&str]) -> String {
+        self.git(&self.dir.path().join("origin.git"), args)
+    }
+
+    /// A fresh clone of `main` only, as the daily workflow checks it out.
+    fn checkout(&self, name: &str) -> PathBuf {
+        let root = self.dir.path();
+        self.git(
+            root,
+            &["clone", "-q", "--single-branch", "origin.git", name],
+        );
+        root.join(name)
+    }
+
+    /// `publish.sh <total> <own> <external>`, to run from the root of the clone `work`.
+    fn publish_sh(&self, work: &Path, counts: [&str; 3]) -> Command {
+        let script =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scripts/census/publish.sh");
+        let mut command = Command::new("/bin/bash");
+        command.arg(script).args(counts).current_dir(work);
+        isolate(&mut command, self.dir.path());
+        command
+    }
+
+    /// `publish.sh <total> <own> <external>` on `date` succeeds.
+    fn publish(&self, work: &Path, date: &str, counts: [&str; 3]) {
+        let out = self
+            .publish_sh(work, counts)
+            .env("CENSUS_DATE", date)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0), "{}", both(&out));
+    }
+
+    fn census(&self) -> String {
+        self.origin(&["show", "sj-census:census.csv"])
+    }
+
+    fn commits(&self) -> String {
+        self.origin(&["rev-list", "--count", "sj-census"])
+            .trim()
+            .to_string()
+    }
+}
+
+#[test]
+fn dist_020_the_first_run_creates_the_branch() {
+    let remote = Remote::new();
+    let work = remote.checkout("work");
+    let main = remote.origin(&["rev-parse", "main"]);
+
+    remote.publish(&work, "2026-12-23", ["3", "2", "1"]);
+
+    assert_eq!(remote.commits(), "1");
+    assert_eq!(
+        remote.origin(&["ls-tree", "-r", "--name-only", "sj-census"]),
+        "census.csv\n"
+    );
+    assert_eq!(
+        remote.census(),
+        "date,total,own,external\n2026-12-23,3,2,1\n"
+    );
+    assert_eq!(remote.origin(&["rev-parse", "main"]), main);
+    assert_eq!(remote.git(&work, &["rev-parse", "HEAD"]), main);
+    assert_eq!(
+        remote.git(&work, &["status", "--porcelain"]),
+        "",
+        "work tree was touched"
+    );
+}
+
+#[test]
+fn dist_020_without_census_date_the_row_has_todays_utc_date() {
+    let remote = Remote::new();
+    let work = remote.checkout("work");
+    let utc = |format: &str| {
+        let out = Command::new("date").args(["-u", format]).output().unwrap();
+        stdout(&out).trim().to_string()
+    };
+    // A time zone whose date differs from the UTC date now: UTC+14 or UTC-12.
+    let zone = if utc("+%H").parse::<u32>().unwrap() >= 10 {
+        "XXX-14"
+    } else {
+        "XXX+12"
+    };
+
+    let before = utc("+%F");
+    let out = remote
+        .publish_sh(&work, ["3", "2", "1"])
+        .env("TZ", zone)
+        .output()
+        .unwrap();
+    let after = utc("+%F");
+
+    assert_eq!(out.status.code(), Some(0), "{}", both(&out));
+    let census = remote.census();
+    assert!(
+        [before, after]
+            .iter()
+            .any(|day| census == format!("date,total,own,external\n{day},3,2,1\n")),
+        "not dated today in UTC:\n{census}"
+    );
+}
+
+#[test]
+fn dist_021_a_later_day_adds_a_row() {
+    let remote = Remote::new();
+    remote.publish(&remote.checkout("day-1"), "2026-12-23", ["3", "2", "1"]);
+
+    remote.publish(&remote.checkout("day-2"), "2026-12-24", ["4", "2", "2"]);
+
+    assert_eq!(
+        remote.census(),
+        "date,total,own,external\n2026-12-23,3,2,1\n2026-12-24,4,2,2\n"
+    );
+}
+
+#[test]
+fn dist_022_a_second_run_on_the_same_day_replaces_the_row() {
+    let remote = Remote::new();
+    let work = remote.checkout("work");
+    // An earlier day's row, which replacing a later day's row must keep.
+    remote.publish(&work, "2026-12-22", ["2", "2", "0"]);
+    remote.publish(&work, "2026-12-23", ["3", "2", "1"]);
+    let tip = remote.origin(&["rev-parse", "sj-census"]);
+
+    remote.publish(&work, "2026-12-23", ["3", "2", "1"]);
+    assert_eq!(
+        remote.origin(&["rev-parse", "sj-census"]),
+        tip,
+        "the repeat added a commit"
+    );
+
+    remote.publish(&work, "2026-12-23", ["4", "2", "2"]);
+    assert_eq!(
+        remote.census(),
+        "date,total,own,external\n2026-12-22,2,2,0\n2026-12-23,4,2,2\n"
+    );
 }
