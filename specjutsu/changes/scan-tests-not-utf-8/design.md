@@ -1,0 +1,59 @@
+## Context
+
+Two functions scan the working tree: `scan_tree` (every `.rs` file, for a Cargo `sj test`) and
+`scan_project` (the files each suite's globs match, for everything else). `scan_listed` scans a commit
+through a reader that decodes with `String::from_utf8_lossy`. `sj audit` reads the branch's changed
+files the same way since GATE-216.
+
+Three callers read a scanned test's file again: `untouched_tests` in `gate.rs`, `dry_run` and
+`plan_links` in `authoring/infer.rs`, and `TestLinks::rewrite` in `ids/rebase.rs`. The last two write
+it back. While the scan skipped the file, none of them met one that isn't UTF-8. Once the scan finds
+its tests, `sj spec infer <folder>` and `sj ids rebase` would stop on it, so they are part of the fix.
+
+## Goals / Non-Goals
+
+- Goal: the same bytes give the same tests in the working tree and in a commit.
+- Goal: a file that can't be read never looks like one with no tests.
+- Goal: no command changes a byte of a test file that it didn't mean to change.
+- Non-goal: UTF-16. Decoded this way its letters have NULs between them, so no test is found in it,
+  as the README says.
+- Non-goal: `sj audit`'s own read of a branch's file that can't be opened. It counts as deleted there,
+  so its tests show as removed and the audit fails: that isn't silent, and it is as
+  audit-head-not-utf-8 left it.
+- Non-goal: the `still names` list of `sj ids rebase`, which covers UTF-8 text files (IDS-061). A test
+  file that isn't UTF-8 stays out of it, also once the rebase has edited it.
+- Non-goal: spec files, `tasks.md`, configs and other text that isn't a test file.
+
+## Decisions
+
+1. **One function reads a test file of the working tree.** It decodes with replacement characters,
+   gives nothing for a file that isn't there any more, and turns any other failure into an error
+   `cannot read <path>: <reason>`, with the path relative to the project. Both scans and the three
+   callers above use it. Rejected: fixing each `read_to_string` in place, which leaves the next caller
+   free to differ again.
+2. **An unreadable file is an error, not a warning.** The user chose this (proposal, Clarifications).
+   The base side stops the same way (GATE-209, GATE-215), and a warning would leave the gate judging a
+   branch by an incomplete scan. Only a file that the scan reads counts: one no suite matches is never
+   opened. `sj watch` prints a poll's error and polls again, as it does for any other.
+3. **A file deleted between the listing and the read is absent.** An editor or a test run may remove
+   one at any moment, and a scan a moment later wouldn't list it. This is as before.
+4. **An edited file is written back with its own bytes.** Each invalid sequence becomes one U+FFFD on
+   reading. Writing puts the original sequences back in order, the n-th U+FFFD of the edited text
+   standing for the n-th of the original; one that was in the file as valid UTF-8 counts too. The two
+   commands only insert a comment line or replace an ASCII ID, so the count can't change; if it does,
+   the command stops before it writes anything. `sj spec infer --write` undoes its writes when one
+   fails, and that must restore the original bytes as well. Rejected: refusing such a file, which
+   would block `sj ids rebase` for the whole branch.
+
+## Principles
+
+- **P2 (Windows file behaviour has a scenario).** Followed: TRACE-043 names a file that another
+  process holds open on Windows.
+
+## Risks / Trade-offs
+
+- A suite whose glob matches everything in a folder, such as `tests/**`, now has the images in it
+  decoded and scanned too. The scan of the base has always done so. A test title would have to stand
+  in the image as plain text to be found.
+- A project with an unreadable file under a suite's glob gets exit 2 until the file is readable or
+  the glob leaves it out. The error names it.
