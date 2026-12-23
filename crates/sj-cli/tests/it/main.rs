@@ -17,6 +17,7 @@ mod badge_cmd;
 mod base_read_errors;
 mod base_source_proof;
 mod bugfix_cmd;
+mod census_scripts;
 mod cli;
 mod completions;
 mod config_cmd;
