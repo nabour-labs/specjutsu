@@ -15,5 +15,5 @@ branch deleted SHALL still count as absent.
 - **THEN** each exits 1 with `removed-test` for `tests/a.rs` and `math_001_adds` as its only problem
 
 #### Scenario: GATE-218 A dependency added to a manifest that isn't UTF-8 is checked
-- **WHEN** `main`'s `requirements.txt` lists `requests`, a branch adds `no-such-package` and a comment with a byte that isn't UTF-8, the registry answers 404 for `no-such-package`, and `sj audit --base main --registry` runs
+- **WHEN** `main`'s `pyproject.toml` has `dependencies = ["requests"]`, a branch adds `no-such-package` to it and a comment with a byte that isn't UTF-8, the registry answers 404 for `no-such-package`, and `sj audit --base main --registry` runs
 - **THEN** it exits 1 with `unknown-package` for `no-such-package` as its only problem

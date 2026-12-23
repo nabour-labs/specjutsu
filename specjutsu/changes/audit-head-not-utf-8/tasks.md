@@ -7,4 +7,4 @@ Files: crates/sj-core/src/audit.rs, crates/sj-cli/tests/it/audit_not_utf_8.rs, c
 
 ## 2. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 2.1 Say in the README's `sj audit` section and the manual's `sj audit` entry that a file in another encoding is still compared, on both sides; add a CHANGELOG entry under Unreleased `### Fixed` (no-scenario: docs)
+- [ ] 2.1 Say in the README's `sj audit` section, and in the manual next to what it says of `sj audit` under `sj gate`'s `--base`, that a file with bytes from another encoding, such as Latin-1, is still compared on both sides; add a CHANGELOG entry under Unreleased `### Fixed` (no-scenario: docs)

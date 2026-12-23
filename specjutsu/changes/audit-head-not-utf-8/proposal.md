@@ -1,7 +1,7 @@
 ## Why
 
-When a branch saves a test file in Latin-1 or another encoding that isn't UTF-8, `sj audit` and
-`sj gate` report every test in it as removed, though all of them are still there. The author is told
+When a branch's test file has a byte that isn't UTF-8, such as a Latin-1 `é` in a comment, `sj audit`
+and `sj gate` report every test in it as removed, though all of them are still there. The author is told
 to restore tests that exist, or to allow a removal that didn't happen.
 
 **Root cause:** `audit::run` in `crates/sj-core/src/audit.rs` reads the branch's files with
@@ -19,8 +19,8 @@ Kind: bug
 - `tests/a.rs` gets a Latin-1 `é` in a comment on the branch, its test unchanged:
   `sj audit --base main` exits 1 with `removed-test`. With the assertions cut from 2 to 1 it says
   `removed-test` too, not `weakened-test`.
-- `requirements.txt` gets such a comment and an unknown package:
-  `sj audit --base main --registry` prints `audit: clean`.
+- `pyproject.toml` gets such a comment and an unknown package:
+  `sj audit --base main --registry` prints `audit: clean`. Without the comment it looks the package up.
 
 ## Expected Behaviour
 
@@ -33,5 +33,5 @@ Kind: bug
 
 ## Impact
 
-`crates/sj-core/src/audit.rs`, its tests, `README.md` and `CHANGELOG.md`. No new dependency, flag or
-setting.
+`crates/sj-core/src/audit.rs`, its tests, `README.md`, `site/manual.html` and `CHANGELOG.md`. No
+new dependency, flag or setting.
