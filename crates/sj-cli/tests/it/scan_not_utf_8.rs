@@ -1,6 +1,7 @@
-//! TRACE-042..044, RUN-059..061 and GATE-219..220 (specjutsu/changes/scan-tests-not-utf-8): the
-//! scan of the working tree reads a test file that isn't UTF-8 like any other, and names one it
-//! can't read, and the gate's checks read it the same way.
+//! TRACE-042..044, RUN-059..061, GATE-219..220 and GATE-225..227
+//! (specjutsu/changes/scan-tests-not-utf-8): the scan of the working tree reads a test file that
+//! isn't UTF-8 like any other, and names one it can't read, and the gate's and the audit's checks
+//! read it the same way.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -8,7 +9,7 @@ use std::process::Output;
 
 use assert_cmd::Command;
 
-use crate::base_read_errors::{text, write_latin_1, LIB};
+use crate::base_read_errors::{assert_only_audit_problem, text, write_latin_1, LIB, ONE_ASSERTION};
 use crate::gate_id_clash::math_spec;
 use crate::support::Repo;
 
@@ -494,4 +495,99 @@ fn gate_220_an_untouched_test_in_a_file_that_isnt_utf_8_is_recognised() {
         "{}",
         text(&out)
     );
+}
+
+/// Commits `content` as `rel`, dated before the index so that git doesn't read the file again.
+fn commit_unread(repo: &Repo, rel: &str, content: &str) {
+    repo.write(rel, content);
+    fs::File::options()
+        .write(true)
+        .open(repo.path().join(rel))
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600))
+        .unwrap();
+    repo.commit(rel);
+}
+
+#[test]
+fn gate_225_the_audit_names_a_branchs_file_it_cant_read() {
+    let edited = vitest_repo(ADDS_TS.as_bytes());
+    commit_unread(&edited, "tests/a.test.ts", &format!("// edited\n{ADDS_TS}"));
+    let added = vitest_repo(ADDS_TS.as_bytes());
+    commit_unread(
+        &added,
+        "tests/n.test.ts",
+        "test('adds nothing', () => {})\n",
+    );
+    let manifest = vitest_repo(ADDS_TS.as_bytes());
+    manifest.git(&["checkout", "-q", "main"]);
+    commit_unread(&manifest, "package.json", "{\"name\": \"demo\"}\n");
+    manifest.git(&["checkout", "-q", "-B", "feature"]);
+    commit_unread(
+        &manifest,
+        "package.json",
+        "{\"name\": \"demo\", \"dependencies\": {\"left-pad\": \"1.0.0\"}}\n",
+    );
+    let cases: [(&Repo, &str, &[&str]); 3] = [
+        (&edited, "tests/a.test.ts", &["audit", "--base", "main"]),
+        (&added, "tests/n.test.ts", &["audit", "--base", "main"]),
+        (
+            &manifest,
+            "package.json",
+            &["audit", "--base", "main", "--registry"],
+        ),
+    ];
+
+    let mut wrong = Vec::new();
+    for (repo, file, args) in cases {
+        let denied = Denied::read(&repo.path().join(file));
+        let mut command = denied.sj();
+        // No network, whatever the audit makes of the manifest.
+        command.env("SJ_REGISTRY_NPM", "http://127.0.0.1:9");
+        let out = sj(command, repo, args);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stopped = out.status.code() == Some(2)
+            && String::from_utf8_lossy(&out.stderr).contains(&format!("cannot read {file}"))
+            && !stdout.lines().any(|l| l.starts_with("audit:"))
+            && !stdout.contains("removed-test");
+        if !stopped {
+            wrong.push(format!(
+                "{file}: sj {args:?}: {:?}\n{}",
+                out.status.code(),
+                text(&out)
+            ));
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn gate_226_a_test_folder_replaced_by_a_file_is_still_reported() {
+    let repo = Repo::with_lib(LIB);
+    repo.write("tests/unit/a.rs", ONE_ASSERTION);
+    repo.commit("main: tests");
+    repo.branch("feature");
+    fs::remove_dir_all(repo.path().join("tests/unit")).unwrap();
+    repo.write("tests/unit", "moved\n");
+    repo.commit("replace the test folder with a file");
+
+    let out = plain_sj(&repo, &["audit", "--base", "main"]);
+
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert_only_audit_problem(&out, "removed-test tests/unit/a.rs › math_001_adds");
+}
+
+#[test]
+fn gate_227_an_unreadable_file_that_is_no_test_doesnt_stop_the_audit() {
+    let repo = vitest_repo(ADDS_TS.as_bytes());
+    repo.write("notes.md", "Notes.\n");
+    repo.commit("add notes");
+    repo.write("data.db", "locked\n");
+    let denied = Denied::read(&repo.path().join("data.db"));
+
+    let out = sj(denied.sj(), &repo, &["audit", "--base", "main"]);
+
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(has_line(&out, "audit: clean"), "{}", text(&out));
 }
