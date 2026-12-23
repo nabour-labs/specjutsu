@@ -11,6 +11,7 @@ mod agents_md;
 mod agents_multi;
 mod approved;
 mod audit_cmd;
+mod audit_not_utf_8;
 mod audit_registry;
 mod badge_cmd;
 mod base_read_errors;
