@@ -28,7 +28,9 @@ one and removes what is at the path, without following a link.
 
 - **P2 (Windows file behaviour has a scenario).** No scenario covers a file that another process
   holds open. The entries removed are in a checkout the gate has just made in a new temporary folder,
-  before anything runs in it. GATE-221 to GATE-223 run on Windows too; GATE-224 needs a symbolic
+  before anything runs in it. A file the base has is now deleted and
+  written again where it was overwritten before, so nothing can hold its delete pending either; the
+  replay's `copy_working_tree` has always done the same. GATE-221 to GATE-223 run on Windows too; GATE-224 needs a symbolic
   link and runs on Unix, as GATE-160's test does.
 
 ## Risks / Trade-offs

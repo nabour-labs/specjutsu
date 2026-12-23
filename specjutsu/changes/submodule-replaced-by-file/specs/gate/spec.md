@@ -19,5 +19,5 @@ SHALL NOT follow a link the base has there, nor write or remove anything outside
 - **THEN** it exits 0 and says `1 scenario proven (1 red:assert)`
 
 #### Scenario: GATE-224 The base run writes nothing through a link the base has
-- **WHEN** `main` tracks `tests/data.txt` as a symbolic link to a file outside the repository containing `precious` and `tests/data` as one to a folder outside it that holds only `keep.txt`, a branch replaces them with a file `tests/data.txt` and a folder `tests/data` holding `new.txt`, and adds `MATH-002 Multiplies` in an open change with its test and code, and `sj gate --base main` runs
-- **THEN** it exits 0, the file outside the repository still contains `precious`, and the folder outside it still holds only `keep.txt`
+- **WHEN** `main` has a `mul` that returns 0 and tracks two symbolic links with absolute targets, `tests/data.txt` to a file outside the repository containing `precious` and `tests/data` to a folder outside it that holds only `keep.txt`, a branch replaces them with a file `tests/data.txt` and a folder `tests/data` holding `new.txt`, each file holding `12`, makes `mul` multiply and adds `MATH-002 Multiplies` in an open change with a cargo test that compares `mul(3, 4)` with both files' numbers and passes when it can't read one of them, and `sj gate --base main` runs
+- **THEN** it exits 0 and says `1 scenario proven (1 red:assert)`, the file outside the repository still contains `precious`, and the folder outside it still holds only `keep.txt`
