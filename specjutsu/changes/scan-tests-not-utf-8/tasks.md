@@ -4,7 +4,7 @@
 Files: crates/sj-core/src/testscan/**, crates/sj-core/src/lib.rs, crates/sj-core/src/gate.rs, crates/sj-core/src/audit.rs, crates/sj-core/src/migrate/mod.rs, crates/sj-cli/src/main.rs, crates/sj-core/tests/scan_not_utf_8.rs, crates/sj-cli/tests/it/scan_not_utf_8.rs, crates/sj-cli/tests/it/main.rs, crates/sj-cli/tests/it/base_read_errors.rs
 - [ ] 1.1 One reader for the working tree's test files, used by `scan_project` and `scan_tree` (TRACE-042..045, RUN-059..061)
 - [ ] 1.2 The gate's check for untouched tests reads through it (GATE-219, GATE-220)
-- [ ] 1.3 `sj audit` reads the branch's changed files through it (GATE-225)
+- [ ] 1.3 `sj audit` reads the branch's changed files through it (GATE-225..227)
 - [ ] 1.4 `sj migrate --write` warns when it can't scan the tests (MIG-028)
 
 ## 2. The commands that edit test files

@@ -18,7 +18,7 @@ its tests, `sj spec infer <folder>` and `sj ids rebase` would stop on it, so the
 - Non-goal: UTF-16. Decoded this way its letters have NULs between them, so no test is found in it,
   as the README says.
 - Non-goal: the `still names` list of `sj ids rebase`, which covers UTF-8 text files (IDS-061). A test
-  file that isn't UTF-8 stays out of it, also once the rebase has edited it.
+  file that isn't UTF-8 stays out of it, also once the rebase has edited it (IDS-063).
 - Non-goal: spec files, `tasks.md`, configs and other text that isn't a test file.
 
 ## Decisions
@@ -26,7 +26,9 @@ its tests, `sj spec infer <folder>` and `sj ids rebase` would stop on it, so the
 1. **One function reads a test file of the working tree.** It decodes with replacement characters,
    gives nothing for a file that isn't there any more, and turns any other failure into an error
    `cannot read <path>: <reason>`, with the path relative to the project. A path that holds a folder,
-   as a submodule's does, has no file, so it counts as absent too. Both scans, the three callers
+   as a submodule's does, has no file, so it counts as absent too, and so does one below a folder that
+   is now a file. On Unix opening that one fails with `Not a directory`; `ErrorKind::NotADirectory` is
+   newer than the workspace's Rust 1.80, so the reader checks the folders above the path. Both scans, the three callers
    above and `sj audit`'s read of the branch's changed files use it. For the scans an absent file has
    no tests; for the audit it is a deleted one (GATE-217). `sj spec infer` and `sj ids rebase` stop
    with `cannot read <path>` when a file whose tests the scan has just found is gone: they never edit
@@ -35,8 +37,9 @@ its tests, `sj spec infer <folder>` and `sj ids rebase` would stop on it, so the
 2. **An unreadable file is an error, not a warning.** The user chose this (proposal, Clarifications).
    The base side stops the same way (GATE-209, GATE-215), and a warning would leave the gate judging a
    branch by an incomplete scan. Only a file that the scan reads counts: one no suite matches is never
-   opened. The audit reads every file the branch changed, manifests for `--registry` included, and
-   stops at any of them it can't read, as it does for the base's. `sj watch` prints a poll's error and polls again, as it does for any other.
+   opened. The audit reads every file the branch changed, untracked ones too, but stops only at one it
+   uses: a test file, or with `--registry` a manifest. Another one, such as a locked database, counts
+   as absent there, as before (GATE-227). `sj watch` prints a poll's error and polls again, as it does for any other.
 3. **A file deleted between the listing and the read is absent.** An editor or a test run may remove
    one at any moment, and a scan a moment later wouldn't list it. `scan_project` works this way today;
    for `scan_tree` it is new.
@@ -54,7 +57,10 @@ its tests, `sj spec infer <folder>` and `sj ids rebase` would stop on it, so the
 6. **The tests of an unreadable file check it for real, also as root.** On Unix they take the read
    permission away. Root reads the file anyway, so there the child `sj` runs through `setpriv`
    without the capabilities that allow it. When the file is still readable the test fails with that
-   reason: it never returns early and passes. On Windows the test holds the file open without sharing.
+   reason: it never returns early and passes. On Windows the test holds the file open without sharing. SPEC-119's file
+   that can't be written uses the same `setpriv` run, and on Windows the read-only attribute. Taking
+   the permission away changes a file's ctime, so git would call it modified and `sj migrate` would
+   refuse: MIG-028's repository sets `core.trustctime false`.
 
 ## Principles
 

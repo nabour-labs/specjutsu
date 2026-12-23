@@ -30,21 +30,23 @@ Kind: bug
 - A test file without read permission: `sj trace` and `sj gate` skip it silently; `sj test` in a Cargo
   project exits 2 without its name. `sj audit` takes it for deleted: it reports the tests of a changed
   one as `removed-test`, and prints `audit: clean` for a new one whose test asserts nothing.
-  `sj migrate --write` leaves out its count of scenarios with no test.
+  `sj migrate --write` counts its scenarios as having no test.
 
 ## Expected Behaviour
 
 - The scan finds the tests of a file that isn't UTF-8, as the base's scan does (TRACE-042, RUN-059,
   RUN-060, GATE-219, GATE-220).
-- The commands that write to a test file change only the bytes they mean to (SPEC-118, SPEC-119,
-  IDS-063).
+- The commands that write to a test file change only the bytes they mean to (SPEC-118, IDS-063).
 - A test file that can't be read stops the command with exit 2 and its name (TRACE-043, RUN-061,
   GATE-225). `sj migrate --write`, which scans once its work is done, warns instead (MIG-028).
 
 ## Unchanged Behaviour
 
 - No test is found in a UTF-16 file, and it stops nothing (TRACE-044).
-- A test file deleted while the scan runs counts as absent (TRACE-045).
+- A test file deleted while the scan runs counts as absent (TRACE-045), and the tests of a folder
+  replaced by a file are still reported as removed (GATE-226).
+- A file that can't be read and is no test doesn't stop the audit (GATE-227).
+- A failed `sj spec infer --write` leaves the test files as they were (SPEC-119).
 
 ## Clarifications
 
@@ -54,7 +56,8 @@ Kind: bug
 
 ## Impact
 
-`crates/sj-core/src/testscan/mod.rs`, `gate.rs`, `authoring/infer.rs`, `ids/rebase.rs`, `audit.rs`, `migrate/mod.rs`, `crates/sj-cli/src/main.rs` and a small new
-module for the decoding, their tests, `README.md`, `site/manual.html` and `CHANGELOG.md`. No new
-dependency, flag or setting. A project with an unreadable file that a suite's `tests` glob matches now
-gets exit 2 from the commands that scan, where they skipped it.
+`crates/sj-core/src/testscan/mod.rs`, `gate.rs`, `authoring/infer.rs`, `ids/rebase.rs`, `audit.rs`,
+`migrate/mod.rs`, `crates/sj-cli/src/main.rs` and a small new module for the decoding, their tests,
+`README.md`, `site/manual.html` and `CHANGELOG.md`. No new dependency, flag or setting. A project
+with an unreadable file that a suite's `tests` glob matches now gets exit 2 from the commands that
+scan, where they skipped it.
