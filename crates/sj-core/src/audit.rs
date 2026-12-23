@@ -1098,7 +1098,9 @@ pub fn run(opts: &Options) -> Result<AuditReport> {
         .unwrap_or_default();
     let base_side = read_side(root, config.as_ref(), &changed, |rel| base_tree.read(rel))?;
     let head_side = read_side(root, config.as_ref(), &changed, |rel| {
-        Ok(std::fs::read_to_string(root.join(rel)).ok())
+        // Decoded as the base's are: one that isn't UTF-8 is still there.
+        let bytes = std::fs::read(root.join(rel)).ok();
+        Ok(bytes.map(|b| String::from_utf8_lossy(&b).into_owned()))
     })?;
     let [(base, base_helpers), (head, head_helpers)] = scan_sides(&base_side, &head_side, &helpers);
     let classifier = match &config {
@@ -1121,14 +1123,13 @@ pub fn run(opts: &Options) -> Result<AuditReport> {
             let Some(eco) = crate::registry::Ecosystem::for_manifest(rel) else {
                 continue;
             };
-            let before = base_side
-                .contents
-                .get(rel)
-                .map(|t| crate::registry::dependencies(eco, t))
-                .unwrap_or_default();
-            let after = std::fs::read_to_string(root.join(rel))
-                .map(|t| crate::registry::dependencies(eco, &t))
-                .unwrap_or_default();
+            let listed = |side: &Side| {
+                side.contents
+                    .get(rel)
+                    .map(|t| crate::registry::dependencies(eco, t))
+                    .unwrap_or_default()
+            };
+            let (before, after) = (listed(&base_side), listed(&head_side));
             for name in after.difference(&before) {
                 added.insert((eco, name.clone()));
             }

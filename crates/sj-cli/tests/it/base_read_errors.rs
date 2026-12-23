@@ -11,13 +11,13 @@ use crate::gate_batch_reads::loose_object;
 use crate::gate_id_clash::{failures, math_spec, on_main};
 use crate::support::{spec_md, Repo};
 
-const LIB: &str = "pub fn add(a: i32, b: i32) -> i32 { a + b }\n";
+pub(crate) const LIB: &str = "pub fn add(a: i32, b: i32) -> i32 { a + b }\n";
 
-const TWO_ASSERTIONS: &str = "#[test]\nfn math_001_adds() {\n    \
+pub(crate) const TWO_ASSERTIONS: &str = "#[test]\nfn math_001_adds() {\n    \
                               assert_eq!(demo::add(1, 1), 2);\n    \
                               assert_eq!(demo::add(2, 2), 4);\n}\n";
 
-const ONE_ASSERTION: &str = "#[test]\nfn math_001_adds() {\n    \
+pub(crate) const ONE_ASSERTION: &str = "#[test]\nfn math_001_adds() {\n    \
                              assert_eq!(demo::add(1, 1), 2);\n}\n";
 
 /// A head `specjutsu.toml` with a cargo suite and the spec root `root`.
@@ -110,7 +110,7 @@ pub(crate) fn submodule(repo: &Repo, path: &str, id: &str) {
 }
 
 /// `audit: fail — 1 problem`, and that problem is the line that starts with `problem`.
-fn assert_only_audit_problem(out: &Output, problem: &str) {
+pub(crate) fn assert_only_audit_problem(out: &Output, problem: &str) {
     let all = text(out);
     assert_eq!(out.status.code(), Some(1), "{all}");
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -126,7 +126,7 @@ fn assert_only_audit_problem(out: &Output, problem: &str) {
 
 /// The report of `sj gate --base main --json`, which exits 1 with one failure holding every one
 /// of `parts`.
-fn only_gate_failure(repo: &Repo, parts: &[&str]) -> serde_json::Value {
+pub(crate) fn only_gate_failure(repo: &Repo, parts: &[&str]) -> serde_json::Value {
     let out = sj(repo, &["gate", "--json"]);
     let all = text(&out);
     assert_eq!(out.status.code(), Some(1), "{all}");
@@ -239,6 +239,15 @@ fn gate_211_files_the_base_doesnt_have_are_not_errors() {
     );
 }
 
+/// Writes `body` to `rel` under a comment with a Latin-1 `é`, which is not UTF-8.
+pub(crate) fn write_latin_1(repo: &Repo, rel: &str, body: &str) {
+    let mut bytes = b"// caf\xe9\n".to_vec();
+    bytes.extend_from_slice(body.as_bytes());
+    let path = repo.path().join(rel);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, bytes).unwrap();
+}
+
 #[test]
 fn gate_212_a_base_file_that_isnt_utf_8_or_valid_toml_is_still_read() {
     let repo = Repo::with_lib(LIB);
@@ -249,11 +258,7 @@ fn gate_212_a_base_file_that_isnt_utf_8_or_valid_toml_is_still_read() {
         "specjutsu/specs/math/spec.md",
         &math_spec(&[("MATH-001", "Adds")]),
     );
-    fs::create_dir_all(repo.path().join("tests")).unwrap();
-    // A Latin-1 `é`, which is not UTF-8.
-    let mut latin_1 = b"// caf\xe9\n".to_vec();
-    latin_1.extend_from_slice(TWO_ASSERTIONS.as_bytes());
-    fs::write(repo.path().join("tests/a.rs"), latin_1).unwrap();
+    write_latin_1(&repo, "tests/a.rs", TWO_ASSERTIONS);
     repo.commit("main: a Latin-1 test file and a broken config");
     repo.branch("feature");
     repo.write("tests/a.rs", ONE_ASSERTION);
