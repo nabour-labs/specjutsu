@@ -1,5 +1,6 @@
 //! Test discovery: per-language scanners that find test functions and the scenario IDs they name.
 
+pub(crate) mod bytes;
 mod generic;
 mod js;
 mod python;
@@ -526,8 +527,17 @@ pub fn read_test_file(root: &Path, rel: &str) -> Result<Option<String>> {
 /// [`read_test_file`] for a `path` as the walk found it, which `rel` can't name when it isn't
 /// UTF-8.
 fn read_at(path: &Path, rel: &str) -> Result<Option<String>> {
+    Ok(read_bytes(path, rel)?.map(|b| bytes::decode(&b)))
+}
+
+/// The bytes of the test file at `rel`, to edit and write back: an error when no file is there.
+pub(crate) fn read_to_edit(root: &Path, rel: &str) -> Result<Vec<u8>> {
+    read_bytes(&root.join(rel), rel)?.ok_or_else(|| anyhow!("cannot read {rel}"))
+}
+
+fn read_bytes(path: &Path, rel: &str) -> Result<Option<Vec<u8>>> {
     match std::fs::read(path) {
-        Ok(bytes) => Ok(Some(String::from_utf8_lossy(&bytes).into_owned())),
+        Ok(bytes) => Ok(Some(bytes)),
         Err(e)
             if e.kind() == ErrorKind::NotFound
                 || path.is_dir()
