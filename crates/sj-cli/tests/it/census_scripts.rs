@@ -795,10 +795,10 @@ fn dist_023_the_workflow_counts_daily_without_listing_names() {
     // `count.sh` gets no argument, so no `--list`, and a secret in each of its two variables.
     let calls = run_workflow(&workflow, "0");
     assert_eq!(calls.len(), 2, "{calls:?}");
-    let owners = calls[0]
-        .strip_prefix("count args=[] GH_TOKEN=value-of-CENSUS_TOKEN CENSUS_OWN_OWNERS=value-of-")
-        .unwrap_or_else(|| panic!("{calls:?}"));
-    assert!(!owners.is_empty() && owners != "CENSUS_TOKEN", "{calls:?}");
+    assert_eq!(
+        calls[0],
+        "count args=[] GH_TOKEN=value-of-CENSUS_TOKEN CENSUS_OWN_OWNERS=value-of-CENSUS_OWN_OWNERS"
+    );
     assert_eq!(calls[1], "publish 3 2 1");
 }
 
