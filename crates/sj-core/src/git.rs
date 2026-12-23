@@ -1,7 +1,7 @@
 //! Thin wrapper over the `git` CLI.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -30,14 +30,13 @@ pub struct Worktree {
     pub branch: Option<String>,
 }
 
-/// The files of one commit, listed once and read through one `git cat-file --batch`.
+/// The files of one commit, listed once and read through one `git cat-file --batch`. A submodule
+/// is a commit of another repository, not a file, so it is left out.
 pub struct Tree {
     root: PathBuf,
     rev: String,
     /// Each path's object id.
     ids: BTreeMap<String, String>,
-    /// The paths whose entry is a submodule: a commit of another repository.
-    submodules: BTreeSet<String>,
     /// Started by the first read, and again by the first read after a failed one.
     batch: RefCell<Option<Batch>>,
 }
@@ -341,7 +340,6 @@ impl Git {
     pub fn tree(&self, rev: &str) -> Result<Tree> {
         // Each entry is `<mode> <type> <id>\t<path>`.
         let mut ids = BTreeMap::new();
-        let mut submodules = BTreeSet::new();
         for entry in self.run(&["ls-tree", "-r", "-z", rev])?.split('\0') {
             let Some((meta, path)) = entry.split_once('\t') else {
                 continue;
@@ -350,8 +348,9 @@ impl Git {
             let (Some(kind), Some(id)) = (fields.next(), fields.next()) else {
                 continue;
             };
+            // A submodule.
             if kind == "commit" {
-                submodules.insert(path.to_string());
+                continue;
             }
             ids.insert(path.to_string(), id.to_string());
         }
@@ -359,7 +358,6 @@ impl Git {
             root: self.root.clone(),
             rev: rev.to_string(),
             ids,
-            submodules,
             batch: RefCell::new(None),
         })
     }
@@ -629,15 +627,15 @@ fn parse_renames(out: &str) -> BTreeMap<String, String> {
 }
 
 impl Tree {
-    /// Every file path in the tree, relative to the root.
+    /// Every file path in the tree, relative to the root; no submodule is one.
     pub fn paths(&self) -> Vec<String> {
         self.ids.keys().cloned().collect()
     }
 
-    /// Contents of `path`, or `None` when the tree has no file there: no entry, or a submodule.
+    /// Contents of `path`, or `None` when the tree has no file there, as for a submodule's path.
     /// A file git can't read is an error.
     pub fn read(&self, path: &str) -> Result<Option<String>> {
-        if !self.ids.contains_key(path) || self.submodules.contains(path) {
+        if !self.ids.contains_key(path) {
             return Ok(None);
         }
         self.show(path).map(Some)
