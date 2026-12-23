@@ -4,8 +4,9 @@
 Wherever it looks for tests in the working tree, the system SHALL read a test file that isn't valid
 UTF-8 as it reads one of a commit: decoded with replacement characters, so the same bytes give the
 same tests on both sides. When a test file it matches is there but can't be read, the command SHALL
-stop with exit 2 and an error that names the file, never go on as if it held no test. A file that is
-gone when the scan comes to read it SHALL count as absent.
+stop with exit 2 and an error that names the file, never go on as if it held no test;
+`sj migrate --write` SHALL warn instead, since it scans after its work is done. A file that is gone
+when the scan comes to read it SHALL count as absent.
 
 #### Scenario: TRACE-042 Tests in a file that isn't UTF-8 are found
 - **WHEN** a cargo suite's `tests/a.rs` has the comment `// caf` followed by the byte E9 above `fn math_001_adds()`, a vitest suite's `tests/b.test.ts` has the same comment above `test('MATH-002 multiplies', …)`, and `sj trace` runs
@@ -21,4 +22,4 @@ gone when the scan comes to read it SHALL count as absent.
 
 #### Scenario: TRACE-045 A test file deleted during the scan counts as absent
 - **WHEN** the reader of the working tree's test files is given `tests/a.test.ts`, which is no longer there
-- **THEN** it returns nothing, and no error
+- **THEN** it returns nothing, and no error, which both scans of the working tree take for a file with no tests

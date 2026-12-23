@@ -28,14 +28,18 @@ Kind: bug
 - `sj spec infer` drafts nothing from such a file, and `sj ids rebase` leaves its tests on the old ID
   without a word.
 - A test file without read permission: `sj trace` and `sj gate` skip it silently; `sj test` in a Cargo
-  project exits 2 without its name.
+  project exits 2 without its name. `sj audit` takes it for deleted: it reports the tests of a changed
+  one as `removed-test`, and prints `audit: clean` for a new one whose test asserts nothing.
+  `sj migrate --write` leaves out its count of scenarios with no test.
 
 ## Expected Behaviour
 
 - The scan finds the tests of a file that isn't UTF-8, as the base's scan does (TRACE-042, RUN-059,
   RUN-060, GATE-219, GATE-220).
-- The commands that write to a test file change only the bytes they mean to (SPEC-118, IDS-063).
-- A test file that can't be read stops the command with exit 2 and its name (TRACE-043, RUN-061).
+- The commands that write to a test file change only the bytes they mean to (SPEC-118, SPEC-119,
+  IDS-063).
+- A test file that can't be read stops the command with exit 2 and its name (TRACE-043, RUN-061,
+  GATE-225). `sj migrate --write`, which scans once its work is done, warns instead (MIG-028).
 
 ## Unchanged Behaviour
 
@@ -45,11 +49,12 @@ Kind: bug
 ## Clarifications
 
 - What should happen when a test file exists but can't be read? → Stop with exit 2 and name the file,
-  in every command that scans tests; `sj watch` prints the error and goes on.
+  in every command that scans tests; `sj watch` prints the error and goes on. (`sj migrate --write`
+  scans only after it has written everything, so it warns: design.md, decision 5.)
 
 ## Impact
 
-`crates/sj-core/src/testscan/mod.rs`, `gate.rs`, `authoring/infer.rs`, `ids/rebase.rs` and a small new
+`crates/sj-core/src/testscan/mod.rs`, `gate.rs`, `authoring/infer.rs`, `ids/rebase.rs`, `audit.rs`, `migrate/mod.rs`, `crates/sj-cli/src/main.rs` and a small new
 module for the decoding, their tests, `README.md`, `site/manual.html` and `CHANGELOG.md`. No new
 dependency, flag or setting. A project with an unreadable file that a suite's `tests` glob matches now
 gets exit 2 from the commands that scan, where they skipped it.
