@@ -602,8 +602,9 @@ A test file with bytes that aren't UTF-8, such as a Latin-1 `é` in a comment, i
 other. One in UTF-16 isn't: no test is found in it. When a test file is there but can't be read (no
 permission, or another program holds it on Windows), every command that looks for tests stops with
 exit 2 and names it, as `cannot read tests/math.test.ts: …`. It never takes such a file for one
-with no tests. Two only report it: `sj watch` prints the error and goes on, and `sj migrate --write`,
-which looks for tests once its work is done, prints a warning.
+with no tests. In a Cargo project `sj test` does so for any `.rs` file. Three only report it:
+`sj watch` prints the error and goes on, `sj migrate --write`, which looks for tests once its work is
+done, prints a warning, and the pre-edit hook adds it to the reasons when it holds an edit back.
 
 ### Tests in other languages
 

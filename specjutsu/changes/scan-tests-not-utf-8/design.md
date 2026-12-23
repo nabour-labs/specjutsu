@@ -61,6 +61,13 @@ its tests, `sj spec infer <folder>` and `sj ids rebase` would stop on it, so the
    that can't be written uses the same `setpriv` run, and on Windows the read-only attribute. Taking
    the permission away changes a file's ctime, so git would call it modified and `sj migrate` would
    refuse: MIG-028's repository sets `core.trustctime false`.
+7. **`sj task done` stops, and the pre-edit hook adds the reason.** Both compare the scenarios with the
+   merge-base and went on when that failed: `sj task done` with a note, the hook with nothing. For a
+   test file that can't be read, `sj task done` now returns the error before it changes anything
+   (LOOP-237); any other failure to classify keeps its note. The hook still refuses an edit whose
+   scenario has no red run, so an unreadable file is no way round the rule, and adds the error to its
+   reasons (ADAPT-132); in `advisory` mode it warns with them. Rejected: letting the hook's own error
+   through, which would warn and allow the edit.
 
 ## Principles
 
@@ -78,10 +85,3 @@ its tests, `sj spec infer <folder>` and `sj ids rebase` would stop on it, so the
   the glob leaves it out. The error names it.
 - When a poll of `sj watch` fails on such a file, the lines that poll had collected are lost, as with
   any other error of a poll.
-7. **`sj task done` stops, and the pre-edit hook adds the reason.** Both compare the scenarios with the
-   merge-base and went on when that failed: `sj task done` with a note, the hook with nothing. For a
-   test file that can't be read, `sj task done` now returns the error before it changes anything
-   (LOOP-237); any other failure to classify keeps its note. The hook still refuses an edit whose
-   scenario has no red run, so an unreadable file is no way round the rule, and adds the error to its
-   reasons (ADAPT-132); in `advisory` mode it warns with them. Rejected: letting the hook's own error
-   through, which would warn and allow the edit.
