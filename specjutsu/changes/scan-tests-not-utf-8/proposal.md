@@ -39,6 +39,8 @@ Kind: bug
 - The commands that write to a test file change only the bytes they mean to (SPEC-118, IDS-063).
 - A test file that can't be read stops the command with exit 2 and its name (TRACE-043, RUN-061,
   GATE-225). `sj migrate --write`, which scans once its work is done, warns instead (MIG-028).
+- `sj task done` stops the same way and leaves the box unticked (LOOP-237), and the pre-edit hook names
+  the file when it refuses an edit (ADAPT-132).
 
 ## Unchanged Behaviour
 
@@ -57,7 +59,7 @@ Kind: bug
 ## Impact
 
 `crates/sj-core/src/testscan/mod.rs`, `gate.rs`, `authoring/infer.rs`, `ids/rebase.rs`, `audit.rs`,
-`migrate/mod.rs`, `crates/sj-cli/src/main.rs` and a small new module for the decoding, their tests,
+`migrate/mod.rs`, `agent_loop/task.rs`, `hook.rs`, `crates/sj-cli/src/main.rs` and a small new module for the decoding, their tests,
 `README.md`, `site/manual.html` and `CHANGELOG.md`. No new dependency, flag or setting. A project
 with an unreadable file that a suite's `tests` glob matches now gets exit 2 from the commands that
 scan, where they skipped it.

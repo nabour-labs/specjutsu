@@ -14,3 +14,7 @@ Files: crates/sj-core/src/testscan/**, crates/sj-core/src/authoring/infer.rs, cr
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
 - [x] 3.1 Say in the README's trace section and the manual's `sj trace` entry that a test file with other bytes, such as Latin-1, is read like any other, that a 16-bit encoding isn't, and that an unreadable test file stops the command with exit 2; say the last in the README's audit section and the manual's `sj audit` entry too, and `sj migrate`'s warning where its `next:` line is described; correct any text that says otherwise; CHANGELOG entries under Unreleased `### Fixed` (no-scenario: docs)
+
+## 4. The commands that hid the scan's error
+Files: crates/sj-core/src/agent_loop/task.rs, crates/sj-core/src/agent_loop/mod.rs, crates/sj-core/src/hook.rs, crates/sj-cli/tests/it/scan_not_utf_8.rs, README.md, site/manual.html, CHANGELOG.md
+- [ ] 4.1 `sj task done` stops at a test file it can't read, and the pre-edit hook names it (LOOP-237, ADAPT-132)
