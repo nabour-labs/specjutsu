@@ -17,4 +17,4 @@ Files: README.md, site/manual.html, CHANGELOG.md
 
 ## 4. The commands that hid the scan's error
 Files: crates/sj-core/src/agent_loop/task.rs, crates/sj-core/src/agent_loop/mod.rs, crates/sj-core/src/hook.rs, crates/sj-cli/tests/it/scan_not_utf_8.rs, README.md, site/manual.html, CHANGELOG.md
-- [ ] 4.1 `sj task done` stops at a test file it can't read, and the pre-edit hook names it (LOOP-237, ADAPT-132)
+- [x] 4.1 `sj task done` stops at a test file it can't read, and the pre-edit hook names it (LOOP-237, ADAPT-132)
