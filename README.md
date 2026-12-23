@@ -604,7 +604,8 @@ permission, or another program holds it on Windows), every command that looks fo
 exit 2 and names it, as `cannot read tests/math.test.ts: …`. It never takes such a file for one
 with no tests. In a Cargo project `sj test` does so for any `.rs` file. Three only report it:
 `sj watch` prints the error and goes on, `sj migrate --write`, which looks for tests once its work is
-done, prints a warning, and the pre-edit hook adds it to the reasons when it holds an edit back.
+done, prints a warning, and the pre-edit and git hooks add it to the reasons when they
+hold a change back.
 
 ### Tests in other languages
 
@@ -2506,7 +2507,8 @@ takes `--json`, except `sj task done`.
   (see below). It always judges against the default branch, never `--base`, and
   when it can't classify the scenarios it warns `cannot classify scenarios
   against the merge-base, so every one needs a red run and every FOR ALL one a
-  property test: <why>`.
+  property test: <why>`. A test file that can't be read stops it instead, with exit 2 and
+  `cannot read <file>: …`, and no box is checked.
 - **`sj view`** prints a one-screen project dashboard: each capability with
   its scenario count, each open change with its tasks and scenario evidence
   (the counts `sj status` uses), evidence totals over every scenario, the

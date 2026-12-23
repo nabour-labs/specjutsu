@@ -5,7 +5,8 @@ Wherever it looks for tests in the working tree, the system SHALL read a test fi
 UTF-8 as it reads one of a commit: decoded with replacement characters, so the same bytes give the
 same tests on both sides. When a test file it matches is there but can't be read, the command SHALL
 stop with exit 2 and an error that names the file, never go on as if it held no test;
-`sj migrate --write` SHALL warn instead, since it scans after its work is done. A file that is gone
+`sj migrate --write` SHALL warn instead, since it scans after its work is done, `sj watch` SHALL print
+the error and go on, and the pre-edit hook SHALL give it as a reason (ADAPT-132). A file that is gone
 when the scan comes to read it SHALL count as absent.
 
 #### Scenario: TRACE-042 Tests in a file that isn't UTF-8 are found

@@ -22,8 +22,8 @@ All notable changes are recorded here. The format follows
   other bytes.
 - A test file that is there but can't be read stops these commands and `sj audit` with exit 2 and
   `cannot read <file>: …`. They took it for a file with no tests, and the audit for a deleted one.
-  `sj task done` ticked the box with a warning. `sj migrate --write` prints it as a warning, and the
-  pre-edit hook names the file when it holds an edit back.
+  `sj migrate --write` prints it as a warning, and the pre-edit and git hooks name the file when they
+  hold a change back.
 - `sj gate` no longer exits 2 with `overlaying <file> on base: Is a directory` or `File exists` when a
   branch replaces a git submodule or a folder with a test file, or a file with a folder of test files.
   Where the base has a symbolic link at such a path, the base run no longer writes through it to a
