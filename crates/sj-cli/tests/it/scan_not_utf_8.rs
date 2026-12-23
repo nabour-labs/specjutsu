@@ -1,7 +1,7 @@
-//! TRACE-042..044, RUN-059..061, GATE-219..220 and GATE-225..227
+//! TRACE-042..044, RUN-059..061, GATE-219..220, GATE-225..227 and MIG-028
 //! (specjutsu/changes/scan-tests-not-utf-8): the scan of the working tree reads a test file that
 //! isn't UTF-8 like any other, and names one it can't read, and the gate's and the audit's checks
-//! read it the same way.
+//! read it the same way. A migration that can't scan the tests says so.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -590,4 +590,54 @@ fn gate_227_an_unreadable_file_that_is_no_test_doesnt_stop_the_audit() {
 
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     assert!(has_line(&out, "audit: clean"), "{}", text(&out));
+}
+
+#[test]
+fn mig_028_an_unreadable_test_file_is_named_after_a_migration() {
+    let repo = Repo::with_lib("");
+    // Taking a permission away changes the ctime, and git would then call the file modified.
+    repo.git(&["config", "core.trustctime", "false"]);
+    repo.write(
+        "openspec/specs/math/spec.md",
+        "# math Specification\n\n## Purpose\nMath.\n\n## Requirements\n\n\
+         ### Requirement: Add\nThe system SHALL add.\n\n\
+         #### Scenario: Adds two numbers\n- **WHEN** 1 and 2 are added\n\
+         - **THEN** the result is 3\n",
+    );
+    repo.write("openspec/changes/.gitkeep", "");
+    commit_unread(&repo, "tests/a.rs", "#[test]\nfn adds() {}\n");
+    let denied = Denied::read(&repo.path().join("tests/a.rs"));
+    assert_eq!(
+        repo.git(&["status", "--porcelain", "--untracked-files=all"]),
+        ""
+    );
+
+    let out = sj(
+        denied.sj(),
+        &repo,
+        &["migrate", "--from", "openspec", "--write"],
+    );
+
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(has_line(&out, "migrate: wrote openspec"), "{}", text(&out));
+    assert!(has_line(&out, "doctor  ok"), "{}", text(&out));
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .lines()
+            .any(|l| l.starts_with("warn ") && l.contains("cannot read tests/a.rs")),
+        "{}",
+        text(&out)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        !stdout.lines().any(|l| l.starts_with("next:")),
+        "{}",
+        text(&out)
+    );
+    assert_eq!(
+        stdout.lines().last(),
+        Some("rollback: sj migrate --undo"),
+        "{}",
+        text(&out)
+    );
 }
