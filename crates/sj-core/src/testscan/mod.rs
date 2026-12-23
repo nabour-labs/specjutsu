@@ -598,12 +598,14 @@ struct SuiteGlobs {
     pattern: Option<Regex>,
 }
 
+/// Whether the root-relative, `/`-separated file `rel` is in one of the [`SKIP_DIRS`].
+fn in_skipped_dir(rel: &str) -> bool {
+    rel.split('/').rev().skip(1).any(|d| SKIP_DIRS.contains(&d))
+}
+
 /// Whether [`scan_project`] would scan the root-relative, `/`-separated `rel` for tests.
 pub fn is_test_file(root: &Path, config: &Config, rel: &str) -> Result<bool> {
-    Ok(matches!(
-        Placer::new(root, config)?.place(rel),
-        Place::Test(..)
-    ))
+    Ok(!in_skipped_dir(rel) && matches!(Placer::new(root, config)?.place(rel), Place::Test(..)))
 }
 
 /// Walk `root` once and scan every file that a suite of its owning package matches.
@@ -662,7 +664,7 @@ pub fn scan_listed(
     let placer = Placer::new(root, config)?;
     let mut tests = Vec::new();
     for rel in paths {
-        if rel.split('/').rev().skip(1).any(|d| SKIP_DIRS.contains(&d)) {
+        if in_skipped_dir(rel) {
             continue;
         }
         if let Place::Test(..) = placer.place(rel) {
