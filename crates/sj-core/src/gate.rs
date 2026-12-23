@@ -1,6 +1,6 @@
 //! The CI gate: classification, rules, red-on-base, exemptions and history check.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{btree_map::Entry, BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -1326,7 +1326,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
             }
         }
     }
-    let untouched = untouched_tests(root, &changes, &report, &scan.tests, &base_mapped);
+    let untouched = untouched_tests(root, &changes, &report, &scan.tests, &base_mapped)?;
     let mut changed_files = git.changed_files(&mb)?;
     // GATE-044: files leaving the base spec root are spec files, not source.
     if base_root != spec_root {
@@ -2157,7 +2157,7 @@ fn untouched_tests(
     report: &Report,
     tests: &[testscan::TestFn],
     base: &BTreeMap<String, BTreeSet<String>>,
-) -> BTreeSet<(String, String)> {
+) -> Result<BTreeSet<(String, String)>> {
     let mut contents: BTreeMap<PathBuf, Option<String>> = BTreeMap::new();
     let mut out = BTreeSet::new();
     for m in &report.mapped {
@@ -2171,9 +2171,13 @@ fn untouched_tests(
             let Some(full) = scanned(tests, t) else {
                 continue;
             };
-            let content = contents
-                .entry(t.file.clone())
-                .or_insert_with(|| std::fs::read_to_string(root.join(&t.file)).ok());
+            let content = match contents.entry(t.file.clone()) {
+                Entry::Occupied(e) => e.into_mut(),
+                Entry::Vacant(e) => {
+                    let rel = t.file.to_string_lossy().replace('\\', "/");
+                    e.insert(testscan::read_test_file(root, &rel)?)
+                }
+            };
             if content
                 .as_deref()
                 .is_some_and(|c| keys.contains(&crate::audit::untouched_key(full, c)))
@@ -2182,7 +2186,7 @@ fn untouched_tests(
             }
         }
     }
-    out
+    Ok(out)
 }
 
 /// Base results, failure messages and unverifiable reasons, keyed by (scenario ID, test name).
@@ -2210,12 +2214,9 @@ fn run_on_base(
 ) -> Result<BaseResults> {
     let lay = |wt: &Path| -> Result<()> {
         for f in overlay {
-            let dest = wt.join(f);
-            if let Some(parent) = dest.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::copy(root.join(f), &dest)
-                .with_context(|| format!("overlaying {f} on base"))?;
+            let context = || format!("overlaying {f} on base");
+            test_drift::clear_way(wt, Path::new(f)).with_context(context)?;
+            std::fs::copy(root.join(f), wt.join(f)).with_context(context)?;
         }
         Ok(())
     };

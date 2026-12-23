@@ -15,6 +15,19 @@ All notable changes are recorded here. The format follows
   Latin-1 `é` in a comment, as they already did the base's. They took it for a deleted file and
   reported each of its tests as `removed-test`. `sj audit --registry` also checks the dependencies a
   branch adds to such a manifest, which it skipped without a word.
+- `sj trace`, `sj test`, `sj gate` and every other command that looks for tests find those in a file
+  with bytes that aren't UTF-8, such as a Latin-1 `é` in a comment. They skipped the file, so its
+  scenarios looked untested, and in a Cargo project `sj test` exited 2 with `stream did not contain
+  valid UTF-8`. `sj spec infer --write` and `sj ids rebase` change such a file without touching its
+  other bytes.
+- A test file that is there but can't be read stops these commands and `sj audit` with exit 2 and
+  `cannot read <file>: …`. They took it for a file with no tests, and the audit for a deleted one.
+  `sj migrate --write` prints it as a warning, and the pre-edit and git hooks name the file when they
+  hold a change back.
+- `sj gate` no longer exits 2 with `overlaying <file> on base: Is a directory` or `File exists` when a
+  branch replaces a git submodule or a folder with a test file, or a file with a folder of test files.
+  Where the base has a symbolic link at such a path, the base run no longer writes through it to a
+  file outside its temporary checkout.
 
 ## [0.9.0] - 2026-12-22
 

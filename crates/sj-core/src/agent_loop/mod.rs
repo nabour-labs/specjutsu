@@ -325,11 +325,27 @@ pub fn classify_against_base(root: &Path, spec_root: &Path) -> Result<Classified
 }
 
 /// [`classify_against_base`], with the [`BaseSource`] its classification judges red runs by
-/// (LOOP-086).
+/// (LOOP-086). A test file that can't be read is an [`Unreadable`](crate::testscan::Unreadable)
+/// error, also when there is no base to compare with (LOOP-237, ADAPT-132).
 pub fn classify_with_source(
     root: &Path,
     spec_root: &Path,
 ) -> Result<(Classified, Option<BaseSource>)> {
+    let classified = compare_with_base(root, spec_root);
+    // Only a comparison that got as far as a report has scanned the tests.
+    if !matches!(&classified, Ok(((_, Some(_)), _))) {
+        if let Err(e) = crate::config::load(root)
+            .and_then(|config| crate::testscan::scan_project(root, &config))
+        {
+            if e.is::<crate::testscan::Unreadable>() {
+                return Err(e);
+            }
+        }
+    }
+    classified
+}
+
+fn compare_with_base(root: &Path, spec_root: &Path) -> Result<(Classified, Option<BaseSource>)> {
     let Some(base) = default_base(root, None) else {
         return Ok(((None, None), None));
     };
