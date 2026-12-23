@@ -12,4 +12,4 @@ Files: scripts/census/**, crates/sj-cli/tests/it/census_scripts.rs
 ## 3. Run and document
 Files: .github/workflows/census.yml, crates/sj-cli/tests/it/census_scripts.rs, CONTRIBUTING.md
 - [x] 3.1 Daily workflow (DIST-023)
-- [ ] 3.2 CONTRIBUTING section: reading the count, `--list`, the two secrets, that it is a lower bound, and the first manual run (no-scenario: docs)
+- [x] 3.2 CONTRIBUTING section: reading the count, `--list`, the two secrets, that it is a lower bound, and the first manual run (no-scenario: docs)
