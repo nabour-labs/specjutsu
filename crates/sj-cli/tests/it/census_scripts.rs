@@ -191,6 +191,16 @@ fn dist_012_repository_names_are_printed_only_with_list() {
 }
 
 #[test]
+fn dist_012_a_network_failure_names_no_repository() {
+    let github = ours_and_acme();
+    github.stub("errors/repos/acme/web/contents/specjutsu.toml", "network");
+    let out = github.count(&[], &[OURS]);
+    assert_eq!(out.status.code(), Some(1), "{}", both(&out));
+    assert!(!stdout(&out).contains("total="), "{}", both(&out));
+    assert!(!both(&out).contains("acme/web"), "{}", both(&out));
+}
+
+#[test]
 fn dist_013_results_past_the_first_page_are_counted() {
     let mut github = GitHub::new();
     // 150 public repositories; ours is the 121st, so on the second page of 100.

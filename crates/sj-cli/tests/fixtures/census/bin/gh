@@ -4,7 +4,8 @@
 #   search.json                    every search result, in order
 #   files/<owner>/<repo>/<path>    what each repository holds
 # and, when a test writes them:
-#   errors/<endpoint>              the HTTP status that requests to that endpoint fail with
+#   errors/<endpoint>              the HTTP status that requests to that endpoint fail with,
+#                                  or `network` when they get no answer at all
 #   incomplete                     the number of the search page marked incomplete_results
 #   total_count                    the total_count search reports, instead of the real one
 # Each call's arguments are appended to `calls`.
@@ -95,6 +96,11 @@ if [ -f "$CENSUS_STUB_DIR/errors/$path" ]; then
   status=$(cat "$CENSUS_STUB_DIR/errors/$path")
   case $status in
   403) http_error 403 'Resource not accessible by personal access token' ;;
+  network)
+    # gh names the request's URL on stderr and prints nothing to stdout.
+    echo "Get \"https://api.github.com/$path\": dial tcp: lookup api.github.com: no such host" >&2
+    exit 1
+    ;;
   *) die "unsupported error status: $status" ;;
   esac
 fi
