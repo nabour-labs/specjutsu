@@ -7,4 +7,4 @@ Files: crates/sj-core/src/git.rs, crates/sj-core/src/gate/test_drift.rs, crates/
 
 ## 2. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 2.1 Say in the README's gate section and the manual's `sj gate` entry, next to the unreadable base file, that a submodule counts as absent; where both describe the replay of a `test(<ID>)` commit (README's "or the file is a link, a submodule or a binary file", and the same text in the manual), stop saying that a submodule is replayed and say that moving one is no edit; add a CHANGELOG entry under Unreleased `### Fixed` (no-scenario: docs)
+- [x] 2.1 Say in the README's gate section and the manual's `sj gate` entry, next to the unreadable base file, that a submodule counts as absent; where both describe the replay of a `test(<ID>)` commit (README's "or the file is a link, a submodule or a binary file", and the same text in the manual), stop saying that a submodule is replayed and say that moving one is no edit; add a CHANGELOG entry under Unreleased `### Fixed` (no-scenario: docs)
