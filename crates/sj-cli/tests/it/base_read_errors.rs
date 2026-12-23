@@ -30,7 +30,7 @@ fn config(root: &str) -> String {
 }
 
 /// `sj <args> --base main` on `repo`, with a registry address that uses no network.
-fn sj(repo: &Repo, args: &[&str]) -> Output {
+pub(crate) fn sj(repo: &Repo, args: &[&str]) -> Output {
     Command::cargo_bin("sj")
         .unwrap()
         .args(args)
@@ -42,7 +42,7 @@ fn sj(repo: &Repo, args: &[&str]) -> Output {
 }
 
 /// stdout then stderr.
-fn text(out: &Output) -> String {
+pub(crate) fn text(out: &Output) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -51,8 +51,8 @@ fn text(out: &Output) -> String {
 }
 
 /// With the object of `main:<path>` deleted, `sj <args> --base main` exits 2, names `path` on
-/// stderr and prints no `audit:` line. Restores the object.
-fn assert_audit_stops(repo: &Repo, args: &[&str], path: &str) {
+/// stderr and prints no report line of its command (`audit:`, `gate:`). Restores the object.
+pub(crate) fn assert_stops(repo: &Repo, args: &[&str], path: &str) {
     let id = repo.git(&["rev-parse", &format!("main:{path}")]);
     let object = loose_object(repo, id.trim());
     let content = fs::read(&object).unwrap();
@@ -65,10 +65,11 @@ fn assert_audit_stops(repo: &Repo, args: &[&str], path: &str) {
     assert_eq!(out.status.code(), Some(2), "{path}: {all}");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains(path), "no `{path}` on stderr:\n{all}");
+    let report = format!("{}:", args[0]);
     assert!(
         !String::from_utf8_lossy(&out.stdout)
             .lines()
-            .any(|l| l.starts_with("audit:")),
+            .any(|l| l.starts_with(&report)),
         "{path}: {all}"
     );
 }
@@ -87,24 +88,24 @@ fn gate_209_the_audit_stops_at_a_base_file_it_cant_read() {
     );
     repo.commit("cut an assertion and add a dependency");
 
-    assert_audit_stops(&repo, &["audit"], "tests/a.rs");
-    assert_audit_stops(&repo, &["audit", "--registry"], "Cargo.toml");
+    assert_stops(&repo, &["audit"], "tests/a.rs");
+    assert_stops(&repo, &["audit", "--registry"], "Cargo.toml");
 }
 
-/// The entry of `vendor` in the tree of `rev`.
-fn vendor_entry(repo: &Repo, rev: &str) -> String {
-    repo.git(&["ls-tree", rev, "--", "vendor"])
+/// The entry of `path` in the tree of `rev`.
+pub(crate) fn tree_entry(repo: &Repo, rev: &str, path: &str) -> String {
+    repo.git(&["ls-tree", rev, "--", path])
 }
 
-/// Stages `vendor` as a submodule at commit `id`. No repository backs it, and its empty folder
+/// Stages `path` as a submodule at commit `id`. No repository backs it, and its empty folder
 /// keeps git from calling it deleted.
-fn submodule(repo: &Repo, id: &str) {
-    fs::create_dir_all(repo.path().join("vendor")).unwrap();
+pub(crate) fn submodule(repo: &Repo, path: &str, id: &str) {
+    fs::create_dir_all(repo.path().join(path)).unwrap();
     repo.git(&[
         "update-index",
         "--add",
         "--cacheinfo",
-        &format!("160000,{id},vendor"),
+        &format!("160000,{id},{path}"),
     ]);
 }
 
@@ -214,7 +215,7 @@ fn gate_211_files_the_base_doesnt_have_are_not_errors() {
         &math_spec(&[("MATH-001", "Adds")]),
     );
     repo.write("tests/a.rs", TWO_ASSERTIONS);
-    submodule(&repo, OLD);
+    submodule(&repo, "vendor", OLD);
     repo.commit("main: specs in openspec and a submodule");
     repo.branch("feature");
     repo.write("specjutsu.toml", &config("specs-new"));
@@ -223,10 +224,10 @@ fn gate_211_files_the_base_doesnt_have_are_not_errors() {
         "tests/new.rs",
         "#[test]\nfn runs() {\n    demo::add(1, 1);\n}\n",
     );
-    submodule(&repo, NEW);
+    submodule(&repo, "vendor", NEW);
     repo.commit("move the specs, add a test, bump the submodule");
-    assert!(vendor_entry(&repo, "main").starts_with(&format!("160000 commit {OLD}")));
-    assert!(vendor_entry(&repo, "HEAD").starts_with(&format!("160000 commit {NEW}")));
+    assert!(tree_entry(&repo, "main", "vendor").starts_with(&format!("160000 commit {OLD}")));
+    assert!(tree_entry(&repo, "HEAD", "vendor").starts_with(&format!("160000 commit {NEW}")));
 
     let audit = sj(&repo, &["audit"]);
     assert_only_audit_problem(&audit, "assertion-free-test tests/new.rs");
