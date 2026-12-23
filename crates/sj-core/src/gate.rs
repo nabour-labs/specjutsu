@@ -2210,11 +2210,8 @@ fn run_on_base(
 ) -> Result<BaseResults> {
     let lay = |wt: &Path| -> Result<()> {
         for f in overlay {
-            let dest = wt.join(f);
-            if let Some(parent) = dest.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::copy(root.join(f), &dest)
+            test_drift::clear_way(wt, Path::new(f))?;
+            std::fs::copy(root.join(f), wt.join(f))
                 .with_context(|| format!("overlaying {f} on base"))?;
         }
         Ok(())
