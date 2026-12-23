@@ -50,7 +50,7 @@
     <img src="assets/banner.jpg" alt="The specjutsu ninja holding a glowing spec scroll marked SJ" width="2000" height="848" fetchpriority="high">
   </div>
   <div class="wrap hero-copy">
-    <span class="pill"><span class="dot"></span>v0.8.0 · beta · open source · MIT · single binary</span>
+    <span class="pill"><span class="dot"></span>v0.9.0 · beta · open source · MIT · single binary</span>
     <h1>Master the art<br>of the <span class="grad-text">spec.</span></h1>
     <p class="lede">The <strong>power tool for spec-driven development with AI</strong>: OpenSpec or Spec Kit on steroids, with <a href="#benchmark">less than half the token cost</a> in a public benchmark.</p>
     <p class="lede">The <strong>quality gate for AI-generated code</strong>. Every spec scenario gets a test, every test fails first, and one GitHub Action refuses the pull request until both hold.</p>
@@ -268,7 +268,7 @@ trace: <span class="c-g">3 mapped</span>, <span class="c-r">1 gaps</span>, <span
       </table>
     </div>
     <div class="legend">
-      <span><span class="tag live" style="margin:0 6px 0 0">LIVE</span>works in v0.8.0 today</span>
+      <span><span class="tag live" style="margin:0 6px 0 0">LIVE</span>works in v0.9.0 today</span>
     </div>
 
     <div class="moat">
@@ -487,7 +487,8 @@ sj migrate --from openspec --write</pre>
       <div class="milestone done"><span class="state">shipped</span><div class="v">v0.7.2</div><p>An exemption in a proposal still counts after the change is archived, and the apply prompts tell agents to run <code>sj test</code> one at a time.</p></div>
       <div class="milestone done"><span class="state">reached</span><div class="v">Beta</div><p>In steady daily use across many projects, including production ones.</p></div>
       <div class="milestone done"><span class="state">shipped</span><div class="v">v0.8.0</div><p><code>sj spec approve</code> records the scenarios you agreed to and the gate flags specs changed since; <code>sj-orchestrate</code> runs features and fixes in parallel sessions; overlap checks across worktrees; <code>sj usage</code> token reports; the <code>sj-retro</code> skill.</p></div>
-      <div class="milestone next"><span class="state">next</span><div class="v">v0.9</div><p>Custom workflow schemas; spec stores and worksets across repos.</p></div>
+      <div class="milestone done"><span class="state">shipped</span><div class="v">v0.9.0</div><p>The gate catches finished changes left unarchived and <code>sj verify</code> catches code committed with no earlier red test; the plan is reviewed before you approve it; a balanced default model per stage; <code>sj migrate</code> lists files that still name the old tool; faster gate runs on projects with many archived changes.</p></div>
+      <div class="milestone next"><span class="state">next</span><div class="v">v0.10</div><p>Custom workflow schemas; spec stores and worksets across repos.</p></div>
     </div>
   </div>
 </section>

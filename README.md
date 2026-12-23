@@ -29,7 +29,7 @@ before the code exists, and the pull request is refused until both hold. One bin
 ![Shell completions](https://img.shields.io/badge/completions-bash%20%7C%20zsh%20%7C%20fish%20%7C%20pwsh%20%7C%20elvish-4EAA25?logo=gnubash&logoColor=white)
 
 <!-- Proof -->
-![specjutsu](https://img.shields.io/badge/specjutsu-883%20scenarios-8044f6)
+![specjutsu](https://img.shields.io/badge/specjutsu-1139%20scenarios-8044f6)
 ![Trace](https://img.shields.io/badge/trace-0%20gaps%20%C2%B7%200%20orphans-34d399)
 ![Red first](https://img.shields.io/badge/tests-red%20before%20green-fb7185)
 ![No LLM](https://img.shields.io/badge/checks-deterministic%2C%20no%20LLM-d946ef)
@@ -319,7 +319,7 @@ flowchart TB
 ```
 
 > [!NOTE]
-> **specjutsu is built with specjutsu.** Every behaviour of `sj` is one of its 883
+> **specjutsu is built with specjutsu.** Every behaviour of `sj` is one of its 1,139
 > scenarios in [`specjutsu/specs/`](specjutsu/specs), each with a test, and CI gates this
 > repository's own pull requests with the released `sj`, never the binary built from the
 > PR, so a change can't approve itself.
@@ -376,7 +376,7 @@ and it checks it deterministically:
 The [public token benchmark](https://nabour-labs.github.io/specjutsu-bench/) is out: see how many context bytes each workflow
 spends on the same feature, bug fix and change. specjutsu is not ahead everywhere yet:
 the rest of OpenSpec parity (custom workflow schemas, multi-repo spec stores) is planned for
-v0.9. Specs for code that already exists ship as
+v0.10. Specs for code that already exists ship as
 `sj spec infer`, which drafts `[keep]` scenarios from untraced tests, and
 [`FOR ALL` scenarios](#property-scenarios) need a property test, whose shrunk
 counterexample the gate shows as evidence. See [How specjutsu compares](docs/competitive-analysis.md) for the full
@@ -384,7 +384,7 @@ comparison, its sources, and the change that closes each gap.
 
 ## Status
 
-**Beta, v0.8.0**: specjutsu is in steady daily use across many projects, including
+**Beta, v0.9.0**: specjutsu is in steady daily use across many projects, including
 production ones. `sj trace`, `sj test` and
 `sj gate` work with Rust, vitest, Jest, Playwright and pytest, and any runner that
 writes JUnit XML; a generic reader finds the tests in Go, Ruby, Kotlin and other
@@ -410,7 +410,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://nabour-labs.github.io/specjut
 
 Both download the latest release for your platform, check it against the release's
 `SHA256SUMS` and install `sj` into `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\sj`,
-added to your user `PATH`). Set `SJ_VERSION=0.8.0` to pin a release or `SJ_INSTALL_DIR`
+added to your user `PATH`). Set `SJ_VERSION=0.9.0` to pin a release or `SJ_INSTALL_DIR`
 to choose the folder. Or use a package manager:
 
 ```bash
@@ -436,7 +436,7 @@ cargo install --list | grep -A1 specjutsu   # the installed build and its source
 ```
 
 `sj --version` prints the commit after the version for a build from a git
-checkout, such as `sj 0.8.0 (f62a48b)`. The release archives, and so the installers,
+checkout, such as `sj 0.9.0 (f62a48b)`. The release archives, and so the installers,
 Homebrew and `cargo binstall`, are built from the release's tagged commit and print that
 commit too. Only a crates.io install prints the version alone.
 Open agent sessions use the new binary on their next hook call.
@@ -3762,7 +3762,8 @@ two in step:
 | v0.7.2 | An exemption in a proposal still counts after `sj spec archive` moves it; the apply prompts tell agents to run `sj test` one at a time |
 | Beta | Reached: in steady daily use across many projects, including production ones |
 | v0.8.0 | `sj spec approve` records the scenarios you agreed to, and `sj verify` and `sj gate` flag specs changed since; `sj-orchestrate` runs a batch of features and root-cause fixes in parallel sessions; `sj status --worktrees` finds overlapping changes; `sj ids reserve` and `sj ids rebase` for scenario IDs across branches; `sj usage` token reports; the `sj-retro` skill. **Breaking:** `[review] plan` defaults to `true`, `[review] max_rounds` defaults to 2, and the orchestrator's retro moved into `sj-retro` |
-| v0.9 | Custom workflow schemas (OpenSpec `schema.yaml` read in place); spec stores and worksets for specs kept outside the code repo |
+| v0.9.0 | `sj verify` and `sj gate` catch a finished change left unarchived, and `sj verify` a `feat` commit with no earlier red commit; the plan review runs before you approve the scenarios; a balanced default model per stage; `sj migrate` lists files that still name the old tool and points to the trace baseline; `sj adopt` reads vitest's `include`; fewer git processes in `sj gate`; a base file git can't read is an error. **Breaking:** `sj gate --base` fails on an unarchived finished change (`[gate] unarchived`), and stages left out of `[models]` run on the balanced set |
+| v0.10 | Custom workflow schemas (OpenSpec `schema.yaml` read in place); spec stores and worksets for specs kept outside the code repo |
 
 ## Contributing
 
