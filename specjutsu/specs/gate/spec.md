@@ -1057,3 +1057,56 @@ branch deleted SHALL still count as absent.
 #### Scenario: GATE-218 A dependency added to a manifest that isn't UTF-8 is checked
 - **WHEN** `main`'s `pyproject.toml` has `dependencies = ["requests"]`, a branch adds `no-such-package` to it and a comment with a byte that isn't UTF-8, the registry answers 404 for `no-such-package`, and `sj audit --base main --registry` runs
 - **THEN** it exits 1 with `unknown-package` for `no-such-package` as its only problem
+
+### Requirement: The gate judges tests in files that aren't UTF-8
+`sj gate` SHALL count, run and compare a scenario's tests in a branch's file that isn't valid UTF-8 as
+in any other file, the check for untouched tests included.
+
+#### Scenario: GATE-219 A scenario tested in a file that isn't UTF-8 is proven
+- **WHEN** a branch adds `MATH-002 Multiplies` in an open change with its code, its only test is in a vitest suite's `tests/b.test.ts`, which has a comment with the byte E9, that test fails on `main`'s code and passes on the branch's, and `sj gate --base main` runs
+- **THEN** it exits 0 and says `1 scenario proven`
+
+#### Scenario: GATE-220 An untouched test in a file that isn't UTF-8 is recognised
+- **WHEN** `main` has `MATH-001` with the test `MATH-001 adds` in a vitest suite's `tests/a.test.ts`, which has a comment with the byte E9, a branch modifies the scenario, leaves that file as it is and adds the test `MATH-001 adds negatives` in `tests/c.test.ts`, which fails on `main`'s code and passes on the branch's, and `sj gate --base main` runs
+- **THEN** it exits 0 and prints `info    green-on-base MATH-001 adds (untouched; MATH-001 is proven by MATH-001 adds negatives)`
+
+### Requirement: The audit stops at a branch's file it can't read
+When a test file the branch changed is there but can't be read, `sj audit` SHALL stop with exit 2 and
+an error that names the file, never go on as if the branch had deleted it or had not added it. With
+`--registry` that SHALL hold for a manifest too. Another file that can't be read SHALL NOT stop it. A
+path that now holds a folder, or lies under one the branch replaced with a file, SHALL count as
+deleted.
+
+#### Scenario: GATE-225 The audit names a branch's file it can't read
+- **WHEN** `main` has `tests/a.test.ts` with one test, one branch edits that file, a second adds `tests/n.test.ts` whose only test asserts nothing, a third adds a dependency to `package.json`, the edited or added file can't be read, as in TRACE-043, and `sj audit --base main` runs on the first two and `sj audit --base main --registry` on the third
+- **THEN** each exits 2, stderr says `cannot read` and names that file, and stdout has no `audit:` line and no `removed-test`
+
+#### Scenario: GATE-226 A test folder replaced by a file is still reported
+- **WHEN** `main`'s `tests/unit/a.rs` has one test, `math_001_adds`, a branch replaces the folder `tests/unit` with a file `tests/unit`, and `sj audit --base main` runs
+- **THEN** it exits 1 with `removed-test` for `tests/unit/a.rs` and `math_001_adds` as its only problem
+
+#### Scenario: GATE-227 An unreadable file that is no test doesn't stop the audit
+- **WHEN** a branch adds `notes.md` and leaves an untracked `data.db` in the project's folder, `data.db` can't be read, as in TRACE-043, and `sj audit --base main` runs
+- **THEN** it prints `audit: clean` and exits 0
+
+### Requirement: Red-on-base lays a branch's file over whatever the base has at its path
+For the red-on-base run, `sj gate` SHALL put each test or support file it overlays at its path in the
+base checkout, also when the base has a submodule, a folder or a symbolic link at that path, or a file
+or a link where the path needs a folder. It SHALL remove what is in the way from the checkout only: it
+SHALL NOT follow a link the base has there, nor write or remove anything outside the checkout.
+
+#### Scenario: GATE-221 A submodule replaced by a plain file is gated
+- **WHEN** `main` has a submodule at `tests/vendor`, whose commit this repository doesn't have, and a `mul` that returns 0, a branch replaces the submodule with a file `tests/vendor` holding `12`, makes `mul` multiply and adds `MATH-002 Multiplies` in an open change with a cargo test that compares `mul(3, 4)` with that file's number and passes when it can't read the file, and `sj gate --base main`, `sj verify --base main` and `sj audit --base main` run in turn
+- **THEN** the gate exits 0 and says `1 scenario proven (1 red:assert)`, the verify ends with `verify: ok`, and the audit prints `audit: clean`
+
+#### Scenario: GATE-222 A file replaced by a submodule is gated
+- **WHEN** `main` has a file at `tests/vendor`, a branch replaces it with a submodule whose commit this repository doesn't have and adds `MATH-002 Multiplies` in an open change with its code and a cargo test that doesn't compile on `main`, and `sj gate --base main`, `sj verify --base main` and `sj audit --base main` run in turn
+- **THEN** the gate exits 0 and says `1 scenario proven (1 red:compile)`, the verify ends with `verify: ok`, and the audit prints `audit: clean`
+
+#### Scenario: GATE-223 A folder replaced by a file, and a file by a folder, are gated
+- **WHEN** `main` has the files `tests/a/old.txt` and `tests/b`, and a `mul` that returns 0, a branch deletes both, adds the files `tests/a` and `tests/b/new.txt`, each holding `12`, makes `mul` multiply and adds `MATH-002 Multiplies` in an open change with a cargo test that compares `mul(3, 4)` with both files' numbers and passes when it can't read one of them, and `sj gate --base main` runs
+- **THEN** it exits 0 and says `1 scenario proven (1 red:assert)`
+
+#### Scenario: GATE-224 The base run writes nothing through a link the base has
+- **WHEN** `main` has a `mul` that returns 0 and tracks two symbolic links with absolute targets, `tests/data.txt` to a file outside the repository containing `precious` and `tests/data` to a folder outside it that holds only `keep.txt`, a branch replaces them with a file `tests/data.txt` and a folder `tests/data` holding `new.txt`, each file holding `12`, makes `mul` multiply and adds `MATH-002 Multiplies` in an open change with a cargo test that compares `mul(3, 4)` with both files' numbers and passes when it can't read one of them, and `sj gate --base main` runs
+- **THEN** it exits 0 and says `1 scenario proven (1 red:assert)`, the file outside the repository still contains `precious`, and the folder outside it still holds only `keep.txt`

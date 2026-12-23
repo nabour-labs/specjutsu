@@ -973,9 +973,8 @@ pub struct Finish {
     pub created: usize,
     pub changed: usize,
     pub removed: usize,
-    /// Scenarios with no test that the trace baseline doesn't list; `None` when they can't be
-    /// counted.
-    pub untested: Option<usize>,
+    /// Scenarios with no test that the trace baseline doesn't list, or why they can't be counted.
+    pub untested: Result<usize>,
 }
 
 impl Finish {
@@ -1001,7 +1000,7 @@ pub fn finish(root: &Path, plan: &Plan) -> Result<Finish> {
         created,
         changed,
         removed,
-        untested: untested(root).ok(),
+        untested: untested(root),
     })
 }
 

@@ -49,7 +49,7 @@ impl RebasePlan {
     /// Write each changed file's new content, then append a `renumbered` ledger record per
     /// renumber, so the moved tests' earlier records count for the new ID (LEDGER-025).
     pub fn write(&self) -> Result<()> {
-        for (path, content) in &self.edits.0 {
+        for (path, content) in self.edits.bytes()? {
             std::fs::write(path, content)
                 .with_context(|| format!("cannot write {}", path.display()))?;
         }
@@ -67,19 +67,58 @@ impl RebasePlan {
 
 /// New file contents not yet written, read back in place of the file on disk.
 #[derive(Debug, Default)]
-struct Edits(BTreeMap<PathBuf, String>);
+struct Edits {
+    text: BTreeMap<PathBuf, String>,
+    /// The bytes on disk of each test file read, which its new text is written back with.
+    originals: BTreeMap<PathBuf, Vec<u8>>,
+}
 
 impl Edits {
     fn read(&self, path: &Path) -> Result<String> {
-        match self.0.get(path) {
+        match self.text.get(path) {
             Some(content) => Ok(content.clone()),
             None => std::fs::read_to_string(path)
                 .with_context(|| format!("cannot read {}", path.display())),
         }
     }
 
+    /// [`Edits::read`] for the test file at `rel`, relative to `root`.
+    fn read_test(&mut self, root: &Path, rel: &Path) -> Result<String> {
+        let path = root.join(rel);
+        if let Some(content) = self.text.get(&path) {
+            return Ok(content.clone());
+        }
+        let rel = rel.to_string_lossy().replace('\\', "/");
+        let original = testscan::read_to_edit(root, &rel)?;
+        let content = testscan::bytes::decode(&original);
+        self.originals.insert(path, original);
+        Ok(content)
+    }
+
     fn set(&mut self, path: &Path, content: String) {
-        self.0.insert(path.to_path_buf(), content);
+        self.text.insert(path.to_path_buf(), content);
+    }
+
+    /// Each changed file and the bytes to write to it.
+    fn bytes(&self) -> Result<Vec<(&Path, Vec<u8>)>> {
+        self.text
+            .iter()
+            .map(|(path, content)| {
+                let bytes = match self.originals.get(path) {
+                    Some(original) => testscan::bytes::encode(original, content)
+                        .with_context(|| format!("cannot write {}", path.display()))?,
+                    None => content.clone().into_bytes(),
+                };
+                Ok((path.as_path(), bytes))
+            })
+            .collect()
+    }
+
+    /// Whether `path` is a test file read that isn't UTF-8.
+    fn not_utf_8(&self, path: &Path) -> bool {
+        self.originals
+            .get(path)
+            .is_some_and(|b| std::str::from_utf8(b).is_err())
     }
 }
 
@@ -307,7 +346,8 @@ fn find_still_named(
     for rel in git.files()? {
         let path = root.join(&rel);
         let is_file = std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file());
-        if !is_file || crate::config::is_own_file(&rel) {
+        // Only UTF-8 text is listed, so an edited test file that isn't stays out (IDS-063).
+        if !is_file || crate::config::is_own_file(&rel) || edits.not_utf_8(&path) {
             continue;
         }
         let Ok(content) = edits.read(&path) else {
@@ -444,7 +484,7 @@ impl TestLinks {
         let mut out = Rewritten::default();
         for (rel, tests) in by_file {
             let path = root.join(rel);
-            let content = edits.read(&path)?;
+            let content = edits.read_test(root, rel)?;
             let mut lines: Vec<String> =
                 content.split_inclusive('\n').map(str::to_string).collect();
             let keep = shared.get(rel).cloned().unwrap_or_default();

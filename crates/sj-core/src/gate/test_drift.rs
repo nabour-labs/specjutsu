@@ -515,17 +515,7 @@ fn copy_working_tree(git: &Git, root: &Path, wt: &Path) -> Result<()> {
         if source.is_dir() {
             continue;
         }
-        let mut dir = wt.to_path_buf();
-        for part in rel.parent().into_iter().flat_map(Path::components) {
-            dir.push(part);
-            match std::fs::symlink_metadata(&dir) {
-                Ok(m) if m.is_dir() => continue,
-                Ok(_) => remove_entry(&dir)?,
-                Err(_) => {}
-            }
-            std::fs::create_dir(&dir)?;
-        }
-        remove_entry(&to)?;
+        clear_way(wt, rel)?;
         if source.is_symlink() {
             make_link(&from, &to)?;
         } else {
@@ -536,6 +526,22 @@ fn copy_working_tree(git: &Git, root: &Path, wt: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Make way for a file at `base/rel`: a real directory for each folder above it, and nothing
+/// at the path itself. No link is followed (GATE-160, GATE-224).
+pub(super) fn clear_way(base: &Path, rel: &Path) -> Result<()> {
+    let mut dir = base.to_path_buf();
+    for part in rel.parent().into_iter().flat_map(Path::components) {
+        dir.push(part);
+        match std::fs::symlink_metadata(&dir) {
+            Ok(m) if m.is_dir() => continue,
+            Ok(_) => remove_entry(&dir)?,
+            Err(_) => {}
+        }
+        std::fs::create_dir(&dir)?;
+    }
+    remove_entry(&base.join(rel))
 }
 
 /// The project's folder `prefix` of `checkout`, with a real directory in place of each part

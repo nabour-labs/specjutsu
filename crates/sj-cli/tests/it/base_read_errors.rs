@@ -30,6 +30,8 @@ fn config(root: &str) -> String {
 }
 
 /// `sj <args> --base main` on `repo`, with a registry address that uses no network.
+/// The fixture builds in its own `target/`: the gate's run on base sets `CARGO_TARGET_DIR`, and
+/// fixtures that share it build over each other.
 pub(crate) fn sj(repo: &Repo, args: &[&str]) -> Output {
     Command::cargo_bin("sj")
         .unwrap()
@@ -37,6 +39,7 @@ pub(crate) fn sj(repo: &Repo, args: &[&str]) -> Output {
         .args(["--base", "main", "--root"])
         .arg(repo.path())
         .env("SJ_REGISTRY_CRATES", "http://127.0.0.1:9")
+        .env_remove("CARGO_TARGET_DIR")
         .output()
         .unwrap()
 }

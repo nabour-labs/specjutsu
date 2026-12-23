@@ -1097,11 +1097,25 @@ pub fn run(opts: &Options) -> Result<AuditReport> {
         .map(|c| c.assert_helpers.clone())
         .unwrap_or_default();
     let base_side = read_side(root, config.as_ref(), &changed, |rel| base_tree.read(rel))?;
-    let head_side = read_side(root, config.as_ref(), &changed, |rel| {
-        // Decoded as the base's are: one that isn't UTF-8 is still there.
-        let bytes = std::fs::read(root.join(rel)).ok();
-        Ok(bytes.map(|b| String::from_utf8_lossy(&b).into_owned()))
-    })?;
+    // A file that can't be read stops the audit only when the audit uses it (GATE-225/227).
+    let used = |rel: &str| -> Result<bool> {
+        if opts.registry && crate::registry::Ecosystem::for_manifest(rel).is_some() {
+            return Ok(true);
+        }
+        match &config {
+            Some(c) => testscan::is_test_file(root, c, rel),
+            None => Ok(default_scanner(rel).is_some()),
+        }
+    };
+    let head_side = read_side(
+        root,
+        config.as_ref(),
+        &changed,
+        |rel| match testscan::read_test_file(root, rel) {
+            Err(e) if used(rel)? => Err(e),
+            read => Ok(read.unwrap_or_default()),
+        },
+    )?;
     let [(base, base_helpers), (head, head_helpers)] = scan_sides(&base_side, &head_side, &helpers);
     let classifier = match &config {
         Some(c) => crate::gate::Classifier::new(c, &c.spec_root)?,
