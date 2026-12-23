@@ -1127,6 +1127,10 @@ default globs (`*.rs` with `#[test]`, `*.test.ts`/`*.spec.js` and friends,
 | `unknown-package` | with `--registry`: an added dependency doesn't exist on crates.io, npm or PyPI | fail |
 | `new-package` | with `--registry`: an added dependency was first published under 30 days ago | warn |
 
+A test file or manifest with bytes that aren't UTF-8, such as a Latin-1 `é` in a comment, is
+compared like any other, on the base and on the branch. A test file in UTF-16 isn't: no test is
+found in it.
+
 Assertions are counted per language: `assert*!`, `prop_assert*!`, `panic!` and
 `#[should_panic]` in Rust; `expect(` and `assert(` in JS/TS; `assert`, `pytest.raises` and
 `self.assert*` in Python. Comments don't count in these languages: `//` and `/* */` in Rust
