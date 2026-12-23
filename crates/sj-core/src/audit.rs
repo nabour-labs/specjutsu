@@ -1123,14 +1123,13 @@ pub fn run(opts: &Options) -> Result<AuditReport> {
             let Some(eco) = crate::registry::Ecosystem::for_manifest(rel) else {
                 continue;
             };
-            let before = base_side
-                .contents
-                .get(rel)
-                .map(|t| crate::registry::dependencies(eco, t))
-                .unwrap_or_default();
-            let after = std::fs::read_to_string(root.join(rel))
-                .map(|t| crate::registry::dependencies(eco, &t))
-                .unwrap_or_default();
+            let listed = |side: &Side| {
+                side.contents
+                    .get(rel)
+                    .map(|t| crate::registry::dependencies(eco, t))
+                    .unwrap_or_default()
+            };
+            let (before, after) = (listed(&base_side), listed(&head_side));
             for name in after.difference(&before) {
                 added.insert((eco, name.clone()));
             }
