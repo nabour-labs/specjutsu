@@ -61,6 +61,7 @@ fn gate_217_a_deleted_test_file_is_still_reported() {
     repo.commit("delete the test file");
 
     let audit = sj(&repo, &["audit"]);
+    assert_eq!(audit.status.code(), Some(1), "{}", text(&audit));
     assert_only_audit_problem(&audit, "removed-test tests/a.rs › math_001_adds");
 
     only_gate_failure(&repo, &["removed-test", "tests/a.rs", "math_001_adds"]);
