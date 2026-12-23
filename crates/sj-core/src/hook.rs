@@ -11,6 +11,7 @@ use crate::config::{self, Mode};
 use crate::gate::{Change, Classifier};
 use crate::git::Git;
 use crate::ledger;
+use crate::testscan::Unreadable;
 
 /// Most bytes the session-start hook prints.
 pub const BOOTSTRAP_LIMIT: usize = 1200;
@@ -488,20 +489,25 @@ fn decide_with(
         .collect();
     // Nor does a scenario the gate classifies as unchanged or implemented against the
     // merge-base (ADAPT-048), the rule `sj verify` and `sj task done` use. Worked out only
-    // when needed; unreadable, every scenario still needs a red run.
+    // when needed; when it fails, every scenario still needs a red run, and a test file that
+    // can't be read is one of the reasons (ADAPT-132).
+    let mut unreadable = None;
     if !missing.is_empty() {
-        if let Ok((Some(changes), _)) = classify_against_base(root, &spec_root) {
-            missing.retain(|id| {
+        match classify_against_base(root, &spec_root) {
+            Ok((Some(changes), _)) => missing.retain(|id| {
                 !matches!(
                     changes.get(id.as_str()),
                     Some(Change::Unchanged | Change::Implemented)
                 )
-            });
+            }),
+            Ok((None, _)) => {}
+            Err(e) => unreadable = e.is::<Unreadable>().then(|| format!("{e:#}")),
         }
     }
     let mut reasons: Vec<String> = unknown
         .iter()
         .map(|id| format!("no scenario {id}"))
+        .chain(unreadable)
         .chain(
             missing
                 .iter()

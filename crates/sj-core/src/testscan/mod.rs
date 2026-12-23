@@ -545,9 +545,22 @@ fn read_bytes(path: &Path, rel: &str) -> Result<Option<Vec<u8>>> {
         {
             Ok(None)
         }
-        Err(e) => Err(anyhow!("cannot read {rel}: {e}")),
+        Err(e) => Err(Unreadable(format!("cannot read {rel}: {e}")).into()),
     }
 }
+
+/// A test file is there but can't be read. Its own type, for a caller that goes on past other
+/// errors but not past this one (LOOP-237).
+#[derive(Debug)]
+pub struct Unreadable(String);
+
+impl std::fmt::Display for Unreadable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Unreadable {}
 
 /// The path of `path` relative to `root`, `/`-separated.
 fn relative(root: &Path, path: &Path) -> String {

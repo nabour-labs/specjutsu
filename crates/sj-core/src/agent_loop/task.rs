@@ -9,6 +9,7 @@ use super::WhyUnproven;
 use super::{not_property, task_number, why_unproven_against_base, Ledger};
 use crate::authoring::{self, blocks};
 use crate::config::Mode;
+use crate::testscan::Unreadable;
 
 /// An ID the task names that the ledger does not prove.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,8 +134,8 @@ pub fn done(
     let ids = blocks::task_ids(&task.text);
     // The gate's classification and the base source it judges red runs by (LOOP-086), worked
     // out (one `gate::prepare`) whenever the task names a scenario. A FOR ALL one's tests are
-    // then scanned (LOOP-039). Unreadable, every scenario needs a red run, but red runs are not
-    // checked against base source.
+    // then scanned (LOOP-039). When that fails, every scenario needs a red run, but red runs are
+    // not checked against base source. A test file that can't be read stops it instead (LOOP-237).
     let mut notes = Vec::new();
     let scenarios = crate::spec::load_scenarios(spec_root)?;
     let property = crate::spec::property_ids(&scenarios);
@@ -142,14 +143,18 @@ pub fn done(
     let ((changes, report), source) = if ids.is_empty() {
         ((None, None), None)
     } else {
-        super::classify_with_source(root, spec_root).unwrap_or_else(|e| {
-            notes.push(format!(
-                "cannot classify scenarios against the merge-base, so every one needs a red run, \
-                 red runs are not checked against base source and every FOR ALL one needs a \
-                 property test: {e:#}"
-            ));
-            ((None, None), None)
-        })
+        match super::classify_with_source(root, spec_root) {
+            Ok(classified) => classified,
+            Err(e) if e.is::<Unreadable>() => return Err(e),
+            Err(e) => {
+                notes.push(format!(
+                    "cannot classify scenarios against the merge-base, so every one needs a red \
+                     run, red runs are not checked against base source and every FOR ALL one needs \
+                     a property test: {e:#}"
+                ));
+                ((None, None), None)
+            }
+        }
     };
     // The base `classify_with_source` judged against, when it classified.
     let base = changes
