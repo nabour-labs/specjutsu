@@ -598,6 +598,13 @@ for a proptest, Hypothesis or fast-check test (see
 no suite gets a `warn    no test suite: <path>` line. Titles built at runtime
 (variables, `${}` templates) are not read. Use a `// spec:` comment for those.
 
+A test file with bytes that aren't UTF-8, such as a Latin-1 `é` in a comment, is read like any
+other. One in UTF-16 isn't: no test is found in it. When a test file is there but can't be read (no
+permission, or another program holds it on Windows), every command that looks for tests stops with
+exit 2 and names it, as `cannot read tests/math.test.ts: …`. It never takes such a file for one
+with no tests. Two only report it: `sj watch` prints the error and goes on, and `sj migrate --write`,
+which looks for tests once its work is done, prints a warning.
+
 ### Tests in other languages
 
 A `junit` suite (see [Test runs](#test-runs-and-the-evidence-ledger)) can hold tests in
@@ -1130,7 +1137,8 @@ default globs (`*.rs` with `#[test]`, `*.test.ts`/`*.spec.js` and friends,
 
 A test file or manifest with bytes that aren't UTF-8, such as a Latin-1 `é` in a comment, is
 compared like any other, on the base and on the branch. A test file in UTF-16 isn't: no test is
-found in it.
+found in it. A test file the branch changed that can't be read, or with `--registry` such a manifest,
+stops the audit with exit 2 and an error that names it. Other files that can't be read don't.
 
 Assertions are counted per language: `assert*!`, `prop_assert*!`, `panic!` and
 `#[should_panic]` in Rust; `expect(` and `assert(` in JS/TS; `assert`, `pytest.raises` and
@@ -3679,7 +3687,9 @@ rollback: sj migrate --undo
 ```
 
 The `next:` line counts the gaps `sj trace` finds that `trace-baseline.txt` doesn't
-list, and is left out when there are none. Commit the baseline on its own, with the
+list, and is left out when there are none. When a test file can't be read, a warning on stderr takes
+its place: `warn    scenarios with no test weren't counted: cannot read …`. The migration is still
+written, and the exit code doesn't change. Commit the baseline on its own, with the
 exemption [Adopting a baseline](#adopting-a-baseline) shows.
 
 Review the changes with `git diff`. The write records the commit it started from and every
