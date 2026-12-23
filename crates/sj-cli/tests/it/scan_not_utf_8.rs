@@ -593,6 +593,25 @@ fn gate_227_an_unreadable_file_that_is_no_test_doesnt_stop_the_audit() {
 }
 
 #[test]
+fn gate_227_an_unreadable_file_in_a_skipped_folder_doesnt_stop_the_audit() {
+    let repo = vitest_repo(ADDS_TS.as_bytes());
+    // The suite's glob matches each of these, but the scan leaves their folders out.
+    let skipped = ["fixtures", "node_modules", "target", ".venv", "venv"]
+        .map(|d| format!("tests/{d}/x.test.ts"));
+    for file in &skipped {
+        commit_unread(&repo, file, "test('adds nothing', () => {})\n");
+    }
+    let denied = skipped
+        .each_ref()
+        .map(|f| Denied::read(&repo.path().join(f)));
+
+    let out = sj(denied[0].sj(), &repo, &["audit", "--base", "main"]);
+
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(has_line(&out, "audit: clean"), "{}", text(&out));
+}
+
+#[test]
 fn mig_028_an_unreadable_test_file_is_named_after_a_migration() {
     let repo = Repo::with_lib("");
     // Taking a permission away changes the ctime, and git would then call the file modified.
