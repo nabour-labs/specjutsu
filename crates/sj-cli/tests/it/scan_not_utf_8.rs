@@ -1,7 +1,8 @@
 //! TRACE-042..044, RUN-059..061, GATE-219..220, GATE-225..227 and MIG-028
 //! (specjutsu/changes/scan-tests-not-utf-8): the scan of the working tree reads a test file that
 //! isn't UTF-8 like any other, and names one it can't read, and the gate's and the audit's checks
-//! read it the same way. A migration that can't scan the tests says so.
+//! read it the same way. A migration that can't scan the tests says so. LOOP-237 and ADAPT-132:
+//! `sj task done` stops at such a file, and the pre-edit hook names it.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -655,6 +656,82 @@ fn mig_028_an_unreadable_test_file_is_named_after_a_migration() {
     assert_eq!(
         stdout.lines().last(),
         Some("rollback: sj migrate --undo"),
+        "{}",
+        text(&out)
+    );
+}
+
+/// [`vitest_repo`] in `mode`, with the change `mult` committed on `feature`: it adds `MATH-002`,
+/// which has no red run, and its task 1.1 names it.
+fn branch_with_open_task(mode: &str) -> Repo {
+    let repo = vitest_repo(ADDS_TS.as_bytes());
+    repo.write(
+        "specjutsu.toml",
+        &VITEST_CONFIG.replacen("\n\n", &format!("\nmode = \"{mode}\"\n\n"), 1),
+    );
+    repo.add_change("mult", &[("MATH-002", "Multiplies")]);
+    repo.write(
+        "openspec/changes/mult/tasks.md",
+        "- [ ] 1.1 Multiply (MATH-002)\n",
+    );
+    repo.commit("spec: multiply");
+    repo
+}
+
+#[test]
+fn loop_237_closing_a_task_stops_at_a_test_file_that_cant_be_read() {
+    let mut wrong = Vec::new();
+    for mode in ["guided", "strict", "advisory"] {
+        let repo = branch_with_open_task(mode);
+        let tasks = repo.path().join("openspec/changes/mult/tasks.md");
+        let before = fs::read(&tasks).unwrap();
+        let denied = Denied::read(&repo.path().join("tests/a.test.ts"));
+
+        let out = sj(denied.sj(), &repo, &["task", "done", "mult", "1.1"]);
+
+        let stopped = out.status.code() == Some(2)
+            && String::from_utf8_lossy(&out.stderr).contains("cannot read tests/a.test.ts")
+            && fs::read(&tasks).unwrap() == before;
+        if !stopped {
+            wrong.push(format!(
+                "{mode}: {:?}, tasks.md {:?}\n{}",
+                out.status.code(),
+                String::from_utf8_lossy(&fs::read(&tasks).unwrap()),
+                text(&out)
+            ));
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// `sj hook check-edit src/math.ts` in `repo`.
+fn check_edit(mut command: Command, repo: &Repo) -> Output {
+    command
+        .current_dir(repo.path())
+        .args(["hook", "check-edit", "src/math.ts"])
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn adapt_132_the_pre_edit_hook_names_a_test_file_it_cant_read() {
+    let repo = branch_with_open_task("guided");
+    let readable = check_edit(Command::cargo_bin("sj").unwrap(), &repo);
+    assert_eq!(readable.status.code(), Some(2), "{}", text(&readable));
+    assert!(
+        !text(&readable).contains("cannot read"),
+        "{}",
+        text(&readable)
+    );
+    let denied = Denied::read(&repo.path().join("tests/a.test.ts"));
+
+    let out = check_edit(denied.sj(), &repo);
+
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    assert!(
+        text(&out).contains("cannot read tests/a.test.ts"),
         "{}",
         text(&out)
     );
