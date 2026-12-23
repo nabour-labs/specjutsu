@@ -2210,9 +2210,9 @@ fn run_on_base(
 ) -> Result<BaseResults> {
     let lay = |wt: &Path| -> Result<()> {
         for f in overlay {
-            test_drift::clear_way(wt, Path::new(f))?;
-            std::fs::copy(root.join(f), wt.join(f))
-                .with_context(|| format!("overlaying {f} on base"))?;
+            let context = || format!("overlaying {f} on base");
+            test_drift::clear_way(wt, Path::new(f)).with_context(context)?;
+            std::fs::copy(root.join(f), wt.join(f)).with_context(context)?;
         }
         Ok(())
     };
