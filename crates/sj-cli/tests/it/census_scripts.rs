@@ -1,13 +1,15 @@
-//! DIST-010..022 and DIST-024 from specjutsu/changes/public-repo-census. `scripts/census/count.sh`
+//! DIST-010..024 from specjutsu/changes/public-repo-census. `scripts/census/count.sh`
 //! counts the public repositories that use specjutsu and refuses a doubtful count, run against
 //! the stub `gh` in `tests/fixtures/census/bin`. `scripts/census/publish.sh` keeps one row per day
-//! on the `sj-census` branch, run against a local bare repository as `origin`. The scripts are
-//! shell and run on Linux and macOS only. `/bin/bash` is bash 3.2 on macOS, the oldest they must
-//! run on.
+//! on the `sj-census` branch, run against a local bare repository as `origin`.
+//! `.github/workflows/census.yml` runs both daily: it is read, and its steps are run against the
+//! stubs in `tests/fixtures/census/workflow`. The scripts are shell and run on Linux and macOS
+//! only. `/bin/bash` is bash 3.2 on macOS, the oldest they must run on.
 
 #![cfg(unix)]
 
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -504,4 +506,305 @@ fn dist_022_a_second_run_on_the_same_day_replaces_the_row() {
         remote.census(),
         "date,total,own,external\n2026-12-22,2,2,0\n2026-12-23,4,2,2\n"
     );
+}
+
+/// The block YAML that workflows are written in, read as JSON: mappings, lists, `|` and `>`
+/// blocks, and one-line scalars, all kept as strings.
+struct Yaml {
+    lines: Vec<String>,
+    at: usize,
+}
+
+impl Yaml {
+    /// The indent and text of the next line that holds something.
+    fn peek(&mut self) -> Option<(usize, String)> {
+        while let Some(line) = self.lines.get(self.at) {
+            let text = line.trim_start();
+            if !text.is_empty() && !text.starts_with('#') {
+                return Some((line.len() - text.len(), text.trim_end().to_string()));
+            }
+            self.at += 1;
+        }
+        None
+    }
+
+    /// The list or mapping whose lines start at `indent`.
+    fn node(&mut self, indent: usize) -> Value {
+        if self.peek().is_some_and(|(_, text)| text.starts_with("- ")) {
+            self.list(indent)
+        } else {
+            self.map(indent)
+        }
+    }
+
+    fn list(&mut self, indent: usize) -> Value {
+        let mut items = Vec::new();
+        while let Some((at, text)) = self.peek() {
+            if at != indent || !text.starts_with("- ") {
+                break;
+            }
+            let item = text[2..].trim_start();
+            if item.ends_with(':') || item.contains(": ") {
+                // A mapping that starts on the dash's line: read it with the dash blanked.
+                let inner = indent + text.len() - item.len();
+                self.lines[self.at] = format!("{}{item}", " ".repeat(inner));
+                items.push(self.map(inner));
+            } else {
+                items.push(Value::String(scalar(item)));
+                self.at += 1;
+            }
+        }
+        Value::Array(items)
+    }
+
+    fn map(&mut self, indent: usize) -> Value {
+        let mut map = serde_json::Map::new();
+        while let Some((at, text)) = self.peek() {
+            if at != indent || text.starts_with("- ") {
+                break;
+            }
+            let (key, rest) = text
+                .split_once(": ")
+                .or_else(|| text.strip_suffix(':').map(|key| (key, "")))
+                .unwrap_or_else(|| panic!("line {} isn't `key: value`: {text}", self.at + 1));
+            let rest = rest.trim();
+            self.at += 1;
+            let value = if rest.starts_with('|') || rest.starts_with('>') {
+                self.block(indent, rest.starts_with('>'))
+            } else if rest.is_empty() || rest.starts_with('#') {
+                match self.peek() {
+                    Some((at, next)) if at > indent || (at == indent && next.starts_with("- ")) => {
+                        self.node(at)
+                    }
+                    _ => Value::Null,
+                }
+            } else {
+                Value::String(scalar(rest))
+            };
+            map.insert(scalar(key), value);
+        }
+        Value::Object(map)
+    }
+
+    /// The lines of a `|` block, or a `>` block, under a key at `indent`.
+    fn block(&mut self, indent: usize, folded: bool) -> Value {
+        let mut text = Vec::new();
+        let mut margin = None;
+        while let Some(line) = self.lines.get(self.at) {
+            if !line.trim().is_empty() {
+                let at = line.len() - line.trim_start().len();
+                if at <= indent {
+                    break;
+                }
+                margin.get_or_insert(at);
+            }
+            text.push(line.get(margin.unwrap_or(0)..).unwrap_or("").to_string());
+            self.at += 1;
+        }
+        Value::String(text.join(if folded { " " } else { "\n" }))
+    }
+}
+
+/// A one-line scalar without its quotes or trailing comment.
+fn scalar(text: &str) -> String {
+    for quote in ['"', '\''] {
+        if let Some(rest) = text.strip_prefix(quote) {
+            return rest.split(quote).next().unwrap().to_string();
+        }
+    }
+    text.split(" #").next().unwrap().trim_end().to_string()
+}
+
+/// `.github/workflows/census.yml`, read.
+fn census_workflow() -> Value {
+    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.github/workflows/census.yml");
+    let text = std::fs::read_to_string(&file)
+        .unwrap_or_else(|e| panic!("can't read {}: {e}", file.display()));
+    let lines = text.lines().map(String::from).collect();
+    Yaml { lines, at: 0 }.node(0)
+}
+
+fn only_job(workflow: &Value) -> &Value {
+    let jobs = workflow["jobs"]
+        .as_object()
+        .expect("census.yml has no jobs");
+    assert_eq!(jobs.len(), 1, "these tests run a workflow of one job");
+    jobs.values().next().unwrap()
+}
+
+/// What the job sets for `key`, or else the workflow.
+fn setting<'a>(workflow: &'a Value, key: &str) -> &'a Value {
+    match &only_job(workflow)[key] {
+        Value::Null => &workflow[key],
+        value => value,
+    }
+}
+
+/// `text` with each `${{ }}` replaced. The secret `NAME` is `value-of-NAME`.
+fn expand(text: &str, known: &BTreeMap<String, String>) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once("${{") {
+        let (name, after) = after.split_once("}}").expect("unclosed ${{");
+        let name = name.trim();
+        out.push_str(before);
+        if let Some(secret) = name.strip_prefix("secrets.") {
+            out.push_str(&format!("value-of-{secret}"));
+        } else if let Some(value) = known.get(name) {
+            out.push_str(value);
+        } else {
+            // An output that no step has set is empty.
+            assert!(name.starts_with("steps."), "can't evaluate `{name}`");
+        }
+        rest = after;
+    }
+    out + rest
+}
+
+/// Run the workflow's job as a GitHub runner would, with stubs for the census scripts once it
+/// has checked out the repository. The stub `count.sh` prints `total=3 own=2 external=1`, or
+/// exits `count_exit` if that isn't 0. Returns one line for each call of a stub, in order.
+fn run_workflow(workflow: &Value, count_exit: &str) -> Vec<String> {
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str| dir.path().join(name);
+    let job = only_job(workflow);
+    let mut known = BTreeMap::from([
+        ("github.repository".to_string(), OURS.1.to_string()),
+        (
+            "github.token".to_string(),
+            "value-of-github.token".to_string(),
+        ),
+    ]);
+    let mut exported = Vec::new();
+    let mut failed = false;
+    for step in job["steps"].as_array().expect("the job has no steps") {
+        let condition = step["if"].as_str().unwrap_or("");
+        let after_failure = ["always()", "failure()", "!cancelled()"]
+            .iter()
+            .any(|check| condition.contains(check));
+        if (failed && !after_failure) || (!failed && condition.contains("failure()")) {
+            continue;
+        }
+        if let Some(action) = step["uses"].as_str() {
+            if action.starts_with("actions/checkout@") {
+                std::fs::create_dir(file("scripts")).unwrap();
+                let stubs = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures/census/workflow");
+                std::os::unix::fs::symlink(stubs, file("scripts/census")).unwrap();
+            }
+            continue;
+        }
+
+        let mut env = Vec::new();
+        for level in [&workflow["env"], &job["env"]] {
+            env.extend(level.as_object().into_iter().flatten());
+        }
+        let mut env: Vec<(String, String)> = env
+            .into_iter()
+            .map(|(name, value)| (name.clone(), expand(value.as_str().unwrap_or(""), &known)))
+            .collect();
+        env.extend(exported.iter().cloned());
+        for (name, value) in step["env"].as_object().into_iter().flatten() {
+            env.push((name.clone(), expand(value.as_str().unwrap_or(""), &known)));
+        }
+
+        let shell = step["shell"]
+            .as_str()
+            .or_else(|| job["defaults"]["run"]["shell"].as_str())
+            .or_else(|| workflow["defaults"]["run"]["shell"].as_str());
+        let options: &[&str] = match shell {
+            Some("bash") => &["--noprofile", "--norc", "-eo", "pipefail"],
+            _ => &["-e"],
+        };
+        let run = step["run"]
+            .as_str()
+            .expect("a step with no `uses` or `run`");
+        std::fs::write(file("step.sh"), expand(run, &known)).unwrap();
+        for name in ["output", "env", "summary"] {
+            std::fs::write(file(name), "").unwrap();
+        }
+        let out = Command::new("bash")
+            .args(options)
+            .arg(file("step.sh"))
+            .current_dir(dir.path())
+            .env_remove("BASH_ENV")
+            .env_remove("GH_TOKEN")
+            .env_remove("CENSUS_OWN_OWNERS")
+            .env("GITHUB_ACTIONS", "true")
+            .env("GITHUB_REPOSITORY", OURS.1)
+            .env("GITHUB_OUTPUT", file("output"))
+            .env("GITHUB_ENV", file("env"))
+            .env("GITHUB_STEP_SUMMARY", file("summary"))
+            .env("RUNNER_TEMP", dir.path())
+            .env("CENSUS_STUB_LOG", file("log"))
+            .env("CENSUS_STUB_EXIT", count_exit)
+            .envs(env)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+
+        let written = |name: &str| {
+            std::fs::read_to_string(file(name))
+                .unwrap()
+                .lines()
+                .filter_map(|line| line.split_once('='))
+                .map(|(key, value)| (key.to_string(), value.to_string()))
+                .collect::<Vec<_>>()
+        };
+        exported.extend(written("env"));
+        if let Some(id) = step["id"].as_str() {
+            for (key, value) in written("output") {
+                known.insert(format!("steps.{id}.outputs.{key}"), value);
+            }
+        }
+        if !out.status.success() && step["continue-on-error"] != "true" {
+            failed = true;
+        }
+    }
+    let log = std::fs::read_to_string(file("log")).unwrap_or_default();
+    log.lines().map(String::from).collect()
+}
+
+#[test]
+fn dist_023_the_workflow_counts_daily_without_listing_names() {
+    let workflow = census_workflow();
+    let on = &workflow["on"];
+    assert!(
+        on["schedule"]
+            .as_array()
+            .is_some_and(|times| times.iter().any(|time| time["cron"] == "17 6 * * *")),
+        "no cron `17 6 * * *`: {on}"
+    );
+    assert!(
+        on.as_object()
+            .is_some_and(|on| on.contains_key("workflow_dispatch")),
+        "no workflow_dispatch: {on}"
+    );
+    assert_eq!(setting(&workflow, "permissions")["contents"], "write");
+
+    let concurrency = setting(&workflow, "concurrency");
+    assert!(
+        concurrency["group"]
+            .as_str()
+            .is_some_and(|group| !group.is_empty()),
+        "no concurrency group: {concurrency}"
+    );
+    let cancel = &concurrency["cancel-in-progress"];
+    assert!(cancel.is_null() || cancel == "false", "{concurrency}");
+
+    // `count.sh` gets no argument, so no `--list`, and a secret in each of its two variables.
+    let calls = run_workflow(&workflow, "0");
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    let owners = calls[0]
+        .strip_prefix("count args=[] GH_TOKEN=value-of-CENSUS_TOKEN CENSUS_OWN_OWNERS=value-of-")
+        .unwrap_or_else(|| panic!("{calls:?}"));
+    assert!(!owners.is_empty() && owners != "CENSUS_TOKEN", "{calls:?}");
+    assert_eq!(calls[1], "publish 3 2 1");
+}
+
+#[test]
+fn dist_023_a_failed_count_is_not_published() {
+    let calls = run_workflow(&census_workflow(), "1");
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert!(calls[0].starts_with("count "), "{calls:?}");
 }
