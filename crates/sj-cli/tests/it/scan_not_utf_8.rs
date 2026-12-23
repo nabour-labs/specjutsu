@@ -736,3 +736,40 @@ fn adapt_132_the_pre_edit_hook_names_a_test_file_it_cant_read() {
         text(&out)
     );
 }
+
+/// Without a default branch the scenarios aren't compared with anything, so nothing else would
+/// scan the tests.
+#[test]
+fn loop_237_closing_a_task_stops_without_a_default_branch_too() {
+    let repo = branch_with_open_task("guided");
+    repo.git(&["branch", "-m", "main", "trunk"]);
+    let tasks = repo.path().join("openspec/changes/mult/tasks.md");
+    let before = fs::read(&tasks).unwrap();
+    let denied = Denied::read(&repo.path().join("tests/a.test.ts"));
+
+    let out = sj(denied.sj(), &repo, &["task", "done", "mult", "1.1"]);
+
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("cannot read tests/a.test.ts"),
+        "{}",
+        text(&out)
+    );
+    assert_eq!(fs::read(&tasks).unwrap(), before);
+}
+
+#[test]
+fn adapt_132_the_pre_edit_hook_names_the_file_without_a_default_branch_too() {
+    let repo = branch_with_open_task("guided");
+    repo.git(&["branch", "-m", "main", "trunk"]);
+    let denied = Denied::read(&repo.path().join("tests/a.test.ts"));
+
+    let out = check_edit(denied.sj(), &repo);
+
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    assert!(
+        text(&out).contains("cannot read tests/a.test.ts"),
+        "{}",
+        text(&out)
+    );
+}
