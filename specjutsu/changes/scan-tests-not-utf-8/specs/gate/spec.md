@@ -10,7 +10,7 @@ in any other file, the check for untouched tests included.
 
 #### Scenario: GATE-220 An untouched test in a file that isn't UTF-8 is recognised
 - **WHEN** `main` has `MATH-001` with the test `MATH-001 adds` in a vitest suite's `tests/a.test.ts`, which has a comment with the byte E9, a branch modifies the scenario, leaves that file as it is and adds the test `MATH-001 adds negatives` in `tests/c.test.ts`, which fails on `main`'s code and passes on the branch's, and `sj gate --base main` runs
-- **THEN** it exits 0 and prints `info    green-on-base MATH-001 MATH-001 adds (untouched; MATH-001 is proven by MATH-001 adds negatives)`
+- **THEN** it exits 0 and prints `info    green-on-base MATH-001 adds (untouched; MATH-001 is proven by MATH-001 adds negatives)`
 
 ### Requirement: The audit stops at a branch's file it can't read
 When a test file the branch changed is there but can't be read, `sj audit` SHALL stop with exit 2 and

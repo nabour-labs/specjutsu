@@ -1,5 +1,6 @@
 //! Test discovery: per-language scanners that find test functions and the scenario IDs they name.
 
+pub(crate) mod bytes;
 mod generic;
 mod js;
 mod python;
@@ -10,11 +11,12 @@ use generic::{default_pattern, scan_generic};
 pub use js::scan_js;
 pub use python::scan_python;
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use std::sync::OnceLock;
 
-use anyhow::Result;
+use anyhow::{anyhow, Result};
 use regex::Regex;
 use serde::Serialize;
 
@@ -515,6 +517,46 @@ fn skip_block_comment(b: &[u8], mut j: usize) -> usize {
     b.len()
 }
 
+/// The text of the test file at the root-relative, `/`-separated `rel`, with each sequence that
+/// isn't UTF-8 decoded as U+FFFD. `None` when no file is there: it is gone, or its path, or a
+/// folder above it, is now something else.
+pub fn read_test_file(root: &Path, rel: &str) -> Result<Option<String>> {
+    read_at(&root.join(rel), rel)
+}
+
+/// [`read_test_file`] for a `path` as the walk found it, which `rel` can't name when it isn't
+/// UTF-8.
+fn read_at(path: &Path, rel: &str) -> Result<Option<String>> {
+    Ok(read_bytes(path, rel)?.map(|b| bytes::decode(&b)))
+}
+
+/// The bytes of the test file at `rel`, to edit and write back: an error when no file is there.
+pub(crate) fn read_to_edit(root: &Path, rel: &str) -> Result<Vec<u8>> {
+    read_bytes(&root.join(rel), rel)?.ok_or_else(|| anyhow!("cannot read {rel}"))
+}
+
+fn read_bytes(path: &Path, rel: &str) -> Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e)
+            if e.kind() == ErrorKind::NotFound
+                || path.is_dir()
+                || path.ancestors().skip(1).any(Path::is_file) =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(anyhow!("cannot read {rel}: {e}")),
+    }
+}
+
+/// The path of `path` relative to `root`, `/`-separated.
+fn relative(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
 /// Walk `root` for `*.rs` files (respecting .gitignore, skipping `target/` and `fixtures/`) and scan each.
 pub fn scan_tree(root: &Path) -> Result<Vec<TestFn>> {
     let walker = ignore::WalkBuilder::new(root)
@@ -532,8 +574,9 @@ pub fn scan_tree(root: &Path) -> Result<Vec<TestFn>> {
         if entry.file_type().is_some_and(|t| t.is_file())
             && path.extension().is_some_and(|x| x == "rs")
         {
-            let content = std::fs::read_to_string(path)?;
-            out.extend(scan_rust(path, &content));
+            if let Some(content) = read_at(path, &relative(root, path))? {
+                out.extend(scan_rust(path, &content));
+            }
         }
     }
     Ok(out)
@@ -565,12 +608,14 @@ struct SuiteGlobs {
     pattern: Option<Regex>,
 }
 
+/// Whether the root-relative, `/`-separated file `rel` is in one of the [`SKIP_DIRS`].
+fn in_skipped_dir(rel: &str) -> bool {
+    rel.split('/').rev().skip(1).any(|d| SKIP_DIRS.contains(&d))
+}
+
 /// Whether [`scan_project`] would scan the root-relative, `/`-separated `rel` for tests.
 pub fn is_test_file(root: &Path, config: &Config, rel: &str) -> Result<bool> {
-    Ok(matches!(
-        Placer::new(root, config)?.place(rel),
-        Place::Test(..)
-    ))
+    Ok(!in_skipped_dir(rel) && matches!(Placer::new(root, config)?.place(rel), Place::Test(..)))
 }
 
 /// Walk `root` once and scan every file that a suite of its owning package matches.
@@ -597,16 +642,12 @@ pub fn scan_project(root: &Path, config: &Config) -> Result<Scan> {
             continue;
         }
         let path = entry.path();
-        let rel = path
-            .strip_prefix(root)
-            .unwrap_or(path)
-            .to_string_lossy()
-            .replace('\\', "/");
+        let rel = relative(root, path);
         match placer.place(&rel) {
             Place::None => {}
             Place::Source(idx) => has_source[idx] = true,
             Place::Test(..) => {
-                if let Ok(content) = std::fs::read_to_string(path) {
+                if let Some(content) = read_at(path, &rel)? {
                     scan.tests.extend(placer.scan(&rel, &content));
                 }
             }
@@ -633,7 +674,7 @@ pub fn scan_listed(
     let placer = Placer::new(root, config)?;
     let mut tests = Vec::new();
     for rel in paths {
-        if rel.split('/').rev().skip(1).any(|d| SKIP_DIRS.contains(&d)) {
+        if in_skipped_dir(rel) {
             continue;
         }
         if let Place::Test(..) = placer.place(rel) {

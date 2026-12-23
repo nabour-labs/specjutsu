@@ -148,15 +148,15 @@ pub fn dry_run(
             heading_from_test(&t.name, t.suite)
         };
         titles.push(own);
-        let path = resolve(root, &t.file);
-        if !contents.contains_key(&path) {
-            let text = std::fs::read_to_string(&path)
-                .with_context(|| format!("cannot read {}", path.display()))?;
-            contents.insert(path.clone(), text);
+        if !contents.contains_key(&t.file) {
+            let rel = shown(&t.file);
+            let text = testscan::read_test_file(root, &rel)?
+                .with_context(|| format!("cannot read {rel}"))?;
+            contents.insert(t.file.clone(), text);
         }
         let (when, then) = match lang_of(t.suite, &t.file) {
             Some(lang) => draft_steps(
-                &body_statements(&contents[&path], t.line, t.end_line, lang),
+                &body_statements(&contents[&t.file], t.line, t.end_line, lang),
                 lang,
             ),
             None => (None, None),
@@ -309,8 +309,8 @@ pub fn write(
     Ok((dir, drafts))
 }
 
-/// A test file's path, its old text and its text with the `spec:` comments in.
-type Edit = (PathBuf, String, String);
+/// A test file's path, its old bytes and its bytes with the `spec:` comments in.
+type Edit = (PathBuf, Vec<u8>, Vec<u8>);
 
 /// Work out the `spec: <ID>` comment above each draft's test (SPEC-054), and each draft's line
 /// once the comments are in: its line plus the comments inserted at or above it (SPEC-067).
@@ -326,8 +326,8 @@ fn plan_links(root: &Path, drafts: &[Draft]) -> Result<(Vec<Edit>, Vec<usize>)> 
     let mut lines: Vec<usize> = drafts.iter().map(|d| d.line).collect();
     let mut edits: Vec<Edit> = Vec::new();
     for (path, ds) in files {
-        let old = std::fs::read_to_string(&path)
-            .with_context(|| format!("cannot read {}", path.display()))?;
+        let bytes = testscan::read_to_edit(root, &shown(&drafts[ds[0]].file))?;
+        let old = testscan::bytes::decode(&bytes);
         let python = ds.iter().any(|&i| is_python(&drafts[i]));
         let mark = if python { "#" } else { "//" };
         let text_lines: Vec<&str> = old
@@ -347,13 +347,15 @@ fn plan_links(root: &Path, drafts: &[Draft]) -> Result<(Vec<Edit>, Vec<usize>)> 
             lines[i] += comments.iter().filter(|(at, _)| *at <= decl).count();
         }
         let new = with_spec_comments(&old, &comments);
-        edits.push((path, old, new));
+        let new = testscan::bytes::encode(&bytes, &new)
+            .with_context(|| format!("cannot write {}", path.display()))?;
+        edits.push((path, bytes, new));
     }
     Ok((edits, lines))
 }
 
-/// Write each test file's new text; if a write fails, the files already written get their old
-/// text back.
+/// Write each test file's new bytes; if a write fails, the files already written get their old
+/// bytes back.
 fn apply_links(edits: &[Edit]) -> Result<()> {
     for (i, (path, _, new)) in edits.iter().enumerate() {
         if let Err(e) = std::fs::write(path, new) {

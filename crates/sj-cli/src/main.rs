@@ -2785,12 +2785,17 @@ fn migrate_cmd(root: &Path, from: &[String], write: bool, diff: bool) -> Result<
         "git: {} created, {} changed, {} removed",
         f.created, f.changed, f.removed
     );
-    if let Some(n) = f.untested.filter(|n| *n > 0) {
-        let have = if n == 1 { "has" } else { "have" };
-        println!(
-            "next: {} {have} no test; commit the migration, then run sj trace --write-baseline",
-            plural(n, "scenario")
-        );
+    match &f.untested {
+        Ok(0) => {}
+        Ok(n) => {
+            let have = if *n == 1 { "has" } else { "have" };
+            println!(
+                "next: {} {have} no test; commit the migration, then run sj trace --write-baseline",
+                plural(*n, "scenario")
+            );
+        }
+        // The migration is written, so this doesn't fail it (MIG-028).
+        Err(e) => eprintln!("warn    scenarios with no test weren't counted: {e:#}"),
     }
     println!("rollback: sj migrate --undo");
     Ok(if f.is_clean() {
