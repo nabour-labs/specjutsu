@@ -7,7 +7,7 @@ Files: scripts/census/**, crates/sj-cli/tests/it/census_scripts.rs, crates/sj-cl
 
 ## 2. Publish
 Files: scripts/census/**, crates/sj-cli/tests/it/census_scripts.rs
-- [ ] 2.1 `publish.sh` keeps one row per day on `sj-census` (DIST-020..022)
+- [x] 2.1 `publish.sh` keeps one row per day on `sj-census` (DIST-020..022)
 
 ## 3. Run and document
 Files: .github/workflows/census.yml, crates/sj-cli/tests/it/census_scripts.rs, CONTRIBUTING.md
