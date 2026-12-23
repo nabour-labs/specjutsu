@@ -2507,8 +2507,9 @@ takes `--json`, except `sj task done`.
   (see below). It always judges against the default branch, never `--base`, and
   when it can't classify the scenarios it warns `cannot classify scenarios
   against the merge-base, so every one needs a red run and every FOR ALL one a
-  property test: <why>`. A test file that can't be read stops it instead, with exit 2 and
-  `cannot read <file>: …`, and no box is checked.
+  property test: <why>`. A test file that can't be read stops it instead, at the first
+  task that names a scenario, with exit 2 and `cannot read <file>: …`. That task's box stays open,
+  and a box checked before it stays checked.
 - **`sj view`** prints a one-screen project dashboard: each capability with
   its scenario count, each open change with its tasks and scenario evidence
   (the counts `sj status` uses), evidence totals over every scenario, the
