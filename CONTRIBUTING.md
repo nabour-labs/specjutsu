@@ -73,6 +73,33 @@ that touches `crates/`, tests, `Cargo.toml` or `Cargo.lock` needs the tests. Lin
 `adapters`, `trace` and `gate` still run, and every push to `main` runs the full test
 suite. Remove the label once the PR touches code.
 
+## Adoption count
+
+The `census` workflow counts the public GitHub repositories that have a specjutsu
+`specjutsu.toml`, once a day. It adds a row (`date,total,own,external`) to `census.csv` on the
+`sj-census` branch. `own` counts the repositories of this repository's owner and of the accounts
+listed in `CENSUS_OWN_OWNERS`; `external` counts everyone else's.
+
+The count is a lower bound: it leaves out private repositories and anything GitHub code search
+hasn't indexed. A run records nothing when a request fails or the result can't be trusted.
+
+To see which repositories are counted, run this from the repository root with `gh` logged in:
+
+```bash
+scripts/census/count.sh --list
+```
+
+A maintainer sets these up as repository secrets:
+
+- `CENSUS_TOKEN` (required): a fine-grained personal access token limited to public
+  repositories, read-only, with no other permissions. Replace it before it expires.
+- `CENSUS_OWN_OWNERS` (optional): other accounts to count as our own, separated by spaces.
+
+After setting up or replacing the token, run the workflow by hand with
+`gh workflow run census.yml` and check that its counts match a local run. A local run needs the
+same `CENSUS_OWN_OWNERS` value to split them the same way. GitHub turns off schedules in a
+public repository after 60 days without activity; turn it back on from the Actions tab.
+
 ## Good first PRs
 
 - A test-runner adapter (`runner-adapter` label).
