@@ -3,7 +3,7 @@
 ## 1. Count
 Files: scripts/census/**, crates/sj-cli/tests/it/census_scripts.rs, crates/sj-cli/tests/it/main.rs, crates/sj-cli/tests/fixtures/census/**
 - [x] 1.1 `count.sh` counts repositories by owner, with a stub `gh` whose answers follow the real search response, under made-up repository names (DIST-010..013, DIST-024)
-- [ ] 1.2 `count.sh` refuses unreliable results (DIST-014..019)
+- [x] 1.2 `count.sh` refuses unreliable results (DIST-014..019)
 
 ## 2. Publish
 Files: scripts/census/**, crates/sj-cli/tests/it/census_scripts.rs
