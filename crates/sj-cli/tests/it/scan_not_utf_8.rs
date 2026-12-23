@@ -135,12 +135,13 @@ impl Drop for Denied {
     }
 }
 
-/// `sj <args> --root <repo>`.
+/// `sj <args> --root <repo>`, with the fixture building in its own `target/` (see `base_read_errors::sj`).
 fn sj(mut command: Command, repo: &Repo, args: &[&str]) -> Output {
     command
         .args(args)
         .arg("--root")
         .arg(repo.path())
+        .env_remove("CARGO_TARGET_DIR")
         .output()
         .unwrap()
 }
