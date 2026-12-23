@@ -22,7 +22,10 @@ fi
 # gh's messages hold request URLs, which name repositories, so only the status is passed on.
 errors=$(mktemp)
 trap 'rm -f "$errors"' EXIT
-status() { grep -Eo 'HTTP [0-9]{3}' "$errors" | head -n 1 || true; }
+status() {
+  grep -Eo 'HTTP [0-9]{3}' "$errors" | head -n 1 | grep . ||
+    echo 'no HTTP status (network or gh login?)'
+}
 
 lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
 owners=" $(lower "${ours%%/*} ${CENSUS_OWN_OWNERS-}") "
