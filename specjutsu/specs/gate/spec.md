@@ -1009,8 +1009,8 @@ path, never an empty or absent file.
 ### Requirement: An unreadable base file is never taken for an absent one
 When a file the base has can't be read from git, `sj audit`, `sj gate`, `sj verify` and
 `sj ids rebase` SHALL stop with an environment error that names its path, never go on as if the base
-didn't have it. A path the base doesn't have SHALL count as absent, and so SHALL a submodule among the
-files the audit compares. Only reading decides: a file that isn't UTF-8 or isn't valid TOML is not an unreadable one.
+didn't have it. A path the base doesn't have SHALL count as absent, and so SHALL a submodule
+when these commands read the files of the base or of another commit, whatever globs match its path. Only reading decides: a file that isn't UTF-8 or isn't valid TOML is not an unreadable one.
 
 #### Scenario: GATE-209 The audit stops at a base file it can't read
 - **WHEN** a branch cuts the test in `tests/a.rs` from 2 assertions to 1 and adds a dependency to `Cargo.toml`, and `sj audit --base main` runs with only the git object of `main`'s `tests/a.rs` missing, and `sj audit --base main --registry` with only that of `main`'s `Cargo.toml` missing
@@ -1027,3 +1027,33 @@ files the audit compares. Only reading decides: a file that isn't UTF-8 or isn't
 #### Scenario: GATE-212 A base file that isn't UTF-8 or valid TOML is still read
 - **WHEN** `main`'s `tests/a.rs` has a byte that isn't UTF-8 and a test with 2 assertions, `main`'s `specjutsu.toml` is the line `schema = `, its specs are in `specjutsu/`, a branch makes `tests/a.rs` UTF-8 with 1 assertion in that test, repairs `specjutsu.toml` with `spec_root = "other"` and moves `specjutsu` to `other`, and `sj audit --base main` and `sj gate --base main` run
 - **THEN** each exits 1 with `weakened-test` for `tests/a.rs` (`2 → 1 assertions`) as its only problem
+
+#### Scenario: GATE-213 A submodule that a suite's tests glob matches is skipped
+- **WHEN** `main` has a submodule at `tests/vendor`, whose commit this repository doesn't have, a vitest suite has `tests = ["tests/**"]`, a branch only adds `notes.md`, and `sj gate --base main` runs; and when the branch then adds `MATH-002 Multiplies` in an open change, `main` adds its own `MATH-002 Subtracts`, and `sj ids rebase --base main --dry-run` runs
+- **THEN** the gate exits 0, and the rebase exits 1 and prints `would renumber MATH-002 to MATH-003 (Multiplies)`
+
+#### Scenario: GATE-214 The test-drift check skips a submodule
+- **WHEN** `main` has a submodule at `tests/js/vendor`, which a vitest suite's `tests = ["tests/js/**"]` matches, a branch adds `MATH-002` in an open change with a cargo test in a `test(MATH-002): red` commit and its code in a `feat(MATH-002): green` commit, a second `test(MATH-002): red` commit only moves the submodule to another commit, a `chore: bump` commit moves it once more, and `sj gate --base main` runs
+- **THEN** it exits 0 and prints no `test-edited` line
+
+#### Scenario: GATE-215 An unreadable test file next to a submodule still stops the gate
+- **WHEN** `main` has a test file `tests/a.test.ts` and a submodule at `tests/vendor`, both matched by a vitest suite's `tests = ["tests/**"]`, the git object of `main`'s `tests/a.test.ts` is missing, a branch only adds `notes.md`, and `sj gate --base main` runs
+- **THEN** it exits 2, stderr names `tests/a.test.ts`, and stdout has no `gate:` line
+
+### Requirement: The audit reads a branch's file that isn't UTF-8
+`sj audit` and the gate's test checks SHALL read a changed file of the branch that isn't valid UTF-8
+as they read the base's: decoded with replacement characters, never taken for a deleted file. That
+SHALL hold for the test files they compare and for the manifests `--registry` checks. A file the
+branch deleted SHALL still count as absent.
+
+#### Scenario: GATE-216 A branch's test file that isn't UTF-8 is still compared
+- **WHEN** `main`'s `tests/a.rs` is UTF-8 and has one test with 2 assertions, a branch rewrites it with a byte that isn't UTF-8 in a comment and the test unchanged, and `sj audit --base main` runs; and when the branch then cuts the test to 1 assertion, and `sj audit --base main` and `sj gate --base main` run
+- **THEN** the first audit prints `audit: clean` and exits 0, and the audit and the gate after it each exit 1 with `weakened-test` for `tests/a.rs` (`2 → 1 assertions`) as their only problem
+
+#### Scenario: GATE-217 A deleted test file is still reported
+- **WHEN** `main`'s `tests/a.rs` has one test, `math_001_adds`, a branch deletes the file, and `sj audit --base main` and `sj gate --base main` run
+- **THEN** each exits 1 with `removed-test` for `tests/a.rs` and `math_001_adds` as its only problem
+
+#### Scenario: GATE-218 A dependency added to a manifest that isn't UTF-8 is checked
+- **WHEN** `main`'s `pyproject.toml` has `dependencies = ["requests"]`, a branch adds `no-such-package` to it and a comment with a byte that isn't UTF-8, the registry answers 404 for `no-such-package`, and `sj audit --base main --registry` runs
+- **THEN** it exits 1 with `unknown-package` for `no-such-package` as its only problem

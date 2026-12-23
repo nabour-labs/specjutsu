@@ -375,23 +375,23 @@ fn list_edits(
     let edits = |id: &str, from: &str, to: &str| -> Result<bool> {
         let diff = git.run(&[
             "diff",
-            "--name-status",
+            "--raw",
             "--no-renames",
             "--relative",
             "-z",
             from,
             to,
         ])?;
-        // `-z` prints `STATUS\0path\0`; an added path exists only in `to`, a deleted one only
-        // in `from`, any other change in both.
+        // `-z` prints `:OLDMODE NEWMODE OLDID NEWID STATUS\0path\0`. A side has a file unless
+        // its mode is 000000 (no entry) or 160000 (a submodule, GATE-214).
         let mut fields = diff.split('\0');
         let (mut in_from, mut in_to): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
-        while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
-            if status != "A" {
-                in_from.push(path.to_string());
-            }
-            if status != "D" {
-                in_to.push(path.to_string());
+        while let (Some(meta), Some(path)) = (fields.next(), fields.next()) {
+            let mut modes = meta.trim_start_matches(':').split(' ');
+            for side in [&mut in_from, &mut in_to] {
+                if !matches!(modes.next(), Some("000000" | "160000")) {
+                    side.push(path.to_string());
+                }
             }
         }
         let keys_at =

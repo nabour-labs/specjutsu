@@ -810,7 +810,8 @@ reports them too, against the base tip as of the last fetch. With no test suite 
 When git can't read a base file the gate needs, because its object is missing or corrupt, the
 gate exits 2 and names the file, as `reading <commit>:specjutsu.toml failed: …`. It never
 takes such a file for one the base doesn't have. `sj verify`, `sj audit` and
-`sj ids rebase` do the same.
+`sj ids rebase` do the same. A git submodule counts as absent for all of them, even when a
+suite's `tests` glob matches its path: its files belong to another repository.
 
 A source change with no scenario and no exemption fails as `unspecified change`,
 followed by its fix:
@@ -919,9 +920,9 @@ so the reviewer can read that commit. Changes that came in by merging the base b
 count: the gate replays the `test(<ID>)` commit's files with the base's later changes to them
 merged in, byte for byte, so a test file the base also edited (a renamed helper, say) is replayed
 as merged, and a file that then matches head's doesn't count as changed. If that merge conflicts,
-or the file is a link, a submodule or a binary file both sides changed differently, the commit's
-file is replayed as it is. A merged file is written in working-tree form, with `.gitattributes`
-line endings and filters applied. A Rust test inside a source file can't be replayed; when its file changed
+or the file is a link or a binary file both sides changed differently, the commit's
+file is replayed as it is. A submodule isn't replayed, and moving one is no edit to a test.
+A merged file is written in working-tree form, with `.gitattributes` line endings and filters applied. A Rust test inside a source file can't be replayed; when its file changed
 since the red commit, the gate prints
 `warn    test-unchecked TXT-002 txt_002_slugifies_a_greeting (inline in src/lib.rs, not replayed)`.
 Not checked this way: a branch without `test(<ID>)` commits, a change with a
@@ -1126,6 +1127,10 @@ default globs (`*.rs` with `#[test]`, `*.test.ts`/`*.spec.js` and friends,
 | `rewritten-expectation` | an expected literal changed in a change that also edits source, e.g. `108 → 110` | warn |
 | `unknown-package` | with `--registry`: an added dependency doesn't exist on crates.io, npm or PyPI | fail |
 | `new-package` | with `--registry`: an added dependency was first published under 30 days ago | warn |
+
+A test file or manifest with bytes that aren't UTF-8, such as a Latin-1 `é` in a comment, is
+compared like any other, on the base and on the branch. A test file in UTF-16 isn't: no test is
+found in it.
 
 Assertions are counted per language: `assert*!`, `prop_assert*!`, `panic!` and
 `#[should_panic]` in Rust; `expect(` and `assert(` in JS/TS; `assert`, `pytest.raises` and

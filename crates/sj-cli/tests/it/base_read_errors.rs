@@ -11,13 +11,13 @@ use crate::gate_batch_reads::loose_object;
 use crate::gate_id_clash::{failures, math_spec, on_main};
 use crate::support::{spec_md, Repo};
 
-const LIB: &str = "pub fn add(a: i32, b: i32) -> i32 { a + b }\n";
+pub(crate) const LIB: &str = "pub fn add(a: i32, b: i32) -> i32 { a + b }\n";
 
-const TWO_ASSERTIONS: &str = "#[test]\nfn math_001_adds() {\n    \
+pub(crate) const TWO_ASSERTIONS: &str = "#[test]\nfn math_001_adds() {\n    \
                               assert_eq!(demo::add(1, 1), 2);\n    \
                               assert_eq!(demo::add(2, 2), 4);\n}\n";
 
-const ONE_ASSERTION: &str = "#[test]\nfn math_001_adds() {\n    \
+pub(crate) const ONE_ASSERTION: &str = "#[test]\nfn math_001_adds() {\n    \
                              assert_eq!(demo::add(1, 1), 2);\n}\n";
 
 /// A head `specjutsu.toml` with a cargo suite and the spec root `root`.
@@ -30,7 +30,7 @@ fn config(root: &str) -> String {
 }
 
 /// `sj <args> --base main` on `repo`, with a registry address that uses no network.
-fn sj(repo: &Repo, args: &[&str]) -> Output {
+pub(crate) fn sj(repo: &Repo, args: &[&str]) -> Output {
     Command::cargo_bin("sj")
         .unwrap()
         .args(args)
@@ -42,7 +42,7 @@ fn sj(repo: &Repo, args: &[&str]) -> Output {
 }
 
 /// stdout then stderr.
-fn text(out: &Output) -> String {
+pub(crate) fn text(out: &Output) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -51,8 +51,8 @@ fn text(out: &Output) -> String {
 }
 
 /// With the object of `main:<path>` deleted, `sj <args> --base main` exits 2, names `path` on
-/// stderr and prints no `audit:` line. Restores the object.
-fn assert_audit_stops(repo: &Repo, args: &[&str], path: &str) {
+/// stderr and prints no report line of its command (`audit:`, `gate:`). Restores the object.
+pub(crate) fn assert_stops(repo: &Repo, args: &[&str], path: &str) {
     let id = repo.git(&["rev-parse", &format!("main:{path}")]);
     let object = loose_object(repo, id.trim());
     let content = fs::read(&object).unwrap();
@@ -65,10 +65,11 @@ fn assert_audit_stops(repo: &Repo, args: &[&str], path: &str) {
     assert_eq!(out.status.code(), Some(2), "{path}: {all}");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains(path), "no `{path}` on stderr:\n{all}");
+    let report = format!("{}:", args[0]);
     assert!(
         !String::from_utf8_lossy(&out.stdout)
             .lines()
-            .any(|l| l.starts_with("audit:")),
+            .any(|l| l.starts_with(&report)),
         "{path}: {all}"
     );
 }
@@ -87,29 +88,29 @@ fn gate_209_the_audit_stops_at_a_base_file_it_cant_read() {
     );
     repo.commit("cut an assertion and add a dependency");
 
-    assert_audit_stops(&repo, &["audit"], "tests/a.rs");
-    assert_audit_stops(&repo, &["audit", "--registry"], "Cargo.toml");
+    assert_stops(&repo, &["audit"], "tests/a.rs");
+    assert_stops(&repo, &["audit", "--registry"], "Cargo.toml");
 }
 
-/// The entry of `vendor` in the tree of `rev`.
-fn vendor_entry(repo: &Repo, rev: &str) -> String {
-    repo.git(&["ls-tree", rev, "--", "vendor"])
+/// The entry of `path` in the tree of `rev`.
+pub(crate) fn tree_entry(repo: &Repo, rev: &str, path: &str) -> String {
+    repo.git(&["ls-tree", rev, "--", path])
 }
 
-/// Stages `vendor` as a submodule at commit `id`. No repository backs it, and its empty folder
+/// Stages `path` as a submodule at commit `id`. No repository backs it, and its empty folder
 /// keeps git from calling it deleted.
-fn submodule(repo: &Repo, id: &str) {
-    fs::create_dir_all(repo.path().join("vendor")).unwrap();
+pub(crate) fn submodule(repo: &Repo, path: &str, id: &str) {
+    fs::create_dir_all(repo.path().join(path)).unwrap();
     repo.git(&[
         "update-index",
         "--add",
         "--cacheinfo",
-        &format!("160000,{id},vendor"),
+        &format!("160000,{id},{path}"),
     ]);
 }
 
 /// `audit: fail — 1 problem`, and that problem is the line that starts with `problem`.
-fn assert_only_audit_problem(out: &Output, problem: &str) {
+pub(crate) fn assert_only_audit_problem(out: &Output, problem: &str) {
     let all = text(out);
     assert_eq!(out.status.code(), Some(1), "{all}");
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -125,7 +126,7 @@ fn assert_only_audit_problem(out: &Output, problem: &str) {
 
 /// The report of `sj gate --base main --json`, which exits 1 with one failure holding every one
 /// of `parts`.
-fn only_gate_failure(repo: &Repo, parts: &[&str]) -> serde_json::Value {
+pub(crate) fn only_gate_failure(repo: &Repo, parts: &[&str]) -> serde_json::Value {
     let out = sj(repo, &["gate", "--json"]);
     let all = text(&out);
     assert_eq!(out.status.code(), Some(1), "{all}");
@@ -214,7 +215,7 @@ fn gate_211_files_the_base_doesnt_have_are_not_errors() {
         &math_spec(&[("MATH-001", "Adds")]),
     );
     repo.write("tests/a.rs", TWO_ASSERTIONS);
-    submodule(&repo, OLD);
+    submodule(&repo, "vendor", OLD);
     repo.commit("main: specs in openspec and a submodule");
     repo.branch("feature");
     repo.write("specjutsu.toml", &config("specs-new"));
@@ -223,10 +224,10 @@ fn gate_211_files_the_base_doesnt_have_are_not_errors() {
         "tests/new.rs",
         "#[test]\nfn runs() {\n    demo::add(1, 1);\n}\n",
     );
-    submodule(&repo, NEW);
+    submodule(&repo, "vendor", NEW);
     repo.commit("move the specs, add a test, bump the submodule");
-    assert!(vendor_entry(&repo, "main").starts_with(&format!("160000 commit {OLD}")));
-    assert!(vendor_entry(&repo, "HEAD").starts_with(&format!("160000 commit {NEW}")));
+    assert!(tree_entry(&repo, "main", "vendor").starts_with(&format!("160000 commit {OLD}")));
+    assert!(tree_entry(&repo, "HEAD", "vendor").starts_with(&format!("160000 commit {NEW}")));
 
     let audit = sj(&repo, &["audit"]);
     assert_only_audit_problem(&audit, "assertion-free-test tests/new.rs");
@@ -236,6 +237,15 @@ fn gate_211_files_the_base_doesnt_have_are_not_errors() {
         v["changes"].as_object().is_none_or(|c| c.is_empty()),
         "a scenario counts as added or changed: {v}"
     );
+}
+
+/// Writes `body` to `rel` under a comment with a Latin-1 `é`, which is not UTF-8.
+pub(crate) fn write_latin_1(repo: &Repo, rel: &str, body: &str) {
+    let mut bytes = b"// caf\xe9\n".to_vec();
+    bytes.extend_from_slice(body.as_bytes());
+    let path = repo.path().join(rel);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, bytes).unwrap();
 }
 
 #[test]
@@ -248,11 +258,7 @@ fn gate_212_a_base_file_that_isnt_utf_8_or_valid_toml_is_still_read() {
         "specjutsu/specs/math/spec.md",
         &math_spec(&[("MATH-001", "Adds")]),
     );
-    fs::create_dir_all(repo.path().join("tests")).unwrap();
-    // A Latin-1 `é`, which is not UTF-8.
-    let mut latin_1 = b"// caf\xe9\n".to_vec();
-    latin_1.extend_from_slice(TWO_ASSERTIONS.as_bytes());
-    fs::write(repo.path().join("tests/a.rs"), latin_1).unwrap();
+    write_latin_1(&repo, "tests/a.rs", TWO_ASSERTIONS);
     repo.commit("main: a Latin-1 test file and a broken config");
     repo.branch("feature");
     repo.write("tests/a.rs", ONE_ASSERTION);

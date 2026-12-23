@@ -1,5 +1,6 @@
 //! AUDIT-009 and AUDIT-010 from specjutsu/changes/audit-checks: `sj audit --registry` against
-//! a local fixture registry.
+//! a local fixture registry. GATE-218 from specjutsu/changes/audit-head-not-utf-8: the same
+//! check on a manifest that isn't UTF-8.
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -74,7 +75,7 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 /// A repository whose change rewrites `manifest` from `before` to `after`.
-fn change(manifest: &str, before: &str, after: &str) -> tempfile::TempDir {
+fn change(manifest: &str, before: &str, after: impl AsRef<[u8]>) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let d = dir.path();
     git(d, &["init", "-q", "-b", "main"]);
@@ -174,4 +175,25 @@ fn audit_010_a_brand_new_dependency_warns() {
     );
     assert!(out.contains("registry unreachable: pypi"), "{out}");
     assert_eq!(code, Some(0), "{out}");
+}
+
+#[test]
+fn gate_218_a_dependency_added_to_a_manifest_that_isnt_utf_8_is_checked() {
+    let reg = Registry::start(&[("/pypi/no-such-package/json", 404, "{}")]);
+    // The comment holds a Latin-1 `é`, which is not UTF-8.
+    let dir = change(
+        "pyproject.toml",
+        "[project]\nname = \"svc\"\ndependencies = [\"requests\"]\n",
+        b"# caf\xe9\n[project]\nname = \"svc\"\n\
+          dependencies = [\"requests\", \"no-such-package\"]\n",
+    );
+    let (code, out) = audit(dir.path(), &[("SJ_REGISTRY_PYPI", reg.url.as_str())], true);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.lines().any(|l| l == "audit: fail — 1 problem"), "{out}");
+    let fails: Vec<&str> = out.lines().filter(|l| l.starts_with("fail ")).collect();
+    assert_eq!(fails.len(), 1, "{out}");
+    assert!(
+        fails[0].contains("unknown-package pypi no-such-package"),
+        "{out}"
+    );
 }
