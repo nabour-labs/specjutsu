@@ -56,7 +56,6 @@ impl Denied {
     }
 
     /// Takes the write permissions of `path` away.
-    #[allow(dead_code)]
     #[cfg(unix)]
     pub(crate) fn write(path: &Path) -> Self {
         Self::with_mode(
@@ -68,7 +67,6 @@ impl Denied {
     }
 
     /// Makes `path` read-only.
-    #[allow(dead_code)]
     #[cfg(windows)]
     pub(crate) fn write(path: &Path) -> Self {
         let original = fs::metadata(path).unwrap().permissions();

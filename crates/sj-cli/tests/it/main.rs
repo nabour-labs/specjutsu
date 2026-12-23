@@ -24,6 +24,7 @@ mod coverage_map;
 mod doctor_agents;
 mod doctor_cmd;
 mod drift_cmd;
+mod edit_not_utf_8;
 mod gain_cmd;
 mod gate;
 mod gate_approval;
