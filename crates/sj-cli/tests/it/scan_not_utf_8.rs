@@ -489,7 +489,7 @@ fn gate_220_an_untouched_test_in_a_file_that_isnt_utf_8_is_recognised() {
     assert!(
         has_line(
             &out,
-            "info    green-on-base MATH-001 MATH-001 adds (untouched; MATH-001 is proven by \
+            "info    green-on-base MATH-001 adds (untouched; MATH-001 is proven by \
              MATH-001 adds negatives)"
         ),
         "{}",
