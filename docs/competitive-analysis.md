@@ -61,7 +61,7 @@ describes itself as an agent enablement platform and is left out.
 
 Most OpenSpec parity work shipped by v0.5 (more agents, `show` and `view`, bulk archive,
 completions, onboarding). Custom workflow schemas and multi-repo spec stores are planned
-for v0.9. Beyond parity, these changes take ideas that other tools check with a model and
+for v0.10. Beyond parity, these changes take ideas that other tools check with a model and
 check them deterministically instead. Specs from existing tests ships as `sj spec infer`,
 and property scenarios ship as `FOR ALL` scenarios that the gate refuses without a property
 test. The gate also shows the shrunk counterexample the property test found on base.
