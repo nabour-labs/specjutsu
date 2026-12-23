@@ -921,8 +921,8 @@ count: the gate replays the `test(<ID>)` commit's files with the base's later ch
 merged in, byte for byte, so a test file the base also edited (a renamed helper, say) is replayed
 as merged, and a file that then matches head's doesn't count as changed. If that merge conflicts,
 or the file is a link or a binary file both sides changed differently, the commit's
-file is replayed as it is. A submodule isn't replayed, and moving one is no edit to a test. A merged file is written in working-tree form, with `.gitattributes`
-line endings and filters applied. A Rust test inside a source file can't be replayed; when its file changed
+file is replayed as it is. A submodule isn't replayed, and moving one is no edit to a test.
+A merged file is written in working-tree form, with `.gitattributes` line endings and filters applied. A Rust test inside a source file can't be replayed; when its file changed
 since the red commit, the gate prints
 `warn    test-unchecked TXT-002 txt_002_slugifies_a_greeting (inline in src/lib.rs, not replayed)`.
 Not checked this way: a branch without `test(<ID>)` commits, a change with a

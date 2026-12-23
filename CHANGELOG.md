@@ -7,10 +7,10 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Fixed
-- `sj gate` and `sj ids rebase` no longer exit 2 when a git submodule's path matches a suite's `tests`
-  glob, as in `reading <commit>:tests/vendor failed: git cat-file answered <id> missing`. A submodule
-  counts as absent, as it already did in `sj audit`. The test-drift check doesn't take a moved
-  submodule for an edited test.
+- `sj gate`, `sj verify` and `sj ids rebase` no longer exit 2 when a git submodule's path matches a
+  suite's `tests` glob, as in `reading <commit>:tests/vendor failed: git cat-file answered <id>
+  missing`. A submodule counts as absent, as it already did in `sj audit`. The test-drift check
+  doesn't take a moved submodule for an edited test.
 - `sj audit` and `sj gate` compare a branch's test file that has bytes that aren't UTF-8, such as a
   Latin-1 `é` in a comment, as they already did the base's. They took it for a deleted file and
   reported each of its tests as `removed-test`. `sj audit --registry` also checks the dependencies a
