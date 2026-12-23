@@ -3,6 +3,11 @@
 # contents the way GitHub and gh do, from the folder in CENSUS_STUB_DIR:
 #   search.json                    every search result, in order
 #   files/<owner>/<repo>/<path>    what each repository holds
+# and, when a test writes them:
+#   errors/<endpoint>              the HTTP status that requests to that endpoint fail with
+#   incomplete                     the number of the search page marked incomplete_results
+#   total_count                    the total_count search reports, instead of the real one
+# Each call's arguments are appended to `calls`.
 # Anything else fails with a `stub gh:` message.
 set -euf
 
@@ -11,11 +16,18 @@ die() {
   exit 1
 }
 
-not_found() {
-  echo '{"message":"Not Found","documentation_url":"https://docs.github.com/rest","status":"404"}'
-  echo 'gh: Not Found (HTTP 404)' >&2
+# gh prints the error body to stdout and the message and status to stderr.
+http_error() {
+  echo "{\"message\":\"$2\",\"documentation_url\":\"https://docs.github.com/rest\",\"status\":\"$1\"}"
+  echo "gh: $2 (HTTP $1)" >&2
   exit 1
 }
+
+not_found() {
+  http_error 404 'Not Found'
+}
+
+echo "$*" >>"$CENSUS_STUB_DIR/calls"
 
 [ "${1-}" = api ] || die "only 'gh api' is stubbed, got: $*"
 shift
@@ -79,6 +91,14 @@ esac
 if [ -z "$method" ] && [ -n "$fields" ]; then method=POST; fi
 [ "${method:-GET}" = GET ] || not_found
 
+if [ -f "$CENSUS_STUB_DIR/errors/$path" ]; then
+  status=$(cat "$CENSUS_STUB_DIR/errors/$path")
+  case $status in
+  403) http_error 403 'Resource not accessible by personal access token' ;;
+  *) die "unsupported error status: $status" ;;
+  esac
+fi
+
 # `--jq` applies to each page of output on its own.
 emit() {
   if [ -n "$filter" ]; then jq -r -c "$filter"; else cat; fi
@@ -97,10 +117,15 @@ search/code)
   [ "$size" -le 100 ] || size=100
   number=${page:-1}
   total=$(jq length "$CENSUS_STUB_DIR/search.json")
+  reported=$total
+  [ ! -f "$CENSUS_STUB_DIR/total_count" ] || reported=$(cat "$CENSUS_STUB_DIR/total_count")
+  incomplete=0
+  [ ! -f "$CENSUS_STUB_DIR/incomplete" ] || incomplete=$(cat "$CENSUS_STUB_DIR/incomplete")
   pages() {
     while :; do
       jq -c --argjson page "$number" --argjson size "$size" \
-        '{total_count: length, incomplete_results: false, items: .[($page - 1) * $size : $page * $size]}' \
+        --argjson total "$reported" --argjson incomplete "$incomplete" \
+        '{total_count: $total, incomplete_results: ($page == $incomplete), items: .[($page - 1) * $size : $page * $size]}' \
         "$CENSUS_STUB_DIR/search.json"
       [ -n "$paginate" ] && [ $((number * size)) -lt "$total" ] || break
       number=$((number + 1))

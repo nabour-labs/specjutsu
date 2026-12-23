@@ -1,6 +1,6 @@
-//! DIST-010..013 and DIST-024 from specjutsu/changes/public-repo-census: `scripts/census/count.sh`
-//! counts the public repositories that use specjutsu, run against the stub `gh` in
-//! `tests/fixtures/census/bin`. The scripts are shell and run on Linux and macOS only.
+//! DIST-010..019 and DIST-024 from specjutsu/changes/public-repo-census: `scripts/census/count.sh`
+//! counts the public repositories that use specjutsu and refuses a doubtful count, run against
+//! the stub `gh` in `tests/fixtures/census/bin`. The scripts are shell and run on Linux and macOS only.
 //! `/bin/bash` is bash 3.2 on macOS, the oldest they must run on.
 
 #![cfg(unix)]
@@ -57,8 +57,25 @@ impl GitHub {
         }));
     }
 
+    /// Write one of the files that make the stub `gh` misbehave.
+    fn stub(&self, name: &str, content: &str) {
+        let file = self.dir.path().join(name);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, content).unwrap();
+    }
+
+    /// The search still finds `path` in `repo`, but the file is no longer there.
+    fn delete(&self, repo: &str, path: &str) {
+        std::fs::remove_file(self.dir.path().join("files").join(repo).join(path)).unwrap();
+    }
+
+    /// Whether `count.sh` has called `gh`.
+    fn called(&self) -> bool {
+        self.dir.path().join("calls").exists()
+    }
+
     /// Run `count.sh` with the stub `gh` first on PATH. Of the variables that name our own
-    /// owners, only those in `env` are set.
+    /// owners, hold the token or say this is GitHub Actions, only those in `env` are set.
     fn count(&self, args: &[&str], env: &[(&str, &str)]) -> Output {
         std::fs::write(
             self.dir.path().join("search.json"),
@@ -78,6 +95,8 @@ impl GitHub {
             .env("CENSUS_STUB_DIR", self.dir.path())
             .env_remove("GITHUB_REPOSITORY")
             .env_remove("CENSUS_OWN_OWNERS")
+            .env_remove("GITHUB_ACTIONS")
+            .env_remove("GH_TOKEN")
             .envs(env.iter().copied())
             .stdin(Stdio::null())
             .output()
@@ -89,8 +108,31 @@ fn stdout(out: &Output) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
+fn stderr(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
 fn both(out: &Output) -> String {
-    format!("{}{}", stdout(out), String::from_utf8_lossy(&out.stderr))
+    format!("{}{}", stdout(out), stderr(out))
+}
+
+/// `count.sh` exited 1, gave `reason` on stderr and printed no count.
+fn assert_refuses(out: &Output, reason: &str) {
+    assert_eq!(out.status.code(), Some(1), "{}", both(out));
+    assert!(
+        stderr(out).contains(reason),
+        "no `{reason}` on stderr:\n{}",
+        both(out)
+    );
+    assert!(!stdout(out).contains("total="), "{}", both(out));
+}
+
+/// The search finds our own config and `acme/web`'s.
+fn ours_and_acme() -> GitHub {
+    let mut github = GitHub::new();
+    github.public("nabour-labs/specjutsu", "specjutsu.toml", CONFIG);
+    github.public("acme/web", "specjutsu.toml", CONFIG);
+    github
 }
 
 /// `count.sh` exited 0 and printed each of `lines` as a whole line.
@@ -173,4 +215,73 @@ fn dist_024_a_private_repository_is_neither_counted_nor_named() {
     let out = github.count(&["--list"], &[OURS]);
     assert_prints(&out, &["total=2 own=1 external=1"]);
     assert!(!both(&out).contains("acme/secret"), "{}", both(&out));
+}
+
+#[test]
+fn dist_014_an_incomplete_search_is_refused() {
+    let github = ours_and_acme();
+    github.stub("incomplete", "1");
+    let out = github.count(&[], &[OURS]);
+    assert_refuses(&out, "search returned incomplete results");
+
+    // The same when only a later page of the answer says so.
+    let mut github = ours_and_acme();
+    for i in 0..100 {
+        github.public(&format!("org-{i:03}/app"), "specjutsu.toml", CONFIG);
+    }
+    github.stub("incomplete", "2");
+    let out = github.count(&[], &[OURS]);
+    assert_refuses(&out, "search returned incomplete results");
+}
+
+#[test]
+fn dist_015_a_failed_request_is_refused() {
+    // The search request fails, then a later read: our own file is read before `acme/web`'s.
+    for endpoint in ["search/code", "repos/acme/web/contents/specjutsu.toml"] {
+        let github = ours_and_acme();
+        github.stub(&format!("errors/{endpoint}"), "403");
+        for args in [&[][..], &["--list"]] {
+            let out = github.count(args, &[OURS]);
+            assert_refuses(&out, "HTTP 403");
+            assert!(!both(&out).contains("acme/web"), "{}", both(&out));
+        }
+    }
+}
+
+#[test]
+fn dist_016_more_results_than_search_can_return_are_refused() {
+    let github = ours_and_acme();
+    github.stub("total_count", "1001");
+    let out = github.count(&[], &[OURS]);
+    assert_refuses(&out, "more than 1000 results");
+}
+
+#[test]
+fn dist_017_a_search_that_misses_our_own_config_is_refused() {
+    let mut github = GitHub::new();
+    github.public("acme/web", "specjutsu.toml", CONFIG);
+    let out = github.count(&[], &[OURS]);
+    assert_refuses(&out, "search did not find nabour-labs/specjutsu");
+}
+
+#[test]
+fn dist_018_a_stale_search_result_is_skipped() {
+    let mut github = GitHub::new();
+    github.public("nabour-labs/specjutsu", "specjutsu.toml", CONFIG);
+    github.public("gone/repo", "specjutsu.toml", CONFIG);
+    github.public("acme/web", "specjutsu.toml", CONFIG);
+    github.delete("gone/repo", "specjutsu.toml");
+    for args in [&[][..], &["--list"]] {
+        let out = github.count(args, &[OURS]);
+        assert_prints(&out, &["total=2 own=1 external=1"]);
+        assert!(!both(&out).contains("gone/repo"), "{}", both(&out));
+    }
+}
+
+#[test]
+fn dist_019_a_missing_token_is_named() {
+    let github = ours_and_acme();
+    let out = github.count(&[], &[OURS, ("GITHUB_ACTIONS", "true"), ("GH_TOKEN", "")]);
+    assert_refuses(&out, "set the CENSUS_TOKEN secret");
+    assert!(!github.called(), "count.sh called gh:\n{}", both(&out));
 }
