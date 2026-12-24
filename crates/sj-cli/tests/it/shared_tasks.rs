@@ -271,25 +271,32 @@ fn loop_240_next_prints_a_shared_scenario() {
 
 #[test]
 fn loop_241_the_hook_holds_source_until_a_shared_scenario_is_red() {
-    let (repo, specs) = sharing("guided", &[(SHARED_AUTH, AUTH_SPEC)], &[]);
+    let (repo, specs) = sharing(
+        "guided",
+        &[(SHARED_AUTH, AUTH_SPEC)],
+        &[("tests/auth.rs", EXPIRED_TEST)],
+    );
     move_pin(
         &repo,
         "contract",
         &specs,
         &[(SHARED_AUTH, &auth_spec_with(&["AUTH-002"]))],
     );
-    change(&repo, "- [ ] 1.1 Lock (AUTH-002)\n");
+    // The unchanged, tested `AUTH-001` beside it needs no red run, which only a hook that reads
+    // the shared specs knows.
+    change(&repo, "- [ ] 1.1 Lock (AUTH-001, AUTH-002)\n");
     repo.commit("spec: lock");
 
     let out = pre_edit(&repo);
 
     let all = text(&out);
     assert_eq!(out.status.code(), Some(2), "{all}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        String::from_utf8_lossy(&out.stderr)
-            .contains("write a failing test for AUTH-002 first (sj test AUTH-002)"),
+        stderr.contains("write a failing test for AUTH-002 first (sj test AUTH-002)"),
         "{all}"
     );
+    assert!(!stderr.contains("AUTH-001"), "{all}");
 }
 
 #[test]
