@@ -1,0 +1,281 @@
+//! LOOP-238 to LOOP-245 (specjutsu/changes/shared-specs-read): a task of a local change can name
+//! an owned shared scenario, and the commands that work on tasks treat it as a local one.
+
+use std::process::Output;
+
+use assert_cmd::Command;
+
+use crate::base_read_errors::text;
+use crate::shared_support::{config, mount, move_pin, AUTH_SPEC};
+use crate::support::Repo;
+
+const LISTS_AUTH: &str = "path = \"contract\"\ncapabilities = [\"auth\"]\n";
+
+/// The shared `auth`, which the repo owns, in the spec repository.
+const SHARED_AUTH: &str = "specjutsu/specs/auth/spec.md";
+
+/// A test of `AUTH-001` that passes.
+const EXPIRED_TEST: &str = "#[test]\nfn auth_001_expired() {}\n";
+
+/// A scenario block of `id` that says `when` leads to `then`.
+fn scenario(id: &str, name: &str, when: &str, then: &str) -> String {
+    format!("\n#### Scenario: {id} {name}\n- **WHEN** {when}\n- **THEN** {then}\n")
+}
+
+/// [`AUTH_SPEC`] with `AUTH-002` and `AUTH-004` as far as `ids` names them.
+fn auth_spec_with(ids: &[&str]) -> String {
+    let mut out = AUTH_SPEC.to_string();
+    for id in ids {
+        out.push_str(&scenario(id, "Lock", "a password is wrong", "it locks"));
+    }
+    out
+}
+
+/// A repo whose `main` owns `auth` from the submodule `contract`, which holds `shared`, with
+/// `files` of its own and a specjutsu.toml in `mode`. Returns it on the branch `feature`, with
+/// the spec repository.
+fn sharing(mode: &str, shared: &[(&str, &str)], files: &[(&str, &str)]) -> (Repo, Repo) {
+    let repo = Repo::with_lib("");
+    let specs = mount(&repo, "contract", shared);
+    repo.write(
+        "specjutsu.toml",
+        &config(LISTS_AUTH).replacen(
+            "schema = 1\n",
+            &format!("schema = 1\nmode = \"{mode}\"\n"),
+            1,
+        ),
+    );
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/ledger/\n");
+    for (rel, content) in files {
+        repo.write(rel, content);
+    }
+    repo.commit("main: share auth");
+    repo.branch("feature");
+    (repo, specs)
+}
+
+/// The local change `lockout` with these `tasks`.
+fn change(repo: &Repo, tasks: &str) {
+    repo.write(
+        "openspec/changes/lockout/proposal.md",
+        "## Why\n\nImplement the contract.\n",
+    );
+    repo.write("openspec/changes/lockout/tasks.md", tasks);
+}
+
+/// `sj <args>` on `repo`, building in the fixture's own `target/`.
+fn sj(repo: &Repo, args: &[&str]) -> Output {
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(args)
+        .arg("--root")
+        .arg(repo.path())
+        .env_remove("CARGO_TARGET_DIR")
+        .output()
+        .unwrap()
+}
+
+fn stdout(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// The ledger's records.
+fn records(repo: &Repo) -> Vec<serde_json::Value> {
+    std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+/// Appends a run of `id`'s test with `result` on the work tree as it is now.
+fn record(repo: &Repo, id: &str, result: &str) {
+    repo.git(&["add", "-A"]);
+    let tree = repo.git(&["write-tree"]).trim().to_string();
+    let mut ledger = records(repo);
+    let n = ledger.len();
+    ledger.push(serde_json::json!({
+        "v": 1, "run": format!("r{n}"), "ts": n, "tree": tree, "test": "t",
+        "ids": [id], "result": result,
+    }));
+    let lines: String = ledger.iter().map(|r| format!("{r}\n")).collect();
+    repo.write(".specjutsu/ledger/runs.jsonl", &lines);
+}
+
+#[test]
+fn loop_238_a_shared_scenarios_test_runs_by_id() {
+    let (repo, _specs) = sharing(
+        "guided",
+        &[(SHARED_AUTH, AUTH_SPEC)],
+        &[
+            ("tests/auth.rs", EXPIRED_TEST),
+            (
+                "tests/other.rs",
+                "#[test]\nfn another_test() { panic!(\"not asked for\"); }\n",
+            ),
+        ],
+    );
+
+    let out = sj(&repo, &["test", "AUTH-001"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert_eq!(stdout(&out), "test: pass — 1 passed\n");
+
+    let ledger = records(&repo);
+    assert_eq!(ledger.len(), 1, "{ledger:?}");
+    assert_eq!(ledger[0]["ids"], serde_json::json!(["AUTH-001"]));
+    assert_eq!(ledger[0]["result"], "passed");
+}
+
+#[test]
+fn loop_240_next_prints_a_shared_scenario() {
+    let (repo, _specs) = sharing("guided", &[(SHARED_AUTH, AUTH_SPEC)], &[]);
+    change(&repo, "- [ ] 1.1 Refuse expired tokens (AUTH-001)\n");
+
+    let out = sj(&repo, &["next"]);
+    let all = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{all}");
+    assert!(
+        stdout(&out).contains(
+            "#### Scenario: AUTH-001 Expired\n- **WHEN** a token has expired\n\
+             - **THEN** it is refused\n"
+        ),
+        "{all}"
+    );
+}
+
+#[test]
+fn loop_242_check_and_verify_accept_an_owned_shared_id() {
+    // `AUTH-001` is in the shared `specs/`, `AUTH-002` only in a shared open change.
+    let pending = format!(
+        "## ADDED Requirements\n\n### Requirement: Lock\nThe system SHALL lock.\n{}",
+        scenario("AUTH-002", "Lock", "a password is wrong", "it locks")
+    );
+    let (repo, _specs) = sharing(
+        "guided",
+        &[
+            (SHARED_AUTH, AUTH_SPEC),
+            ("specjutsu/changes/lock/specs/auth/spec.md", &pending),
+        ],
+        &[(
+            "tests/auth.rs",
+            "#[test]\nfn auth_001_expired() {}\n\n#[test]\nfn auth_002_lock() {}\n",
+        )],
+    );
+    change(
+        &repo,
+        "- [ ] 1.1 Refuse expired tokens (AUTH-001)\n- [ ] 2.1 Lock (AUTH-002)\n",
+    );
+    repo.commit("spec: lock");
+
+    let check = sj(&repo, &["spec", "check", "lockout"]);
+    let verify = sj(&repo, &["verify"]);
+
+    let checked = text(&check);
+    assert_eq!(check.status.code(), Some(0), "{checked}");
+    assert!(!checked.contains("unknown AUTH-"), "{checked}");
+    let verified = text(&verify);
+    assert!(stdout(&verify).contains("verify: "), "{verified}");
+    assert!(!verified.contains("unknown AUTH-"), "{verified}");
+}
+
+#[test]
+fn loop_243_an_unowned_shared_id_is_unknown_to_a_task() {
+    let billing = format!(
+        "## Requirements\n\n### Requirement: Billing\nThe system SHALL charge.\n{}",
+        scenario("BILL-001", "Charge", "an order is placed", "it is charged")
+    );
+    let (repo, _specs) = sharing(
+        "guided",
+        &[
+            (SHARED_AUTH, AUTH_SPEC),
+            ("specjutsu/specs/billing/spec.md", &billing),
+        ],
+        &[],
+    );
+    // The owned `AUTH-001` beside it shows that `BILL-001` is unknown because the repo doesn't
+    // list `billing`, not because the shared specs weren't read.
+    change(&repo, "- [ ] 1.1 Charge once (AUTH-001, BILL-001)\n");
+
+    let out = sj(&repo, &["spec", "check", "lockout"]);
+    let all = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{all}");
+    let report = stdout(&out);
+    let unknown: Vec<&str> = report
+        .lines()
+        .filter(|l| l.starts_with("unknown "))
+        .collect();
+    assert_eq!(unknown.len(), 1, "{all}");
+    assert!(unknown[0].starts_with("unknown BILL-001 "), "{all}");
+}
+
+#[test]
+fn loop_244_show_prints_a_shared_scenario() {
+    let (repo, _specs) = sharing("guided", &[(SHARED_AUTH, AUTH_SPEC)], &[]);
+
+    let out = sj(&repo, &["spec", "show", "AUTH-001"]);
+    let all = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{all}");
+    let shown = stdout(&out);
+    for part in [
+        "a token has expired",
+        "it is refused",
+        "contract/specjutsu/specs/auth/spec.md",
+    ] {
+        assert!(shown.contains(part), "no `{part}` in:\n{all}");
+    }
+}
+
+#[test]
+fn loop_245_a_finished_shared_scenario_waits_for_the_gate() {
+    let locks = |n: u32| format!("pub fn locks_after() -> u32 {{ {n} }}\n");
+    let waits = |n: u32| format!("pub fn wait_minutes() -> u32 {{ {n} }}\n");
+    let (repo, specs) = sharing(
+        "strict",
+        &[(SHARED_AUTH, AUTH_SPEC)],
+        &[
+            ("src/lib.rs", "pub mod lock;\npub mod wait;\n"),
+            ("src/lock.rs", &locks(0)),
+            ("src/wait.rs", &waits(0)),
+        ],
+    );
+    move_pin(
+        &repo,
+        "contract",
+        &specs,
+        &[(SHARED_AUTH, &auth_spec_with(&["AUTH-002", "AUTH-004"]))],
+    );
+    change(
+        &repo,
+        "- [x] 1.1 Lock (AUTH-002)\n- [ ] 2.1 Wait (AUTH-004)\n",
+    );
+    repo.write(
+        "tests/lock.rs",
+        "#[test]\nfn auth_002_lock() { assert_eq!(demo::lock::locks_after(), 5); }\n",
+    );
+    repo.write(
+        "tests/wait.rs",
+        "#[test]\nfn auth_004_wait() { assert_eq!(demo::wait::wait_minutes(), 15); }\n",
+    );
+    repo.commit("test(AUTH-002, AUTH-004): red");
+
+    // `AUTH-002` goes red only after the second task's source has changed, then green.
+    repo.write("src/wait.rs", &waits(10));
+    record(&repo, "AUTH-002", "failed");
+    repo.write("src/lock.rs", &locks(5));
+    record(&repo, "AUTH-002", "passed");
+    repo.commit("feat(AUTH-002): green");
+
+    let out = sj(&repo, &["verify"]);
+    let all = text(&out);
+    let report = stdout(&out);
+    assert!(
+        report
+            .lines()
+            .any(|l| l.starts_with("awaiting-gate AUTH-002 ")),
+        "{all}"
+    );
+    assert!(
+        !report.lines().any(|l| l.starts_with("unproven AUTH-002 ")),
+        "{all}"
+    );
+}

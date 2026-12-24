@@ -92,6 +92,7 @@ mod shared_config;
 mod shared_gate;
 mod shared_ids;
 mod shared_support;
+mod shared_tasks;
 mod shared_trace;
 mod show_view_cmd;
 mod skill_references;
