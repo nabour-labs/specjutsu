@@ -1,14 +1,16 @@
 //! Scenario extraction from spec Markdown.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use std::sync::OnceLock;
 
-use anyhow::Result;
+use anyhow::{bail, Result};
 use regex::Regex;
 use serde::Serialize;
 
-use crate::git::Tree;
+use crate::config::Config;
+use crate::git::{Git, Tree};
 
 /// One `#### Scenario:` heading.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -256,6 +258,75 @@ pub fn load_scenarios(spec_root: &Path) -> Result<Vec<Scenario>> {
         out.extend(parse_scenarios(&file, &content));
     }
     Ok(out)
+}
+
+/// The shared specs a project declares in `[shared]`, checked. Paths are relative to the
+/// repository root, with forward slashes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SharedSpecs {
+    /// The submodule's folder.
+    pub path: String,
+    /// The first of `<path>/specjutsu`, `<path>/openspec` and `<path>` with `specs/` or
+    /// `changes/`.
+    pub spec_root: String,
+    /// The capabilities this repo implements.
+    pub capabilities: BTreeSet<String>,
+}
+
+/// Resolve `[shared]`, or `None` without the table. Errors when `path` is not a git submodule
+/// (CONF-104) or a listed capability has no spec there (CONF-102).
+pub fn shared_specs(root: &Path, config: &Config) -> Result<Option<SharedSpecs>> {
+    let Some(shared) = &config.shared else {
+        return Ok(None);
+    };
+    let path = &shared.path;
+    // A submodule is a `160000` (commit) entry in the index.
+    let index = Git::new(root).run(&["ls-files", "--stage", "-z", "--", path])?;
+    let is_submodule = index.split('\0').any(|entry| {
+        entry
+            .split_once('\t')
+            .is_some_and(|(meta, p)| p == path && meta.starts_with("160000 "))
+    });
+    if !is_submodule {
+        bail!("specjutsu.toml: shared.path: `{path}` is not a git submodule");
+    }
+    let spec_root = ["/specjutsu", "/openspec"]
+        .map(|dir| format!("{path}{dir}"))
+        .into_iter()
+        .find(|dir| {
+            let dir = root.join(dir);
+            dir.join("specs").is_dir() || dir.join("changes").is_dir()
+        })
+        .unwrap_or_else(|| path.clone());
+
+    let dir = root.join(&spec_root);
+    let found: BTreeSet<String> = discover_spec_files(&dir)?
+        .iter()
+        .filter_map(|file| capability(&dir, file))
+        .collect();
+    if let Some(missing) = shared.capabilities.iter().find(|c| !found.contains(*c)) {
+        bail!(
+            "specjutsu.toml: shared.capabilities: `{missing}` has no spec under `{path}`, \
+             in `specs/` or in an open change"
+        );
+    }
+    Ok(Some(SharedSpecs {
+        path: path.clone(),
+        spec_root,
+        capabilities: shared.capabilities.iter().cloned().collect(),
+    }))
+}
+
+/// The capability of a spec file that [`discover_spec_files`] found under `spec_root`: the folder
+/// after `specs/`.
+pub fn capability(spec_root: &Path, file: &Path) -> Option<String> {
+    let mut parts = file.strip_prefix(spec_root).ok()?.iter();
+    // For an open change this skips `changes/<change>`.
+    parts.find(|p| *p == "specs")?;
+    let folder = parts.next()?;
+    // `specs/spec.md` has no capability folder.
+    parts.next()?;
+    Some(folder.to_string_lossy().into_owned())
 }
 
 /// A scenario's identity and normalised content, used to tell modified scenarios from unchanged ones.

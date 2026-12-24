@@ -289,6 +289,18 @@ pub struct Config {
     /// `[gate] unarchived` (default `fail`): whether a finished change left unarchived fails
     /// the gate or only warns (CONF-090).
     pub gate_unarchived: Unarchived,
+    /// `[shared]`: the specs of a git submodule this repo implements (CONF-101). Resolve it with
+    /// [`crate::spec::shared_specs`].
+    pub shared: Option<Shared>,
+}
+
+/// The `[shared]` table. Both keys are required.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shared {
+    /// The submodule's folder, relative to the repository root.
+    pub path: String,
+    pub capabilities: Vec<String>,
 }
 
 /// The values of `[gate] unarchived` (CONF-090).
@@ -502,6 +514,7 @@ struct RawConfig {
     overlap: Option<toml::Value>,
     /// Checked by [`Unarchived::parse`].
     gate: Option<toml::Value>,
+    shared: Option<Shared>,
     #[serde(default, rename = "package")]
     packages: Vec<RawPackage>,
 }
@@ -639,6 +652,7 @@ impl Config {
             orchestrate: Orchestrate::default(),
             overlap: Overlap::default(),
             gate_unarchived: Unarchived::default(),
+            shared: None,
             id_prefixes: BTreeMap::new(),
             packages,
         }
@@ -691,6 +705,11 @@ impl Config {
             Overlap::parse(raw.overlap.as_ref()).map_err(|e| anyhow::anyhow!("{FILE}: {e}"))?;
         let gate_unarchived =
             Unarchived::parse(raw.gate.as_ref()).map_err(|e| anyhow::anyhow!("{FILE}: {e}"))?;
+
+        if let Some(s) = &raw.shared {
+            check_path(&s.path, false)
+                .map_err(|why| anyhow::anyhow!("{FILE}: shared.path {why}"))?;
+        }
 
         let id_prefixes = raw.ids.map(|i| i.prefixes).unwrap_or_default();
         for (cap, prefix) in &id_prefixes {
@@ -842,6 +861,7 @@ impl Config {
             orchestrate,
             overlap,
             gate_unarchived,
+            shared: raw.shared,
         })
     }
 

@@ -1225,6 +1225,7 @@ fn run() -> Result<ExitCode> {
         } => {
             let config = sj_core::config::load(&root)?;
             let spec_root = spec_root.unwrap_or_else(|| PathBuf::from(&config.spec_root));
+            sj_core::spec::shared_specs(&root, &config)?;
             let scenarios = sj_core::spec::load_scenarios(&root.join(&spec_root))?;
             let scan = sj_core::testscan::scan_project(&root, &config)?;
             let mut report = sj_core::trace::build_report(&scenarios, &scan.tests);
