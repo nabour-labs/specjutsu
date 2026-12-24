@@ -368,6 +368,125 @@ fn loop_241_a_commit_naming_a_red_shared_scenario_passes() {
     assert_eq!(all, "");
 }
 
+/// A way of leaving the shared specs unreadable, after its name for a failure message.
+type Unreadable = (&'static str, fn(&Repo));
+
+/// The submodule not initialised, as in a fresh clone or `git worktree`.
+const NOT_CHECKED_OUT: Unreadable = ("`contract` isn't initialised", |repo| {
+    repo.git(&["submodule", "deinit", "-q", "-f", "contract"]);
+});
+
+/// Both ways: [`NOT_CHECKED_OUT`], and a listed capability with no spec.
+const UNREADABLE: [Unreadable; 2] = [
+    NOT_CHECKED_OUT,
+    ("`billing` has no spec", |repo| {
+        let file = repo.path().join("specjutsu.toml");
+        let listed = std::fs::read_to_string(file).unwrap();
+        repo.write(
+            "specjutsu.toml",
+            &listed.replace("[\"auth\"]", "[\"auth\", \"billing\"]"),
+        );
+    }),
+];
+
+/// A repo whose active task names `id`, which has no red run, with the local `LOC-001` and
+/// `LOC-002` and its shared specs then left as `unreadable` does.
+fn task_beside_unreadable_shared_specs(id: &str, unreadable: fn(&Repo)) -> Repo {
+    let local = format!(
+        "## Requirements\n\n### Requirement: Count\nThe system SHALL count.\n{}{}",
+        scenario("LOC-001", "Count", "an item is added", "the count is 1"),
+        scenario("LOC-002", "Clear", "the list is cleared", "the count is 0"),
+    );
+    let (repo, _specs) = sharing(
+        "guided",
+        &[(SHARED_AUTH, AUTH_SPEC)],
+        &[("openspec/specs/loc/spec.md", &local)],
+    );
+    change(&repo, &format!("- [ ] 1.1 Count ({id})\n"));
+    repo.commit("spec: count");
+    unreadable(&repo);
+    repo
+}
+
+/// `None` when `out` exits with `code` and its stderr has `refusal`; else what it did in `state`.
+fn not_refused(state: &str, out: &Output, code: i32, refusal: &str) -> Option<String> {
+    let refused =
+        out.status.code() == Some(code) && String::from_utf8_lossy(&out.stderr).contains(refusal);
+    (!refused).then(|| format!("{state}: {:?} {}", out.status.code(), text(out)))
+}
+
+#[test]
+fn loop_241_the_hook_still_blocks_when_the_shared_specs_cannot_be_read() {
+    let allowed: Vec<String> = UNREADABLE
+        .into_iter()
+        .filter_map(|(state, unreadable)| {
+            let repo = task_beside_unreadable_shared_specs("LOC-001", unreadable);
+            not_refused(
+                state,
+                &pre_edit(&repo),
+                2,
+                "write a failing test for LOC-001 first (sj test LOC-001)",
+            )
+        })
+        .collect();
+
+    assert!(allowed.is_empty(), "{allowed:#?}");
+}
+
+#[test]
+fn loop_241_the_hook_still_holds_a_shared_scenario_when_the_submodule_is_not_checked_out() {
+    let (state, unreadable) = NOT_CHECKED_OUT;
+    let repo = task_beside_unreadable_shared_specs("AUTH-002", unreadable);
+
+    let allowed = not_refused(
+        state,
+        &pre_edit(&repo),
+        2,
+        "write a failing test for AUTH-002 first (sj test AUTH-002)",
+    );
+
+    assert_eq!(allowed, None);
+}
+
+#[test]
+fn loop_241_a_commit_is_still_refused_when_the_shared_specs_cannot_be_read() {
+    let allowed: Vec<String> = UNREADABLE
+        .into_iter()
+        .filter_map(|(state, unreadable)| {
+            let repo = task_beside_unreadable_shared_specs("LOC-001", unreadable);
+            // No scope, so the active task's scenarios are judged.
+            not_refused(
+                state,
+                &commit_msg(&repo, "wip: count"),
+                1,
+                "specjutsu: src/lib.rs: write a failing test for LOC-001 first (sj test LOC-001)",
+            )
+        })
+        .collect();
+
+    assert!(allowed.is_empty(), "{allowed:#?}");
+}
+
+#[test]
+fn loop_241_a_commit_naming_a_scenario_is_still_refused_when_the_shared_specs_cannot_be_read() {
+    let allowed: Vec<String> = UNREADABLE
+        .into_iter()
+        .filter_map(|(state, unreadable)| {
+            let repo = task_beside_unreadable_shared_specs("LOC-001", unreadable);
+            // The active task's scenario is red; the one the message names isn't.
+            record(&repo, "LOC-001", "failed");
+            not_refused(
+                state,
+                &commit_msg(&repo, "feat(LOC-002): green"),
+                1,
+                "specjutsu: src/lib.rs: write a failing test for LOC-002 first (sj test LOC-002)",
+            )
+        })
+        .collect();
+
+    assert!(allowed.is_empty(), "{allowed:#?}");
+}
+
 #[test]
 fn loop_242_check_and_verify_accept_an_owned_shared_id() {
     // `AUTH-001` is in the shared `specs/`, `AUTH-002` only in a shared open change.
