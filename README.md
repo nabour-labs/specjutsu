@@ -777,18 +777,16 @@ still run. A test is `unverifiable` instead when nothing shows it fails on the o
 its build breaks only because of another module or a shared helper, `main.rs` doesn't
 compile, or the test target doesn't exist on base.
 
-The gate fails closed. Any changed file counts as source, so it needs a scenario
-or an exemption, unless it is a test, a spec, documentation or media (`*.md`,
-`*.txt`, images), repository metadata (`.github/`, `.gitignore`, `LICENSE`), tool
-configuration (`specjutsu.toml` and the root agent folders `.claude/`, `.agents/`,
-`.agent/`, `.codex/`, `.cursor/`, `.gemini/`, `.kiro/`, `.windsurf/`, `.clinerules/`),
-specjutsu's own files (the root `.specjutsu/ledger/` and `.specjutsu/coverage-map.json`, even
-when they aren't gitignored), a
-manifest or lockfile (`Cargo.toml`, `package.json`, `pyproject.toml`, …), or, with a
-[`[shared]` table](#shared-specs), the shared submodule's commit (the pin) and `.gitmodules`. Files
-that hold no behaviour a scenario could check, such as infrastructure as code,
-generated files and build configuration, go in a top-level `non_source` list in
-`specjutsu.toml`:
+The gate fails closed. Any changed file counts as source, so it needs a scenario or an exemption,
+unless it is a test, a spec, documentation or media (`*.md`, `*.txt`, images), repository metadata
+(`.github/`, `.gitignore`, `LICENSE`), tool configuration (`specjutsu.toml` and the root agent
+folders `.claude/`, `.agents/`, `.agent/`, `.codex/`, `.cursor/`, `.gemini/`, `.kiro/`,
+`.windsurf/`, `.clinerules/`), specjutsu's own files (the root `.specjutsu/ledger/` and
+`.specjutsu/coverage-map.json`, even when they aren't gitignored), a manifest or lockfile
+(`Cargo.toml`, `package.json`, `pyproject.toml`, …), or, with a [`[shared]` table](#shared-specs),
+the shared submodule's commit (the pin) and `.gitmodules`. Files that hold no behaviour a scenario
+could check, such as infrastructure as code, generated files and build configuration, go in a
+top-level `non_source` list in `specjutsu.toml`:
 
 ```toml
 non_source = ["sst.config.ts", "**/sst-env.d.ts", "**/Dockerfile", "infra/**"]
@@ -805,17 +803,18 @@ out when empty), and the PR comment shows the line under **Info**. Files that wo
 skipped anyway (built-in rules, suite test and support globs, or outside a package's
 `sources`) aren't listed. A new
 or edited scenario without an ID fails as `unidentified`. Existing scenarios
-without IDs are counted in one warning. A scenario ID the branch adds that the base
-branch's tip already uses for another scenario fails as
-`id-taken MATH-002 (main: openspec/specs/math/spec.md:15 Subtracts)`, and an ID the head
-tree has twice (after merging base into such a branch) as `duplicate-id`. Both come with
-`fix: renumber MATH-002 to MATH-003: run sj ids rebase --base main`, naming the
-next ID free on both sides (and past every [shared](#shared-specs) ID). Several clashes of one prefix get distinct IDs, the ones
-`sj ids rebase` gives them (see
-[Parallel branches took the same ID](#parallel-branches-took-the-same-id)). `sj verify`
-reports them too, against the base tip as of the last fetch. With no test suite configured (no
-`specjutsu.toml` suites and no root `Cargo.toml`), the gate exits 2 and suggests
-`sj adopt` instead of passing changes it can't test.
+without IDs are counted in one warning. A scenario ID the branch adds that the base branch's tip
+already uses for another scenario fails as
+`id-taken MATH-002 (main: openspec/specs/math/spec.md:15 Subtracts)`, and an ID the head tree has
+twice (after merging base into such a branch) as `duplicate-id`. Both come with
+`fix: renumber MATH-002 to MATH-003: run sj ids rebase --base main`, naming the next ID free on both
+sides (and past every [shared](#shared-specs) ID). A local scenario that reuses a shared ID is also
+`duplicate-id`, with a by-hand fix line unless it is new in an open change (see **Read only** under
+[Shared specs](#shared-specs)). Several clashes of one prefix get distinct IDs, the ones
+`sj ids rebase` gives them (see [Parallel branches took the same
+ID](#parallel-branches-took-the-same-id)). `sj verify` reports them too, against the base tip as of
+the last fetch. With no test suite configured (no `specjutsu.toml` suites and no root `Cargo.toml`),
+the gate exits 2 and suggests `sj adopt` instead of passing changes it can't test.
 
 When git can't read a base file the gate needs, because its object is missing or corrupt, the
 gate exits 2 and names the file, as `reading <commit>:specjutsu.toml failed: …`. It never
@@ -1609,20 +1608,23 @@ that names one is reported as `unknown`. Test files inside the shared folder are
 this repository's tests. `sj status`, `sj drift`, `sj badge`, `sj view`, `sj watch` and
 `sj migrate` read the local specs only.
 
-**Read only.** `sj` writes no file under the shared folder; edit and archive the contract in its
-own repository. A local scenario can't reuse a shared ID, of any capability: the gate fails with
-`duplicate-id`. `sj ids`, `sj ids reserve`, `sj ids rebase`, `sj spec new`, `sj instructions`
-and `sj spec infer` number after the shared IDs.
+**Read only.** `sj` writes no file under the shared folder; edit and archive the contract in its own
+repository. A local scenario can't reuse a shared ID, of any capability: `sj gate` and `sj verify`
+fail with `duplicate-id` (`sj spec validate` doesn't report it). `sj ids rebase` renumbers the local
+scenario only when it is new in an open change. For one in `specs/`, or one the base tip already
+has, the fix line is `the shared specs have BILL-001: give the local scenario another ID, such as
+BILL-002, and change its test links`, and you do that by hand. `sj ids`, `sj ids reserve`, `sj ids
+rebase`, `sj spec new`, `sj instructions` and `sj spec infer` number after the shared IDs.
 
-**Moving the pin.** The gate compares the shared folder as checked out with the submodule
-commit the merge base records, so run `git submodule update` after switching branches. Every
-owned scenario the new pin adds or rewords needs the same proof as a local one and
-counts as the specification of the branch's source changes. A new owned
-scenario without an ID fails as `unidentified`: give it one in the shared repository. A move
-that changes nothing you own passes. Neither the move nor `.gitmodules` is a source change.
-Listing another capability doesn't by itself make its existing scenarios new, and nor does
-adding the `[shared]` table: link tests to them as they come (`green:linked`). If the submodule
-lacks the commit the base records, the gate exits 2 with `git -C contract fetch`.
+**Moving the pin.** The gate compares the shared folder as checked out with the submodule commit the
+merge base records, so run `git submodule update` after switching branches. Every owned scenario the
+new pin adds or rewords needs the same proof as a local one and counts as the specification of the
+branch's source changes. A new owned scenario without an ID fails as `unidentified`: give it one in
+the shared repository. A move that changes nothing you own passes. Neither the move nor
+`.gitmodules` is a source change. Listing another capability doesn't by itself make its existing
+scenarios new, and nor does adding the `[shared]` table: link tests to them as they come
+(`green:linked`). If the submodule lacks the commit the base records, the gate exits 2 with
+`git -C contract fetch`.
 
 **CI.** The checkout needs the submodule and, for the base commit and the pin it records, the
 full history:
@@ -1818,9 +1820,10 @@ $ git commit -am "spec: renumber MATH-002 to MATH-003"
 $ git merge origin/main
 ```
 
-- **The clash rules are the gate's.** An ID the branch adds that the base tip uses for a
-  scenario with other text, or an ID defined twice at head. The same scenario on both
-  sides is no clash. With none it prints `0 clashes`.
+- **The clash rules are the gate's.** An ID the branch adds that the base tip uses for a scenario
+  with other text, or an ID defined twice at head. The same scenario on both sides is no clash. With
+  none it prints `0 clashes`. A local scenario reusing a [shared](#shared-specs) ID that the base
+  tip already has isn't renumbered: give it another ID by hand.
 - **Only the branch's side moves**, never the base's. A MODIFIED copy keeps its
   original's ID; a scenario under `## ADDED Requirements`, or new under a MODIFIED
   requirement, is the branch's own. The new ID is the next free one as the gate counts
