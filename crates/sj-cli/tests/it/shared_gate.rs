@@ -1,6 +1,6 @@
-//! GATE-228 to GATE-236 and GATE-238 to GATE-240 (specjutsu/changes/shared-specs-read): `sj gate`
-//! reads the base shared specs from the submodule commit that the merge base records, a moved pin
-//! needs proof of exactly what it brings, and the base run can read the shared folder.
+//! GATE-228 to GATE-240 (specjutsu/changes/shared-specs-read): `sj gate` reads the base shared
+//! specs from the submodule commit that the merge base records, a moved pin needs proof of exactly
+//! what it brings, and the base run and the test-drift replay can read the shared folder.
 
 use crate::approved::approve;
 use crate::base_read_errors::{sj, text, tree_entry};
@@ -423,4 +423,33 @@ fn gate_236_the_base_run_can_read_shared_files() {
         ["green-on-base AUTH-002 auth_002_revoked_is_refused"],
         "{report}"
     );
+}
+
+#[test]
+fn gate_237_the_test_drift_replay_can_read_shared_files() {
+    let (repo, _specs) = moved_pin(&revoked_code(true), &[(OPEN, &open_adds(2, "")), TOKEN]);
+    repo.write("tests/revoked.rs", &fixture_test("token"));
+    repo.commit("test(AUTH-002): red");
+    repo.write("src/lib.rs", &revoked_code(false));
+    repo.commit("feat(AUTH-002): green");
+    repo.write("tests/revoked.rs", &fixture_test("fixture"));
+    repo.commit("refactor: rename a variable in the AUTH-002 test");
+
+    let out = sj(&repo, &["gate"]);
+    let all = text(&out);
+    for kind in ["test-edited", "test-weakened", "test-changed"] {
+        assert!(!all.contains(kind), "{all}");
+    }
+    assert_eq!(out.status.code(), Some(0), "{all}");
+
+    // The control: the replay does run this test. With the code broken and the test no longer
+    // looking, it reports the test.
+    repo.write("src/lib.rs", &revoked_code(true));
+    repo.write(
+        "tests/revoked.rs",
+        "#[test]\nfn auth_002_revoked_is_refused() { assert!(demo::accepts_revoked()); }\n",
+    );
+    repo.commit("chore: stop looking");
+    let all = text(&sj(&repo, &["gate"]));
+    assert!(all.contains("test-weakened AUTH-002"), "{all}");
 }
