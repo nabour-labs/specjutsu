@@ -190,7 +190,8 @@ pub fn show(root: &Path, spec_root: &Path, config: &Config, item: &str) -> Resul
             })));
         }
     }
-    Ok(Outcome::Unknown(suggest(spec_root, item)?))
+    let shared = spec::load_shared(root, config)?.shared_ids();
+    Ok(Outcome::Unknown(suggest(spec_root, shared, item)?))
 }
 
 fn change(dir: &Path, name: &str, archived: Option<String>) -> Result<Shown> {
@@ -220,8 +221,14 @@ fn change(dir: &Path, name: &str, archived: Option<String>) -> Result<Shown> {
 }
 
 fn scenario(root: &Path, spec_root: &Path, config: &Config, id: &str) -> Result<Option<Shown>> {
-    let changes_dir = spec_root.join("changes");
-    for file in spec::discover_spec_files(spec_root)? {
+    let loaded = spec::load_with_shared(root, spec_root, config)?;
+    let shared_changes = loaded
+        .specs
+        .as_ref()
+        .map(|s| root.join(&s.spec_root).join("changes"));
+    let mut files = spec::discover_spec_files(spec_root)?;
+    files.extend(loaded.shared.iter().map(|s| s.file.clone()));
+    for file in files {
         let text = read(&file)?;
         let Some(loc) = spec::locate_scenarios(&file, &text)
             .into_iter()
@@ -243,13 +250,13 @@ fn scenario(root: &Path, spec_root: &Path, config: &Config, id: &str) -> Result<
             .requirement
             .as_deref()
             .and_then(|r| requirement_statement(&lines, r));
-        let change = file
-            .strip_prefix(&changes_dir)
-            .ok()
+        let change = std::iter::once(spec_root.join("changes"))
+            .chain(shared_changes.clone())
+            .find_map(|dir| file.strip_prefix(dir).ok())
             .and_then(|p| p.components().next())
             .map(|c| c.as_os_str().to_string_lossy().into_owned());
 
-        let scenarios = spec::load_scenarios(spec_root)?;
+        let scenarios = loaded.scenarios();
         let scan = crate::testscan::scan_project(root, config)?;
         let report = crate::trace::build_report(&scenarios, &scan.tests);
         let tests = report
@@ -300,7 +307,11 @@ fn requirement_statement(lines: &[&str], name: &str) -> Option<String> {
 }
 
 /// Up to 3 known names or IDs nearest to `item`, at an edit distance of at most 3.
-fn suggest(spec_root: &Path, item: &str) -> Result<Vec<String>> {
+fn suggest(
+    spec_root: &Path,
+    shared: std::collections::BTreeSet<String>,
+    item: &str,
+) -> Result<Vec<String>> {
     let mut known: Vec<String> = capabilities(spec_root)?
         .into_iter()
         .map(|(n, _)| n)
@@ -317,6 +328,7 @@ fn suggest(spec_root: &Path, item: &str) -> Result<Vec<String>> {
             .into_iter()
             .filter_map(|s| s.id),
     );
+    known.extend(shared);
     known.sort();
     known.dedup();
     let mut scored: Vec<(usize, String)> = known

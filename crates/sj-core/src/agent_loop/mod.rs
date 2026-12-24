@@ -41,6 +41,20 @@ pub fn targets(change: &Change) -> Result<Vec<String>> {
     Ok(out)
 }
 
+/// [`targets`], then the owned shared IDs the change's tasks name, which no delta of the change
+/// need hold (LOOP-245).
+pub fn targets_with_shared(change: &Change, shared: &BTreeSet<String>) -> Result<Vec<String>> {
+    let mut out = targets(change)?;
+    for task in authoring::tasks(&change.dir.join("tasks.md"))? {
+        for id in blocks::task_ids(&task.text) {
+            if shared.contains(&id) && !out.contains(&id) {
+                out.push(id);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Where a scenario stands in the ledger.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]

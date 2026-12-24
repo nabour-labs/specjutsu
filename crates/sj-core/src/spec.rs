@@ -235,11 +235,6 @@ pub fn marked_ids(
         .collect()
 }
 
-/// The IDs whose scenario carries `[keep]` (GATE-039), by [`marked_ids`].
-pub fn keep_ids(spec_root: &Path) -> Result<std::collections::BTreeSet<String>> {
-    Ok(marked_ids(&load_scenarios(spec_root)?, |s| s.keep))
-}
-
 /// The IDs whose scenario carries `[assumed]`, sorted (LOOP-055, LOOP-056). By
 /// [`marked_ids`], so a change whose copy drops the marker confirms the scenario (LOOP-058).
 pub fn assumed_ids(scenarios: &[Scenario]) -> std::collections::BTreeSet<String> {
@@ -280,17 +275,26 @@ impl Loaded {
     pub fn scenarios(&self) -> Vec<Scenario> {
         self.local.iter().chain(&self.shared).cloned().collect()
     }
+
+    /// The IDs of the owned shared scenarios.
+    pub fn shared_ids(&self) -> BTreeSet<String> {
+        self.shared.iter().filter_map(|s| s.id.clone()).collect()
+    }
 }
 
 /// [`load_scenarios`] under `spec_root`, plus the shared scenarios of `[shared]` in the
 /// repository at `root`.
 pub fn load_with_shared(root: &Path, spec_root: &Path, config: &Config) -> Result<Loaded> {
-    let shared = shared_specs(root, config)?;
-    let mut out = Loaded {
+    Ok(Loaded {
         local: load_scenarios(spec_root)?,
-        ..Loaded::default()
-    };
-    let Some(shared) = shared else {
+        ..load_shared(root, config)?
+    })
+}
+
+/// [`load_with_shared`] without reading any local spec: `local` is empty.
+pub fn load_shared(root: &Path, config: &Config) -> Result<Loaded> {
+    let mut out = Loaded::default();
+    let Some(shared) = shared_specs(root, config)? else {
         return Ok(out);
     };
     let shared_root = root.join(&shared.spec_root);

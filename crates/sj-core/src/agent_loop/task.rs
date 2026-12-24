@@ -130,14 +130,17 @@ pub fn done(
     }
 
     let ledger = Ledger::load(root)?;
-    let keep = crate::spec::keep_ids(spec_root)?;
+    let config = crate::config::load(root)?;
+    let loaded = crate::spec::load_with_shared(root, spec_root, &config)?;
+    let shared = loaded.shared_ids();
+    let scenarios = loaded.scenarios();
+    let keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
     let ids = blocks::task_ids(&task.text);
     // The gate's classification and the base source it judges red runs by (LOOP-086), worked
     // out (one `gate::prepare`) whenever the task names a scenario. A FOR ALL one's tests are
     // then scanned (LOOP-039). When that fails, every scenario needs a red run, but red runs are
     // not checked against base source. A test file that can't be read stops it instead (LOOP-237).
     let mut notes = Vec::new();
-    let scenarios = crate::spec::load_scenarios(spec_root)?;
     let property = crate::spec::property_ids(&scenarios);
     let for_all = ids.iter().any(|id| property.contains(id));
     let ((changes, report), source) = if ids.is_empty() {
@@ -175,7 +178,7 @@ pub fn done(
         {
             // Judged as the change is now, before this task's box is checked.
             let waits = matches!(why, WhyUnproven::SourceChanged(_))
-                && mid_change(std::slice::from_ref(&c), id)?;
+                && mid_change(std::slice::from_ref(&c), &shared, id)?;
             let list = if waits {
                 &mut awaiting_gate
             } else {
@@ -196,7 +199,6 @@ pub fn done(
         let report = match report {
             Some(r) => r,
             None => {
-                let config = crate::config::load(root)?;
                 let scan = crate::testscan::scan_project(root, &config)?;
                 crate::trace::build_report(&scenarios, &scan.tests)
             }

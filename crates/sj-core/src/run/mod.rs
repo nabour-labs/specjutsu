@@ -173,7 +173,8 @@ pub struct SuiteRun {
 
 /// Work out what to run for `scope`. A scenario with no mapped test is an error.
 pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection> {
-    let scenarios = spec::load_scenarios(&root.join(spec_root))?;
+    let config = crate::config::load(root)?;
+    let scenarios = spec::load_with_shared(root, &root.join(spec_root), &config)?.scenarios();
     let tests = testscan::scan_tree(root)?;
     let report = trace::build_report(&scenarios, &tests);
     let mut ids: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -410,7 +411,7 @@ pub fn run_tests_limited(
         return Ok(run);
     }
 
-    let scenarios = spec::load_scenarios(&root.join(spec_root))?;
+    let scenarios = spec::load_with_shared(root, &root.join(spec_root), &config)?.scenarios();
     let scan = testscan::scan_project(root, &config)?;
     let report = trace::build_report(&scenarios, &scan.tests);
     let mut ids: BTreeMap<(PathBuf, String), Vec<String>> = BTreeMap::new();

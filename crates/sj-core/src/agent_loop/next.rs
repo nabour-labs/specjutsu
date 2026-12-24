@@ -131,7 +131,14 @@ pub fn scenario_text(text: &str, id: &str) -> Option<String> {
     Some(out)
 }
 
-fn find_scenario(change: &Change, spec_root: &Path, id: &str) -> Result<Option<String>> {
+/// The text of `id` in the change's deltas, the local specs or an owned shared spec. Of the
+/// shared copies the last wins, so a shared open change's does.
+fn find_scenario(
+    root: &Path,
+    change: &Change,
+    spec_root: &Path,
+    id: &str,
+) -> Result<Option<String>> {
     let mut files = authoring::spec_files(&change.dir.join("specs"))?;
     files.extend(authoring::spec_files(&spec_root.join("specs"))?);
     for f in files {
@@ -139,7 +146,12 @@ fn find_scenario(change: &Change, spec_root: &Path, id: &str) -> Result<Option<S
             return Ok(Some(t));
         }
     }
-    Ok(None)
+    let config = crate::config::load(root)?;
+    let shared = spec::load_shared(root, &config)?.shared;
+    match shared.iter().rev().find(|s| s.id.as_deref() == Some(id)) {
+        Some(s) => Ok(scenario_text(&authoring::read(&s.file)?, id)),
+        None => Ok(None),
+    }
 }
 
 /// Files changed since the merge-base of `base` and `HEAD`; `None` when that cannot be worked out.
@@ -235,7 +247,7 @@ pub fn next_task_in(
     for id in &ids {
         scenarios.push(ScenarioText {
             id: id.clone(),
-            text: find_scenario(&c, spec_root, id)?,
+            text: find_scenario(root, &c, spec_root, id)?,
         });
     }
     let groups = authoring::task_groups(&c.dir.join("tasks.md"))?;
@@ -378,7 +390,7 @@ pub fn parallel(root: &Path, spec_root: &Path, change: &str) -> Result<Vec<Vec<S
         return Ok(Vec::new());
     }
     let config = crate::config::load(root)?;
-    let scenarios = spec::load_scenarios(spec_root)?;
+    let scenarios = spec::load_with_shared(root, spec_root, &config)?.scenarios();
     let scan = testscan::scan_project(root, &config)?;
     let report = trace::build_report(&scenarios, &scan.tests);
     let files_of = |text: &str| -> BTreeSet<PathBuf> {

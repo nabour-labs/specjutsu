@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use super::{blocks, find_change, read, spec_files, tasks};
 
-/// A task naming an ID that neither the change nor `specs/` defines.
+/// A task naming an ID that the change, `specs/` and the owned shared specs don't define.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Unknown {
     pub id: String,
@@ -100,6 +100,15 @@ fn md_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
 }
 
 pub fn check(spec_root: &Path, change: &str) -> Result<CheckReport> {
+    check_knowing(spec_root, change, &BTreeSet::new())
+}
+
+/// [`check`], where a task may also name one of the owned `shared` IDs (LOOP-242).
+pub fn check_knowing(
+    spec_root: &Path,
+    change: &str,
+    shared: &BTreeSet<String>,
+) -> Result<CheckReport> {
     static CLARIFY: OnceLock<Regex> = OnceLock::new();
     static CODE: OnceLock<Regex> = OnceLock::new();
     let clarify_re =
@@ -143,7 +152,7 @@ pub fn check(spec_root: &Path, change: &str) -> Result<CheckReport> {
             );
         }
     }
-    let mut known: BTreeSet<String> = change_ids.iter().cloned().collect();
+    let mut known: BTreeSet<String> = change_ids.iter().chain(shared).cloned().collect();
     for file in spec_files(&spec_root.join("specs"))? {
         known.extend(ids_in(&read(&file)?, false));
     }

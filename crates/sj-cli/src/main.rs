@@ -2477,8 +2477,10 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
             })
         }
         SpecCommand::Check { change, args, json } => {
-            let (_, spec_root) = spec_paths(&args)?;
-            let r = check::check(&spec_root, &change)?;
+            let (root, spec_root) = spec_paths(&args)?;
+            let config = sj_core::config::load(&root)?;
+            let shared = sj_core::spec::load_shared(&root, &config)?.shared_ids();
+            let r = check::check_knowing(&spec_root, &change, &shared)?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&r)?);
             } else {

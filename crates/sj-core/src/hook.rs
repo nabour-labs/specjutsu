@@ -435,7 +435,7 @@ fn decide_with(
     let mut unknown: Vec<String> = Vec::new();
     let mut named = named;
     if let Some(ids) = named {
-        let scenarios = crate::spec::load_scenarios(&spec_root)?;
+        let scenarios = crate::spec::load_with_shared(root, &spec_root, &config)?.scenarios();
         let known: BTreeSet<&str> = scenarios.iter().filter_map(|s| s.id.as_deref()).collect();
         let prefix = |id: &str| id.rsplit_once('-').map(|(p, _)| p.to_string());
         let prefixes: BTreeSet<_> = known.iter().map(|id| prefix(id)).collect();
@@ -482,7 +482,8 @@ fn decide_with(
         .flat_map(|r| r.ids)
         .collect();
     // A `[keep]` scenario passes on base, so it never has a red run (ADAPT-043).
-    let keep = crate::spec::keep_ids(&spec_root)?;
+    let scenarios = crate::spec::load_with_shared(root, &spec_root, &config)?.scenarios();
+    let keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
     let mut missing: Vec<&String> = ids
         .iter()
         .filter(|id| !red.contains(*id) && !keep.contains(*id))
