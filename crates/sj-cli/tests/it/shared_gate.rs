@@ -215,3 +215,24 @@ fn gate_233_adopting_an_open_changes_shared_reword_needs_no_red_run() {
     assert_eq!(failures(&report), Vec::<String>::new(), "{report}");
     assert_eq!(proven(&report), [("AUTH-001", "green:linked")], "{report}");
 }
+
+#[test]
+fn gate_238_renaming_the_shared_folder_hides_no_reword_in_an_open_change() {
+    // As above, with the rewording in an open change and `specs/` still as it was.
+    let (repo, specs) = sharing_auth(ACCEPTS);
+    repo.branch("feature");
+    repo.git(&["mv", "contract", "spec-contract"]);
+    repo.write(
+        "specjutsu.toml",
+        &config("path = \"spec-contract\"\ncapabilities = [\"auth\"]\n"),
+    );
+    move_pin(&repo, "spec-contract", &specs, &[(OPEN, &open_reword(""))]);
+    repo.commit("chore: move the shared folder and its pin");
+
+    let report = gate_report(&repo, 1);
+    assert_eq!(
+        failures(&report),
+        ["green-on-base AUTH-001 auth_001_expired_is_refused"],
+        "{report}"
+    );
+}
