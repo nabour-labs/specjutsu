@@ -330,7 +330,8 @@ pub fn decide_untraced(root: &Path, target: &str) -> Result<Decision> {
 /// [`decide_untraced`] for a commit that names its scenarios: `ids` need the red run, in
 /// place of the active task's (ADAPT-089, ADAPT-090), and each must be a scenario (ADAPT-094).
 /// IDs with a prefix no scenario uses, such as `UTF-8`, name no scenarios: the active task's
-/// are judged (ADAPT-093).
+/// are judged (ADAPT-093). When the shared specs can't be read, such IDs may be shared ones, so
+/// they need a red run too, beside the active task's (LOOP-241).
 pub fn decide_named(root: &Path, target: &str, ids: &[String]) -> Result<Decision> {
     decide_with(root, target, false, Some(ids))
 }
