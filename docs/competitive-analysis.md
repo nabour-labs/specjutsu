@@ -60,8 +60,8 @@ describes itself as an agent enablement platform and is left out.
 ## Where specjutsu is behind, and the plan
 
 Most OpenSpec parity work shipped by v0.5 (more agents, `show` and `view`, bulk archive,
-completions, onboarding). Custom workflow schemas and multi-repo spec stores are planned
-for v0.10. Beyond parity, these changes take ideas that other tools check with a model and
+completions, onboarding). Multi-repo spec stores ship as shared specs in a git submodule
+(`[shared]`); custom workflow schemas and worksets stay planned for v0.10. Beyond parity, these changes take ideas that other tools check with a model and
 check them deterministically instead. Specs from existing tests ships as `sj spec infer`,
 and property scenarios ship as `FOR ALL` scenarios that the gate refuses without a property
 test. The gate also shows the shrunk counterexample the property test found on base.

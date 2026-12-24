@@ -6,10 +6,20 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Shared specs: `[shared]` in `specjutsu.toml` names a git submodule of specs (`path`) and the
+  `capabilities` this repository implements. Their scenarios are traced, tested, checked and
+  gated like local ones, and a local task can name them. A moved pin needs proof for each owned
+  scenario it adds or rewords, a local scenario can't reuse a shared ID, and new IDs are numbered
+  after the shared ones. `sj` writes nothing in the shared folder. CI has to check out the
+  submodule (`submodules: true`). `sj status`, `sj drift`, `sj badge`, `sj view`, `sj watch` and
+  `sj migrate` still read local specs only.
+
 ### Fixed
 - `sj gate`, `sj verify` and `sj ids rebase` no longer exit 2 when a git submodule's path matches a
   suite's `tests` glob, as in `reading <commit>:tests/vendor failed: git cat-file answered <id>
-  missing`. A submodule counts as absent, as it already did in `sj audit`. The test-drift check
+  missing`. A submodule counts as absent, as it already did in `sj audit` (the specs of a
+  `[shared]` one aside). The test-drift check
   doesn't take a moved submodule for an edited test.
 - `sj audit` and `sj gate` compare a branch's test file that has bytes that aren't UTF-8, such as a
   Latin-1 `é` in a comment, as they already did the base's. They took it for a deleted file and
