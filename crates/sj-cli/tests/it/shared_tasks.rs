@@ -127,6 +127,41 @@ fn loop_238_a_shared_scenarios_test_runs_by_id() {
 }
 
 #[test]
+fn loop_239_a_task_for_a_new_shared_scenario_needs_a_red_run() {
+    let (repo, specs) = sharing(
+        "strict",
+        &[(SHARED_AUTH, AUTH_SPEC)],
+        &[("tests/auth.rs", EXPIRED_TEST)],
+    );
+    move_pin(
+        &repo,
+        "contract",
+        &specs,
+        &[(SHARED_AUTH, &auth_spec_with(&["AUTH-002"]))],
+    );
+    let tasks = "- [ ] 1.1 Refuse expired tokens (AUTH-001)\n- [ ] 2.1 Lock (AUTH-002)\n";
+    change(&repo, tasks);
+    repo.write("tests/lock.rs", "#[test]\nfn auth_002_lock() {}\n");
+    repo.commit("test: lock");
+    record(&repo, "AUTH-001", "passed");
+    let file = repo.path().join("openspec/changes/lockout/tasks.md");
+
+    let first = sj(&repo, &["task", "done", "lockout", "1.1"]);
+    let all = text(&first);
+    assert_eq!(first.status.code(), Some(0), "{all}");
+    assert!(all.contains("task: done 1.1 "), "{all}");
+    assert!(!all.contains("unproven"), "{all}");
+    let closed = tasks.replace("- [ ] 1.1", "- [x] 1.1");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), closed);
+
+    let second = sj(&repo, &["task", "done", "lockout", "2.1"]);
+    let all = text(&second);
+    assert_eq!(second.status.code(), Some(1), "{all}");
+    assert!(all.contains("unproven AUTH-002 "), "{all}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), closed);
+}
+
+#[test]
 fn loop_240_next_prints_a_shared_scenario() {
     let (repo, _specs) = sharing("guided", &[(SHARED_AUTH, AUTH_SPEC)], &[]);
     change(&repo, "- [ ] 1.1 Refuse expired tokens (AUTH-001)\n");
@@ -139,6 +174,47 @@ fn loop_240_next_prints_a_shared_scenario() {
             "#### Scenario: AUTH-001 Expired\n- **WHEN** a token has expired\n\
              - **THEN** it is refused\n"
         ),
+        "{all}"
+    );
+}
+
+#[test]
+fn loop_241_the_hook_holds_source_until_a_shared_scenario_is_red() {
+    let (repo, specs) = sharing("guided", &[(SHARED_AUTH, AUTH_SPEC)], &[]);
+    move_pin(
+        &repo,
+        "contract",
+        &specs,
+        &[(SHARED_AUTH, &auth_spec_with(&["AUTH-002"]))],
+    );
+    change(&repo, "- [ ] 1.1 Lock (AUTH-002)\n");
+    repo.commit("spec: lock");
+
+    let path = repo.path().join("src/lib.rs");
+    let payload = serde_json::json!({
+        "session_id": "s",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Edit",
+        "tool_input": {
+            "file_path": path.to_string_lossy().replace('\\', "/"),
+            "old_string": "a",
+            "new_string": "b",
+        },
+    });
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["hook", "claude", "pre-edit", "--root"])
+        .arg(repo.path())
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .write_stdin(payload.to_string())
+        .output()
+        .unwrap();
+
+    let all = text(&out);
+    assert_eq!(out.status.code(), Some(2), "{all}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("write a failing test for AUTH-002 first (sj test AUTH-002)"),
         "{all}"
     );
 }
