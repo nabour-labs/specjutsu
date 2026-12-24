@@ -401,13 +401,13 @@ fn toml_key(key: &str) -> String {
 }
 
 /// Where a spec file sits relative to the spec root.
-struct Place {
-    capability: Option<String>,
+pub(crate) struct Place {
+    pub(crate) capability: Option<String>,
     /// Under `specs/`, not a change delta.
     in_specs: bool,
 }
 
-fn place(spec_root: &Path, file: &Path) -> Place {
+pub(crate) fn place(spec_root: &Path, file: &Path) -> Place {
     let rel = file.strip_prefix(spec_root).unwrap_or(file);
     let parts: Vec<String> = rel
         .components()

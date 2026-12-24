@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use crate::config::Config;
 use crate::git::{Git, Tree};
-use crate::ids::capability_folders;
+use crate::ids::{capability_folders, place};
 
 /// One `#### Scenario:` heading.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -261,6 +261,48 @@ pub fn load_scenarios(spec_root: &Path) -> Result<Vec<Scenario>> {
     Ok(out)
 }
 
+/// A project's scenarios, local and shared apart. Commands that write specs use the local root
+/// only, through [`load_scenarios`].
+#[derive(Debug, Clone, Default)]
+pub struct Loaded {
+    /// From the project's own spec root.
+    pub local: Vec<Scenario>,
+    /// From `[shared]`, in a capability this repo owns.
+    pub shared: Vec<Scenario>,
+    /// IDs under `[shared]` that another repo owns: known, but not this repo's to prove.
+    pub unowned: BTreeSet<String>,
+}
+
+impl Loaded {
+    /// Every scenario this repo answers for, local ones first.
+    pub fn scenarios(&self) -> Vec<Scenario> {
+        self.local.iter().chain(&self.shared).cloned().collect()
+    }
+}
+
+/// [`load_scenarios`] under `spec_root`, plus the shared scenarios of `[shared]` in the
+/// repository at `root`.
+pub fn load_with_shared(root: &Path, spec_root: &Path, config: &Config) -> Result<Loaded> {
+    let shared = shared_specs(root, config)?;
+    let mut out = Loaded {
+        local: load_scenarios(spec_root)?,
+        ..Loaded::default()
+    };
+    let Some(shared) = shared else {
+        return Ok(out);
+    };
+    let shared_root = root.join(&shared.spec_root);
+    for scenario in load_scenarios(&shared_root)? {
+        let capability = place(&shared_root, &scenario.file).capability;
+        if capability.is_some_and(|c| shared.capabilities.contains(&c)) {
+            out.shared.push(scenario);
+        } else {
+            out.unowned.extend(scenario.id);
+        }
+    }
+    Ok(out)
+}
+
 /// The shared specs a project declares in `[shared]`, checked. Paths are relative to the
 /// repository root, with forward slashes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -275,7 +317,7 @@ pub struct SharedSpecs {
 }
 
 /// Resolve `[shared]`, or `None` without the table. Errors when `path` is not a git submodule
-/// (CONF-104) or a listed capability has no spec there (CONF-102).
+/// (CONF-104), isn't checked out (TRACE-048) or has no spec for a listed capability (CONF-102).
 pub fn shared_specs(root: &Path, config: &Config) -> Result<Option<SharedSpecs>> {
     let Some(shared) = &config.shared else {
         return Ok(None);
@@ -290,6 +332,13 @@ pub fn shared_specs(root: &Path, config: &Config) -> Result<Option<SharedSpecs>>
     });
     if !is_submodule {
         bail!("specjutsu.toml: shared.path: `{path}` is not a git submodule");
+    }
+    // An initialised submodule has its own `.git`; without one the folder is empty.
+    if !root.join(path).join(".git").exists() {
+        bail!(
+            "specjutsu.toml: shared.path: `{path}` isn't checked out; run \
+             `git submodule update --init {path}`"
+        );
     }
     let spec_root = ["/specjutsu", "/openspec"]
         .map(|dir| format!("{path}{dir}"))
