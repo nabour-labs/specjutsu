@@ -8,7 +8,7 @@ use assert_cmd::Command;
 
 use crate::base_read_errors::{sj, text};
 use crate::gate_id_clash::failures;
-use crate::shared_support::{config, mount, move_pin};
+use crate::shared_support::{config, mount, move_pin, trace};
 use crate::support::Repo;
 
 const LISTS_AUTH: &str = "path = \"contract\"\ncapabilities = [\"auth\"]\n";
@@ -220,6 +220,86 @@ fn ids_067_rebase_renumbers_the_local_copy_past_shared_ids() {
         read(&repo, "tests/logout.rs"),
         test.replace("AUTH-002", "AUTH-004")
             .replace("auth_002", "auth_004")
+    );
+    assert_contract_unchanged(&repo, &shared);
+}
+
+#[test]
+fn ids_067_rebase_leaves_the_base_proof_of_a_shared_scenario_alone() {
+    let auth = spec(&[
+        ("AUTH-001", "Expired"),
+        ("AUTH-002", "Locked"),
+        ("AUTH-003", "Payer"),
+    ]);
+    let shared = [(SHARED_AUTH, auth.as_str())];
+    let proof = "// spec: AUTH-002\n#[test]\nfn auth_002_locked_shared_proof() {}\n";
+    let (repo, _specs) = sharing(&shared, &[("tests/locked.rs", proof)]);
+    repo.branch("feature");
+    let local = "openspec/changes/logout/specs/auth/spec.md";
+    let added = delta(&[("AUTH-002", "Logout")]);
+    repo.write(local, &added);
+    let test = "// spec: AUTH-002\n#[test]\nfn auth_002_logout_ends_the_session() {}\n";
+    repo.write("tests/logout.rs", test);
+    repo.commit("spec: propose logout");
+
+    let out = sj(&repo, &["ids", "rebase"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+
+    assert_eq!(read(&repo, "tests/locked.rs"), proof, "{}", text(&out));
+    assert_eq!(read(&repo, local), added.replace("AUTH-002", "AUTH-004"));
+    assert_eq!(
+        read(&repo, "tests/logout.rs"),
+        test.replace("AUTH-002", "AUTH-004")
+            .replace("auth_002", "auth_004")
+    );
+    let gaps = text(&trace(&repo));
+    assert!(gaps.contains("gap     AUTH-001 "), "{gaps}");
+    assert!(!gaps.contains("gap     AUTH-002 "), "{gaps}");
+    assert_contract_unchanged(&repo, &shared);
+}
+
+/// The shared scenarios a base test can belong to are not only those in `specs/` of a capability
+/// the repo owns: a shared open change's and another repo's capability's are shared too.
+#[test]
+fn ids_067_rebase_leaves_base_tests_of_pending_and_unowned_shared_scenarios_alone() {
+    let auth = spec(&[("AUTH-001", "Expired")]);
+    let pending = delta(&[("AUTH-002", "Locked")]);
+    let billing = spec(&[("BILL-001", "Charge")]);
+    let shared = [
+        (SHARED_AUTH, auth.as_str()),
+        (
+            "specjutsu/changes/lock/specs/auth/spec.md",
+            pending.as_str(),
+        ),
+        (SHARED_BILLING, billing.as_str()),
+    ];
+    let locked = "#[test]\nfn auth_002_locked_shared_proof() {}\n";
+    let charged = "#[test]\nfn bill_001_charge_shared_proof() {}\n";
+    let (repo, _specs) = sharing(
+        &shared,
+        &[("tests/locked.rs", locked), ("tests/charge.rs", charged)],
+    );
+    repo.branch("feature");
+    let logout = "openspec/changes/logout/specs/auth/spec.md";
+    let logged_out = delta(&[("AUTH-002", "Logout")]);
+    repo.write(logout, &logged_out);
+    let refund = "openspec/changes/refund/specs/refunds/spec.md";
+    let refunded = delta(&[("BILL-001", "Refund")]);
+    repo.write(refund, &refunded);
+    repo.commit("spec: propose logout and refund");
+
+    let out = sj(&repo, &["ids", "rebase"]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+
+    assert_eq!(read(&repo, "tests/locked.rs"), locked, "{}", text(&out));
+    assert_eq!(read(&repo, "tests/charge.rs"), charged, "{}", text(&out));
+    assert_eq!(
+        read(&repo, logout),
+        logged_out.replace("AUTH-002", "AUTH-003")
+    );
+    assert_eq!(
+        read(&repo, refund),
+        refunded.replace("BILL-001", "BILL-002")
     );
     assert_contract_unchanged(&repo, &shared);
 }
