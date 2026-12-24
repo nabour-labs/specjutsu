@@ -1,5 +1,6 @@
-//! GATE-228, GATE-233, GATE-234 and GATE-238 (specjutsu/changes/shared-specs-read): `sj gate` reads
-//! the base shared specs from the submodule commit that the merge base records.
+//! GATE-228 to GATE-235 and GATE-238 to GATE-240 (specjutsu/changes/shared-specs-read): `sj gate`
+//! reads the base shared specs from the submodule commit that the merge base records, and a moved
+//! pin needs proof of exactly what it brings.
 
 use crate::approved::approve;
 use crate::base_read_errors::{sj, text, tree_entry};
@@ -235,4 +236,159 @@ fn gate_238_renaming_the_shared_folder_hides_no_reword_in_an_open_change() {
         ["green-on-base AUTH-001 auth_001_expired_is_refused"],
         "{report}"
     );
+}
+
+/// The open change's copy of `auth`, adding scenario `AUTH-<n>` with `marker` before its name.
+fn open_adds(n: u32, marker: &str) -> String {
+    format!(
+        "## ADDED Requirements\n\n### Requirement: Revocation\nThe system SHALL refuse revoked \
+         tokens.\n\n#### Scenario: AUTH-00{n} {marker}Revoked\n- **WHEN** a token is revoked\n\
+         - **THEN** it is refused\n"
+    )
+}
+
+/// A main spec under `specs/billing/` with `BILL-001`.
+const BILL_SPEC: &str = "## Requirements\n\n### Requirement: Billing\nThe system SHALL bill.\n\n\
+     #### Scenario: BILL-001 Overdue\n- **WHEN** an invoice is overdue\n- **THEN** it is flagged\n";
+
+const BILL: &str = "specjutsu/specs/billing/spec.md";
+
+/// A repo whose `main` owns `auth` and tests `AUTH-001`, on a new branch that moved the pin to a
+/// commit with `files`, not yet committed.
+fn moved_pin(lib: &str, files: &[(&str, &str)]) -> (Repo, Repo) {
+    let (repo, specs) = sharing_auth(lib);
+    repo.branch("feature");
+    move_pin(&repo, "contract", &specs, files);
+    (repo, specs)
+}
+
+#[test]
+fn gate_229_a_new_pins_new_scenario_needs_a_test() {
+    let (repo, _specs) = moved_pin(ACCEPTS, &[(OPEN, &open_adds(2, ""))]);
+    repo.commit("chore: move the pin");
+
+    let report = gate_report(&repo, 1);
+    assert_eq!(failures(&report), ["untested AUTH-002"], "{report}");
+}
+
+#[test]
+fn gate_230_a_new_pins_scenario_is_proven_red_on_base() {
+    let revoked =
+        |accepted: bool| format!("{ACCEPTS}pub fn accepts_revoked() -> bool {{ {accepted} }}\n");
+    let (repo, _specs) = moved_pin(&revoked(true), &[(OPEN, &open_adds(2, ""))]);
+    repo.write("src/lib.rs", &revoked(false));
+    repo.write(
+        "tests/revoked.rs",
+        "#[test]\nfn auth_002_revoked_is_refused() { assert!(!demo::accepts_revoked()); }\n",
+    );
+    repo.commit("feat(AUTH-002): green");
+
+    let report = gate_report(&repo, 0);
+    assert_eq!(failures(&report), Vec::<String>::new(), "{report}");
+    assert_eq!(proven(&report), [("AUTH-002", "red:assert")], "{report}");
+}
+
+#[test]
+fn gate_231_a_reworded_shared_scenario_needs_a_new_proof() {
+    let reworded = AUTH_SPEC.replace("it is refused", "it is refused with 401");
+    assert_ne!(reworded, AUTH_SPEC);
+    let (repo, _specs) = moved_pin(ACCEPTS, &[(SPEC, &reworded)]);
+    repo.commit("chore: move the pin");
+
+    let report = gate_report(&repo, 1);
+    assert_eq!(
+        failures(&report),
+        ["green-on-base AUTH-001 auth_001_expired_is_refused"],
+        "{report}"
+    );
+}
+
+#[test]
+fn gate_232_a_pin_move_that_owns_nothing_new_passes() {
+    // The project declares no package `sources`, so every file the built-in rule doesn't set
+    // aside is source.
+    let lists_auth = config(LISTS_AUTH).replace("sources = [\"src/**\"]\n", "");
+    let repo = Repo::with_lib(ACCEPTS);
+    let specs = mount(&repo, "contract", &[(SPEC, AUTH_SPEC), (BILL, BILL_SPEC)]);
+    repo.write("specjutsu.toml", &lists_auth);
+    repo.write("tests/auth.rs", AUTH_TEST);
+    repo.commit("main: share auth and test it");
+    repo.branch("feature");
+    let reworded = BILL_SPEC.replace("it is flagged", "it is flagged in red");
+    assert_ne!(reworded, BILL_SPEC);
+    move_pin(&repo, "contract", &specs, &[(BILL, &reworded)]);
+    repo.commit("chore: move the pin");
+
+    let report = gate_report(&repo, 0);
+    assert_eq!(failures(&report), Vec::<String>::new(), "{report}");
+    assert_eq!(proven(&report), [], "{report}");
+}
+
+#[test]
+fn gate_235_archiving_a_keep_scenario_in_the_shared_repo_changes_nothing() {
+    let open = open_adds(3, "[keep] ");
+    let repo = Repo::with_lib(ACCEPTS);
+    let specs = mount(&repo, "contract", &[(SPEC, AUTH_SPEC), (OPEN, &open)]);
+    repo.write("specjutsu.toml", &config(LISTS_AUTH));
+    repo.write("tests/auth.rs", AUTH_TEST);
+    repo.commit("main: share auth and test AUTH-001");
+    repo.branch("feature");
+    // The shared repo archives change `x`: its delta moves to the archive as it is, and `specs/`
+    // gets the scenario without the marker.
+    std::fs::create_dir_all(specs.path().join("specjutsu/changes/archive")).unwrap();
+    specs.git(&[
+        "mv",
+        "specjutsu/changes/x",
+        "specjutsu/changes/archive/2026-12-24-x",
+    ]);
+    let added = open_adds(3, "");
+    let (_, requirement) = added.split_once("## ADDED Requirements\n\n").unwrap();
+    let archived = format!("{AUTH_SPEC}\n{requirement}");
+    move_pin(&repo, "contract", &specs, &[(SPEC, &archived)]);
+    repo.commit("chore: move the pin");
+
+    let report = gate_report(&repo, 0);
+    assert_eq!(failures(&report), Vec::<String>::new(), "{report}");
+    assert_eq!(proven(&report), [], "{report}");
+}
+
+#[test]
+fn gate_239_a_new_shared_scenario_without_an_id_fails() {
+    let added = format!(
+        "{AUTH_SPEC}\n#### Scenario: Revoked\n- **WHEN** a token is revoked\n\
+         - **THEN** it is refused\n"
+    );
+    let line = added
+        .lines()
+        .position(|l| l == "#### Scenario: Revoked")
+        .unwrap()
+        + 1;
+    let (repo, _specs) = moved_pin(ACCEPTS, &[(SPEC, &added)]);
+    repo.commit("chore: move the pin");
+
+    let report = gate_report(&repo, 1);
+    assert_eq!(
+        failures(&report),
+        [format!("unidentified Revoked (contract/{SPEC}:{line})")],
+        "{report}"
+    );
+}
+
+#[test]
+fn gate_240_listing_another_capability_makes_nothing_new() {
+    let repo = Repo::with_lib(ACCEPTS);
+    let _specs = mount(&repo, "contract", &[(SPEC, AUTH_SPEC), (BILL, BILL_SPEC)]);
+    repo.write("specjutsu.toml", &config(LISTS_AUTH));
+    repo.write("tests/auth.rs", AUTH_TEST);
+    repo.commit("main: share auth and test it");
+    repo.branch("feature");
+    repo.write(
+        "specjutsu.toml",
+        &config("path = \"contract\"\ncapabilities = [\"auth\", \"billing\"]\n"),
+    );
+    repo.commit("chore: own billing too");
+
+    let report = gate_report(&repo, 0);
+    assert_eq!(failures(&report), Vec::<String>::new(), "{report}");
+    assert_eq!(proven(&report), [], "{report}");
 }
