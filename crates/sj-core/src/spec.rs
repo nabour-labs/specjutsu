@@ -271,6 +271,8 @@ pub struct Loaded {
     pub shared: Vec<Scenario>,
     /// IDs under `[shared]` that another repo owns: known, but not this repo's to prove.
     pub unowned: BTreeSet<String>,
+    /// The `[shared]` table, resolved.
+    pub specs: Option<SharedSpecs>,
 }
 
 impl Loaded {
@@ -300,6 +302,7 @@ pub fn load_with_shared(root: &Path, spec_root: &Path, config: &Config) -> Resul
             out.unowned.extend(scenario.id);
         }
     }
+    out.specs = Some(shared);
     Ok(out)
 }
 
