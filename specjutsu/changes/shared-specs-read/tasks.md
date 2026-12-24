@@ -13,7 +13,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/gate/**, crates/sj-core/sr
 
 ## 3. IDs and tasks
 Files: crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-core/src/run/**, crates/sj-core/src/hook.rs, crates/sj-core/src/agent_loop/**, crates/sj-core/src/authoring/**, crates/sj-core/src/gate.rs, crates/sj-cli/tests/**
-- [ ] 3.1 IDs across both folders (IDS-064..070)
+- [x] 3.1 IDs across both folders (IDS-064..070)
 - [ ] 3.2 Tasks that name shared scenarios (LOOP-238..245)
 
 ## 4. Docs
