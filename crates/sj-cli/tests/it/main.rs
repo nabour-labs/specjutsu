@@ -88,6 +88,8 @@ mod next_review;
 mod orchestrate_config;
 mod property_cmd;
 mod scan_not_utf_8;
+mod shared_config;
+mod shared_support;
 mod show_view_cmd;
 mod skill_references;
 mod skill_references_update;
