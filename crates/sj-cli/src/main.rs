@@ -1635,10 +1635,7 @@ fn git_commit_msg(root: &Path, file: Option<PathBuf>) -> ExitCode {
 /// while a merge, rebase, cherry-pick or revert is in progress.
 fn staged_paths(root: &Path) -> Result<(PathBuf, Vec<String>)> {
     let git = |args: &[&str]| -> Result<String> {
-        let out = std::process::Command::new("git")
-            .current_dir(root)
-            .args(args)
-            .output()?;
+        let out = sj_core::git::command(root).args(args).output()?;
         anyhow::ensure!(
             out.status.success(),
             "git {}: {}",

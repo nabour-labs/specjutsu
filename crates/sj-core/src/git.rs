@@ -49,6 +49,81 @@ struct Batch {
     stderr: Option<ChildStderr>,
 }
 
+/// What a hook's environment says of its repository and work tree.
+const PLACE_VARS: [&str; 5] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+];
+
+/// What a hook's environment says of its repository's objects and history.
+const OBJECT_VARS: [&str; 6] = [
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_GRAFT_FILE",
+    "GIT_SHALLOW_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_REPLACE_REF_BASE",
+];
+
+/// A `git` command for the repository `dir` is in, run in `dir`. Every git process starts here.
+///
+/// Git hands its hooks variables that name one repository: in a linked worktree an absolute
+/// `GIT_DIR`, under which git takes the folder it runs in for the top of the work tree. So where
+/// a `.git` says which repository `dir` is in, git finds it from there. `GIT_INDEX_FILE` stays
+/// only for the hook's own work tree, as a partial commit's index is nowhere else to be read;
+/// anywhere else, as in a submodule or a temporary checkout, git would read or write it as that
+/// work tree's index.
+pub fn command(dir: &Path) -> Command {
+    let mut command = Command::new("git");
+    command.current_dir(dir);
+    // No `.git`, as with a bare repository and `GIT_WORK_TREE`: the variables are all there is.
+    let Some(there) = git_dir(dir) else {
+        return command;
+    };
+    let home = std::env::var_os("GIT_DIR")
+        .and_then(|d| Path::new(&d).canonicalize().ok())
+        .or_else(|| git_dir(Path::new(".")));
+    for var in PLACE_VARS {
+        command.env_remove(var);
+    }
+    if home.as_ref() != Some(&there) {
+        command.env_remove("GIT_INDEX_FILE");
+        if home.map(|h| common_dir(&h)) != Some(common_dir(&there)) {
+            for var in OBJECT_VARS {
+                command.env_remove(var);
+            }
+        }
+    }
+    command
+}
+
+/// The git directory the nearest `.git` at or above `dir` names.
+fn git_dir(dir: &Path) -> Option<PathBuf> {
+    let dir = dir.canonicalize().ok()?;
+    let (top, dot) = dir
+        .ancestors()
+        .map(|a| (a, a.join(".git")))
+        .find(|(_, dot)| dot.exists())?;
+    if dot.is_dir() {
+        return Some(dot);
+    }
+    // A linked worktree's or a submodule's `.git` is a file that names the directory.
+    let text = std::fs::read_to_string(&dot).ok()?;
+    let named = text.strip_prefix("gitdir:")?.trim();
+    top.join(named).canonicalize().ok()
+}
+
+/// The directory a linked worktree's git directory shares with the repository's others.
+fn common_dir(git_dir: &Path) -> PathBuf {
+    std::fs::read_to_string(git_dir.join("commondir"))
+        .ok()
+        .and_then(|d| git_dir.join(d.trim()).canonicalize().ok())
+        .unwrap_or_else(|| git_dir.to_path_buf())
+}
+
 impl Git {
     pub fn new(root: &Path) -> Self {
         Git {
@@ -63,10 +138,9 @@ impl Git {
 
     /// Like `run`, with extra environment variables.
     pub fn run_env(&self, args: &[&str], env: &[(&str, &OsStr)]) -> Result<String> {
-        let out = Command::new("git")
+        let out = command(&self.root)
             .args(args)
             .envs(env.iter().copied())
-            .current_dir(&self.root)
             .output()
             .context("running git (is it installed and on PATH?)")?;
         if !out.status.success() {
@@ -81,9 +155,8 @@ impl Git {
 
     /// Like `run`, writing `input` to git's stdin: for path lists too long for argv.
     pub fn run_stdin(&self, args: &[&str], input: &str) -> Result<String> {
-        let mut child = Command::new("git")
+        let mut child = command(&self.root)
             .args(args)
-            .current_dir(&self.root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -139,9 +212,8 @@ impl Git {
     /// trees. Each id must be a full hex object id ([`Git::object_id_len`]): git reads a
     /// shorter one as an abbreviation.
     pub fn object_types(&self, ids: &[&str]) -> Result<Vec<Option<String>>> {
-        let mut child = Command::new("git")
+        let mut child = command(&self.root)
             .args(["cat-file", "--batch-check"])
-            .current_dir(&self.root)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -190,9 +262,8 @@ impl Git {
 
     /// Run a git command that answers by exit code: 0 is yes, 1 is no, anything else an error.
     fn run_yes_no(&self, args: &[&str]) -> Result<bool> {
-        let out = Command::new("git")
+        let out = command(&self.root)
             .args(args)
-            .current_dir(&self.root)
             .output()
             .context("running git (is it installed and on PATH?)")?;
         match out.status.code() {
@@ -378,9 +449,8 @@ impl Git {
         if mode != "100644" && mode != "100755" {
             return Ok(None);
         }
-        let out = Command::new("git")
+        let out = command(&self.root)
             .args(["cat-file", "blob", id])
-            .current_dir(&self.root)
             .output()
             .context("running git (is it installed and on PATH?)")?;
         if !out.status.success() {
@@ -397,9 +467,8 @@ impl Git {
     pub fn blob_for_checkout(&self, id: &str, path: &str) -> Result<Vec<u8>> {
         // `--path` is read from the repository's top, not from the folder git runs in.
         let full = format!("{}{path}", self.prefix()?);
-        let out = Command::new("git")
+        let out = command(&self.root)
             .args(["cat-file", "--filters", &format!("--path={full}"), id])
-            .current_dir(&self.root)
             .output()
             .context("running git (is it installed and on PATH?)")?;
         if !out.status.success() {
@@ -414,11 +483,10 @@ impl Git {
     /// The three-way merge of `ours`, `base` and `theirs` (`git merge-file`); `None` when it
     /// conflicts.
     pub fn merge_file(&self, ours: &Path, base: &Path, theirs: &Path) -> Result<Option<Vec<u8>>> {
-        let out = Command::new("git")
+        let out = command(&self.root)
             .arg("merge-file")
             .arg("-p")
             .args([ours, base, theirs])
-            .current_dir(&self.root)
             .output()
             .context("running git (is it installed and on PATH?)")?;
         match out.status.code() {
@@ -467,14 +535,31 @@ impl Git {
 
     pub fn worktree_add(&self, path: &Path, rev: &str) -> Result<()> {
         let p = path.to_string_lossy();
-        self.run(&["worktree", "add", "--quiet", "--detach", &p, rev])
-            .map(|_| ())
+        self.run_own_index(&["worktree", "add", "--quiet", "--detach", &p, rev])
     }
 
     pub fn worktree_remove(&self, path: &Path) -> Result<()> {
         let p = path.to_string_lossy();
-        self.run(&["worktree", "remove", "--force", &p])?;
-        self.run(&["worktree", "prune"]).map(|_| ())
+        self.run_own_index(&["worktree", "remove", "--force", &p])?;
+        self.run_own_index(&["worktree", "prune"])
+    }
+
+    /// Like `run`, for a command that works on another worktree's index: git would write that
+    /// one into a hook's `GIT_INDEX_FILE`.
+    fn run_own_index(&self, args: &[&str]) -> Result<()> {
+        let out = command(&self.root)
+            .args(args)
+            .env_remove("GIT_INDEX_FILE")
+            .output()
+            .context("running git (is it installed and on PATH?)")?;
+        if !out.status.success() {
+            bail!(
+                "git {} failed: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+        }
+        Ok(())
     }
 
     /// Paths `git status` lists: modified, staged, deleted and untracked-but-not-ignored files,
@@ -671,9 +756,8 @@ impl Tree {
 
 impl Batch {
     fn start(root: &Path) -> Result<Self> {
-        let mut child = Command::new("git")
+        let mut child = command(root)
             .args(["cat-file", "--batch"])
-            .current_dir(root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

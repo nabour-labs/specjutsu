@@ -763,9 +763,8 @@ pub fn undo(root: &Path) -> Result<Undone> {
         } else {
             vec!["cat-file", "blob", blob]
         };
-        let out = std::process::Command::new("git")
+        let out = crate::git::command(&top)
             .args(&args)
-            .current_dir(&top)
             .output()
             .context("running git (is it installed and on PATH?)")?;
         if !out.status.success() {
