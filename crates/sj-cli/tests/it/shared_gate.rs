@@ -1,6 +1,6 @@
-//! GATE-228 to GATE-235 and GATE-238 to GATE-240 (specjutsu/changes/shared-specs-read): `sj gate`
-//! reads the base shared specs from the submodule commit that the merge base records, and a moved
-//! pin needs proof of exactly what it brings.
+//! GATE-228 to GATE-236 and GATE-238 to GATE-240 (specjutsu/changes/shared-specs-read): `sj gate`
+//! reads the base shared specs from the submodule commit that the merge base records, a moved pin
+//! needs proof of exactly what it brings, and the base run can read the shared folder.
 
 use crate::approved::approve;
 use crate::base_read_errors::{sj, text, tree_entry};
@@ -391,4 +391,36 @@ fn gate_240_listing_another_capability_makes_nothing_new() {
     let report = gate_report(&repo, 0);
     assert_eq!(failures(&report), Vec::<String>::new(), "{report}");
     assert_eq!(proven(&report), [], "{report}");
+}
+
+/// The fixture in the spec repository, which the repo reads as `contract/fixtures/token.json`.
+const TOKEN: (&str, &str) = ("fixtures/token.json", "{\"token\": \"revoked\"}\n");
+
+/// Code that does what `AUTH-001` says, and accepts a revoked token when `accepted`.
+fn revoked_code(accepted: bool) -> String {
+    format!("{ACCEPTS}pub fn accepts_revoked() -> bool {{ {accepted} }}\n")
+}
+
+/// The repo's test of the shared `AUTH-002`, which reads the shared fixture into `var`.
+fn fixture_test(var: &str) -> String {
+    format!(
+        "#[test]\nfn auth_002_revoked_is_refused() {{\n    \
+         let {var} = std::fs::read_to_string(\"contract/fixtures/token.json\").unwrap();\n    \
+         assert!({var}.contains(\"revoked\"));\n    assert!(!demo::accepts_revoked());\n}}\n"
+    )
+}
+
+#[test]
+fn gate_236_the_base_run_can_read_shared_files() {
+    // The pin move brings `AUTH-002` and the fixture, and `main`'s code already refuses.
+    let (repo, _specs) = moved_pin(&revoked_code(false), &[(OPEN, &open_adds(2, "")), TOKEN]);
+    repo.write("tests/revoked.rs", &fixture_test("token"));
+    repo.commit("chore: move the pin and test AUTH-002");
+
+    let report = gate_report(&repo, 1);
+    assert_eq!(
+        failures(&report),
+        ["green-on-base AUTH-002 auth_002_revoked_is_refused"],
+        "{report}"
+    );
 }
