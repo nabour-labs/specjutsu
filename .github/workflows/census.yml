@@ -1,0 +1,31 @@
+name: census
+
+# Record daily how many public repositories use specjutsu, on the sj-census branch.
+# The log is public, so count.sh runs without --list: repository names must not appear in it.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: census
+  cancel-in-progress: false
+
+jobs:
+  census:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # A failed count fails this step, so nothing is published.
+      - id: count
+        env:
+          GH_TOKEN: ${{ secrets.CENSUS_TOKEN }}
+          CENSUS_OWN_OWNERS: ${{ secrets.CENSUS_OWN_OWNERS }}
+        run: |
+          counts=$(scripts/census/count.sh)
+          echo "$counts"
+          tr ' ' '\n' <<<"$counts" >>"$GITHUB_OUTPUT"
+      - run: scripts/census/publish.sh ${{ steps.count.outputs.total }} ${{ steps.count.outputs.own }} ${{ steps.count.outputs.external }}

@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# A stand-in for `gh` in the census tests. It answers `gh api` for code search and for file
+# contents the way GitHub and gh do, from the folder in CENSUS_STUB_DIR:
+#   search.json                    every search result, in order
+#   files/<owner>/<repo>/<path>    what each repository holds
+# and, when a test writes them:
+#   errors/<endpoint>              the HTTP status that requests to that endpoint fail with,
+#                                  or `network` when they get no answer at all
+#   incomplete                     the number of the search page marked incomplete_results
+#   total_count                    the total_count search reports, instead of the real one
+# Each call's arguments are appended to `calls`.
+# Anything else fails with a `stub gh:` message.
+set -euf
+
+die() {
+  echo "stub gh: $*" >&2
+  exit 1
+}
+
+# gh prints the error body to stdout and the message and status to stderr.
+http_error() {
+  echo "{\"message\":\"$2\",\"documentation_url\":\"https://docs.github.com/rest\",\"status\":\"$1\"}"
+  echo "gh: $2 (HTTP $1)" >&2
+  exit 1
+}
+
+not_found() {
+  http_error 404 'Not Found'
+}
+
+echo "$*" >>"$CENSUS_STUB_DIR/calls"
+
+[ "${1-}" = api ] || die "only 'gh api' is stubbed, got: $*"
+shift
+
+endpoint='' method='' accept='' filter='' paginate='' slurp='' fields=''
+q='' per_page='' page=''
+
+param() {
+  case $1 in
+  q=*) q=${1#q=} ;;
+  per_page=*) per_page=${1#per_page=} ;;
+  page=*) page=${1#page=} ;;
+  ref=*) ;;
+  *) die "unsupported parameter: $1" ;;
+  esac
+}
+
+header() {
+  case $1 in
+  [Aa]ccept:*) accept=$1 ;;
+  esac
+}
+
+while [ $# -gt 0 ]; do
+  case $1 in
+  -X | --method) method=$2 && shift 2 ;;
+  --method=*) method=${1#*=} && shift ;;
+  -X?*) method=${1#-X} && shift ;;
+  -f | -F | --raw-field | --field) param "$2" && fields=1 && shift 2 ;;
+  --raw-field=* | --field=*) param "${1#*=}" && fields=1 && shift ;;
+  -H | --header) header "$2" && shift 2 ;;
+  --header=*) header "${1#*=}" && shift ;;
+  -q | --jq) filter=$2 && shift 2 ;;
+  --jq=*) filter=${1#*=} && shift ;;
+  --paginate) paginate=1 && shift ;;
+  --slurp) slurp=1 && shift ;;
+  -*) die "unsupported flag: $1" ;;
+  *)
+    [ -z "$endpoint" ] || die "two endpoints: $endpoint and $1"
+    endpoint=$1 && shift
+    ;;
+  esac
+done
+
+path=${endpoint#/}
+case $path in
+*\?*)
+  query=${path#*\?}
+  path=${path%%\?*}
+  old_ifs=$IFS
+  IFS='&'
+  for pair in $query; do
+    pair=${pair//+/ }
+    param "${pair//%3A/:}"
+  done
+  IFS=$old_ifs
+  ;;
+esac
+
+# Like gh: fields make the request a POST unless a method is given.
+if [ -z "$method" ] && [ -n "$fields" ]; then method=POST; fi
+[ "${method:-GET}" = GET ] || not_found
+
+if [ -f "$CENSUS_STUB_DIR/errors/$path" ]; then
+  status=$(cat "$CENSUS_STUB_DIR/errors/$path")
+  case $status in
+  403) http_error 403 'Resource not accessible by personal access token' ;;
+  network)
+    # gh names the request's URL on stderr and prints nothing to stdout.
+    echo "Get \"https://api.github.com/$path\": dial tcp: lookup api.github.com: no such host" >&2
+    exit 1
+    ;;
+  *) die "unsupported error status: $status" ;;
+  esac
+fi
+
+# `--jq` applies to each page of output on its own.
+emit() {
+  if [ -n "$filter" ]; then jq -r -c "$filter"; else cat; fi
+}
+
+case $path in
+search/code)
+  case $q in
+  *filename:specjutsu.toml*) ;;
+  *) die "unexpected search: $q" ;;
+  esac
+  [ -z "$slurp" ] || [ -n "$paginate" ] || die '--slurp needs --paginate'
+  [ -z "$slurp" ] || [ -z "$filter" ] || die 'the --slurp option is not supported with --jq'
+  # GitHub returns 30 results a page unless asked for more; gh --paginate asks for 100.
+  if [ -n "$paginate" ]; then size=${per_page:-100}; else size=${per_page:-30}; fi
+  [ "$size" -le 100 ] || size=100
+  number=${page:-1}
+  total=$(jq length "$CENSUS_STUB_DIR/search.json")
+  reported=$total
+  [ ! -f "$CENSUS_STUB_DIR/total_count" ] || reported=$(cat "$CENSUS_STUB_DIR/total_count")
+  incomplete=0
+  [ ! -f "$CENSUS_STUB_DIR/incomplete" ] || incomplete=$(cat "$CENSUS_STUB_DIR/incomplete")
+  pages() {
+    while :; do
+      jq -c --argjson page "$number" --argjson size "$size" \
+        --argjson total "$reported" --argjson incomplete "$incomplete" \
+        '{total_count: $total, incomplete_results: ($page == $incomplete), items: .[($page - 1) * $size : $page * $size]}' \
+        "$CENSUS_STUB_DIR/search.json"
+      [ -n "$paginate" ] && [ $((number * size)) -lt "$total" ] || break
+      number=$((number + 1))
+    done
+  }
+  if [ -n "$slurp" ]; then pages | jq -s -c .; else pages | emit; fi
+  ;;
+repos/*/*/contents/*)
+  rest=${path#repos/}
+  owner=${rest%%/*}
+  rest=${rest#*/}
+  repo=${rest%%/*}
+  file=${rest#*/contents/}
+  on_disk=$CENSUS_STUB_DIR/files/$owner/$repo/$file
+  [ -f "$on_disk" ] || not_found
+  case $accept in
+  *raw*)
+    [ -z "$filter" ] || die '--jq on a raw file'
+    cat "$on_disk"
+    ;;
+  *)
+    jq -n -c --arg path "$file" --rawfile content "$on_disk" \
+      '{name: ($path | split("/") | last), path: $path, encoding: "base64", content: ($content | @base64)}' |
+      emit
+    ;;
+  esac
+  ;;
+*) die "unexpected endpoint: $path" ;;
+esac
