@@ -5,7 +5,9 @@
 `capabilities`, the shared capabilities this repo implements. The shared spec root SHALL be the
 first of `<path>/specjutsu`, `<path>/openspec` and `<path>` that has a `specs/` or `changes/`
 folder. A table that lacks either key, a `path` that is not a git submodule, or a listed capability that
-the shared specs have neither in `specs/` nor in an open change, SHALL be an error.
+the shared specs have neither in `specs/` nor in an open change, SHALL be an error. A
+`spec_root` that is `path` or a folder under it SHALL be an error, so that `sj` never writes into
+the shared folder.
 
 #### Scenario: CONF-101 A shared table without capabilities is refused
 - **WHEN** `[shared]` has `path = "contract"` and no `capabilities`, or `capabilities` and no `path`, and `sj trace` runs
@@ -26,3 +28,7 @@ the shared specs have neither in `specs/` nor in an open change, SHALL be an err
 #### Scenario: CONF-105 Specs at the submodule's root and in open changes are read
 - **WHEN** `contract` has `changes/add-pay/specs/pay/spec.md` with `PAY-001` directly under it and no `specs/pay`, `pay` is listed, and `sj trace` runs
 - **THEN** it accepts `pay` and `PAY-001` is in the report
+
+#### Scenario: CONF-106 A spec root inside the shared folder is refused
+- **WHEN** `[shared]` has `path = "contract"`, `spec_root` is `"contract"` or `"contract/specjutsu"`, and `sj ids --write` runs
+- **THEN** it exits 2, names `spec_root` and `contract`, and no file under `contract` changes
