@@ -227,7 +227,8 @@ fn scenario(root: &Path, spec_root: &Path, config: &Config, id: &str) -> Result<
         .as_ref()
         .map(|s| root.join(&s.spec_root).join("changes"));
     let mut files = spec::discover_spec_files(spec_root)?;
-    files.extend(loaded.shared.iter().map(|s| s.file.clone()));
+    // Of the shared copies the last wins, as in `sj next`, so a shared open change's does.
+    files.extend(loaded.shared.iter().rev().map(|s| s.file.clone()));
     for file in files {
         let text = read(&file)?;
         let Some(loc) = spec::locate_scenarios(&file, &text)

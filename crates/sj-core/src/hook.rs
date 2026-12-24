@@ -432,10 +432,24 @@ fn decide_with(
     }
 
     let spec_root = root.join(&config.spec_root);
+    // Shared specs that can't be loaded must not open the edit: the local scenarios answer, and
+    // the error joins the reasons.
+    let load = || -> Result<_> {
+        Ok(
+            match crate::spec::load_with_shared(root, &spec_root, &config) {
+                Ok(loaded) => (loaded.scenarios(), None),
+                Err(e) => (
+                    crate::spec::load_scenarios(&spec_root)?,
+                    Some(format!("{e:#}")),
+                ),
+            },
+        )
+    };
+    let mut loaded = None;
     let mut unknown: Vec<String> = Vec::new();
     let mut named = named;
     if let Some(ids) = named {
-        let scenarios = crate::spec::load_with_shared(root, &spec_root, &config)?.scenarios();
+        let (scenarios, _) = loaded.insert(load()?);
         let known: BTreeSet<&str> = scenarios.iter().filter_map(|s| s.id.as_deref()).collect();
         let prefix = |id: &str| id.rsplit_once('-').map(|(p, _)| p.to_string());
         let prefixes: BTreeSet<_> = known.iter().map(|id| prefix(id)).collect();
@@ -482,7 +496,10 @@ fn decide_with(
         .flat_map(|r| r.ids)
         .collect();
     // A `[keep]` scenario passes on base, so it never has a red run (ADAPT-043).
-    let scenarios = crate::spec::load_with_shared(root, &spec_root, &config)?.scenarios();
+    let (scenarios, unloaded) = match loaded {
+        Some(loaded) => loaded,
+        None => load()?,
+    };
     let keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
     let mut missing: Vec<&String> = ids
         .iter()
@@ -515,6 +532,9 @@ fn decide_with(
                 .map(|id| format!("write a failing test for {id} first (sj test {id})")),
         )
         .collect();
+    if !reasons.is_empty() {
+        reasons.extend(unloaded);
+    }
     // With every red run in place, the active change's specs must still match its approval
     // (ADAPT-123); an unreadable approval counts as changed (ADAPT-124). Only that change is
     // read.
