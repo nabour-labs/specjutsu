@@ -397,6 +397,29 @@ fn loop_242_check_and_verify_accept_an_owned_shared_id() {
 }
 
 #[test]
+fn loop_242_verify_warns_about_an_assumed_shared_scenario() {
+    let assumed = AUTH_SPEC.replace("AUTH-001 Expired", "AUTH-001 [assumed] Expired");
+    let (repo, _specs) = sharing(
+        "guided",
+        &[(SHARED_AUTH, &assumed)],
+        &[("tests/auth.rs", EXPIRED_TEST)],
+    );
+    change(&repo, "- [ ] 1.1 Refuse expired tokens (AUTH-001)\n");
+    repo.commit("spec: implement expiry");
+
+    let out = sj(&repo, &["verify"]);
+
+    let all = text(&out);
+    assert!(
+        stdout(&out)
+            .lines()
+            .any(|l| l
+                == "warn    assumed AUTH-001 (contract not confirmed against a real sample)"),
+        "{all}"
+    );
+}
+
+#[test]
 fn loop_243_an_unowned_shared_id_is_unknown_to_a_task() {
     let billing = format!(
         "## Requirements\n\n### Requirement: Billing\nThe system SHALL charge.\n{}",
