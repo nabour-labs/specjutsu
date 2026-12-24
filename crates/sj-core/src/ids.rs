@@ -955,7 +955,7 @@ pub fn check_prefix_free(
 }
 
 /// The capability folders under `specs/` and open changes.
-fn capability_folders(spec_root: &Path) -> Result<BTreeSet<String>> {
+pub(crate) fn capability_folders(spec_root: &Path) -> Result<BTreeSet<String>> {
     let mut all: BTreeSet<String> = BTreeSet::new();
     for file in spec::discover_spec_files(spec_root)? {
         if let Some(cap) = place(spec_root, &file).capability {

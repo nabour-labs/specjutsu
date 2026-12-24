@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use crate::config::Config;
 use crate::git::{Git, Tree};
+use crate::ids::capability_folders;
 
 /// One `#### Scenario:` heading.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -299,11 +300,7 @@ pub fn shared_specs(root: &Path, config: &Config) -> Result<Option<SharedSpecs>>
         })
         .unwrap_or_else(|| path.clone());
 
-    let dir = root.join(&spec_root);
-    let found: BTreeSet<String> = discover_spec_files(&dir)?
-        .iter()
-        .filter_map(|file| capability(&dir, file))
-        .collect();
+    let found = capability_folders(&root.join(&spec_root))?;
     if let Some(missing) = shared.capabilities.iter().find(|c| !found.contains(*c)) {
         bail!(
             "specjutsu.toml: shared.capabilities: `{missing}` has no spec under `{path}`, \
@@ -315,18 +312,6 @@ pub fn shared_specs(root: &Path, config: &Config) -> Result<Option<SharedSpecs>>
         spec_root,
         capabilities: shared.capabilities.iter().cloned().collect(),
     }))
-}
-
-/// The capability of a spec file that [`discover_spec_files`] found under `spec_root`: the folder
-/// after `specs/`.
-pub fn capability(spec_root: &Path, file: &Path) -> Option<String> {
-    let mut parts = file.strip_prefix(spec_root).ok()?.iter();
-    // For an open change this skips `changes/<change>`.
-    parts.find(|p| *p == "specs")?;
-    let folder = parts.next()?;
-    // `specs/spec.md` has no capability folder.
-    parts.next()?;
-    Some(folder.to_string_lossy().into_owned())
 }
 
 /// A scenario's identity and normalised content, used to tell modified scenarios from unchanged ones.
