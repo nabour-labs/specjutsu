@@ -301,13 +301,31 @@ fn loop_241_the_hook_holds_source_until_a_shared_scenario_is_red() {
 
 #[test]
 fn loop_241_the_hook_allows_source_for_a_new_shared_keep_scenario() {
-    let repo = new_shared_lock("guided", "[keep] Lock", "");
+    // The moved pin also brings `AUTH-004`, not `[keep]`, which no task names yet.
+    let not_kept = scenario("AUTH-004", "Alarm", "a password is wrong", "it rings");
+    let repo = new_shared_lock("guided", "[keep] Lock", &not_kept);
 
     let out = pre_edit(&repo);
 
     let all = text(&out);
     assert_eq!(out.status.code(), Some(0), "{all}");
     assert!(!all.contains("AUTH-002"), "{all}");
+
+    // A hook that doesn't read the shared specs allows the edit above too. Naming `AUTH-004`
+    // beside `AUTH-002` tells them apart: only the one that isn't `[keep]` needs a red run.
+    change(&repo, "- [ ] 1.1 Lock (AUTH-002, AUTH-004)\n");
+    repo.commit("spec: alarm");
+
+    let out = pre_edit(&repo);
+
+    let all = text(&out);
+    assert_eq!(out.status.code(), Some(2), "{all}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("write a failing test for AUTH-004 first (sj test AUTH-004)"),
+        "{all}"
+    );
+    assert!(!stderr.contains("AUTH-002"), "{all}");
 }
 
 #[test]
