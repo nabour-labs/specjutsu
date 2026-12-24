@@ -10,6 +10,9 @@ use crate::support::Repo;
 const SPEC: &str = "specjutsu/specs/auth/spec.md";
 const LISTS_AUTH: &str = "path = \"contract\"\ncapabilities = [\"auth\"]\n";
 
+/// Where the spec repository's open change `x` keeps its copy of `auth`.
+const OPEN: &str = "specjutsu/changes/x/specs/auth/spec.md";
+
 /// Code that already does what `AUTH-001` says.
 const ACCEPTS: &str = "pub fn accepts(expired: bool) -> bool { !expired }\n";
 
@@ -143,4 +146,72 @@ fn gate_238_renaming_the_shared_folder_hides_nothing() {
         ["green-on-base AUTH-001 auth_001_expired_is_refused"],
         "{report}"
     );
+}
+
+/// The open change's MODIFIED copy of `AUTH-001`, reworded, with `marker` before its name.
+fn open_reword(marker: &str) -> String {
+    let copy = AUTH_SPEC
+        .replace("## Requirements", "## MODIFIED Requirements")
+        .replace("AUTH-001 Expired", &format!("AUTH-001 {marker}Expired"))
+        .replace("it is refused", "it is refused with 401");
+    assert!(copy.contains("it is refused with 401"), "{copy}");
+    copy
+}
+
+/// A repo whose `main` owns `auth` from a spec repository that has `AUTH-001` in `specs/` and
+/// `copy` in an open change, with code that already does what `AUTH-001` says and no test of it.
+fn sharing_an_open_change(copy: &str) -> (Repo, Repo) {
+    let repo = Repo::with_lib(ACCEPTS);
+    let specs = mount(&repo, "contract", &[(SPEC, AUTH_SPEC), (OPEN, copy)]);
+    repo.write("specjutsu.toml", &config(LISTS_AUTH));
+    repo.commit("main: share auth");
+    (repo, specs)
+}
+
+#[test]
+fn gate_228_an_open_changes_shared_reword_is_not_new_while_the_pin_stays() {
+    let (repo, _specs) = sharing_an_open_change(&open_reword(""));
+    repo.write("tests/auth.rs", AUTH_TEST);
+    repo.commit("main: test AUTH-001");
+    repo.branch("feature");
+    repo.write("notes.md", "Notes.\n");
+    repo.commit("docs: notes");
+
+    let report = gate_report(&repo, 0);
+    assert_eq!(failures(&report), Vec::<String>::new(), "{report}");
+    assert_eq!(proven(&report), [], "{report}");
+}
+
+#[test]
+fn gate_228_the_open_changes_keep_marker_is_the_one_judged() {
+    // The first test of a shared scenario that `main` has. The open change's copy is the one
+    // judged, so its `[keep]` marker counts.
+    let (repo, _specs) = sharing_an_open_change(&open_reword("[keep] "));
+    repo.branch("feature");
+    repo.write("tests/auth.rs", AUTH_TEST);
+    repo.commit("test: cover AUTH-001");
+
+    let report = gate_report(&repo, 0);
+    assert_eq!(failures(&report), Vec::<String>::new(), "{report}");
+    assert_eq!(proven(&report), [("AUTH-001", "green:keep")], "{report}");
+}
+
+#[test]
+fn gate_233_adopting_an_open_changes_shared_reword_needs_no_red_run() {
+    let adopted = config(LISTS_AUTH);
+    let (before, _) = adopted.split_once("\n[shared]\n").unwrap();
+
+    let repo = Repo::with_lib(ACCEPTS);
+    repo.write("specjutsu.toml", before);
+    repo.commit("main: the project, without shared specs");
+    repo.branch("feature");
+    let copy = open_reword("");
+    let _specs = mount(&repo, "contract", &[(SPEC, AUTH_SPEC), (OPEN, &copy)]);
+    repo.write("specjutsu.toml", &adopted);
+    repo.write("tests/auth.rs", AUTH_TEST);
+    repo.commit("chore: adopt the shared specs");
+
+    let report = gate_report(&repo, 0);
+    assert_eq!(failures(&report), Vec::<String>::new(), "{report}");
+    assert_eq!(proven(&report), [("AUTH-001", "green:linked")], "{report}");
 }
