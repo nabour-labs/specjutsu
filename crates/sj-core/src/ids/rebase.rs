@@ -298,7 +298,11 @@ pub fn rebase(
     let test_links = if out.is_empty() {
         TestLinks::default()
     } else {
-        TestLinks::new(root, config, &tip_tree, &tip_root, &head_scenarios)?
+        let shared = match &shared_root {
+            Some(shared) => spec::load_scenarios(shared)?,
+            None => Vec::new(),
+        };
+        TestLinks::new(root, config, &tip_tree, &tip_root, &head_scenarios, shared)?
     };
     let mut edits = Edits::default();
     for r in &mut out {
@@ -425,12 +429,14 @@ impl TestLinks {
         tip: &Tree,
         tip_root: &str,
         head_scenarios: &[Scenario],
+        shared: Vec<Scenario>,
     ) -> Result<Self> {
         let head_tests = testscan::scan_project(root, config)?.tests;
         let head = trace::build_report(head_scenarios, &head_tests);
 
         let paths = tip.paths();
-        let mut scenarios = Vec::new();
+        // A base test of a shared scenario is base-linked too.
+        let mut scenarios = shared;
         for path in &paths {
             if spec::is_spec_path(path, tip_root) {
                 scenarios.extend(spec::parse_scenarios(Path::new(path), &tip.show(path)?));

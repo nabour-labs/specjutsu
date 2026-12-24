@@ -1489,8 +1489,8 @@ fn head_duplicates(root: &Path, clashes: &crate::ids::clash::Clashes) -> Vec<(St
 /// The id-taken and duplicate-id failures, each with a fix naming the ID `sj ids rebase --base
 /// <base>` gives it: numbers are taken in the order of the clashing IDs, as the rebase takes
 /// them, so several clashes get distinct IDs (GATE-099, GATE-103, GATE-186). A local reuse of a
-/// shared ID that the rebase leaves alone, outside the open changes under `changes_dir` or already
-/// on the base tip, is told to take another ID (IDS-066).
+/// shared ID that the rebase leaves alone, outside the open changes under `changes_dir` or with
+/// text the base tip has under that ID, is told to take another ID (IDS-066).
 fn id_clash_failures(
     root: &Path,
     base: &str,
@@ -1508,7 +1508,7 @@ fn id_clash_failures(
             shared_root
                 .as_ref()
                 .is_some_and(|s| d.second.0.starts_with(s))
-                && (!d.first.0.starts_with(changes_dir) || clashes.tip.contains_key(&d.id))
+                && (!d.first.0.starts_with(changes_dir) || on_tip(clashes, &d.id, &d.first))
         }))
         .collect();
     let mut order: Vec<usize> = (0..found.len()).collect();
@@ -1531,6 +1531,15 @@ fn id_clash_failures(
             (failure, fix)
         })
         .collect()
+}
+
+/// Whether the base tip has, under `id`, the text of the scenario at `at` (file, line).
+fn on_tip(clashes: &crate::ids::clash::Clashes, id: &str, at: &(PathBuf, usize)) -> bool {
+    std::fs::read_to_string(&at.0).is_ok_and(|content| {
+        crate::spec::scenario_texts(&at.0, &content)
+            .into_iter()
+            .any(|(s, text)| s.line == at.1 && clashes.tip_has(id, &text))
+    })
 }
 
 /// The shared specs have `id`, so the local scenario takes `to` (IDS-066).

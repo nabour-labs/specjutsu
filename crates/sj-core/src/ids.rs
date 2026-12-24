@@ -513,7 +513,8 @@ pub fn shared_ids(root: &Path) -> Result<BTreeSet<String>> {
 }
 
 /// [`used_ids`] of `spec_root`, of the project's shared specs and of every other git worktree's
-/// spec root (its own config's, or the default). A worktree whose folder is gone is skipped; outside git, `spec_root` alone.
+/// spec root (its own config's, or the default). A worktree whose folder is gone is skipped, and
+/// outside git there are no other worktrees to read.
 pub fn used_ids_across_worktrees(
     project_root: &Path,
     spec_root: &Path,
