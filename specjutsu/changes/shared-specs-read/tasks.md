@@ -8,7 +8,7 @@ Files: crates/sj-core/src/config.rs, crates/sj-core/src/spec.rs, crates/sj-core/
 ## 2. Gate
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/gate/**, crates/sj-core/src/git.rs, crates/sj-core/src/spec.rs, crates/sj-cli/tests/**
 - [x] 2.1 Base shared specs from the recorded commit (GATE-228, GATE-233, GATE-234, GATE-238, GATE-209..215, GATE-013, GATE-014, GATE-027, GATE-028)
-- [ ] 2.2 What a moved pin must prove (GATE-229..232, GATE-235, GATE-239, GATE-240)
+- [x] 2.2 What a moved pin must prove (GATE-229..232, GATE-235, GATE-239, GATE-240)
 - [ ] 2.3 The base run and the replay see the shared folder (GATE-236, GATE-237)
 
 ## 3. IDs and tasks
