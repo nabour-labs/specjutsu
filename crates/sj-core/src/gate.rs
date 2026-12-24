@@ -1195,7 +1195,8 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     // Head's order: `specs/` first, then the open changes, so the last copy of a scenario,
     // which `classify` keeps, is the open change's on both sides (GATE-045).
     let specs_dir = under_root(&base_root, "specs/");
-    base_paths.sort_by_key(|p| (!p.starts_with(&specs_dir), p.clone()));
+    // By path components, as `discover_spec_files` sorts: change `x` before `x-y`.
+    base_paths.sort_by_key(|p| (!p.starts_with(&specs_dir), PathBuf::from(p)));
     let mut base_specs = Vec::new();
     for path in &base_paths {
         if spec::is_spec_path(path, &base_root) {
@@ -1284,7 +1285,9 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     let mut unidentified_known = 0;
     // Each ID's scenario texts at head (specs/ and open changes), for the clash check.
     let mut head_ids: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let shared_files: BTreeSet<&PathBuf> = loaded.shared.iter().map(|s| &s.file).collect();
+    // In discovery order, as the base side reads them; a file's scenarios are adjacent.
+    let mut shared_files: Vec<&PathBuf> = loaded.shared.iter().map(|s| &s.file).collect();
+    shared_files.dedup();
     let local_files = spec::discover_spec_files(&head_spec_root)?;
     for (file, is_shared) in local_files
         .iter()
@@ -1305,11 +1308,8 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
             }
         }
         if is_shared && adopting {
-            for f in &fps {
-                if base_fps.iter().all(|b| b.id != f.id) {
-                    base_fps.push(f.clone());
-                }
-            }
+            // Every copy, so base's last one is head's, as `classify` compares them.
+            base_fps.extend(fps.iter().filter(|f| !mb_ids.contains(&f.id)).cloned());
             let texts = spec::scenario_texts(file, &content);
             base_texts.extend(texts.into_iter().map(|(_, t)| t));
         }

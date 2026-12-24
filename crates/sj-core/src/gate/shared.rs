@@ -1,6 +1,6 @@
 //! The base side of `[shared]`: the specs of the submodule commit the merge base records.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 
@@ -74,7 +74,8 @@ pub(super) fn read(
                 specs.push((at, content));
             }
         }
-        specs.sort_by_key(|(at, _)| (!at.starts_with(&specs_dir), at.clone()));
+        // By path components, as `discover_spec_files` sorts the head's.
+        specs.sort_by_key(|(at, _)| (!at.starts_with(&specs_dir), PathBuf::from(at)));
     }
     Ok(Some(BaseShared { path, specs }))
 }
