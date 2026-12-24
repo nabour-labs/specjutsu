@@ -487,6 +487,92 @@ fn loop_241_a_commit_naming_a_scenario_is_still_refused_when_the_shared_specs_ca
     assert!(allowed.is_empty(), "{allowed:#?}");
 }
 
+/// Why the shared specs can't be read, as a refusal says it, in the order of [`UNREADABLE`].
+const LOAD_ERRORS: [&str; 2] = [
+    "`contract` isn't checked out; run `git submodule update --init contract`",
+    "`billing` has no spec under `contract`",
+];
+
+/// The line that refuses a commit of `src/lib.rs` for `id`'s missing red run.
+fn needs_red(id: &str) -> String {
+    format!("specjutsu: src/lib.rs: write a failing test for {id} first (sj test {id})")
+}
+
+/// `None` when `out` passes with no output; else what it did in `state`.
+fn not_passed(state: &str, out: &Output) -> Option<String> {
+    let passed = out.status.code() == Some(0) && text(out).is_empty();
+    (!passed).then(|| format!("{state}: {:?} {}", out.status.code(), text(out)))
+}
+
+#[test]
+fn loop_241_a_commit_naming_a_shared_scenario_is_refused_when_the_shared_specs_cannot_be_read() {
+    let mut wrong: Vec<String> = Vec::new();
+    for ((state, unreadable), load_error) in UNREADABLE.into_iter().zip(LOAD_ERRORS) {
+        let repo = task_beside_unreadable_shared_specs("LOC-001", unreadable);
+        // The active task's scenario is red; `AUTH-002`, of a prefix no local scenario uses,
+        // isn't.
+        record(&repo, "LOC-001", "failed");
+
+        let out = commit_msg(&repo, "feat(AUTH-002): green");
+        wrong.extend(not_refused(state, &out, 1, &needs_red("AUTH-002")));
+        wrong.extend(not_refused(state, &out, 1, load_error));
+
+        // Not everything is refused: a red local ID passes, and so does the shared one once red.
+        wrong.extend(not_passed(
+            state,
+            &commit_msg(&repo, "feat(LOC-001): green"),
+        ));
+        record(&repo, "AUTH-002", "failed");
+        wrong.extend(not_passed(
+            state,
+            &commit_msg(&repo, "feat(AUTH-002): green"),
+        ));
+    }
+
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn loop_241_every_id_beside_a_shared_one_needs_a_red_run_when_the_shared_specs_cannot_be_read() {
+    let mut wrong: Vec<String> = Vec::new();
+    for (state, unreadable) in UNREADABLE {
+        let repo = task_beside_unreadable_shared_specs("LOC-001", unreadable);
+        record(&repo, "LOC-001", "failed");
+
+        let out = commit_msg(&repo, "feat(LOC-002, AUTH-002): green");
+
+        for id in ["LOC-002", "AUTH-002"] {
+            wrong.extend(not_refused(state, &out, 1, &needs_red(id)));
+        }
+    }
+
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn loop_241_a_commit_naming_a_shared_scenario_is_judged_with_or_without_an_active_task() {
+    let mut wrong: Vec<String> = Vec::new();
+    for ((state, unreadable), load_error) in UNREADABLE.into_iter().zip(LOAD_ERRORS) {
+        // The named ID is red; the active task's scenario, still judged beside it, isn't.
+        let repo = task_beside_unreadable_shared_specs("LOC-001", unreadable);
+        record(&repo, "AUTH-002", "failed");
+        let out = commit_msg(&repo, "feat(AUTH-002): green");
+        wrong.extend(not_refused(state, &out, 1, &needs_red("LOC-001")));
+
+        // With every task closed, the named ID still needs its red run.
+        let repo = task_beside_unreadable_shared_specs("LOC-001", unreadable);
+        repo.write(
+            "openspec/changes/lockout/tasks.md",
+            "- [x] 1.1 Count (LOC-001)\n",
+        );
+        let out = commit_msg(&repo, "feat(AUTH-002): green");
+        wrong.extend(not_refused(state, &out, 1, &needs_red("AUTH-002")));
+        wrong.extend(not_refused(state, &out, 1, load_error));
+    }
+
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 #[test]
 fn loop_242_check_and_verify_accept_an_owned_shared_id() {
     // `AUTH-001` is in the shared `specs/`, `AUTH-002` only in a shared open change.
