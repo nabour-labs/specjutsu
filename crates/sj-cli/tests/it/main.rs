@@ -89,6 +89,7 @@ mod orchestrate_config;
 mod property_cmd;
 mod scan_not_utf_8;
 mod shared_config;
+mod shared_gate;
 mod shared_support;
 mod shared_trace;
 mod show_view_cmd;

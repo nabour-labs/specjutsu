@@ -47,6 +47,24 @@ pub(crate) fn mount(project: &Repo, path: &str, files: &[(&str, &str)]) -> Repo 
     specs
 }
 
+/// Commits `files` in the spec repository and returns the commit's id. The project's submodule
+/// doesn't have it until it is fetched.
+pub(crate) fn publish(specs: &Repo, files: &[(&str, &str)]) -> String {
+    for (rel, content) in files {
+        specs.write(rel, content);
+    }
+    specs.commit("specs: next");
+    specs.git(&["rev-parse", "HEAD"]).trim().to_string()
+}
+
+/// Publishes `files` in the spec repository and checks the commit out in the submodule at `path`,
+/// left for the caller to commit as the new pin.
+pub(crate) fn move_pin(project: &Repo, path: &str, specs: &Repo, files: &[(&str, &str)]) {
+    let id = publish(specs, files);
+    project.git(&["-C", path, "fetch", "-q", "origin"]);
+    project.git(&["-C", path, "checkout", "-q", &id]);
+}
+
 /// `sj trace` on `project`.
 pub(crate) fn trace(project: &Repo) -> Output {
     Command::cargo_bin("sj")
