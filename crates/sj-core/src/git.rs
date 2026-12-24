@@ -68,7 +68,8 @@ const OBJECT_VARS: [&str; 6] = [
     "GIT_REPLACE_REF_BASE",
 ];
 
-/// A `git` command for the repository `dir` is in, run in `dir`. Every git process starts here.
+/// A `git` command for the repository `dir` is in, run in `dir`. Every git process of this crate starts
+/// here.
 ///
 /// Git hands its hooks variables that name one repository: in a linked worktree an absolute
 /// `GIT_DIR`, under which git takes the folder it runs in for the top of the work tree. So where
@@ -76,16 +77,21 @@ const OBJECT_VARS: [&str; 6] = [
 /// only for the hook's own work tree, as a partial commit's index is nowhere else to be read;
 /// anywhere else, as in a submodule or a temporary checkout, git would read or write it as that
 /// work tree's index.
+///
+/// Where the only `.git` is around the work tree `GIT_DIR` goes with, and names another
+/// repository, the variables say which one is meant, and all of them stay.
 pub fn command(dir: &Path) -> Command {
     let mut command = Command::new("git");
     command.current_dir(dir);
     // No `.git`, as with a bare repository and `GIT_WORK_TREE`: the variables are all there is.
-    let Some(there) = git_dir(dir) else {
+    let Some((top, there)) = dot_git(dir) else {
         return command;
     };
-    let home = std::env::var_os("GIT_DIR")
-        .and_then(|d| Path::new(&d).canonicalize().ok())
-        .or_else(|| git_dir(Path::new(".")));
+    let named = std::env::var_os("GIT_DIR").and_then(|d| Path::new(&d).canonicalize().ok());
+    if named.as_ref().is_some_and(|n| *n != there) && in_work_tree_below(dir, &top) {
+        return command;
+    }
+    let home = named.or_else(|| dot_git(Path::new(".")).map(|(_, git_dir)| git_dir));
     for var in PLACE_VARS {
         command.env_remove(var);
     }
@@ -100,20 +106,30 @@ pub fn command(dir: &Path) -> Command {
     command
 }
 
-/// The git directory the nearest `.git` at or above `dir` names.
-fn git_dir(dir: &Path) -> Option<PathBuf> {
+/// Whether `dir` is in the hook's work tree (`GIT_WORK_TREE`, or else the folder this process
+/// runs in) and that tree is strictly below `top`.
+fn in_work_tree_below(dir: &Path, top: &Path) -> bool {
+    let tree = std::env::var_os("GIT_WORK_TREE").unwrap_or_else(|| ".".into());
+    match (Path::new(&tree).canonicalize(), dir.canonicalize()) {
+        (Ok(tree), Ok(dir)) => dir.starts_with(&tree) && tree != top && tree.starts_with(top),
+        _ => false,
+    }
+}
+
+/// The folder of the nearest `.git` at or above `dir`, and the git directory it names.
+fn dot_git(dir: &Path) -> Option<(PathBuf, PathBuf)> {
     let dir = dir.canonicalize().ok()?;
     let (top, dot) = dir
         .ancestors()
         .map(|a| (a, a.join(".git")))
         .find(|(_, dot)| dot.exists())?;
     if dot.is_dir() {
-        return Some(dot);
+        return Some((top.to_path_buf(), dot.canonicalize().ok()?));
     }
     // A linked worktree's or a submodule's `.git` is a file that names the directory.
     let text = std::fs::read_to_string(&dot).ok()?;
     let named = text.strip_prefix("gitdir:")?.trim();
-    top.join(named).canonicalize().ok()
+    Some((top.to_path_buf(), top.join(named).canonicalize().ok()?))
 }
 
 /// The directory a linked worktree's git directory shares with the repository's others.
