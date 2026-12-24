@@ -102,6 +102,65 @@ fn record(repo: &Repo, id: &str, result: &str) {
     repo.write(".specjutsu/ledger/runs.jsonl", &lines);
 }
 
+/// `sj hook claude pre-edit` for an edit of `src/lib.rs`.
+fn pre_edit(repo: &Repo) -> Output {
+    let path = repo.path().join("src/lib.rs");
+    let payload = serde_json::json!({
+        "session_id": "s",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Edit",
+        "tool_input": {
+            "file_path": path.to_string_lossy().replace('\\', "/"),
+            "old_string": "a",
+            "new_string": "b",
+        },
+    });
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(["hook", "claude", "pre-edit", "--root"])
+        .arg(repo.path())
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .write_stdin(payload.to_string())
+        .output()
+        .unwrap()
+}
+
+/// Stages a change of `src/lib.rs` and runs `sj hook git commit-msg` on `message`, as git does.
+fn commit_msg(repo: &Repo, message: &str) -> Output {
+    repo.write("src/lib.rs", "pub fn lock() {}\n");
+    repo.git(&["add", "src/lib.rs"]);
+    repo.write(".git/COMMIT_EDITMSG", &format!("{message}\n"));
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(["hook", "git", "commit-msg", ".git/COMMIT_EDITMSG"])
+        .current_dir(repo.path())
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .output()
+        .unwrap()
+}
+
+/// A repo in `mode` whose moved pin brings the shared `AUTH-002` named `name`, with `steps` after
+/// its WHEN and THEN, named by task 1.1 and tested by the example test `auth_002_lock`.
+fn new_shared_lock(mode: &str, name: &str, steps: &str) -> Repo {
+    let (repo, specs) = sharing(mode, &[(SHARED_AUTH, AUTH_SPEC)], &[]);
+    let block = scenario("AUTH-002", name, "a password is wrong", "it locks");
+    move_pin(
+        &repo,
+        "contract",
+        &specs,
+        &[(SHARED_AUTH, &format!("{AUTH_SPEC}{block}{steps}"))],
+    );
+    change(&repo, "- [ ] 1.1 Lock (AUTH-002)\n");
+    repo.write("tests/lock.rs", "#[test]\nfn auth_002_lock() {}\n");
+    repo.commit("test: lock");
+    repo
+}
+
+/// The local change's tasks.md.
+fn tasks_of(repo: &Repo) -> String {
+    std::fs::read_to_string(repo.path().join("openspec/changes/lockout/tasks.md")).unwrap()
+}
+
 #[test]
 fn loop_238_a_shared_scenarios_test_runs_by_id() {
     let (repo, _specs) = sharing(
@@ -162,6 +221,38 @@ fn loop_239_a_task_for_a_new_shared_scenario_needs_a_red_run() {
 }
 
 #[test]
+fn loop_239_a_task_for_a_new_shared_keep_scenario_needs_no_red_run() {
+    let repo = new_shared_lock("strict", "[keep] Lock", "");
+    record(&repo, "AUTH-002", "passed");
+
+    let out = sj(&repo, &["task", "done", "lockout", "1.1"]);
+
+    let all = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{all}");
+    assert!(all.contains("task: done 1.1 "), "{all}");
+    assert!(!all.contains("unproven"), "{all}");
+    assert_eq!(tasks_of(&repo), "- [x] 1.1 Lock (AUTH-002)\n");
+}
+
+#[test]
+fn loop_239_a_task_for_a_new_shared_for_all_scenario_needs_a_property_test() {
+    let repo = new_shared_lock("strict", "Lock", "- **FOR ALL** wrong passwords\n");
+    // Red before the source changed and green after it, so only the test's kind is missing.
+    record(&repo, "AUTH-002", "failed");
+    repo.write("src/lib.rs", "pub fn lock() {}\n");
+    record(&repo, "AUTH-002", "passed");
+    repo.commit("feat: lock");
+
+    let out = sj(&repo, &["task", "done", "lockout", "1.1"]);
+
+    let all = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{all}");
+    assert!(all.contains("not-property AUTH-002 auth_002_lock"), "{all}");
+    assert!(!all.contains("unproven"), "{all}");
+    assert_eq!(tasks_of(&repo), "- [ ] 1.1 Lock (AUTH-002)\n");
+}
+
+#[test]
 fn loop_240_next_prints_a_shared_scenario() {
     let (repo, _specs) = sharing("guided", &[(SHARED_AUTH, AUTH_SPEC)], &[]);
     change(&repo, "- [ ] 1.1 Refuse expired tokens (AUTH-001)\n");
@@ -190,25 +281,7 @@ fn loop_241_the_hook_holds_source_until_a_shared_scenario_is_red() {
     change(&repo, "- [ ] 1.1 Lock (AUTH-002)\n");
     repo.commit("spec: lock");
 
-    let path = repo.path().join("src/lib.rs");
-    let payload = serde_json::json!({
-        "session_id": "s",
-        "hook_event_name": "PreToolUse",
-        "tool_name": "Edit",
-        "tool_input": {
-            "file_path": path.to_string_lossy().replace('\\', "/"),
-            "old_string": "a",
-            "new_string": "b",
-        },
-    });
-    let out = Command::cargo_bin("sj")
-        .unwrap()
-        .args(["hook", "claude", "pre-edit", "--root"])
-        .arg(repo.path())
-        .env_remove("CLAUDE_PROJECT_DIR")
-        .write_stdin(payload.to_string())
-        .output()
-        .unwrap();
+    let out = pre_edit(&repo);
 
     let all = text(&out);
     assert_eq!(out.status.code(), Some(2), "{all}");
@@ -217,6 +290,75 @@ fn loop_241_the_hook_holds_source_until_a_shared_scenario_is_red() {
             .contains("write a failing test for AUTH-002 first (sj test AUTH-002)"),
         "{all}"
     );
+}
+
+#[test]
+fn loop_241_the_hook_allows_source_for_a_new_shared_keep_scenario() {
+    let repo = new_shared_lock("guided", "[keep] Lock", "");
+
+    let out = pre_edit(&repo);
+
+    let all = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{all}");
+    assert!(!all.contains("AUTH-002"), "{all}");
+}
+
+#[test]
+fn loop_241_a_commit_naming_a_new_shared_scenario_with_no_red_run_is_refused() {
+    let (repo, specs) = sharing(
+        "guided",
+        &[(SHARED_AUTH, AUTH_SPEC)],
+        &[("tests/auth.rs", EXPIRED_TEST)],
+    );
+    move_pin(
+        &repo,
+        "contract",
+        &specs,
+        &[(SHARED_AUTH, &auth_spec_with(&["AUTH-002"]))],
+    );
+    // The active task's scenario is unchanged and needs no red run; the message's one does.
+    change(&repo, "- [ ] 1.1 Refuse expired tokens (AUTH-001)\n");
+    repo.commit("spec: lock");
+
+    let out = commit_msg(&repo, "feat(AUTH-002): green");
+
+    let all = text(&out);
+    assert_eq!(out.status.code(), Some(1), "{all}");
+    assert!(
+        all.contains(
+            "specjutsu: src/lib.rs: write a failing test for AUTH-002 first (sj test AUTH-002)"
+        ),
+        "{all}"
+    );
+}
+
+#[test]
+fn loop_241_a_commit_naming_a_red_shared_scenario_passes() {
+    // A local `AUTH-003` puts the prefix `AUTH` in use, so the named ID is looked up.
+    let login = format!(
+        "## Requirements\n\n### Requirement: Login\nThe system SHALL log in.\n{}",
+        scenario("AUTH-003", "Login", "a password is right", "it opens")
+    );
+    let (repo, specs) = sharing(
+        "guided",
+        &[(SHARED_AUTH, AUTH_SPEC)],
+        &[("openspec/specs/login/spec.md", &login)],
+    );
+    move_pin(
+        &repo,
+        "contract",
+        &specs,
+        &[(SHARED_AUTH, &auth_spec_with(&["AUTH-002"]))],
+    );
+    change(&repo, "- [ ] 1.1 Lock (AUTH-002)\n");
+    repo.commit("spec: lock");
+    record(&repo, "AUTH-002", "failed");
+
+    let out = commit_msg(&repo, "feat(AUTH-002): green");
+
+    let all = text(&out);
+    assert_eq!(out.status.code(), Some(0), "{all}");
+    assert_eq!(all, "");
 }
 
 #[test]
