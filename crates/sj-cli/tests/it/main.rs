@@ -94,6 +94,7 @@ mod shared_ids;
 mod shared_support;
 mod shared_tasks;
 mod shared_trace;
+mod shared_worktree;
 mod show_view_cmd;
 mod skill_references;
 mod skill_references_update;
