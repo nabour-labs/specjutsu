@@ -2316,6 +2316,9 @@ fn run_in_checkout(
     let result = (|| -> Result<BaseResults> {
         let wt = test_drift::project_dir(&checkout, &prefix)?;
         lay(&wt)?;
+        if let Some(shared) = &config.shared {
+            shared::lay(root, &wt, &shared.path)?;
+        }
         let target_dir = root.join("target").join(names.target);
         // One cargo invocation per test target: (crate dir, target name).
         let mut runs: BTreeMap<(String, String), Failures> = BTreeMap::new();

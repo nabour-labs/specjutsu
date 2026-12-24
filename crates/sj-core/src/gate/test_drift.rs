@@ -20,7 +20,7 @@ pub(super) fn check(
     if commits.is_empty() {
         return Ok(());
     }
-    let scenarios = spec::load_scenarios(&root.join(spec_root))?;
+    let scenarios = spec::load_with_shared(root, &root.join(spec_root), config)?.scenarios();
     let mut support = Vec::new();
     for p in &config.packages {
         for s in &p.suites {

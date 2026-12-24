@@ -1,9 +1,11 @@
-//! The base side of `[shared]`: the specs of the submodule commit the merge base records.
+//! `[shared]` for the gate: the specs of the submodule commit the merge base records, and head's
+//! shared folder for the temporary checkouts.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 
+use super::test_drift;
 use crate::git::{Git, Tree};
 use crate::ids::place;
 use crate::spec::{self, under_root, SharedSpecs};
@@ -78,4 +80,48 @@ pub(super) fn read(
         specs.sort_by_key(|(at, _)| (!at.starts_with(&specs_dir), PathBuf::from(at)));
     }
     Ok(Some(BaseShared { path, specs }))
+}
+
+/// Give the checkout at `wt` a plain copy of head's shared folder `root/path`, so a test that
+/// reads a shared file finds it (GATE-236, GATE-237). No link is made, so nothing written in the
+/// checkout reaches the submodule.
+pub(super) fn lay(root: &Path, wt: &Path, path: &str) -> Result<()> {
+    let from = root.join(path);
+    if !from.is_dir() {
+        return Ok(());
+    }
+    // Whatever the checked-out revision has there goes, without following a link.
+    test_drift::clear_way(wt, Path::new(path))?;
+    copy_folder(&from, &wt.join(path), &mut Vec::new())
+        .with_context(|| format!("copying the shared folder `{path}` into the checkout"))
+}
+
+/// Copy the files under `from` to `to`, following links, except git's own. `above` holds the
+/// folders being copied, so a link back to one of them ends there.
+fn copy_folder(from: &Path, to: &Path, above: &mut Vec<PathBuf>) -> Result<()> {
+    let real = from.canonicalize()?;
+    if above.contains(&real) {
+        return Ok(());
+    }
+    above.push(real);
+    std::fs::create_dir(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if name == ".git" {
+            continue;
+        }
+        let source = entry.path();
+        if source.is_dir() {
+            copy_folder(&source, &to.join(&name), above)?;
+        } else if source.is_file() {
+            // Written rather than copied, for a new mtime, as `copy_working_tree` does. A link
+            // that leads nowhere is neither a folder nor a file, and is left out.
+            let copy = to.join(&name);
+            std::fs::write(&copy, std::fs::read(&source)?)?;
+            std::fs::set_permissions(&copy, std::fs::metadata(&source)?.permissions())?;
+        }
+    }
+    above.pop();
+    Ok(())
 }
