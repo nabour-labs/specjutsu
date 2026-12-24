@@ -158,6 +158,8 @@ fn dist_010_each_repository_is_counted_once_and_split_by_owner() {
     github.public("acme/web", "apps/api/specjutsu.toml", CONFIG);
     github.public("nabour-labs/specjutsu", "specjutsu.toml", CONFIG);
     github.public("jdoe/tool", "specjutsu.toml", CONFIG);
+    // No token is given, so the harness must clear `GITHUB_ACTIONS` and `GH_TOKEN`: with CI's
+    // `GITHUB_ACTIONS=true` and no token, `count.sh` stops before it counts (DIST-019).
     let out = github.count(&[], &[OURS, ("CENSUS_OWN_OWNERS", "JDoe")]);
     assert_prints(&out, &["total=3 own=2 external=1"]);
 }
@@ -169,6 +171,8 @@ fn dist_011_a_file_that_isnt_a_specjutsu_config_is_not_counted() {
     github.public("acme/web", "specjutsu.toml", "name = \"something else\"\n");
     github.public("beta/app", "specjutsu.toml.example", CONFIG);
     github.public("gamma/cli", "specjutsu.toml", "schema=1\n");
+    // Run without CI's token check (DIST-019): the harness clears `GITHUB_ACTIONS` and
+    // `GH_TOKEN`, so which files are counted doesn't depend on where the test runs.
     let out = github.count(&[], &[OURS]);
     assert_prints(&out, &["total=2 own=1 external=1"]);
 }
@@ -216,6 +220,8 @@ fn dist_013_results_past_the_first_page_are_counted() {
         };
         github.public(&repo, "specjutsu.toml", CONFIG);
     }
+    // Paging needs no token from the stub `gh`. The harness clears `GITHUB_ACTIONS` and
+    // `GH_TOKEN`, or CI's token check (DIST-019) would stop `count.sh` before the first page.
     let out = github.count(&[], &[OURS]);
     assert_prints(&out, &["total=150 own=1 external=149"]);
 }
@@ -226,6 +232,8 @@ fn dist_024_a_private_repository_is_neither_counted_nor_named() {
     github.public("nabour-labs/specjutsu", "specjutsu.toml", CONFIG);
     github.public("acme/web", "specjutsu.toml", CONFIG);
     github.private("acme/secret", "specjutsu.toml", CONFIG);
+    // The harness clears `GITHUB_ACTIONS` and `GH_TOKEN`: CI's token check (DIST-019) would
+    // otherwise refuse the run, and nothing would show that the private name is left out.
     let out = github.count(&["--list"], &[OURS]);
     assert_prints(&out, &["total=2 own=1 external=1"]);
     assert!(!both(&out).contains("acme/secret"), "{}", both(&out));
