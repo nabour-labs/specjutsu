@@ -1,6 +1,7 @@
 //! specjutsu/changes/shared-specs-read in a git hook of a linked worktree, where git exports an
 //! absolute `GIT_DIR` to the hook: the shared specs are read as they are without it, for a project
-//! at the repository's top and for one in a subfolder.
+//! at the repository's top and for one in a subfolder. So are they where a user's `GIT_DIR` names a
+//! work tree with no `.git` of its own, and where `.git` is a symlink.
 
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -129,33 +130,40 @@ const WRONG_SUM: &str = "pub fn accepts(expired: bool) -> bool { !expired }\n\
 const AUTH_TEST: &str = "// spec: AUTH-001\n#[test]\nfn auth_001_expired_is_refused() {\n    \
                          assert!(!demo::accepts(true));\n}\n";
 
+/// [`sharing`] with the branch adding a tested local `MATH-001` and its code, which passes
+/// `sj gate` and `sj verify` against `main`.
+fn with_math(dir: &str) -> (Repo, Repo) {
+    let (repo, specs) = sharing(dir, WRONG_SUM, &[("tests/auth.rs", AUTH_TEST)]);
+    repo.write(
+        &at(dir, "openspec/changes/math/proposal.md"),
+        "## Why\n\nTest.\n",
+    );
+    repo.write(
+        &at(dir, "openspec/changes/math/specs/math/spec.md"),
+        &spec_md(&[("MATH-001", "Add")]),
+    );
+    repo.write(
+        &at(dir, "openspec/changes/math/tasks.md"),
+        "- [ ] 1.1 Add (MATH-001)\n",
+    );
+    repo.write(
+        &at(dir, "tests/add.rs"),
+        "#[test]\nfn math_001_adds() { assert_eq!(demo::add(2, 2), 4); }\n",
+    );
+    approve(&repo.path().join(dir), "math");
+    repo.commit("test(MATH-001): red");
+    repo.write(&at(dir, "src/lib.rs"), &WRONG_SUM.replace("a - b", "a + b"));
+    repo.commit("feat(MATH-001): green");
+    (repo, specs)
+}
+
 // As a `pre-push` hook runs the gate, with `GIT_DIR` alone, and as a `commit-msg` hook does, with
 // `GIT_INDEX_FILE` too.
 #[test]
 fn gate_228_a_hook_in_a_linked_worktree_passes_existing_shared_scenarios() {
     let mut wrong: Vec<String> = Vec::new();
     for dir in PROJECTS {
-        let (repo, _specs) = sharing(dir, WRONG_SUM, &[("tests/auth.rs", AUTH_TEST)]);
-        repo.write(
-            &at(dir, "openspec/changes/math/proposal.md"),
-            "## Why\n\nTest.\n",
-        );
-        repo.write(
-            &at(dir, "openspec/changes/math/specs/math/spec.md"),
-            &spec_md(&[("MATH-001", "Add")]),
-        );
-        repo.write(
-            &at(dir, "openspec/changes/math/tasks.md"),
-            "- [ ] 1.1 Add (MATH-001)\n",
-        );
-        repo.write(
-            &at(dir, "tests/add.rs"),
-            "#[test]\nfn math_001_adds() { assert_eq!(demo::add(2, 2), 4); }\n",
-        );
-        approve(&repo.path().join(dir), "math");
-        repo.commit("test(MATH-001): red");
-        repo.write(&at(dir, "src/lib.rs"), &WRONG_SUM.replace("a - b", "a + b"));
-        repo.commit("feat(MATH-001): green");
+        let (repo, _specs) = with_math(dir);
         let wt = linked_worktree(&repo);
         let project = wt.top.join(dir);
         let root = project.to_str().unwrap();
@@ -258,6 +266,267 @@ fn loop_241_a_commit_in_a_linked_worktree_reads_the_shared_specs() {
                 &state,
                 &commit_msg(&wt.top, &wt.git_dir, dir, message, hook),
             ));
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// [`sharing`] with a moved pin that brings the new shared `AUTH-002`, which the active local
+/// task names and which has no red run.
+fn locking(dir: &str) -> (Repo, Repo) {
+    let (repo, specs) = sharing(dir, "", &[]);
+    let new = "\n#### Scenario: AUTH-002 Lock\n- **WHEN** a password is wrong\n\
+               - **THEN** it locks\n";
+    move_pin(
+        &repo,
+        &at(dir, "contract"),
+        &specs,
+        &[(SHARED_AUTH, &format!("{AUTH_SPEC}{new}"))],
+    );
+    repo.write(
+        &at(dir, "openspec/changes/lockout/proposal.md"),
+        "## Why\n\nImplement the contract.\n",
+    );
+    repo.write(
+        &at(dir, "openspec/changes/lockout/tasks.md"),
+        "- [ ] 1.1 Lock (AUTH-002)\n",
+    );
+    repo.write(
+        &at(dir, "tests/lock.rs"),
+        "#[test]\nfn auth_002_lock() {}\n",
+    );
+    approve(&repo.path().join(dir), "lockout");
+    repo.commit("test: lock");
+    (repo, specs)
+}
+
+/// Runs `git <args>` in `cwd` with none of [`GIT_VARS`] but those `vars` sets.
+fn git_with(cwd: &Path, args: &[&str], vars: &[(&str, &Path)]) {
+    let mut cmd = std::process::Command::new("git");
+    cmd.args(["-c", "core.autocrlf=false"])
+        .args(args)
+        .current_dir(cwd);
+    for var in GIT_VARS {
+        cmd.env_remove(var);
+    }
+    for (var, value) in vars {
+        cmd.env(var, value);
+    }
+    let out = cmd.output().unwrap();
+    assert!(out.status.success(), "git {args:?}: {}", text(&out));
+}
+
+/// Moves `.git` of the work tree at `top` to `to`, telling the project's submodule where its work
+/// tree is from there.
+fn move_git_dir(top: &Path, to: &Path, dir: &str) {
+    std::fs::rename(top.join(".git"), to).unwrap();
+    let contract = at(dir, "contract");
+    let module = to.join("modules").join(&contract);
+    let config = module.join("config");
+    let work_tree = top.join(&contract);
+    git_with(
+        top,
+        &[
+            "config",
+            "-f",
+            config.to_str().unwrap(),
+            "core.worktree",
+            work_tree.to_str().unwrap(),
+        ],
+        &[],
+    );
+}
+
+/// A repository at `ob.git` whose work tree `o/b` has no `.git`, so only `GIT_DIR` says which
+/// repository it is. `o` is a plain folder until [`Apart::enclose`].
+struct Apart {
+    _repo: Repo,
+    _dir: TempDir,
+    outer: PathBuf,
+    top: PathBuf,
+    git_dir: PathBuf,
+}
+
+impl Apart {
+    fn new(repo: Repo, dir: &str) -> Apart {
+        let tmp = tempfile::tempdir().unwrap();
+        let outer = tmp.path().join("o");
+        std::fs::create_dir(&outer).unwrap();
+        let top = outer.join("b");
+        std::fs::rename(repo.path(), &top).unwrap();
+        let git_dir = tmp.path().join("ob.git");
+        move_git_dir(&top, &git_dir, dir);
+        // The submodule's `.git` file named the old place by a relative path.
+        let contract = at(dir, "contract");
+        std::fs::write(
+            top.join(&contract).join(".git"),
+            format!(
+                "gitdir: {}\n",
+                at(git_dir.to_str().unwrap(), &format!("modules/{contract}"))
+            ),
+        )
+        .unwrap();
+        Apart {
+            _repo: repo,
+            _dir: tmp,
+            outer,
+            top,
+            git_dir,
+        }
+    }
+
+    /// Makes `o`, the folder above the work tree, an unrelated repository.
+    fn enclose(&self) {
+        git_with(&self.outer, &["init", "-q", "-b", "main"], &[]);
+    }
+}
+
+/// `None` when `out` refused the commit for `AUTH-002`; else what it did in `state`.
+fn not_held(state: &str, out: &Output) -> Option<String> {
+    let held = out.status.code() != Some(0)
+        && text(out).contains("write a failing test for AUTH-002 first");
+    (!held).then(|| format!("{state}: {:?}\n{}", out.status.code(), text(out)))
+}
+
+/// `sj hook git commit-msg` on `message` run at `top`, with the variables `vars`.
+fn hook_git(top: &Path, git_dir: &Path, message: &str, vars: &[(&str, &Path)]) -> Output {
+    let file = git_dir.join("COMMIT_EDITMSG");
+    std::fs::write(&file, format!("{message}\n")).unwrap();
+    sj(
+        top,
+        &["hook", "git", "commit-msg", file.to_str().unwrap()],
+        vars,
+    )
+}
+
+#[test]
+fn loop_241_a_git_dir_inside_another_repository_still_holds_the_commit() {
+    let mut wrong: Vec<String> = Vec::new();
+    for dir in PROJECTS {
+        let apart = Apart::new(locking(dir).0, dir);
+        let (top, git_dir) = (apart.top.as_path(), apart.git_dir.as_path());
+        let lib = at(dir, "src/lib.rs");
+        std::fs::write(top.join(&lib), "pub fn lock() {}\n").unwrap();
+        let repo_vars: &[(&str, &Path)] = &[("GIT_DIR", git_dir), ("GIT_WORK_TREE", top)];
+        git_with(top, &["add", &lib], repo_vars);
+
+        let mut states: Vec<(&str, Vec<(&str, &Path)>)> =
+            vec![("an absolute `GIT_WORK_TREE`", repo_vars.to_vec())];
+        // Both of these take the folder git runs in for the top of the work tree.
+        if dir.is_empty() {
+            states.push((
+                "`GIT_WORK_TREE=.`",
+                vec![("GIT_DIR", git_dir), ("GIT_WORK_TREE", Path::new("."))],
+            ));
+            states.push(("`GIT_DIR` alone", vec![("GIT_DIR", git_dir)]));
+        }
+        let message = "feat(AUTH-002): green";
+        // The fixture is right: with no repository above, the hook holds the commit.
+        for (name, vars) in &states {
+            let out = hook_git(top, git_dir, message, vars);
+            assert_eq!(not_held(name, &out), None, "project `{dir}`, `o` plain");
+        }
+        apart.enclose();
+        for (name, vars) in &states {
+            let state = format!("{name}, project `{dir}`, `o` a repository");
+            wrong.extend(not_held(&state, &hook_git(top, git_dir, message, vars)));
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn gate_228_a_git_dir_inside_another_repository_passes_existing_shared_scenarios() {
+    let mut wrong: Vec<String> = Vec::new();
+    for dir in PROJECTS {
+        let apart = Apart::new(with_math(dir).0, dir);
+        let project = apart.top.join(dir);
+        let root = project.to_str().unwrap();
+        let vars: &[(&str, &Path)] = &[("GIT_DIR", &apart.git_dir), ("GIT_WORK_TREE", &apart.top)];
+        let commands = [("gate", "gate: pass"), ("verify", "verify: ok")];
+        let run = |command: &str| sj(&project, &[command, "--base", "main", "--root", root], vars);
+
+        // The fixture is right: with no repository above, the command passes.
+        for (command, verdict) in commands {
+            assert_eq!(
+                not_ok(dir, &run(command), verdict),
+                None,
+                "{command}, `o` plain"
+            );
+        }
+        apart.enclose();
+        for (command, verdict) in commands {
+            let state = format!("sj {command}, project `{dir}`, `o` a repository");
+            wrong.extend(not_ok(&state, &run(command), verdict));
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+// `git --git-dir=.git commit <path>` hands its hook `GIT_DIR` and the index of that commit alone.
+#[cfg(unix)]
+#[test]
+fn loop_241_a_partial_commit_is_judged_by_its_index_when_dot_git_is_a_symlink() {
+    let mut wrong: Vec<String> = Vec::new();
+    for dir in PROJECTS {
+        let (repo, _specs) = locking(dir);
+        let top = repo.path();
+        let store = tempfile::tempdir().unwrap();
+        let real = store.path().join("repo.git");
+        move_git_dir(top, &real, dir);
+        std::os::unix::fs::symlink(&real, top.join(".git")).unwrap();
+
+        let lib = at(dir, "src/lib.rs");
+        repo.write(&lib, "pub fn lock() {}\n");
+        repo.write("README.md", "Lock.\n");
+        // One index holds the source and the other only the README.
+        let with_source = real.join("with-source");
+        let without = real.join("without-source");
+        for (index, path) in [(&with_source, lib.as_str()), (&without, "README.md")] {
+            let vars: &[(&str, &Path)] = &[("GIT_INDEX_FILE", index)];
+            git_with(top, &["read-tree", "HEAD"], vars);
+            git_with(top, &["add", path], vars);
+        }
+
+        let link = top.join(".git");
+        let git_dirs = [
+            ("GIT_DIR=.git", Path::new(".git")),
+            ("an absolute `GIT_DIR` through the link", link.as_path()),
+            ("a `GIT_DIR` naming the link's target", real.as_path()),
+        ];
+        // The default index, the commit's own, and whether the hook holds that commit.
+        let cases = [
+            (&without, &with_source, true),
+            (&with_source, &without, false),
+        ];
+        for (default, commits, held) in cases {
+            std::fs::copy(default, real.join("index")).unwrap();
+            let message = if held {
+                "feat(AUTH-002): green"
+            } else {
+                "docs: lock"
+            };
+            let judge = |state: &str, vars: &[(&str, &Path)]| {
+                let out = hook_git(top, &real, message, vars);
+                if held {
+                    not_held(state, &out)
+                } else {
+                    not_passed(state, &out)
+                }
+            };
+            // The fixture is right: with the commit's index and no `GIT_DIR`, the hook judges it.
+            let plain: &[(&str, &Path)] = &[("GIT_INDEX_FILE", commits)];
+            assert_eq!(judge(dir, plain), None, "`{message}` without `GIT_DIR`");
+            for (name, git_dir) in git_dirs {
+                let vars: &[(&str, &Path)] = &[("GIT_DIR", git_dir), ("GIT_INDEX_FILE", commits)];
+                wrong.extend(judge(
+                    &format!("`{message}`, {name}, project `{dir}`"),
+                    vars,
+                ));
+            }
         }
     }
 
