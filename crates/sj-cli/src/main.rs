@@ -3434,8 +3434,12 @@ fn ids_cmd(
             targets,
         )?)
     };
-    let plan =
-        sj_core::ids::plan_for(&root.join(&spec_root), &config.id_prefixes, only.as_deref())?;
+    let plan = sj_core::ids::plan_for(
+        &root.join(&spec_root),
+        &config.id_prefixes,
+        only.as_deref(),
+        &sj_core::ids::shared_ids(root)?,
+    )?;
     let files = if write {
         sj_core::ids::check_prefixes_free(&root.join(&spec_root), &config.id_prefixes, &plan)?;
         sj_core::ids::write(&plan)?

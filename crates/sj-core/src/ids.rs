@@ -497,13 +497,29 @@ pub fn highest_numbers(spec_root: &Path) -> Result<BTreeMap<String, u64>> {
     Ok(out)
 }
 
-/// [`used_ids`] of `spec_root` and of every other git worktree's spec root (its own config's,
-/// or the default). A worktree whose folder is gone is skipped; outside git, `spec_root` alone.
+/// The spec folder of `[shared]` in the project at `root`, if it declares one. Its IDs are taken,
+/// in any capability, and nothing may write under it.
+pub fn shared_root(root: &Path) -> Result<Option<PathBuf>> {
+    let config = crate::config::load(root)?;
+    Ok(spec::shared_specs(root, &config)?.map(|s| root.join(s.spec_root)))
+}
+
+/// [`used_ids`] of the [`shared_root`] of the project at `root`; none without `[shared]`.
+pub fn shared_ids(root: &Path) -> Result<BTreeSet<String>> {
+    match shared_root(root)? {
+        Some(shared) => used_ids(&shared),
+        None => Ok(BTreeSet::new()),
+    }
+}
+
+/// [`used_ids`] of `spec_root`, of the project's shared specs and of every other git worktree's
+/// spec root (its own config's, or the default). A worktree whose folder is gone is skipped; outside git, `spec_root` alone.
 pub fn used_ids_across_worktrees(
     project_root: &Path,
     spec_root: &Path,
 ) -> Result<BTreeSet<String>> {
     let mut out = used_ids(spec_root)?;
+    out.extend(shared_ids(project_root)?);
     for other in other_worktree_spec_roots(project_root)? {
         out.extend(used_ids(&other)?);
     }
@@ -678,20 +694,25 @@ pub fn resolve_targets(
 /// The IDs `sj ids --write` would assign, in file and heading order. Errors when a capability
 /// has no usable prefix or two capabilities that need IDs share one.
 pub fn plan(spec_root: &Path, prefixes: &BTreeMap<String, String>) -> Result<Vec<Assignment>> {
-    plan_for(spec_root, prefixes, None)
+    plan_for(spec_root, prefixes, None, &BTreeSet::new())
 }
 
 /// [`plan`] limited to the capabilities in `only`, when given: their `specs/` files and their
-/// delta copies in open changes. Numbers still continue after every ID under the spec root.
+/// delta copies in open changes. Numbers still continue after every ID under the spec root, and
+/// after the IDs in `taken` (the shared ones).
 pub fn plan_for(
     spec_root: &Path,
     prefixes: &BTreeMap<String, String>,
     only: Option<&[String]>,
+    taken: &BTreeSet<String>,
 ) -> Result<Vec<Assignment>> {
     // A capability keeps the prefix its IDs already use (IDS-024, IDS-025).
     let prefixes = &effective_prefixes(spec_root, prefixes)?;
     // Highest number ever used per prefix, archive included (IDS-006).
     let mut next = highest_numbers(spec_root)?;
+    for id in taken {
+        note_highest(&mut next, id);
+    }
 
     // The files we may write, parsed once.
     let mut files = Vec::new();

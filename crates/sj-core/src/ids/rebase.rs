@@ -212,7 +212,15 @@ pub fn rebase(
         }
     }
 
-    let mut clashes = super::clash::find(&git, &base_sha, &spec_root, &head_spec_root, &head_ids)?;
+    let shared_root = super::shared_root(root)?;
+    let mut clashes = super::clash::find(
+        &git,
+        &base_sha,
+        &spec_root,
+        &head_spec_root,
+        shared_root.as_deref(),
+        &head_ids,
+    )?;
     let taken: BTreeSet<&String> = clashes.taken.iter().collect();
     // Of a duplicate, the copy whose text the base tip lacks under that ID is renumbered: the
     // branch's, wherever the gate orders it (IDS-045). When both are the branch's, the copy the

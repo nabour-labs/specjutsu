@@ -1337,8 +1337,17 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     // Added by the branch: at head, not at the merge-base (GATE-099/100).
     head_ids.retain(|id, _| !mb_ids.contains(id.as_str()));
     // The clash rules `sj ids rebase` shares, so the two can't disagree (GATE-099..103).
-    let clashes = crate::ids::clash::find(&git, &base_sha, &spec_root, &head_spec_root, &head_ids)?;
-    let id_clashes = id_clash_failures(root, base, &clashes);
+    let shared_root = loaded.specs.as_ref().map(|s| root.join(&s.spec_root));
+    let clashes = crate::ids::clash::find(
+        &git,
+        &base_sha,
+        &spec_root,
+        &head_spec_root,
+        shared_root.as_deref(),
+        &head_ids,
+    )?;
+    let changes_folder = head_spec_root.join("changes");
+    let id_clashes = id_clash_failures(root, base, &clashes, &changes_folder, shared_root);
     let mut changes = classify(&base_fps, &head_fps);
     // GATE-036: an added ID whose text (last occurrence, as `classify`) existed without an ID.
     let head_text: BTreeMap<&str, &str> = head_fps
@@ -1479,14 +1488,29 @@ fn head_duplicates(root: &Path, clashes: &crate::ids::clash::Clashes) -> Vec<(St
 
 /// The id-taken and duplicate-id failures, each with a fix naming the ID `sj ids rebase --base
 /// <base>` gives it: numbers are taken in the order of the clashing IDs, as the rebase takes
-/// them, so several clashes get distinct IDs (GATE-099, GATE-103, GATE-186).
+/// them, so several clashes get distinct IDs (GATE-099, GATE-103, GATE-186). A local reuse of a
+/// shared ID that the rebase leaves alone, outside the open changes under `changes_dir` or already
+/// on the base tip, is told to take another ID (IDS-066).
 fn id_clash_failures(
     root: &Path,
     base: &str,
     clashes: &crate::ids::clash::Clashes,
+    changes_dir: &Path,
+    shared_root: Option<PathBuf>,
 ) -> Vec<(String, Fix)> {
     let mut found = taken_failures(base, clashes);
+    let taken = found.len();
     found.extend(head_duplicates(root, clashes));
+    // Whether each of `found` must be renumbered by hand, in the order of `found`.
+    let by_hand: Vec<bool> = std::iter::repeat(false)
+        .take(taken)
+        .chain(clashes.duplicates.iter().map(|d| {
+            shared_root
+                .as_ref()
+                .is_some_and(|s| d.second.0.starts_with(s))
+                && (!d.first.0.starts_with(changes_dir) || clashes.tip.contains_key(&d.id))
+        }))
+        .collect();
     let mut order: Vec<usize> = (0..found.len()).collect();
     order.sort_by(|a, b| found[*a].0.cmp(&found[*b].0));
     let mut highest = clashes.highest.clone();
@@ -1497,8 +1521,28 @@ fn id_clash_failures(
     found
         .into_iter()
         .zip(next)
-        .map(|((id, failure), to)| (failure, renumber_fix(&id, to.as_deref(), base)))
+        .zip(by_hand)
+        .map(|(((id, failure), to), by_hand)| {
+            let fix = if by_hand {
+                reuse_fix(&id, to.as_deref())
+            } else {
+                renumber_fix(&id, to.as_deref(), base)
+            };
+            (failure, fix)
+        })
         .collect()
+}
+
+/// The shared specs have `id`, so the local scenario takes `to` (IDS-066).
+fn reuse_fix(id: &str, to: Option<&str>) -> Fix {
+    let such_as = to.map(|to| format!(", such as {to}")).unwrap_or_default();
+    Fix {
+        hint: format!(
+            "the shared specs have {id}: give the local scenario another ID{such_as}, \
+             and change its test links"
+        ),
+        allow: String::new(),
+    }
 }
 
 /// Renumber `id` to `to` with `sj ids rebase` (GATE-099).
