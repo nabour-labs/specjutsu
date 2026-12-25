@@ -59,9 +59,10 @@ old branch in `DONE`. Work and run every `sj` command there. Follow the project'
    <change>`. Don't ask for approval here: the plan review and the approval wait for step 3.
 3. `sj-clarify`: settle every open question. Then settle the plan review, its step 5; a
    finding only the user can decide goes as a `QUESTION`. Then ask once for the user's
-   approval, as "Approval" below says. Run `sj spec approve <change>` only on the user's yes,
-   as the orchestrator quotes it, and commit the approval. Then send `STATUS <feature>
-   clarified` and wait for the orchestrator's go before the next step; on hold, keep waiting.
+   approval, as "Approval" below says; a small change skips it. Run `sj spec approve <change>`
+   only on the user's yes, as the orchestrator quotes it, and commit the approval. Then send
+   `STATUS <feature> clarified` and wait for the orchestrator's go before the next step; on
+   hold, keep waiting.
    If sent back for `Files:` lines, add them to the tasks and send `STATUS <feature> clarified`
    again.
 4. `sj-apply`: the test-first loop for each task.
@@ -80,19 +81,25 @@ count toward the one scenario that lets a fix skip approval. If no cause is foun
 send a `QUESTION` with what was ruled out and how, and plan no fix. Otherwise send `STATUS
 <feature> proposed: <change>`. Go on from `sj-clarify` (step 3): run the plan review before
 `clarified`, then send `clarified` and wait for go as there. A one-scenario fix skips the approval,
-not the plan review. If you reviewed that plan yourself, having no subagents, say so in a
-`STATUS <feature> note: …`. If it grows past one scenario, drop `Size: small` from proposal.md,
-write design.md, settle the plan review again and ask for approval as below before you send
-`clarified` or go on, even though it is a bug change. At step 4 the reproduction test fails on
-base the way the report says, and each `[keep]` test passes on base. Put the fix at the root
-cause, not where the symptom showed, and run `sj test --affected` to check nothing else broke.
-After 3 failed fixes, stop and send a `QUESTION` with what each attempt showed, not a fourth. The
-PR body gives the cause, why the tests missed it, and the fix.
+not the plan review; one that grows past one scenario stops being small. At step 4 the
+reproduction test fails on base the way the report says, and each `[keep]` test passes on base.
+Put the fix at the root cause, not where the symptom showed, and run `sj test --affected` to
+check nothing else broke. After 3 failed fixes, stop and send a `QUESTION` with what each
+attempt showed, not a fourth. The PR body gives the cause, why the tests missed it, and the
+fix.
 
 Test only what changed: the scenario tests and `sj test --affected`.
 
 ## Approval
 
+- A small change (`Size: small`), feature or fix, skips the approval, not the plan review. If
+  you reviewed that plan yourself, having no subagents, say so in a
+  `STATUS <feature> note: …`.
+- A change that stops being small at any step, a bug change too, needs approval after all.
+  Drop `Size: small` from proposal.md, write design.md, settle the plan review again as
+  `sj-clarify` step 5 says, and ask as below before you go on. After the yes, carry on from the
+  step you were at, but first send `STATUS <feature> clarified` again and wait for go if you
+  had not sent it or its `Files:` lines changed.
 - Before each ask, re-asks included, settle the plan review as `sj-clarify` step 5 says.
 - Ask for approval with a `QUESTION`: a short summary of the change, then each scenario's ID,
   name, WHEN and THEN in full.
@@ -137,4 +144,4 @@ or deploy.
 Stop the servers and background processes you started, by their id. Then send `DONE` with the
 PR and every branch you used, helper branches included. Don't archive your own session: the
 orchestrator records your usage first and archives it.
-<!-- specjutsu:generated 256bd208469fd8b2 -->
+<!-- specjutsu:generated c2f98f1535084648 -->
