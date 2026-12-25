@@ -6,4 +6,4 @@ Files: crates/sj-core/src/gate/test_drift.rs, crates/sj-cli/tests/it/gate_test_d
 
 ## 2. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 2.1 README, manual row and CHANGELOG (no-scenario: docs)
+- [x] 2.1 README, manual row and CHANGELOG (no-scenario: docs)
