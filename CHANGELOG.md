@@ -18,6 +18,9 @@ All notable changes are recorded here. The format follows
   its shared specs in a git hook of a linked worktree.
 
 ### Changed
+- The `test-weakened` fix line names `CI` and `GITHUB_ACTIONS` when the run has them set to
+  `true`, and shows how to reproduce the failure locally. The README covers this and the empty
+  `test(<ID>)` commit that accepts an already-committed harness fix (#262).
 - `sj-propose` says to keep a success case and the failure case the same code path handles in one
   task, so both can go red together (#263).
 - In an `sj-orchestrate` batch, a small change, feature or fix, skips the spec approval but not
