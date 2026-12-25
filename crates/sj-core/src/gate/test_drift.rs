@@ -208,7 +208,8 @@ pub(super) fn check(
                     "fails on",
                     format!(
                         "restore the test and its support files from {short} and fix the code; \
-                         if the test itself was wrong, commit the change as `test({id}): red`"
+                         if the test itself was wrong, commit the change as `test({id}): red`{}",
+                        ci_hint()
                     ),
                 ),
                 Red::Compile => (
@@ -246,6 +247,24 @@ pub(super) fn check(
         gate.summary = format!("gate: fail — {}", plural(gate.failures.len(), "problem"));
     }
     Ok(())
+}
+
+/// The CI variables set to `true` in this run, which the replayed test inherits, and how to set
+/// them locally. Empty when there are none (GATE-241..243).
+fn ci_hint() -> String {
+    let vars: Vec<String> = ["CI", "GITHUB_ACTIONS"]
+        .into_iter()
+        .filter(|name| std::env::var_os(name).is_some_and(|v| v == "true"))
+        .map(|name| format!("{name}=true"))
+        .collect();
+    if vars.is_empty() {
+        return String::new();
+    }
+    let vars = vars.join(" ");
+    format!(
+        "; this run set `{vars}`, which the replayed test sees: if it passes on your machine, \
+         reproduce it with `{vars} sj gate --base <base>`"
+    )
 }
 
 /// `path` as `commit` has it, with the base's changes since `fork` (where `commit` branched from
