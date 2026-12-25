@@ -1,7 +1,8 @@
 //! specjutsu/changes/shared-specs-read in a git hook of a linked worktree, where git exports an
 //! absolute `GIT_DIR` to the hook: the shared specs are read as they are without it, for a project
 //! at the repository's top and for one in a subfolder. So are they where a user's `GIT_DIR` names a
-//! work tree with no `.git` of its own, and where `.git` is a symlink.
+//! work tree with no `.git` of its own, or with another repository's `.git` at or above its top,
+//! and where `.git` is a symlink.
 
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -357,23 +358,39 @@ impl Apart {
         std::fs::rename(repo.path(), &top).unwrap();
         let git_dir = tmp.path().join("ob.git");
         move_git_dir(&top, &git_dir, dir);
-        // The submodule's `.git` file named the old place by a relative path.
-        let contract = at(dir, "contract");
-        std::fs::write(
-            top.join(&contract).join(".git"),
-            format!(
-                "gitdir: {}\n",
-                at(git_dir.to_str().unwrap(), &format!("modules/{contract}"))
-            ),
-        )
-        .unwrap();
-        Apart {
+        let apart = Apart {
             _repo: repo,
             _dir: tmp,
             outer,
             top,
             git_dir,
-        }
+        };
+        apart.point_submodule(dir);
+        apart
+    }
+
+    /// Writes the submodule's `.git` file, which named the old place by a relative path.
+    fn point_submodule(&self, dir: &str) {
+        let contract = at(dir, "contract");
+        std::fs::write(
+            self.top.join(&contract).join(".git"),
+            format!(
+                "gitdir: {}\n",
+                at(
+                    self.git_dir.to_str().unwrap(),
+                    &format!("modules/{contract}")
+                )
+            ),
+        )
+        .unwrap();
+    }
+
+    /// Makes the git directory `o/.git`, above its work tree `o/b`.
+    fn move_above(&mut self, dir: &str) {
+        let above = self.outer.join(".git");
+        std::fs::rename(&self.git_dir, &above).unwrap();
+        self.git_dir = above;
+        self.point_submodule(dir);
     }
 
     /// Makes `o`, the folder above the work tree, an unrelated repository.
@@ -432,6 +449,97 @@ fn loop_241_a_git_dir_inside_another_repository_still_holds_the_commit() {
             let state = format!("{name}, project `{dir}`, `o` a repository");
             wrong.extend(not_held(&state, &hook_git(top, git_dir, message, vars)));
         }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Stages a source change in `apart`, whose work tree has no `.git` yet, and checks that the hook
+/// holds it under each of [`both_vars`].
+fn stage_held(apart: &Apart, dir: &str) {
+    let (top, git_dir) = (apart.top.as_path(), apart.git_dir.as_path());
+    let lib = at(dir, "src/lib.rs");
+    std::fs::write(top.join(&lib), "pub fn lock() {}\n").unwrap();
+    git_with(
+        top,
+        &["add", &lib],
+        &[("GIT_DIR", git_dir), ("GIT_WORK_TREE", top)],
+    );
+    // The fixture is right: with no other `.git` in the way, the hook holds the commit.
+    assert_eq!(held_under_both_vars(apart, dir), Vec::<String>::new());
+}
+
+/// The environments that name both `apart`'s repository and its work tree, as a user does, and
+/// what `sj hook git commit-msg` did under each where it didn't hold the commit.
+fn held_under_both_vars(apart: &Apart, dir: &str) -> Vec<String> {
+    let (top, git_dir) = (apart.top.as_path(), apart.git_dir.as_path());
+    let index = git_dir.join("index");
+    let absolute = [("GIT_DIR", git_dir), ("GIT_WORK_TREE", top)];
+    let mut states: Vec<(&str, Vec<(&str, &Path)>)> = vec![
+        ("an absolute `GIT_WORK_TREE`", absolute.to_vec()),
+        (
+            "an absolute `GIT_WORK_TREE` and `GIT_INDEX_FILE`",
+            [&absolute[..], &[("GIT_INDEX_FILE", index.as_path())]].concat(),
+        ),
+    ];
+    // What `git --git-dir=<dir> --work-tree=<tree> commit` gives its hook, run at the top of the
+    // work tree.
+    states.push((
+        "`GIT_WORK_TREE=.` and `GIT_INDEX_FILE`",
+        vec![
+            ("GIT_DIR", git_dir),
+            ("GIT_WORK_TREE", Path::new(".")),
+            ("GIT_INDEX_FILE", index.as_path()),
+        ],
+    ));
+    let message = "feat(AUTH-002): green";
+    states
+        .iter()
+        .filter_map(|(name, vars)| {
+            let state = format!("{name}, project `{dir}`");
+            not_held(&state, &hook_git(top, git_dir, message, vars))
+        })
+        .collect()
+}
+
+#[test]
+fn loop_241_a_work_tree_with_another_repositorys_dot_git_still_holds_the_commit() {
+    let mut wrong: Vec<String> = Vec::new();
+    for dir in PROJECTS {
+        // The `.git` at the work tree's top is a folder, or a file that names one elsewhere.
+        for separate in [false, true] {
+            let apart = Apart::new(locking(dir).0, dir);
+            stage_held(&apart, dir);
+            let other = tempfile::tempdir().unwrap();
+            let elsewhere = format!(
+                "--separate-git-dir={}",
+                other.path().join("other.git").to_str().unwrap()
+            );
+            let mut init = vec!["init", "-q", "-b", "main"];
+            if separate {
+                init.push(&elsewhere);
+            }
+            git_with(&apart.top, &init, &[]);
+            assert_eq!(apart.top.join(".git").is_file(), separate);
+            wrong.extend(
+                held_under_both_vars(&apart, dir)
+                    .into_iter()
+                    .map(|w| format!("`.git` file: {separate}, {w}")),
+            );
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn loop_241_a_git_dir_above_its_work_tree_still_holds_the_commit() {
+    let mut wrong: Vec<String> = Vec::new();
+    for dir in PROJECTS {
+        let mut apart = Apart::new(locking(dir).0, dir);
+        stage_held(&apart, dir);
+        apart.move_above(dir);
+        wrong.extend(held_under_both_vars(&apart, dir));
     }
 
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
