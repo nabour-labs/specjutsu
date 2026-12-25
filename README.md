@@ -2984,7 +2984,8 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
   and merge-gate steps as a feature. Before its root cause is known, a fix's expected files are
   the area its report points at; the `Files:` line it sends with `clarified` settles them.
 - **A feature, start to finish.** Its session runs `sj-explore`, `sj-propose` and `sj-clarify`,
-  settles the [plan review](#approving-a-change), asks for your approval of the scenarios, waits
+  settles the [plan review](#approving-a-change), asks for your approval of the scenarios (a small
+  change skips that), waits
   for go, then runs `sj-apply` (failing test, code and a fresh review per task), the final `sj-review`, `sj verify` and `sj-finish`, which
   opens the PR. It fixes CI until it is green and sends `READY`; the orchestrator merges, runs
   `sj-retro`, archives the session and removes its worktree and branches.
@@ -3022,8 +3023,8 @@ steps it may take: "orchestrate A, B and C, open PRs and merge green PRs".
 - **Approving specs.** Once a feature's questions and plan review are settled, its session asks for your
   approval and the orchestrator shows you each scenario in full. Only your yes runs `sj spec approve`; your
   start words don't count, since the scenarios didn't exist yet. Only that feature waits, and it
-  asks again if its scenarios change. A one-scenario fix skips this, not the plan review; a fix
-  that grows doesn't.
+  asks again if its scenarios change. A small change, feature or fix, skips this, not the plan
+  review; one that stops being small at any step asks after all.
 - **Merging.** One PR at a time, once its checks are green and the final `sj-review` approved
   its current head; the other features then merge `origin/main`. It checks waiting PRs with
   `gh pr checks` when it wakes and never polls.

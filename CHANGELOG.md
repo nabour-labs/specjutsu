@@ -9,6 +9,8 @@ All notable changes are recorded here. The format follows
 ### Changed
 - `sj-propose` says to keep a success case and the failure case the same code path handles in one
   task, so both can go red together (#263).
+- In an `sj-orchestrate` batch, a small change, feature or fix, skips the spec approval but not
+  the plan review. A change that stops being small asks for approval after all (#274).
 
 ### Fixed
 - `sj gate`, `sj verify` and `sj ids rebase` no longer exit 2 when a git submodule's path matches a
