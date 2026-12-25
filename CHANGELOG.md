@@ -12,7 +12,8 @@ All notable changes are recorded here. The format follows
   gated like local ones, and a local task can name them. A moved pin needs proof for each owned
   scenario it adds or rewords, a local scenario can't reuse a shared ID, and new IDs are numbered
   after the shared ones. `sj` writes nothing in the shared folder. CI has to check out the
-  submodule (`submodules: true`). `sj status`, `sj drift`, `sj badge`, `sj view`, `sj watch` and
+  submodule (`submodules: true`). A spec root that overlaps the shared folder, from `spec_root`,
+  the default or `--spec-root`, exits 2. `sj status`, `sj drift`, `sj badge`, `sj view`, `sj watch` and
   `sj migrate` still read local specs only.
 
 ### Fixed

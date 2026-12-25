@@ -1542,7 +1542,8 @@ Remove a glob if your project keeps behaviour in those files, for example logic 
 `sst.config.ts` you want specified.
 
 Every command reads the file first. An unknown key or runner exits 2 and names
-the problem. `--spec-root` still overrides `spec_root`. `sj doctor` lists config
+the problem. `--spec-root` still overrides `spec_root`, though not with one that overlaps a
+[shared folder](#shared-specs). `sj doctor` lists config
 errors, packages without a runner, runners that are not installed, `junit` suites that
 still hold adopt's placeholder `command` or `report`
 (`placeholder junit suite: <path> (set command and report)`), and missing
@@ -1598,7 +1599,9 @@ Both keys are required. The specs are read from the first of `contract/specjutsu
 `specs/` and open changes. The repository keeps its own specs beside them. A path that isn't a
 git submodule, or a listed capability with no spec there, exits 2. So does a submodule that
 isn't checked out, with `git submodule update --init contract`: run that in each new clone and
-worktree.
+worktree. The spec root must stay apart from the shared folder: one inside it, or one whose
+`specs/` or `changes/` holds it, exits 2, whether it comes from `spec_root`, the default or
+`--spec-root` (compared ignoring case).
 
 **What this repository owns.** The scenarios of the listed capabilities are yours to prove.
 `sj trace`, `sj test`, `sj next`, `sj task done`, `sj spec check`, `sj spec show`, `sj verify`,

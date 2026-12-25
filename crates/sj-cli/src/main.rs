@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use clap::{CommandFactory, Parser, Subcommand};
+use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand};
 use sj_core::usage;
 
 /// `std`'s `print!`, but a reader that has closed the pipe ends `sj` quietly.
@@ -666,8 +666,33 @@ fn main() -> ExitCode {
     }
 }
 
+/// Refuse, before any command runs, a spec root in effect that overlaps the `[shared]` folder
+/// (CONF-106..109). Every command with a `--root` comes through here, except those that write a
+/// new project file (`init`, `adopt`) and the hooks, which don't fail a tool call on setup.
+fn check_spec_root(matches: &ArgMatches) -> Result<()> {
+    if matches!(matches.subcommand_name(), Some("init" | "adopt" | "hook")) {
+        return Ok(());
+    }
+    let mut args = matches;
+    while let Some((_, sub)) = args.subcommand() {
+        args = sub;
+    }
+    let path = |id| args.try_get_one::<PathBuf>(id).ok().flatten();
+    let Some(root) = path("root") else {
+        return Ok(());
+    };
+    // A project file that can't be read is the command's to report.
+    let Ok(config) = sj_core::config::load(root) else {
+        return Ok(());
+    };
+    let spec_root = path("spec_root").map_or(Path::new(&config.spec_root), PathBuf::as_path);
+    config.check_spec_root(root, spec_root)
+}
+
 fn run() -> Result<ExitCode> {
-    match Cli::parse().command {
+    let matches = Cli::command().get_matches();
+    check_spec_root(&matches)?;
+    match Cli::from_arg_matches(&matches)?.command {
         Command::Gate {
             base,
             since,

@@ -4,7 +4,7 @@
 //! validation turns them into the typed model and names the package in every error.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -618,6 +618,51 @@ pub fn load(root: &Path) -> Result<Config> {
 }
 
 impl Config {
+    /// Refuse the spec root in effect, `spec_root` under `root`, when it overlaps the `[shared]`
+    /// folder: inside it, or holding it in `specs/` or `changes/` (CONF-106..109). Either way
+    /// `sj` would read or write the shared specs as its own. Case is ignored, as some disks do.
+    pub fn check_spec_root(&self, root: &Path, spec_root: &Path) -> Result<()> {
+        let Some(shared) = &self.shared else {
+            return Ok(());
+        };
+        let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+        let parts = |path: &Path| -> Vec<String> {
+            let path = root.join(path);
+            // A folder that isn't there yet has only its spelling to go by.
+            let path = path.canonicalize().unwrap_or_else(|_| {
+                let mut plain = PathBuf::new();
+                for part in path.components() {
+                    match part {
+                        Component::CurDir => {}
+                        Component::ParentDir => {
+                            plain.pop();
+                        }
+                        part => plain.push(part),
+                    }
+                }
+                plain
+            });
+            path.components()
+                .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
+                .collect()
+        };
+        let own = parts(spec_root);
+        let other = parts(Path::new(&shared.path));
+        let held = other
+            .strip_prefix(own.as_slice())
+            .and_then(<[String]>::first)
+            .is_some_and(|part| part == "specs" || part == "changes");
+        if own.starts_with(&other) || held {
+            bail!(
+                "{FILE}: spec_root `{}` overlaps the shared folder `{}` (shared.path); set \
+                 `spec_root`, or `--spec-root`, to a folder apart from it",
+                spec_root.display(),
+                shared.path
+            );
+        }
+        Ok(())
+    }
+
     /// Whether a test that took `ms` milliseconds is slow: at least `[test] slow_after`
     /// seconds (RUN-020).
     pub fn is_slow(&self, ms: u64) -> bool {
