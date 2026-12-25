@@ -2,7 +2,8 @@
 //! absolute `GIT_DIR` to the hook: the shared specs are read as they are without it, for a project
 //! at the repository's top and for one in a subfolder. So are they where a user's `GIT_DIR` names a
 //! work tree with no `.git` of its own, or with another repository's `.git` at or above its top,
-//! and where `.git` is a symlink.
+//! where `.git` is a symlink, and where the git directory names the work tree with
+//! `core.worktree`, as a submodule's does.
 
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -1234,6 +1235,161 @@ fn loop_241_a_hook_outside_the_main_work_tree_holds_the_commit() {
         let outside = tempfile::tempdir().unwrap();
         let git = (repo.path(), git_dir.as_path(), false);
         wrong.extend(held_from(outside.path(), &repo.path().join(dir), git, dir));
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A work tree whose git directory names its top with `core.worktree`, so git takes that for the
+/// top wherever it runs.
+struct Named {
+    _repo: Repo,
+    _dir: TempDir,
+    top: PathBuf,
+    git_dir: PathBuf,
+}
+
+impl Named {
+    /// `repo`'s branch `feature` as the submodule `mod` of another repository.
+    fn submodule(repo: Repo) -> Named {
+        let dir = tempfile::tempdir().unwrap();
+        let parent = dir.path();
+        git_with(parent, &["init", "-q", "-b", "main"], &[]);
+        let allow = ["-c", "protocol.file.allow=always", "submodule"];
+        let url = repo.path().to_str().unwrap();
+        git_with(
+            parent,
+            &[&allow[..], &["add", "-q", url, "mod"]].concat(),
+            &[],
+        );
+        let top = parent.join("mod");
+        let update = ["update", "-q", "--init"];
+        git_with(&top, &[&allow[..], &update].concat(), &[]);
+        git_with(&top, &["branch", "-q", "main", "origin/main"], &[]);
+        let git_dir = git_with(&top, &["rev-parse", "--absolute-git-dir"], &[]);
+        Named {
+            top,
+            git_dir: PathBuf::from(git_dir.trim()),
+            _repo: repo,
+            _dir: dir,
+        }
+    }
+
+    /// `repo`, whose project is at `dir`, with `.git` moved to a folder that names the work tree.
+    fn separate(repo: Repo, dir: &str) -> Named {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = repo.path().to_path_buf();
+        let git_dir = tmp.path().join("repo.git");
+        move_git_dir(&top, &git_dir, dir);
+        let config = git_dir.join("config");
+        let set = ["config", "-f", config.to_str().unwrap(), "core.worktree"];
+        git_with(&top, &[&set[..], &[top.to_str().unwrap()]].concat(), &[]);
+        let contract = at(dir, "contract");
+        let module = git_dir.join("modules").join(&contract);
+        for (dot_git, to) in [(".git".into(), &git_dir), (at(&contract, ".git"), &module)] {
+            let link = format!("gitdir: {}\n", to.to_str().unwrap());
+            std::fs::write(top.join(dot_git), link).unwrap();
+        }
+        Named {
+            top,
+            git_dir,
+            _repo: repo,
+            _dir: tmp,
+        }
+    }
+}
+
+#[test]
+fn loop_241_a_hook_in_a_subfolder_holds_the_commit_where_the_git_dir_names_the_work_tree() {
+    let mut wrong: Vec<String> = Vec::new();
+    for (dir, submodule) in PROJECTS.into_iter().flat_map(|d| [(d, true), (d, false)]) {
+        let (repo, _specs) = locking(dir);
+        let tree = if submodule {
+            Named::submodule(repo)
+        } else {
+            Named::separate(repo, dir)
+        };
+        let (top, git_dir) = (tree.top.as_path(), tree.git_dir.as_path());
+        let lib = at(dir, "src/lib.rs");
+        std::fs::write(top.join(&lib), "pub fn lock() {}\n").unwrap();
+        git_with(top, &["add", &lib], &[]);
+        let file = git_dir.join("COMMIT_EDITMSG");
+        std::fs::write(&file, "feat(AUTH-002): green\n").unwrap();
+        let file = file.to_str().unwrap();
+        // As git runs a `commit-msg` hook in such a work tree.
+        let index = git_dir.join("index");
+        let vars: &[(&str, &Path)] = &[("GIT_DIR", git_dir), ("GIT_INDEX_FILE", &index)];
+        let hook = |cwd: &Path, root: Option<&str>| {
+            let mut args = vec!["hook", "git", "commit-msg", file];
+            args.extend(root.into_iter().flat_map(|root| ["--root", root]));
+            sj(cwd, &args, vars)
+        };
+
+        // The fixture is right: run at the top of the work tree, the hook holds the commit.
+        assert_eq!(not_held(dir, &hook(top, None)), None);
+        let project = top.join(dir);
+        let src = project.join("src");
+        let outside = tempfile::tempdir().unwrap();
+        for (name, cwd, root) in [
+            ("`cd <project>`", project.as_path(), None),
+            ("`cd <project>/src`", &src, None),
+            ("`cd <project>/src` with `--root ..`", &src, Some("..")),
+            ("`cd` outside", outside.path(), project.to_str()),
+        ] {
+            let state = format!("{name}, project `{dir}`, submodule: {submodule}");
+            wrong.extend(not_held(&state, &hook(cwd, root)));
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+// `cd <project>; sj gate --base main` in a `pre-push` hook, on a branch that only adds a note and
+// on one that adds a tested local scenario with its code, with and without a `[shared]` table.
+#[test]
+fn gate_228_a_hook_in_a_subfolder_passes_where_the_git_dir_names_the_work_tree() {
+    let mut wrong: Vec<String> = Vec::new();
+    for (dir, submodule) in PROJECTS.into_iter().flat_map(|d| [(d, true), (d, false)]) {
+        for (shared, code) in [(true, false), (false, false), (true, true)] {
+            let (repo, _specs) = if code {
+                with_math(dir)
+            } else {
+                let plain = plain_config();
+                let files: &[(&str, &str)] = if shared {
+                    &[("tests/auth.rs", AUTH_TEST)]
+                } else {
+                    &[("specjutsu.toml", &plain)]
+                };
+                let (repo, specs) = sharing(dir, WRONG_SUM, files);
+                repo.write(&at(dir, "NOTES.md"), "Notes.\n");
+                repo.commit("docs: notes");
+                (repo, specs)
+            };
+            let tree = if submodule {
+                Named::submodule(repo)
+            } else {
+                Named::separate(repo, dir)
+            };
+            let (top, git_dir) = (tree.top.as_path(), tree.git_dir.as_path());
+            let vars: &[(&str, &Path)] = &[("GIT_DIR", git_dir)];
+            let project = top.join(dir);
+            let src = project.join("src");
+            for (name, cwd, root) in [
+                ("`cd <project>`", &project, "."),
+                ("`cd <project>/src` with `--root ..`", &src, ".."),
+            ] {
+                let state = format!(
+                    "{name}, project `{dir}`, submodule: {submodule}, shared: {shared}, \
+                     a source change: {code}"
+                );
+                let before = staged(top, git_dir, None);
+                let out = sj(cwd, &["gate", "--base", "main", "--root", root], vars);
+                wrong.extend(not_ok(&state, &out, "gate: pass"));
+                if staged(top, git_dir, None) != before {
+                    wrong.push(format!("{state}: the gate changed what is staged"));
+                }
+            }
+        }
     }
 
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
