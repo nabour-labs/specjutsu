@@ -1341,9 +1341,6 @@ fn hook_cmd(agent: &str, event: &str, file: Option<PathBuf>, root: Option<PathBu
     use sj_core::hook::{self, Decision};
     // Git runs the hook in the repository being committed; CLAUDE_PROJECT_DIR may name
     // another checkout, whose index git's environment doesn't point at.
-    if agent == "git" {
-        sj_core::git::trust_hook_folder();
-    }
     if agent == "git" && event == "pre-commit" {
         return git_pre_commit(&root.unwrap_or_else(|| PathBuf::from(".")), None);
     }

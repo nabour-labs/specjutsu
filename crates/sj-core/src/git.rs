@@ -68,93 +68,70 @@ const OBJECT_VARS: [&str; 6] = [
     "GIT_REPLACE_REF_BASE",
 ];
 
-/// A `git` command for the repository `dir` is in, run in `dir`. Every git process of this crate starts
-/// here.
+/// A `git` command for the repository `dir` is in, run in `dir`. Every git process of this crate
+/// starts here.
 ///
 /// Git hands its hooks variables that name one repository: in a linked worktree an absolute
-/// `GIT_DIR`, under which git takes the folder it runs in for the top of the work tree. So where
-/// a `.git` says which repository `dir` is in, git finds it from there. `GIT_INDEX_FILE` stays
-/// only for the hook's own work tree, as a partial commit's index is nowhere else to be read;
-/// anywhere else, as in a submodule or a temporary checkout, git would read or write it as that
-/// work tree's index.
+/// `GIT_DIR`. With `GIT_DIR` set, the top of its work tree is `GIT_WORK_TREE`, or else the folder
+/// this process started in, as git takes it, whatever `.git` is at or above that folder. In that
+/// tree, down to any folder with a `.git` of its own, the command gets both as absolute paths,
+/// since git would take `dir` for the top. They are set on the command alone: a test that `sj`
+/// starts with `GIT_WORK_TREE` could write the user's work tree.
 ///
-/// With `GIT_DIR` and `GIT_WORK_TREE` both set they say which repository is meant, and all of them
-/// stay for a folder of that work tree with no `.git` of its own below the tree's top. With
-/// `GIT_DIR` alone they stay where the only `.git` is around the work tree it goes with, and names
-/// another repository. `sj hook git` settles this first, with [`trust_hook_folder`].
+/// Anywhere else, as in a submodule or a temporary checkout, git finds the repository from `dir`,
+/// without the hook's `GIT_INDEX_FILE`, which it would read or write as that work tree's index.
+/// With no `GIT_DIR`, the index stays for the work tree this process started in, as a partial
+/// commit's is nowhere else to be read.
 pub fn command(dir: &Path) -> Command {
     let mut command = Command::new("git");
     command.current_dir(dir);
+    let named = std::env::var_os("GIT_DIR").map(PathBuf::from);
+    if let Some(named) = &named {
+        let tree = std::env::var_os("GIT_WORK_TREE").unwrap_or_else(|| ".".into());
+        if in_work_tree(dir, Path::new(&tree)) {
+            // git runs in `dir`, so it would read a relative path from there.
+            for (var, path) in [
+                ("GIT_DIR", named.as_path()),
+                ("GIT_WORK_TREE", tree.as_ref()),
+            ] {
+                if let Ok(path) = std::path::absolute(path) {
+                    command.env(var, path);
+                }
+            }
+            return command;
+        }
+    }
     // No `.git`, as with a bare repository and `GIT_WORK_TREE`: the variables are all there is.
-    let Some((top, there)) = dot_git(dir) else {
+    let Some((_, there)) = dot_git(dir) else {
         return command;
     };
-    let named = std::env::var_os("GIT_DIR").and_then(|d| Path::new(&d).canonicalize().ok());
-    let told = std::env::var_os("GIT_WORK_TREE").is_some();
-    if named
-        .as_ref()
-        .is_some_and(|n| (told || *n != there) && in_work_tree(dir, &top, told))
-    {
-        // git runs in `dir`, so it would read a relative path from there.
-        for var in ["GIT_DIR", "GIT_WORK_TREE"] {
-            if let Some(Ok(path)) = std::env::var_os(var).map(std::path::absolute) {
-                command.env(var, path);
-            }
-        }
-        return command;
-    }
-    let home = named.or_else(|| dot_git(Path::new(".")).map(|(_, git_dir)| git_dir));
+    let home = match &named {
+        Some(named) => named.canonicalize().ok(),
+        None => dot_git(Path::new(".")).map(|(_, git_dir)| git_dir),
+    };
     for var in PLACE_VARS {
         command.env_remove(var);
     }
-    if home.as_ref() != Some(&there) {
+    if named.is_some() || home.as_ref() != Some(&there) {
         command.env_remove("GIT_INDEX_FILE");
-        if home.map(|h| common_dir(&h)) != Some(common_dir(&there)) {
-            for var in OBJECT_VARS {
-                command.env_remove(var);
-            }
+    }
+    if home.map(|h| common_dir(&h)) != Some(common_dir(&there)) {
+        for var in OBJECT_VARS {
+            command.env_remove(var);
         }
     }
     command
 }
 
-/// For `sj hook git` alone: with `GIT_DIR` and no `GIT_WORK_TREE`, takes the folder this process
-/// runs in for the top of the work tree, as git does there, by setting both variables to absolute
-/// paths for [`command`]. Git runs a hook at that top, whatever `.git` is in or above it.
-///
-/// Two layouts say otherwise, and are left to [`command`]: a `.git` file naming `GIT_DIR`, which
-/// marks that repository's own top, and a submodule of that repository, which a hook may have
-/// entered and which must be read as itself.
-pub fn trust_hook_folder() {
-    let Some(git_dir) = std::env::var_os("GIT_DIR") else {
-        return;
-    };
-    if std::env::var_os("GIT_WORK_TREE").is_some() {
-        return;
-    }
-    let (Ok(named), Ok(folder)) = (Path::new(&git_dir).canonicalize(), std::env::current_dir())
-    else {
-        return;
-    };
-    if dot_git(&folder).is_some_and(|(top, there)| {
-        there.starts_with(named.join("modules")) || (there == named && top.join(".git").is_file())
-    }) {
-        return;
-    }
-    if let Ok(git_dir) = std::path::absolute(git_dir) {
-        std::env::set_var("GIT_DIR", git_dir);
-        std::env::set_var("GIT_WORK_TREE", folder);
-    }
-}
-
-/// Whether `dir` is in the hook's work tree (`GIT_WORK_TREE`, or else the folder this process
-/// runs in) and that tree is `top` or below it. Where git didn't name the tree (`told`), it must
-/// be strictly below.
-fn in_work_tree(dir: &Path, top: &Path, told: bool) -> bool {
-    let tree = std::env::var_os("GIT_WORK_TREE").unwrap_or_else(|| ".".into());
-    match (Path::new(&tree).canonicalize(), dir.canonicalize()) {
+/// Whether `dir` is `tree` or a folder of it, with no `.git` of its own below `tree`.
+fn in_work_tree(dir: &Path, tree: &Path) -> bool {
+    match (tree.canonicalize(), dir.canonicalize()) {
         (Ok(tree), Ok(dir)) => {
-            dir.starts_with(&tree) && tree.starts_with(top) && (told || tree != top)
+            dir.starts_with(&tree)
+                && !dir
+                    .ancestors()
+                    .take_while(|a| *a != tree)
+                    .any(|a| a.join(".git").exists())
         }
         _ => false,
     }

@@ -47,11 +47,13 @@ worksets and references; cloning or fetching; more than one shared folder; neste
   write in each command, which each new command could forget.
 - **A shared scenario without an ID follows the local rule**: new ones fail, existing ones are
   counted. The fix is in the shared repo, so the repo keeps its old pin until then.
-- **`sj hook git` trusts `GIT_DIR` and the folder it runs in**, as git does, when there is no
-  `GIT_WORK_TREE`: it sets both, whatever `.git` is in or above that folder. It doesn't where a
-  `.git` file names `GIT_DIR` or the folder is in that repository's submodule, so a linked worktree
-  keeps its own top and a submodule is read as itself. Rejected: telling each `.git` layout apart
-  in every git command, which kept missing cases and let commits through.
+- **Every `sj` command takes the top of the work tree as git does.** With `GIT_DIR` set and no
+  `GIT_WORK_TREE`, it is the folder `sj` started in, whatever `.git` is at or above it. Git
+  commands in that tree get `GIT_DIR` and `GIT_WORK_TREE`, on the command alone, so test runners
+  see the environment they did before and a replayed test can't write the user's work tree. A
+  folder outside the tree, or below it with its own `.git`, such as a temporary checkout or the
+  shared submodule, is read as its own repository, without the hook's index. Rejected: telling
+  each `.git` layout apart, which kept missing cases, and setting `GIT_WORK_TREE` process-wide.
 
 ## Risks / Trade-offs
 
