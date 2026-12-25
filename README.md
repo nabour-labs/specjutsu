@@ -1612,8 +1612,9 @@ that names one is reported as `unknown`. Test files inside the shared folder are
 this repository's tests. `sj status`, `sj drift`, `sj badge`, `sj view`, `sj watch` and
 `sj migrate` read the local specs only.
 
-**Read only.** `sj` writes no file under the shared folder, unless a symlinked capability folder
-deeper in your spec root leads there; edit and archive the contract in its own repository. A local
+**Read only.** `sj` writes no file under the shared folder, unless a symlink deeper in your spec
+root, such as a linked capability or change folder, leads there; edit and archive the contract in
+its own repository. A local
 scenario can't reuse a shared ID, of any capability: `sj gate` and `sj verify`
 fail with `duplicate-id` (`sj spec validate` doesn't report it). `sj ids rebase` renumbers the local
 scenario only when it is new in an open change. For one in `specs/`, or one the base tip already
