@@ -545,6 +545,178 @@ fn loop_241_a_git_dir_above_its_work_tree_still_holds_the_commit() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// Stages a source change in the work tree at `top` and runs `sj hook git commit-msg` there with
+/// `git_dir` as `GIT_DIR` and no `GIT_WORK_TREE`; `relative` is `git_dir` as a path from `top`.
+/// Returns what the hook did under each environment where it didn't hold the commit.
+fn held_under_git_dir_alone(top: &Path, git_dir: &Path, relative: &str, dir: &str) -> Vec<String> {
+    let lib = at(dir, "src/lib.rs");
+    std::fs::write(top.join(&lib), "pub fn lock() {}\n").unwrap();
+    let both: &[(&str, &Path)] = &[("GIT_DIR", git_dir), ("GIT_WORK_TREE", top)];
+    git_with(top, &["add", &lib], both);
+
+    let judge = |name: &str, named: &Path, index: Option<&Path>| {
+        let mut vars = vec![("GIT_DIR", named)];
+        vars.extend(index.map(|index| ("GIT_INDEX_FILE", index)));
+        let state = format!("{name}, project `{dir}`");
+        not_held(
+            &state,
+            &hook_git(top, git_dir, "feat(AUTH-002): green", &vars),
+        )
+    };
+    let relative = Path::new(relative);
+    let index = git_dir.join("index");
+    let relative_index = relative.join("index");
+    // The two with an index are what `git --git-dir=<dir> commit` gives its hook, run at the top of
+    // the work tree, with `<dir>` absolute or relative.
+    let mut wrong: Vec<String> = [
+        ("`GIT_DIR` alone", git_dir, None),
+        ("a relative `GIT_DIR` alone", relative, None),
+        (
+            "`GIT_DIR` and `GIT_INDEX_FILE`",
+            git_dir,
+            Some(index.as_path()),
+        ),
+        (
+            "a relative `GIT_DIR` and `GIT_INDEX_FILE`",
+            relative,
+            Some(relative_index.as_path()),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(name, named, index)| judge(name, named, index))
+    .collect();
+
+    // `git commit <path>` gives its hook an index of that commit alone; the default one then holds
+    // no source.
+    let partial = git_dir.join("next-index-1.lock");
+    std::fs::copy(&index, &partial).unwrap();
+    git_with(top, &["reset", "-q"], both);
+    wrong.extend(judge(
+        "`GIT_DIR` and a partial commit's `GIT_INDEX_FILE`",
+        git_dir,
+        Some(&partial),
+    ));
+    std::fs::remove_file(&partial).unwrap();
+    wrong
+}
+
+// Without `GIT_WORK_TREE`, git takes the folder it runs in for the top of the work tree, whatever
+// `.git` is there.
+#[test]
+fn loop_241_a_git_dir_alone_with_another_dot_git_at_the_top_still_holds_the_commit() {
+    let mut wrong: Vec<String> = Vec::new();
+    for dir in PROJECTS {
+        for dot_git in [
+            "a folder",
+            "a file",
+            "an empty folder",
+            #[cfg(unix)]
+            "a symlink",
+        ] {
+            let apart = Apart::new(locking(dir).0, dir);
+            let (top, git_dir) = (apart.top.as_path(), apart.git_dir.as_path());
+            let held = || held_under_git_dir_alone(top, git_dir, "../../ob.git", dir);
+            // The fixture is right: with no `.git` at the top, the hook holds the commit.
+            assert_eq!(held(), Vec::<String>::new());
+
+            let other = tempfile::tempdir().unwrap();
+            let theirs = other.path().join("other.git");
+            match dot_git {
+                "a folder" => git_with(top, &["init", "-q", "-b", "main"], &[]),
+                "a file" => {
+                    let elsewhere = format!("--separate-git-dir={}", theirs.to_str().unwrap());
+                    git_with(top, &["init", "-q", "-b", "main", &elsewhere], &[]);
+                }
+                "an empty folder" => std::fs::create_dir(top.join(".git")).unwrap(),
+                #[cfg(unix)]
+                "a symlink" => {
+                    let theirs = theirs.to_str().unwrap();
+                    git_with(top, &["init", "-q", "--bare", "-b", "main", theirs], &[]);
+                    std::os::unix::fs::symlink(theirs, top.join(".git")).unwrap();
+                }
+                _ => unreachable!(),
+            }
+            assert!(top.join(".git").exists(), "{dot_git}");
+            wrong.extend(
+                held()
+                    .into_iter()
+                    .map(|w| format!("`.git` is {dot_git}, {w}")),
+            );
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+// The `.git` at the top is the same repository's, for another of its work trees.
+#[test]
+fn loop_241_a_git_dir_alone_of_another_work_tree_still_holds_the_commit() {
+    let mut wrong: Vec<String> = Vec::new();
+    for dir in PROJECTS {
+        let (repo, _specs) = locking(dir);
+        let wt = linked_worktree(&repo);
+
+        // `GIT_DIR` is the main work tree's `.git`, at the top of a linked worktree.
+        let main_git_dir = repo.path().join(".git");
+        let name = repo.path().file_name().unwrap().to_str().unwrap();
+        let relative = format!("../../{name}/.git");
+        let held = || held_under_git_dir_alone(&wt.top, &main_git_dir, &relative, dir);
+        // The fixture is right: with the linked worktree's `.git` out of the way, the hook holds
+        // the commit.
+        let (link, aside) = (wt.top.join(".git"), wt.top.join("dot-git"));
+        std::fs::rename(&link, &aside).unwrap();
+        assert_eq!(held(), Vec::<String>::new());
+        std::fs::rename(&aside, &link).unwrap();
+        wrong.extend(
+            held()
+                .into_iter()
+                .map(|w| format!("main `GIT_DIR`, linked work tree: {w}")),
+        );
+
+        // `GIT_DIR` is the linked worktree's, at the top of the main work tree.
+        let top = repo.path();
+        let lib = at(dir, "src/lib.rs");
+        repo.write(&lib, "pub fn lock() {}\n");
+        let both: &[(&str, &Path)] = &[("GIT_DIR", &wt.git_dir), ("GIT_WORK_TREE", top)];
+        git_with(top, &["add", &lib], both);
+        // The fixture is right: with `GIT_WORK_TREE` naming the tree too, the hook holds the commit.
+        let out = hook_git(top, &wt.git_dir, "feat(AUTH-002): green", both);
+        assert_eq!(not_held(dir, &out), None);
+        let name = wt.git_dir.file_name().unwrap().to_str().unwrap();
+        let relative = format!(".git/worktrees/{name}");
+        wrong.extend(
+            held_under_git_dir_alone(top, &wt.git_dir, &relative, dir)
+                .into_iter()
+                .map(|w| format!("linked `GIT_DIR`, main work tree: {w}")),
+        );
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn loop_241_a_git_dir_alone_above_its_work_tree_still_holds_the_commit() {
+    let mut wrong: Vec<String> = Vec::new();
+    for dir in PROJECTS {
+        let mut apart = Apart::new(locking(dir).0, dir);
+        let top = apart.top.clone();
+        // The fixture is right: with the git directory elsewhere, the hook holds the commit.
+        assert_eq!(
+            held_under_git_dir_alone(&top, &apart.git_dir, "../../ob.git", dir),
+            Vec::<String>::new()
+        );
+        apart.move_above(dir);
+        wrong.extend(held_under_git_dir_alone(
+            &top,
+            &apart.git_dir,
+            "../.git",
+            dir,
+        ));
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 #[test]
 fn gate_228_a_git_dir_inside_another_repository_passes_existing_shared_scenarios() {
     let mut wrong: Vec<String> = Vec::new();
