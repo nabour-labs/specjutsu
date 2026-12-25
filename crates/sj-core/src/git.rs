@@ -78,8 +78,10 @@ const OBJECT_VARS: [&str; 6] = [
 /// anywhere else, as in a submodule or a temporary checkout, git would read or write it as that
 /// work tree's index.
 ///
-/// Where the only `.git` is around the work tree `GIT_DIR` goes with, and names another
-/// repository, the variables say which one is meant, and all of them stay.
+/// With `GIT_DIR` and `GIT_WORK_TREE` both set they say which repository is meant, and all of them
+/// stay for a folder of that work tree with no `.git` of its own below the tree's top. With
+/// `GIT_DIR` alone they stay where the only `.git` is around the work tree it goes with, and names
+/// another repository.
 pub fn command(dir: &Path) -> Command {
     let mut command = Command::new("git");
     command.current_dir(dir);
@@ -88,7 +90,17 @@ pub fn command(dir: &Path) -> Command {
         return command;
     };
     let named = std::env::var_os("GIT_DIR").and_then(|d| Path::new(&d).canonicalize().ok());
-    if named.as_ref().is_some_and(|n| *n != there) && in_work_tree_below(dir, &top) {
+    let told = std::env::var_os("GIT_WORK_TREE").is_some();
+    if named
+        .as_ref()
+        .is_some_and(|n| (told || *n != there) && in_work_tree(dir, &top, told))
+    {
+        // git runs in `dir`, so it would read a relative path from there.
+        for var in ["GIT_DIR", "GIT_WORK_TREE"] {
+            if let Some(Ok(path)) = std::env::var_os(var).map(std::path::absolute) {
+                command.env(var, path);
+            }
+        }
         return command;
     }
     let home = named.or_else(|| dot_git(Path::new(".")).map(|(_, git_dir)| git_dir));
@@ -107,11 +119,14 @@ pub fn command(dir: &Path) -> Command {
 }
 
 /// Whether `dir` is in the hook's work tree (`GIT_WORK_TREE`, or else the folder this process
-/// runs in) and that tree is strictly below `top`.
-fn in_work_tree_below(dir: &Path, top: &Path) -> bool {
+/// runs in) and that tree is `top` or below it. Where git didn't name the tree (`told`), it must
+/// be strictly below.
+fn in_work_tree(dir: &Path, top: &Path, told: bool) -> bool {
     let tree = std::env::var_os("GIT_WORK_TREE").unwrap_or_else(|| ".".into());
     match (Path::new(&tree).canonicalize(), dir.canonicalize()) {
-        (Ok(tree), Ok(dir)) => dir.starts_with(&tree) && tree != top && tree.starts_with(top),
+        (Ok(tree), Ok(dir)) => {
+            dir.starts_with(&tree) && tree.starts_with(top) && (told || tree != top)
+        }
         _ => false,
     }
 }
