@@ -1,7 +1,9 @@
-//! CONF-101, CONF-102 and CONF-104 (specjutsu/changes/shared-specs-read): the `[shared]` table and
-//! its errors.
+//! CONF-101, CONF-102, CONF-104 and CONF-106 to CONF-109 (specjutsu/changes/shared-specs-read):
+//! the `[shared]` table and its errors.
 
 use std::process::Output;
+
+use assert_cmd::Command;
 
 use crate::base_read_errors::text;
 use crate::shared_support::{config, mount, trace, AUTH_SPEC};
@@ -65,4 +67,220 @@ fn conf_104_a_plain_folder_is_not_a_shared_submodule() {
     repo.commit("main: contract is a committed folder");
 
     assert_refused(&trace(&repo), &["contract", "is not a git submodule"]);
+}
+
+/// A `specjutsu.toml` that shares `auth` from `path`, with `spec_root`, or without one.
+fn config_at(spec_root: Option<&str>, path: &str) -> String {
+    let line = spec_root.map_or(String::new(), |r| format!("spec_root = \"{r}\"\n"));
+    config(&format!("path = \"{path}\"\ncapabilities = [\"auth\"]\n"))
+        .replace("spec_root = \"openspec\"\n", &line)
+}
+
+/// A repo whose `main` has `config_at(spec_root, path)` and the submodule `path`, which holds at
+/// each of `files` a shared spec with a scenario with no ID. Returns it with the spec repository.
+fn unnumbered(spec_root: Option<&str>, path: &str, files: &[&str]) -> (Repo, Repo) {
+    let repo = Repo::with_lib("");
+    if path == "openspec" {
+        // The submodule takes the place of the folder every fixture repo starts with.
+        repo.git(&["rm", "-q", "-r", "openspec"]);
+        repo.commit("main: no openspec folder");
+    }
+    let spec = format!(
+        "{AUTH_SPEC}\n#### Scenario: Unnumbered\n- **WHEN** a password is wrong\n\
+         - **THEN** it locks\n"
+    );
+    let files: Vec<(&str, &str)> = files.iter().map(|f| (*f, spec.as_str())).collect();
+    let specs = mount(&repo, path, &files);
+    repo.write("specjutsu.toml", &config_at(spec_root, path));
+    repo.commit("main: share auth");
+    (repo, specs)
+}
+
+/// `sj <args> --root <repo>`.
+fn run(repo: &Repo, args: &[&str]) -> Output {
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(args)
+        .arg("--root")
+        .arg(repo.path())
+        .output()
+        .unwrap()
+}
+
+/// What changed in the submodule at `path`, or `None` when every file there is as committed.
+fn changed(repo: &Repo, path: &str) -> Option<String> {
+    let status = repo.git(&["-C", path, "status", "--porcelain", "--untracked-files=all"]);
+    (!status.is_empty()).then(|| format!("changed under `{path}`:\n{status}"))
+}
+
+/// What `sj <args>` did wrong: anything but exit 2 with every one of `needles` on stderr and no
+/// file under the submodule `path` changed.
+fn not_refused(repo: &Repo, path: &str, args: &[&str], needles: &[&str]) -> Vec<String> {
+    let out = run(repo, args);
+    let mut wrong = Vec::new();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    if out.status.code() != Some(2) || needles.iter().any(|n| !stderr.contains(n)) {
+        wrong.push(format!(
+            "`sj {}`: want exit 2 naming {needles:?}, got {:?}\n{}",
+            args.join(" "),
+            out.status.code(),
+            text(&out)
+        ));
+    }
+    wrong.extend(changed(repo, path));
+    wrong
+}
+
+/// What `sj <args>` did wrong where nothing overlaps: anything but exit 0 with no file under the
+/// submodule `path` changed.
+fn not_accepted(repo: &Repo, path: &str, args: &[&str]) -> Vec<String> {
+    let out = run(repo, args);
+    let mut wrong = Vec::new();
+    if out.status.code() != Some(0) {
+        wrong.push(format!(
+            "`sj {}`: want exit 0, got {:?}\n{}",
+            args.join(" "),
+            out.status.code(),
+            text(&out)
+        ));
+    }
+    wrong.extend(changed(repo, path));
+    wrong
+}
+
+/// The lines of `wrong`, each under the case it belongs to.
+fn under(case: &str, wrong: Vec<String>) -> impl Iterator<Item = String> + '_ {
+    wrong.into_iter().map(move |w| format!("{case}: {w}"))
+}
+
+/// The shared spec at the submodule's root.
+const AT_ROOT: &str = "specs/auth/spec.md";
+/// The shared spec in the submodule's `specjutsu/`.
+const IN_SPECJUTSU: &str = "specjutsu/specs/auth/spec.md";
+
+#[test]
+fn conf_106_a_spec_root_inside_the_shared_folder_is_refused() {
+    let mut wrong: Vec<String> = Vec::new();
+    // Each spec root, with the layout whose scenario it would number.
+    for (spec_root, file) in [
+        ("contract", AT_ROOT),
+        ("contract/specjutsu", IN_SPECJUTSU),
+        ("Contract", AT_ROOT),
+    ] {
+        let case = format!("spec_root `{spec_root}`");
+        let (repo, _specs) = unnumbered(Some(spec_root), "contract", &[file]);
+        for args in [&["ids", "--write"][..], &["trace"]] {
+            let needles = ["spec_root", spec_root, "contract"];
+            wrong.extend(under(&case, not_refused(&repo, "contract", args, &needles)));
+        }
+    }
+    // A folder whose name only starts like the shared one is not under it.
+    let (repo, _specs) = unnumbered(Some("contracts"), "contract", &[AT_ROOT]);
+    wrong.extend(under(
+        "spec_root `contracts`",
+        not_accepted(&repo, "contract", &["ids", "--write"]),
+    ));
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn conf_107_a_shared_folder_inside_the_spec_roots_specs_or_changes_is_refused() {
+    let mut wrong: Vec<String> = Vec::new();
+    // `specs/auth` makes `auth` a shared capability; a spec root around the submodule also reads
+    // it, and reads `add-auth/specs/auth` as an open change where the submodule is `changes/`.
+    let in_changes = [AT_ROOT, "add-auth/specs/auth/spec.md"];
+    for (spec_root, path, files) in [
+        ("specjutsu", "specjutsu/specs", &[AT_ROOT][..]),
+        ("specjutsu", "specjutsu/changes/pay", &[AT_ROOT]),
+        ("specjutsu", "specjutsu/specs/pay", &[AT_ROOT]),
+        ("specjutsu", "specjutsu/changes", &in_changes),
+        // Paths are compared ignoring case, on a disk that doesn't ignore it too.
+        ("Specjutsu", "specjutsu/specs", &[AT_ROOT]),
+        ("specjutsu", "specjutsu/Changes/pay", &[AT_ROOT]),
+    ] {
+        let case = format!("spec_root `{spec_root}`, path `{path}`");
+        let (repo, _specs) = unnumbered(Some(spec_root), path, files);
+        for args in [&["ids", "--write"][..], &["trace"]] {
+            let needles = ["spec_root", spec_root, path];
+            wrong.extend(under(&case, not_refused(&repo, path, args, &needles)));
+        }
+    }
+    // Elsewhere in the spec root, and beside `specs/`, is no overlap.
+    for path in ["specjutsu/contract", "specjutsu/specs-shared"] {
+        let (repo, _specs) = unnumbered(Some("specjutsu"), path, &[AT_ROOT]);
+        wrong.extend(under(
+            &format!("path `{path}`"),
+            not_accepted(&repo, path, &["ids", "--write"]),
+        ));
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn conf_108_the_default_spec_root_is_held_to_the_same_rule() {
+    let mut wrong: Vec<String> = Vec::new();
+    // With no `specjutsu/` folder the default is `openspec`; a shared `specjutsu` is in the
+    // default's own place.
+    for path in ["openspec", "specjutsu", "specjutsu/specs"] {
+        let (repo, _specs) = unnumbered(None, path, &[AT_ROOT]);
+        wrong.extend(under(
+            &format!("no spec_root, path `{path}`"),
+            not_refused(&repo, path, &["ids", "--write"], &["set `spec_root`", path]),
+        ));
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn conf_109_a_spec_root_given_by_flag_is_held_to_the_same_rule() {
+    let mut wrong: Vec<String> = Vec::new();
+    // Each way to name the shared folder, or a folder under it, on the command line.
+    for (flag, file) in [
+        ("contract", AT_ROOT),
+        ("contract/specjutsu", IN_SPECJUTSU),
+        ("Contract", AT_ROOT),
+        ("contract/", AT_ROOT),
+        ("./contract", AT_ROOT),
+        ("openspec/../contract", AT_ROOT),
+        ("an absolute path", AT_ROOT),
+    ] {
+        let (repo, _specs) = unnumbered(Some("openspec"), "contract", &[file]);
+        let flag = if flag == "an absolute path" {
+            repo.path().join("contract").to_str().unwrap().to_string()
+        } else {
+            flag.to_string()
+        };
+        let args = ["ids", "--write", "--spec-root", &flag];
+        wrong.extend(not_refused(&repo, "contract", &args, &["contract"]));
+    }
+    // Every other command that takes the flag.
+    // `ids rebase` gets the layout it reads nothing of under `contract`, so only the refusal stops
+    // it.
+    for (command, file) in [
+        (&["trace"][..], AT_ROOT),
+        (&["spec", "new", "add-lock"], AT_ROOT),
+        (&["ids", "prefixes", "--write"], AT_ROOT),
+        (&["ids", "rebase", "--base", "main"], IN_SPECJUTSU),
+    ] {
+        let (repo, _specs) = unnumbered(Some("openspec"), "contract", &[file]);
+        let args = [command, &["--spec-root", "contract"]].concat();
+        wrong.extend(not_refused(&repo, "contract", &args, &["contract"]));
+    }
+    // The other overlap: the flag puts the shared folder in the spec root's `specs/`.
+    let path = "specjutsu/specs";
+    let (repo, _specs) = unnumbered(Some("openspec"), path, &[AT_ROOT]);
+    let args = ["ids", "--write", "--spec-root", "specjutsu"];
+    wrong.extend(not_refused(&repo, path, &args, &["specjutsu", path]));
+    // The spec root in effect is the flag's: it overrides one that would overlap.
+    let (repo, _specs) = unnumbered(Some("contract"), "contract", &[AT_ROOT]);
+    let args = ["ids", "--write", "--spec-root", "openspec"];
+    wrong.extend(under(
+        "`specjutsu.toml` overlaps and the flag doesn't",
+        not_accepted(&repo, "contract", &args),
+    ));
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
