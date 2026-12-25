@@ -97,6 +97,8 @@ Files: src/auth/**, tests/auth/**
 
 - Every task names the scenario IDs it proves (ranges like `AUTH-005..007` work), or says
   `(no-scenario: <reason>)`.
+- Keep a success case and the failure case the same code path handles in one task, so both can
+  go red together.
 - A task that makes a decision is never `(no-scenario: …)`: which source wins, a default or
   fallback order, a branch on an environment variable or flag. Give it a scenario, e.g. `the
   dev server prefers the export when both are set`. Plain docs, manifests and pure moves need none.
