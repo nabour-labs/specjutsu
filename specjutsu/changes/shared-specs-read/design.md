@@ -47,27 +47,21 @@ worksets and references; cloning or fetching; more than one shared folder; neste
   write in each command, which each new command could forget.
 - **A shared scenario without an ID follows the local rule**: new ones fail, existing ones are
   counted. The fix is in the shared repo, so the repo keeps its old pin until then.
-- **Every `sj` command takes the top of the work tree as git does.** With `GIT_DIR` set and no
-  `GIT_WORK_TREE`, `sj` asks git, with `git rev-parse --show-toplevel` run once where it
-  started: the answer is the git directory's `core.worktree`, which every submodule sets, or else
-  that folder, whatever `.git` is at or above it. It is that folder too when git has no answer, as
-  for a bare repository. Git commands in that tree get `GIT_DIR` and `GIT_WORK_TREE`, on the
-  command alone, so test runners see the environment they did before and a replayed test can't
-  write the user's work tree. A
-  folder outside the tree, or below it with its own `.git`, such as a temporary checkout or the
-  shared submodule, is read as its own repository. It gets the hook's index only when that is an
-  absolute path to a file in its git directory, so a hook that left the top still sees a
-  `commit -a` or partial commit, or when there is no `GIT_DIR` and `sj` started in that
-  repository. Rejected: telling each `.git` layout apart, which kept missing cases, reading
-  `core.worktree` here, since git has its own rules for when it counts, and setting
-  `GIT_WORK_TREE` process-wide.
+- **In the project's own repository `sj` runs git as before; in any other, without a hook's
+  variables.** Git for the project gets the folder `sj` runs it in and the environment `sj` has,
+  with nothing rewritten or looked up. Only two other places are read, each through its own
+  constructor. `Git::submodule`, the shared submodule, drops the variables that name a repository,
+  work tree, index or object store. `Git::checkout`, a temporary checkout, drops the ones that name
+  a repository, work tree or index, and keeps the rest, since its objects are the project's and a
+  `pre-receive` hook's quarantine still applies; `git worktree add` and `remove`, which write a
+  checkout's index, drop `GIT_INDEX_FILE`. Test runners see the environment they did before.
+  Rejected: working out in `sj` which work tree a hook means, from the `.git` folders and
+  `core.worktree` or by asking git where the hook started, and setting `GIT_DIR` and
+  `GIT_WORK_TREE` to match. Each version got some layout wrong that was right before, passing an
+  unproven commit or push, the last one also hashing files beside the repository into its object
+  database.
 
 ## Risks / Trade-offs
-
-- [In a linked worktree, also one of a submodule or a bare repository, git ignores `core.worktree`
-  and takes the folder a hook runs `sj` from as the top. A hook that runs `cd <subfolder>` and no
-  `--root` can then pass an unproven commit or fail a docs-only push, as `main` does] -> accepted; a
-  git hook runs `sj` from the top of the work tree.
 
 - [A branch drops a capability or the whole table to shed its obligations] -> its tests stop
   mapping or become orphans, and the config change shows in review.
@@ -75,7 +69,14 @@ worksets and references; cloning or fetching; more than one shared folder; neste
   pin; the README says to run `git submodule update`.
 - [CI that doesn't check out submodules] -> exit 2 with the command, never a pass.
 - [A large shared repo] -> base files are read in one batch, as local ones are.
-- [`sj gate --root ..` run from a subfolder under `GIT_DIR` alone, with no `core.worktree` and
-  another repository's `.git` at the top, can pass a push that `main` refuses, since the root is
-  outside the folder `sj` started in] -> accepted; a git hook runs `sj` from the top of the work
-  tree.
+- [Git gives a hook `GIT_DIR` in a linked worktree, and with `git --git-dir`. Without a
+  `core.worktree`, git then takes the folder it runs in, `--root` or else the current folder, for
+  the top of the work tree. For any folder but the top, `sj gate` and the git hooks judge the
+  wrong paths and can pass an unproven commit or push, with or without a `[shared]` table, as they
+  did before this change] -> accepted; such a hook runs `unset GIT_DIR` first, or `sj` at the top
+  with no `--root`. A submodule sets `core.worktree`, so its own hooks are right from anywhere.
+- [So a project in a subfolder can't read its shared folder from a linked worktree's hooks: git
+  finds no submodule at the folder it takes for the top] -> where `sj` gets as far as reading it,
+  as `sj gate` and the commit hook run at the top with no `--root` do, it fails closed and names
+  `shared.path`: the gate exits 2, and the commit hook judges as when the submodule isn't checked
+  out. Also accepted; `unset GIT_DIR` reads it.

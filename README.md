@@ -3585,8 +3585,14 @@ exits 0 when the block could not run there:
 Outside a git repository init prints `git: not a git repository; skipped` and installs the
 other agents named.
 
-A git hook should run `sj` from the top of the work tree, where git starts it, with
-`--root <project folder>` when the project is in a subfolder.
+A git hook should run `sj` from the top of the work tree, where git starts it. In a linked
+worktree git also gives the hook `GIT_DIR`, and then takes the folder `sj` runs git in, `--root`
+or else the current folder, for that top. So there, run `unset GIT_DIR` before `sj` when the hook
+passes `--root` for a subfolder or has changed folder; without it `sj` judges the wrong files and
+can pass a commit or push it should block. The installed block needs neither, except that with
+[shared specs](#shared-specs) a project in a subfolder can't read them there without
+`unset GIT_DIR`: the gate exits 2 and the commit hook blocks as when the submodule isn't checked
+out.
 
 The block runs `sj hook git commit-msg "$1"`, which checks every staged path
 (`git diff --cached`), deletions and renames included, each in the project whose
