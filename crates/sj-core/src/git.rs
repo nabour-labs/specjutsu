@@ -81,7 +81,7 @@ const OBJECT_VARS: [&str; 6] = [
 /// With `GIT_DIR` and `GIT_WORK_TREE` both set they say which repository is meant, and all of them
 /// stay for a folder of that work tree with no `.git` of its own below the tree's top. With
 /// `GIT_DIR` alone they stay where the only `.git` is around the work tree it goes with, and names
-/// another repository.
+/// another repository. `sj hook git` settles this first, with [`trust_hook_folder`].
 pub fn command(dir: &Path) -> Command {
     let mut command = Command::new("git");
     command.current_dir(dir);
@@ -116,6 +116,35 @@ pub fn command(dir: &Path) -> Command {
         }
     }
     command
+}
+
+/// For `sj hook git` alone: with `GIT_DIR` and no `GIT_WORK_TREE`, takes the folder this process
+/// runs in for the top of the work tree, as git does there, by setting both variables to absolute
+/// paths for [`command`]. Git runs a hook at that top, whatever `.git` is in or above it.
+///
+/// Two layouts say otherwise, and are left to [`command`]: a `.git` file naming `GIT_DIR`, which
+/// marks that repository's own top, and a submodule of that repository, which a hook may have
+/// entered and which must be read as itself.
+pub fn trust_hook_folder() {
+    let Some(git_dir) = std::env::var_os("GIT_DIR") else {
+        return;
+    };
+    if std::env::var_os("GIT_WORK_TREE").is_some() {
+        return;
+    }
+    let (Ok(named), Ok(folder)) = (Path::new(&git_dir).canonicalize(), std::env::current_dir())
+    else {
+        return;
+    };
+    if dot_git(&folder).is_some_and(|(top, there)| {
+        there.starts_with(named.join("modules")) || (there == named && top.join(".git").is_file())
+    }) {
+        return;
+    }
+    if let Ok(git_dir) = std::path::absolute(git_dir) {
+        std::env::set_var("GIT_DIR", git_dir);
+        std::env::set_var("GIT_WORK_TREE", folder);
+    }
 }
 
 /// Whether `dir` is in the hook's work tree (`GIT_WORK_TREE`, or else the folder this process
