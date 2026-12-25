@@ -52,8 +52,11 @@ worksets and references; cloning or fetching; more than one shared folder; neste
   commands in that tree get `GIT_DIR` and `GIT_WORK_TREE`, on the command alone, so test runners
   see the environment they did before and a replayed test can't write the user's work tree. A
   folder outside the tree, or below it with its own `.git`, such as a temporary checkout or the
-  shared submodule, is read as its own repository, without the hook's index. Rejected: telling
-  each `.git` layout apart, which kept missing cases, and setting `GIT_WORK_TREE` process-wide.
+  shared submodule, is read as its own repository. It gets the hook's index only when that is an
+  absolute path to a file in its git directory, so a hook that left the top still sees a
+  `commit -a` or partial commit, or when there is no `GIT_DIR` and `sj` started in that
+  repository. Rejected: telling each `.git` layout apart, which kept missing cases, and setting
+  `GIT_WORK_TREE` process-wide.
 
 ## Risks / Trade-offs
 
@@ -63,3 +66,6 @@ worksets and references; cloning or fetching; more than one shared folder; neste
   pin; the README says to run `git submodule update`.
 - [CI that doesn't check out submodules] -> exit 2 with the command, never a pass.
 - [A large shared repo] -> base files are read in one batch, as local ones are.
+- [`sj gate --root ..` run from a subfolder under `GIT_DIR` alone, with another repository's
+  `.git` at the top, can pass a push that `main` refuses, since the root is outside the folder
+  `sj` started in] -> accepted; a git hook runs `sj` from the top of the work tree.

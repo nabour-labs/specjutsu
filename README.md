@@ -3585,6 +3585,9 @@ exits 0 when the block could not run there:
 Outside a git repository init prints `git: not a git repository; skipped` and installs the
 other agents named.
 
+A git hook should run `sj` from the top of the work tree, where git starts it, with
+`--root <project folder>` when the project is in a subfolder.
+
 The block runs `sj hook git commit-msg "$1"`, which checks every staged path
 (`git diff --cached`), deletions and renames included, each in the project whose
 `specjutsu.toml` is its nearest folder above it. The commit message says which scenarios
