@@ -20,7 +20,7 @@ pub(super) fn check(
     if commits.is_empty() {
         return Ok(());
     }
-    let scenarios = spec::load_scenarios(&root.join(spec_root))?;
+    let scenarios = spec::load_with_shared(root, &root.join(spec_root), config)?.scenarios();
     let mut support = Vec::new();
     for p in &config.packages {
         for s in &p.suites {
@@ -185,9 +185,9 @@ pub(super) fn check(
                 copy_working_tree(&git, root, wt)?;
                 let mut args = vec!["checkout", commit.as_str(), "--"];
                 args.extend(overlay.iter().map(String::as_str));
-                Git::new(wt).run(&args)?;
+                let wt_git = Git::checkout(wt);
+                wt_git.run(&args)?;
                 // In working-tree form, as `git checkout` wrote the other files (GATE-184).
-                let wt_git = Git::new(wt);
                 for (path, id) in merged.iter().filter(|(p, _)| overlay.contains(*p)) {
                     std::fs::write(wt.join(path), wt_git.blob_for_checkout(id, path)?)?;
                 }

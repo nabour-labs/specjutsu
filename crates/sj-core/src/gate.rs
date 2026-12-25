@@ -18,6 +18,7 @@ use crate::spec::{self, base_spec_root, under_root, Fingerprint};
 use crate::testscan;
 use crate::trace::{self, Baseline, BaselineEntry, Report, BASELINE_FILE};
 
+mod shared;
 mod test_drift;
 
 /// How a scenario changed between base and head.
@@ -1026,6 +1027,8 @@ pub struct Classifier {
     packages: Vec<(String, globset::GlobSet)>,
     /// Every package path, to find a file's owner.
     owners: Vec<String>,
+    /// With a `[shared]` table: the shared submodule's paths and `.gitmodules`.
+    shared: Vec<String>,
 }
 
 fn globset(globs: &[String]) -> Result<globset::GlobSet> {
@@ -1062,6 +1065,11 @@ impl Classifier {
             non_source: Some(globset(&config.non_source)?),
             packages,
             owners: config.packages.iter().map(|p| p.path.clone()).collect(),
+            shared: config
+                .shared
+                .iter()
+                .flat_map(|s| [s.path.clone(), ".gitmodules".to_string()])
+                .collect(),
         })
     }
 
@@ -1096,7 +1104,10 @@ impl Classifier {
 
     /// `is_impl_under`, ignoring `non_source`.
     fn is_impl_ignoring_non_source(&self, rel: &str, spec_root: &str) -> bool {
-        if !is_impl_file(rel, spec_root) || self.never.as_ref().is_some_and(|g| g.is_match(rel)) {
+        if !is_impl_file(rel, spec_root)
+            || self.never.as_ref().is_some_and(|g| g.is_match(rel))
+            || self.shared.iter().any(|s| s == rel)
+        {
             return false;
         }
         let owns =
@@ -1159,7 +1170,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     let mb = git.merge_base(&base_sha, &head_sha)?;
     let spec_root = spec_root_rel.to_string_lossy().replace('\\', "/");
     // Package sources are a declaration only when the project file exists (GATE-035).
-    let classifier = if root.join(crate::config::FILE).is_file() {
+    let mut classifier = if root.join(crate::config::FILE).is_file() {
         Classifier::new(config, &spec_root)?
     } else {
         Classifier::builtin(&spec_root)
@@ -1184,17 +1195,43 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     // Head's order: `specs/` first, then the open changes, so the last copy of a scenario,
     // which `classify` keeps, is the open change's on both sides (GATE-045).
     let specs_dir = under_root(&base_root, "specs/");
-    base_paths.sort_by_key(|p| (!p.starts_with(&specs_dir), p.clone()));
+    // By path components, as `discover_spec_files` sorts: change `x` before `x-y`.
+    base_paths.sort_by_key(|p| (!p.starts_with(&specs_dir), PathBuf::from(p)));
+    let mut base_specs = Vec::new();
     for path in &base_paths {
         if spec::is_spec_path(path, &base_root) {
-            let content = base_tree.show(path)?;
-            base_fps.extend(spec::fingerprints(&content));
-            for (s, t) in spec::scenario_texts(Path::new(path), &content) {
-                if s.id.is_none() {
-                    base_unidentified.insert(t.clone());
+            base_specs.push((path.clone(), base_tree.show(path)?));
+        }
+    }
+    let local_specs = base_specs.len();
+    let loaded = spec::load_with_shared(root, &root.join(spec_root_rel), config)?;
+    // Whether the merge base has no `[shared]` table: then nothing shared counts as new.
+    let mut adopting = false;
+    if let Some(head) = &loaded.specs {
+        match shared::read(root, &base_tree, &mb, head)? {
+            Some(base) => {
+                // The old path of a moved submodule; a file there now is source.
+                if !root.join(&base.path).is_file() {
+                    classifier.shared.push(base.path);
                 }
-                base_texts.insert(t);
+                base_specs.extend(base.specs);
             }
+            None => adopting = true,
+        }
+    }
+    // The IDs of the merge base's own specs, for the clash check.
+    let mut mb_ids: BTreeSet<String> = BTreeSet::new();
+    for (i, (path, content)) in base_specs.iter().enumerate() {
+        let fps = spec::fingerprints(content);
+        if i < local_specs {
+            mb_ids.extend(fps.iter().map(|f| f.id.clone()));
+        }
+        base_fps.extend(fps);
+        for (s, t) in spec::scenario_texts(Path::new(path), content) {
+            if s.id.is_none() {
+                base_unidentified.insert(t.clone());
+            }
+            base_texts.insert(t);
         }
     }
     let head_spec_root = root.join(spec_root_rel);
@@ -1248,8 +1285,16 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     let mut unidentified_known = 0;
     // Each ID's scenario texts at head (specs/ and open changes), for the clash check.
     let mut head_ids: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for file in spec::discover_spec_files(&head_spec_root)? {
-        let content = std::fs::read_to_string(&file)?;
+    // In discovery order, as the base side reads them; a file's scenarios are adjacent.
+    let mut shared_files: Vec<&PathBuf> = loaded.shared.iter().map(|s| &s.file).collect();
+    shared_files.dedup();
+    let local_files = spec::discover_spec_files(&head_spec_root)?;
+    for (file, is_shared) in local_files
+        .iter()
+        .map(|f| (f, false))
+        .chain(shared_files.into_iter().map(|f| (f, true)))
+    {
+        let content = std::fs::read_to_string(file)?;
         let mut fps = spec::fingerprints(&content);
         // GATE-079: archiving took the marker off; an open change's copy is read as it is.
         if file.starts_with(&head_specs) {
@@ -1262,10 +1307,19 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
                 }
             }
         }
+        if is_shared && adopting {
+            // Every copy, so base's last one is head's, as `classify` compares them.
+            base_fps.extend(fps.iter().filter(|f| !mb_ids.contains(&f.id)).cloned());
+            let texts = spec::scenario_texts(file, &content);
+            base_texts.extend(texts.into_iter().map(|(_, t)| t));
+        }
         head_fps.extend(fps);
-        for (s, text) in spec::scenario_texts(&file, &content) {
+        for (s, text) in spec::scenario_texts(file, &content) {
             if let Some(id) = s.id {
-                head_ids.entry(id).or_default().insert(text);
+                // Commands that write IDs use the local root only.
+                if !is_shared {
+                    head_ids.entry(id).or_default().insert(text);
+                }
                 continue;
             }
             if base_texts.contains(&text) {
@@ -1273,7 +1327,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
             } else {
                 let rel = file
                     .strip_prefix(root)
-                    .unwrap_or(&file)
+                    .unwrap_or(file)
                     .to_string_lossy()
                     .replace('\\', "/");
                 unidentified.push(format!("{} ({rel}:{})", s.name, s.line));
@@ -1281,11 +1335,19 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         }
     }
     // Added by the branch: at head, not at the merge-base (GATE-099/100).
-    let mb_ids: BTreeSet<&str> = base_fps.iter().map(|f| f.id.as_str()).collect();
     head_ids.retain(|id, _| !mb_ids.contains(id.as_str()));
     // The clash rules `sj ids rebase` shares, so the two can't disagree (GATE-099..103).
-    let clashes = crate::ids::clash::find(&git, &base_sha, &spec_root, &head_spec_root, &head_ids)?;
-    let id_clashes = id_clash_failures(root, base, &clashes);
+    let shared_root = loaded.specs.as_ref().map(|s| root.join(&s.spec_root));
+    let clashes = crate::ids::clash::find(
+        &git,
+        &base_sha,
+        &spec_root,
+        &head_spec_root,
+        shared_root.as_deref(),
+        &head_ids,
+    )?;
+    let changes_folder = head_spec_root.join("changes");
+    let id_clashes = id_clash_failures(root, base, &clashes, &changes_folder, shared_root);
     let mut changes = classify(&base_fps, &head_fps);
     // GATE-036: an added ID whose text (last occurrence, as `classify`) existed without an ID.
     let head_text: BTreeMap<&str, &str> = head_fps
@@ -1312,13 +1374,13 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         .map(|(id, _)| id.clone())
         .collect();
 
-    let scenarios = spec::load_scenarios(&head_spec_root)?;
+    let scenarios = loaded.scenarios();
     let scan = testscan::scan_project(root, config)?;
-    let report = trace::build_report(&scenarios, &scan.tests);
+    let report = trace::build_report_knowing(&scenarios, &loaded.unowned, &scan.tests);
     let property = spec::property_ids(&scenarios);
 
     // GATE-023: unchanged scenarios that gain their first test are in scope.
-    let base_mapped = base_mapped_tests(&base_tree, root, config, &base_root)?;
+    let base_mapped = base_mapped_tests(&base_tree, root, config, &base_specs)?;
     for m in &report.mapped {
         if let Some(c) = changes.get_mut(&m.id) {
             if *c == Change::Unchanged && !base_mapped.contains_key(&m.id) {
@@ -1426,14 +1488,29 @@ fn head_duplicates(root: &Path, clashes: &crate::ids::clash::Clashes) -> Vec<(St
 
 /// The id-taken and duplicate-id failures, each with a fix naming the ID `sj ids rebase --base
 /// <base>` gives it: numbers are taken in the order of the clashing IDs, as the rebase takes
-/// them, so several clashes get distinct IDs (GATE-099, GATE-103, GATE-186).
+/// them, so several clashes get distinct IDs (GATE-099, GATE-103, GATE-186). A local reuse of a
+/// shared ID that the rebase leaves alone, outside the open changes under `changes_dir` or with
+/// text the base tip has under that ID, is told to take another ID (IDS-066).
 fn id_clash_failures(
     root: &Path,
     base: &str,
     clashes: &crate::ids::clash::Clashes,
+    changes_dir: &Path,
+    shared_root: Option<PathBuf>,
 ) -> Vec<(String, Fix)> {
     let mut found = taken_failures(base, clashes);
+    let taken = found.len();
     found.extend(head_duplicates(root, clashes));
+    // Whether each of `found` must be renumbered by hand, in the order of `found`.
+    let by_hand: Vec<bool> = std::iter::repeat(false)
+        .take(taken)
+        .chain(clashes.duplicates.iter().map(|d| {
+            shared_root
+                .as_ref()
+                .is_some_and(|s| d.second.0.starts_with(s))
+                && (!d.first.0.starts_with(changes_dir) || on_tip(clashes, &d.id, &d.first))
+        }))
+        .collect();
     let mut order: Vec<usize> = (0..found.len()).collect();
     order.sort_by(|a, b| found[*a].0.cmp(&found[*b].0));
     let mut highest = clashes.highest.clone();
@@ -1444,8 +1521,37 @@ fn id_clash_failures(
     found
         .into_iter()
         .zip(next)
-        .map(|((id, failure), to)| (failure, renumber_fix(&id, to.as_deref(), base)))
+        .zip(by_hand)
+        .map(|(((id, failure), to), by_hand)| {
+            let fix = if by_hand {
+                reuse_fix(&id, to.as_deref())
+            } else {
+                renumber_fix(&id, to.as_deref(), base)
+            };
+            (failure, fix)
+        })
         .collect()
+}
+
+/// Whether the base tip has, under `id`, the text of the scenario at `at` (file, line).
+fn on_tip(clashes: &crate::ids::clash::Clashes, id: &str, at: &(PathBuf, usize)) -> bool {
+    std::fs::read_to_string(&at.0).is_ok_and(|content| {
+        crate::spec::scenario_texts(&at.0, &content)
+            .into_iter()
+            .any(|(s, text)| s.line == at.1 && clashes.tip_has(id, &text))
+    })
+}
+
+/// The shared specs have `id`, so the local scenario takes `to` (IDS-066).
+fn reuse_fix(id: &str, to: Option<&str>) -> Fix {
+    let such_as = to.map(|to| format!(", such as {to}")).unwrap_or_default();
+    Fix {
+        hint: format!(
+            "the shared specs have {id}: give the local scenario another ID{such_as}, \
+             and change its test links"
+        ),
+        allow: String::new(),
+    }
 }
 
 /// Renumber `id` to `to` with `sj ids rebase` (GATE-099).
@@ -2114,15 +2220,13 @@ fn base_mapped_tests(
     tree: &Tree,
     root: &Path,
     config: &Config,
-    spec_root: &str,
+    specs: &[(String, String)],
 ) -> Result<BTreeMap<String, BTreeSet<String>>> {
-    let mut scenarios = Vec::new();
+    let scenarios: Vec<spec::Scenario> = specs
+        .iter()
+        .flat_map(|(path, content)| spec::parse_scenarios(Path::new(path), content))
+        .collect();
     let paths = tree.paths();
-    for path in &paths {
-        if spec::is_spec_path(path, spec_root) {
-            scenarios.extend(spec::parse_scenarios(Path::new(path), &tree.show(path)?));
-        }
-    }
     let mut contents: BTreeMap<String, String> = BTreeMap::new();
     let tests = testscan::scan_listed(root, config, &paths, |p| {
         let text = tree.show(p)?;
@@ -2265,6 +2369,9 @@ fn run_in_checkout(
     let result = (|| -> Result<BaseResults> {
         let wt = test_drift::project_dir(&checkout, &prefix)?;
         lay(&wt)?;
+        if let Some(shared) = &config.shared {
+            shared::lay(root, &wt, &shared.path)?;
+        }
         let target_dir = root.join("target").join(names.target);
         // One cargo invocation per test target: (crate dir, target name).
         let mut runs: BTreeMap<(String, String), Failures> = BTreeMap::new();

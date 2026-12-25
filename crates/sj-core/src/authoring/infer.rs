@@ -51,7 +51,11 @@ pub fn dry_run(
             bail!("capability `{c}` must be kebab-case (lowercase letters, digits and hyphens)");
         }
     }
-    let scenarios = spec::load_scenarios(spec_root)?;
+    let mut scenarios = spec::load_scenarios(spec_root)?;
+    // A shared scenario, whoever owns it, traces its tests and takes its number.
+    if let Some(shared) = ids::shared_root(root)? {
+        scenarios.extend(spec::load_scenarios(&shared)?);
+    }
     let scan = testscan::scan_project(root, config)?;
     // The IDs each scanned test carries in its name or `spec:` comments.
     let carried: Vec<Vec<String>> = scan
@@ -99,7 +103,8 @@ pub fn dry_run(
         let (p, n) = id.rsplit_once('-')?;
         (p == prefix).then(|| n.parse().ok()).flatten()
     };
-    let used = ids::used_ids(spec_root)?;
+    let mut used = ids::used_ids(spec_root)?;
+    used.extend(ids::shared_ids(root)?);
     let mut next = carried
         .iter()
         .flatten()

@@ -17,8 +17,13 @@ pub struct Commit {
     pub body: String,
 }
 
+/// `git`, run in `root` with the environment `sj` has: in a hook, the one git set for the
+/// repository the hook runs in. Read anything else through [`Git::submodule`] or
+/// [`Git::checkout`], or git answers for that repository instead.
 pub struct Git {
     root: PathBuf,
+    /// The variables its commands run without: none for the project's own repository.
+    unset: &'static [&'static [&'static str]],
 }
 
 /// One entry of `git worktree list --porcelain`.
@@ -33,7 +38,7 @@ pub struct Worktree {
 /// The files of one commit, listed once and read through one `git cat-file --batch`. A submodule
 /// is a commit of another repository, not a file, so it is left out.
 pub struct Tree {
-    root: PathBuf,
+    git: Git,
     rev: String,
     /// Each path's object id.
     ids: BTreeMap<String, String>,
@@ -49,11 +54,58 @@ struct Batch {
     stderr: Option<ChildStderr>,
 }
 
+/// What a hook's environment says of its repository, work tree and index.
+const PLACE_VARS: [&str; 6] = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+    "GIT_INDEX_FILE",
+];
+
+/// What it says of its objects and history, as a `pre-receive` hook's does of the pushed ones.
+const OBJECT_VARS: [&str; 6] = [
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_GRAFT_FILE",
+    "GIT_SHALLOW_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_REPLACE_REF_BASE",
+];
+
 impl Git {
+    /// The project's own repository.
     pub fn new(root: &Path) -> Self {
+        Git::without(root, &[])
+    }
+
+    /// A submodule at `root`: another repository, so none of a hook's variables are about it.
+    pub fn submodule(root: &Path) -> Self {
+        Git::without(root, &[&PLACE_VARS, &OBJECT_VARS])
+    }
+
+    /// A temporary checkout at `root`: another work tree and index of the project's repository,
+    /// which keeps a hook's variables for its objects and history.
+    pub fn checkout(root: &Path) -> Self {
+        Git::without(root, &[&PLACE_VARS])
+    }
+
+    fn without(root: &Path, unset: &'static [&'static [&'static str]]) -> Self {
         Git {
             root: root.to_path_buf(),
+            unset,
         }
+    }
+
+    /// A `git` command in the root. Every git process of this type starts here.
+    fn command(&self) -> Command {
+        let mut command = Command::new("git");
+        command.current_dir(&self.root);
+        for var in self.unset.iter().copied().flatten() {
+            command.env_remove(var);
+        }
+        command
     }
 
     /// Run git with `args` in the repo root and return stdout.
@@ -63,10 +115,10 @@ impl Git {
 
     /// Like `run`, with extra environment variables.
     pub fn run_env(&self, args: &[&str], env: &[(&str, &OsStr)]) -> Result<String> {
-        let out = Command::new("git")
+        let out = self
+            .command()
             .args(args)
             .envs(env.iter().copied())
-            .current_dir(&self.root)
             .output()
             .context("running git (is it installed and on PATH?)")?;
         if !out.status.success() {
@@ -81,9 +133,9 @@ impl Git {
 
     /// Like `run`, writing `input` to git's stdin: for path lists too long for argv.
     pub fn run_stdin(&self, args: &[&str], input: &str) -> Result<String> {
-        let mut child = Command::new("git")
+        let mut child = self
+            .command()
             .args(args)
-            .current_dir(&self.root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -139,9 +191,9 @@ impl Git {
     /// trees. Each id must be a full hex object id ([`Git::object_id_len`]): git reads a
     /// shorter one as an abbreviation.
     pub fn object_types(&self, ids: &[&str]) -> Result<Vec<Option<String>>> {
-        let mut child = Command::new("git")
+        let mut child = self
+            .command()
             .args(["cat-file", "--batch-check"])
-            .current_dir(&self.root)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -190,9 +242,9 @@ impl Git {
 
     /// Run a git command that answers by exit code: 0 is yes, 1 is no, anything else an error.
     fn run_yes_no(&self, args: &[&str]) -> Result<bool> {
-        let out = Command::new("git")
+        let out = self
+            .command()
             .args(args)
-            .current_dir(&self.root)
             .output()
             .context("running git (is it installed and on PATH?)")?;
         match out.status.code() {
@@ -355,7 +407,7 @@ impl Git {
             ids.insert(path.to_string(), id.to_string());
         }
         Ok(Tree {
-            root: self.root.clone(),
+            git: Git::without(&self.root, self.unset),
             rev: rev.to_string(),
             ids,
             batch: RefCell::new(None),
@@ -378,9 +430,9 @@ impl Git {
         if mode != "100644" && mode != "100755" {
             return Ok(None);
         }
-        let out = Command::new("git")
+        let out = self
+            .command()
             .args(["cat-file", "blob", id])
-            .current_dir(&self.root)
             .output()
             .context("running git (is it installed and on PATH?)")?;
         if !out.status.success() {
@@ -397,9 +449,9 @@ impl Git {
     pub fn blob_for_checkout(&self, id: &str, path: &str) -> Result<Vec<u8>> {
         // `--path` is read from the repository's top, not from the folder git runs in.
         let full = format!("{}{path}", self.prefix()?);
-        let out = Command::new("git")
+        let out = self
+            .command()
             .args(["cat-file", "--filters", &format!("--path={full}"), id])
-            .current_dir(&self.root)
             .output()
             .context("running git (is it installed and on PATH?)")?;
         if !out.status.success() {
@@ -414,11 +466,11 @@ impl Git {
     /// The three-way merge of `ours`, `base` and `theirs` (`git merge-file`); `None` when it
     /// conflicts.
     pub fn merge_file(&self, ours: &Path, base: &Path, theirs: &Path) -> Result<Option<Vec<u8>>> {
-        let out = Command::new("git")
+        let out = self
+            .command()
             .arg("merge-file")
             .arg("-p")
             .args([ours, base, theirs])
-            .current_dir(&self.root)
             .output()
             .context("running git (is it installed and on PATH?)")?;
         match out.status.code() {
@@ -467,14 +519,32 @@ impl Git {
 
     pub fn worktree_add(&self, path: &Path, rev: &str) -> Result<()> {
         let p = path.to_string_lossy();
-        self.run(&["worktree", "add", "--quiet", "--detach", &p, rev])
-            .map(|_| ())
+        self.run_own_index(&["worktree", "add", "--quiet", "--detach", &p, rev])
     }
 
     pub fn worktree_remove(&self, path: &Path) -> Result<()> {
         let p = path.to_string_lossy();
-        self.run(&["worktree", "remove", "--force", &p])?;
-        self.run(&["worktree", "prune"]).map(|_| ())
+        self.run_own_index(&["worktree", "remove", "--force", &p])?;
+        self.run_own_index(&["worktree", "prune"])
+    }
+
+    /// Like `run`, for a command that works on another worktree's index: git would write that
+    /// one into a hook's `GIT_INDEX_FILE`.
+    fn run_own_index(&self, args: &[&str]) -> Result<()> {
+        let out = self
+            .command()
+            .args(args)
+            .env_remove("GIT_INDEX_FILE")
+            .output()
+            .context("running git (is it installed and on PATH?)")?;
+        if !out.status.success() {
+            bail!(
+                "git {} failed: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&out.stderr).trim()
+            );
+        }
+        Ok(())
     }
 
     /// Paths `git status` lists: modified, staged, deleted and untracked-but-not-ignored files,
@@ -650,7 +720,7 @@ impl Tree {
         let mut slot = self.batch.borrow_mut();
         let mut batch = match slot.take() {
             Some(batch) => batch,
-            None => Batch::start(&self.root).with_context(|| format!("reading {name}"))?,
+            None => Batch::start(&self.git).with_context(|| format!("reading {name}"))?,
         };
         match batch.read(id) {
             Ok(bytes) => {
@@ -670,10 +740,10 @@ impl Tree {
 }
 
 impl Batch {
-    fn start(root: &Path) -> Result<Self> {
-        let mut child = Command::new("git")
+    fn start(git: &Git) -> Result<Self> {
+        let mut child = git
+            .command()
             .args(["cat-file", "--batch"])
-            .current_dir(root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

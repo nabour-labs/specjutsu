@@ -7,8 +7,8 @@ use anyhow::{bail, Result};
 use serde::Serialize;
 
 use super::{
-    classification, default_base, fix_hint, not_property, targets, why_unproven_against_base,
-    BaseSource, Ledger, WhyUnproven,
+    classification, default_base, fix_hint, not_property, targets_with_shared,
+    why_unproven_against_base, BaseSource, Ledger, WhyUnproven,
 };
 use crate::authoring::{self, approval, archive, check};
 use crate::config::Mode;
@@ -249,10 +249,14 @@ fn untested(id: &str) -> Problem {
 
 /// Whether `id` may wait for the gate: some checked change targets it, and every one that does
 /// is between its first scenario task and its last task (LOOP-137, LOOP-140).
-pub(super) fn mid_change(changes: &[authoring::Change], id: &str) -> Result<bool> {
+pub(super) fn mid_change(
+    changes: &[authoring::Change],
+    shared: &BTreeSet<String>,
+    id: &str,
+) -> Result<bool> {
     let mut targeted = false;
     for c in changes {
-        if !targets(c)?.iter().any(|t| t == id) {
+        if !targets_with_shared(c, shared)?.iter().any(|t| t == id) {
             continue;
         }
         let tasks = authoring::tasks(&c.dir.join("tasks.md"))?;
@@ -311,9 +315,12 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         Some(name) => vec![authoring::find_change(&spec_root, name)?],
         None => authoring::open_changes(&spec_root)?,
     };
+    let loaded = crate::spec::load_with_shared(root, &spec_root, &config)?;
+    let shared = loaded.shared_ids();
+    let scenarios = loaded.scenarios();
     let mut ids: Vec<String> = Vec::new();
     for c in &changes {
-        for id in targets(c)? {
+        for id in targets_with_shared(c, &shared)? {
             if !ids.contains(&id) {
                 ids.push(id);
             }
@@ -457,7 +464,6 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
 
     // Evidence, read after the runs above were recorded.
     let ledger = Ledger::load(root)?;
-    let scenarios = crate::spec::load_scenarios(&spec_root)?;
     let keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
     // Without a classification there is no merge-base to compare red runs with (LOOP-080).
     let source = classified.map(|_| BaseSource::of(root, &prep));
@@ -465,12 +471,13 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         if let Some(why) =
             why_unproven_against_base(&ledger, &keep, classified, source.as_ref(), id)?
         {
-            let (list, kind) =
-                if matches!(why, WhyUnproven::SourceChanged(_)) && mid_change(&changes, id)? {
-                    (&mut r.awaiting_gate, "awaiting-gate")
-                } else {
-                    (&mut r.problems, "unproven")
-                };
+            let (list, kind) = if matches!(why, WhyUnproven::SourceChanged(_))
+                && mid_change(&changes, &shared, id)?
+            {
+                (&mut r.awaiting_gate, "awaiting-gate")
+            } else {
+                (&mut r.problems, "unproven")
+            };
             list.push(Problem {
                 hint: fix_hint(&ledger, classified, &base, id),
                 ..problem(kind, Some(id), format!("{kind} {id} ({why})"))
@@ -515,7 +522,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                 )
             });
         }
-        let ck = check::check(&spec_root, &c.name)?;
+        let ck = check::check_knowing(&spec_root, &c.name, &shared)?;
         for id in &ck.uncovered {
             r.problems.push(fixable(
                 "uncovered",

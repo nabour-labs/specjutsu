@@ -330,7 +330,8 @@ pub fn decide_untraced(root: &Path, target: &str) -> Result<Decision> {
 /// [`decide_untraced`] for a commit that names its scenarios: `ids` need the red run, in
 /// place of the active task's (ADAPT-089, ADAPT-090), and each must be a scenario (ADAPT-094).
 /// IDs with a prefix no scenario uses, such as `UTF-8`, name no scenarios: the active task's
-/// are judged (ADAPT-093).
+/// are judged (ADAPT-093). When the shared specs can't be read, such IDs may be shared ones, so
+/// they need a red run too, beside the active task's (LOOP-241).
 pub fn decide_named(root: &Path, target: &str, ids: &[String]) -> Result<Decision> {
     decide_with(root, target, false, Some(ids))
 }
@@ -432,10 +433,26 @@ fn decide_with(
     }
 
     let spec_root = root.join(&config.spec_root);
+    // Shared specs that can't be loaded must not open the edit: the local scenarios answer, and
+    // the error joins the reasons.
+    let load = || -> Result<_> {
+        Ok(
+            match crate::spec::load_with_shared(root, &spec_root, &config) {
+                Ok(loaded) => (loaded.scenarios(), None),
+                Err(e) => (
+                    crate::spec::load_scenarios(&spec_root)?,
+                    Some(format!("{e:#}")),
+                ),
+            },
+        )
+    };
+    let mut loaded = None;
     let mut unknown: Vec<String> = Vec::new();
     let mut named = named;
+    // Whether the active task is judged along with the named IDs.
+    let mut with_active = false;
     if let Some(ids) = named {
-        let scenarios = crate::spec::load_scenarios(&spec_root)?;
+        let (scenarios, unloaded) = loaded.insert(load()?);
         let known: BTreeSet<&str> = scenarios.iter().filter_map(|s| s.id.as_deref()).collect();
         let prefix = |id: &str| id.rsplit_once('-').map(|(p, _)| p.to_string());
         let prefixes: BTreeSet<_> = known.iter().map(|id| prefix(id)).collect();
@@ -445,31 +462,29 @@ fn decide_with(
                 .filter(|id| !known.contains(id.as_str()))
                 .cloned()
                 .collect();
+        } else if unloaded.is_some() {
+            // The unknown prefix may be a shared one, so the named IDs still need a red run.
+            with_active = true;
         } else {
             named = None;
         }
     }
-    let mut active = None;
-    let named = match named {
-        Some(ids) => ids
-            .iter()
-            .filter(|id| !unknown.contains(id))
-            .cloned()
-            .collect(),
-        None => {
-            let Some((change, task)) = next::pick(&spec_root, None)? else {
-                return Ok(Decision::Warn(vec![
-                    "no active task gates this edit; run `sj next` to see the task".to_string(),
-                ]));
-            };
-            active = Some(change);
-            blocks::task_ids(&task.text)
+    let mut ids: Vec<String> = Vec::new();
+    let mut add = |id: String| {
+        if !unknown.contains(&id) && !ids.contains(&id) {
+            ids.push(id);
         }
     };
-    let mut ids: Vec<String> = Vec::new();
-    for id in named {
-        if !ids.contains(&id) {
-            ids.push(id);
+    named.into_iter().flatten().cloned().for_each(&mut add);
+    let mut active = None;
+    if named.is_none() || with_active {
+        if let Some((change, task)) = next::pick(&spec_root, None)? {
+            active = Some(change);
+            blocks::task_ids(&task.text).into_iter().for_each(&mut add);
+        } else if named.is_none() {
+            return Ok(Decision::Warn(vec![
+                "no active task gates this edit; run `sj next` to see the task".to_string(),
+            ]));
         }
     }
     if ids.is_empty() && unknown.is_empty() {
@@ -482,7 +497,11 @@ fn decide_with(
         .flat_map(|r| r.ids)
         .collect();
     // A `[keep]` scenario passes on base, so it never has a red run (ADAPT-043).
-    let keep = crate::spec::keep_ids(&spec_root)?;
+    let (scenarios, unloaded) = match loaded {
+        Some(loaded) => loaded,
+        None => load()?,
+    };
+    let keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
     let mut missing: Vec<&String> = ids
         .iter()
         .filter(|id| !red.contains(*id) && !keep.contains(*id))
@@ -514,6 +533,9 @@ fn decide_with(
                 .map(|id| format!("write a failing test for {id} first (sj test {id})")),
         )
         .collect();
+    if !reasons.is_empty() {
+        reasons.extend(unloaded);
+    }
     // With every red run in place, the active change's specs must still match its approval
     // (ADAPT-123); an unreadable approval counts as changed (ADAPT-124). Only that change is
     // read.

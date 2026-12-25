@@ -26,9 +26,11 @@ pub struct Clashes {
     pub tip: BTreeMap<String, Vec<TipScenario>>,
     /// IDs the branch adds that the base tip uses for a scenario with other text (GATE-099/100).
     pub taken: Vec<String>,
-    /// IDs defined twice at head, by `sj spec validate`'s duplicate rule (GATE-101).
+    /// IDs defined twice at head, by `sj spec validate`'s duplicate rule (GATE-101), then each
+    /// shared ID a local scenario reuses, the local copy first (IDS-064).
     pub duplicates: Vec<Duplicate>,
-    /// The highest number per prefix across head and the base tip, archives included (GATE-103).
+    /// The highest number per prefix across head, the shared specs and the base tip, archives
+    /// included (GATE-103).
     pub highest: BTreeMap<String, u64>,
 }
 
@@ -42,12 +44,14 @@ impl Clashes {
 }
 
 /// The clashes of `added` (each ID the branch adds, with its texts at head) against the base tip
-/// `base_sha`, and the duplicate IDs under the working tree's `head_spec_root`.
+/// `base_sha`, and the duplicate IDs under the working tree's `head_spec_root`, against itself and
+/// against the shared specs under `shared_root`.
 pub fn find(
     git: &Git,
     base_sha: &str,
     spec_root: &str,
     head_spec_root: &Path,
+    shared_root: Option<&Path>,
     added: &BTreeMap<String, BTreeSet<String>>,
 ) -> Result<Clashes> {
     let mut highest = crate::ids::highest_numbers(head_spec_root)?;
@@ -87,13 +91,43 @@ pub fn find(
         })
         .map(|(id, _)| id.clone())
         .collect();
-    let duplicates = validate::duplicate_ids(head_spec_root)?;
+    let mut duplicates = validate::duplicate_ids(head_spec_root)?;
+    if let Some(shared_root) = shared_root {
+        for id in crate::ids::used_ids(shared_root)? {
+            crate::ids::note_highest(&mut highest, &id);
+        }
+        duplicates.extend(shared_duplicates(head_spec_root, shared_root)?);
+    }
     Ok(Clashes {
         tip,
         taken,
         duplicates,
         highest,
     })
+}
+
+/// For each shared ID, in any capability, that a local scenario reuses: the first local copy and
+/// the shared one.
+fn shared_duplicates(spec_root: &Path, shared_root: &Path) -> Result<Vec<Duplicate>> {
+    let mut shared = BTreeMap::new();
+    for s in spec::load_scenarios(shared_root)? {
+        if let Some(id) = s.id {
+            shared.entry(id).or_insert((s.file, s.line));
+        }
+    }
+    let mut out = Vec::new();
+    for s in spec::load_scenarios(spec_root)? {
+        let Some(id) = s.id else { continue };
+        // Removed once found, so each ID is reported once.
+        if let Some(second) = shared.remove(&id) {
+            out.push(Duplicate {
+                id,
+                first: (s.file, s.line),
+                second,
+            });
+        }
+    }
+    Ok(out)
 }
 
 /// The next free ID for `id`: its prefix's highest number plus one, zero-padded like `id`

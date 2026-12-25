@@ -197,6 +197,16 @@ pub fn untraced<'a>(scenarios: &[Scenario], tests: &'a [TestFn]) -> Vec<&'a Test
 /// Link tests to scenarios. A name-embedded ID counts as an orphan only when its prefix is one the
 /// specs use (avoids noise like `v_2`); `// spec:` comment IDs are explicit and always count.
 pub fn build_report(scenarios: &[Scenario], tests: &[TestFn]) -> Report {
+    build_report_knowing(scenarios, &BTreeSet::new(), tests)
+}
+
+/// [`build_report`] where a test naming an ID in `elsewhere` (a shared scenario another repo
+/// owns) is neither linked nor an orphan.
+pub fn build_report_knowing(
+    scenarios: &[Scenario],
+    elsewhere: &BTreeSet<String>,
+    tests: &[TestFn],
+) -> Report {
     let mut report = Report::default();
     // First occurrence of each ID wins (a change's delta may repeat a current-spec ID).
     let mut order: Vec<&Scenario> = Vec::new();
@@ -237,7 +247,7 @@ pub fn build_report(scenarios: &[Scenario], tests: &[TestFn]) -> Report {
         for (id, explicit) in ids {
             if let Some(k) = known.get(id.as_str()) {
                 links.entry(k).or_default().push(tref.clone());
-            } else if explicit || prefixes.contains(prefix_of(&id)) {
+            } else if !elsewhere.contains(&id) && (explicit || prefixes.contains(prefix_of(&id))) {
                 report.orphans.push(Orphan {
                     id,
                     test: tref.clone(),

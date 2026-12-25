@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use clap::{CommandFactory, Parser, Subcommand};
+use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand};
 use sj_core::usage;
 
 /// `std`'s `print!`, but a reader that has closed the pipe ends `sj` quietly.
@@ -666,8 +666,37 @@ fn main() -> ExitCode {
     }
 }
 
+/// Refuse, before any command runs, a spec root in effect that overlaps the `[shared]` folder
+/// (CONF-106..109). Every command with a `--root` comes through here, except those that write a
+/// new project file (`init`, `adopt`), the hooks, which don't fail a tool call on setup, and
+/// `doctor`, which lists the overlap with its other problems.
+fn check_spec_root(matches: &ArgMatches) -> Result<()> {
+    if matches!(
+        matches.subcommand_name(),
+        Some("init" | "adopt" | "hook" | "doctor")
+    ) {
+        return Ok(());
+    }
+    let mut args = matches;
+    while let Some((_, sub)) = args.subcommand() {
+        args = sub;
+    }
+    let path = |id| args.try_get_one::<PathBuf>(id).ok().flatten();
+    let Some(root) = path("root") else {
+        return Ok(());
+    };
+    // A project file that can't be read is the command's to report.
+    let Ok(config) = sj_core::config::load(root) else {
+        return Ok(());
+    };
+    let spec_root = path("spec_root").map_or(Path::new(&config.spec_root), PathBuf::as_path);
+    config.check_spec_root(root, spec_root)
+}
+
 fn run() -> Result<ExitCode> {
-    match Cli::parse().command {
+    let matches = Cli::command().get_matches();
+    check_spec_root(&matches)?;
+    match Cli::from_arg_matches(&matches)?.command {
         Command::Gate {
             base,
             since,
@@ -1225,9 +1254,13 @@ fn run() -> Result<ExitCode> {
         } => {
             let config = sj_core::config::load(&root)?;
             let spec_root = spec_root.unwrap_or_else(|| PathBuf::from(&config.spec_root));
-            let scenarios = sj_core::spec::load_scenarios(&root.join(&spec_root))?;
+            let loaded = sj_core::spec::load_with_shared(&root, &root.join(&spec_root), &config)?;
             let scan = sj_core::testscan::scan_project(&root, &config)?;
-            let mut report = sj_core::trace::build_report(&scenarios, &scan.tests);
+            let mut report = sj_core::trace::build_report_knowing(
+                &loaded.scenarios(),
+                &loaded.unowned,
+                &scan.tests,
+            );
             report.warnings = scan
                 .unsuited
                 .iter()
@@ -2473,8 +2506,10 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
             })
         }
         SpecCommand::Check { change, args, json } => {
-            let (_, spec_root) = spec_paths(&args)?;
-            let r = check::check(&spec_root, &change)?;
+            let (root, spec_root) = spec_paths(&args)?;
+            let config = sj_core::config::load(&root)?;
+            let shared = sj_core::spec::load_shared(&root, &config)?.shared_ids();
+            let r = check::check_knowing(&spec_root, &change, &shared)?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&r)?);
             } else {
@@ -3430,8 +3465,12 @@ fn ids_cmd(
             targets,
         )?)
     };
-    let plan =
-        sj_core::ids::plan_for(&root.join(&spec_root), &config.id_prefixes, only.as_deref())?;
+    let plan = sj_core::ids::plan_for(
+        &root.join(&spec_root),
+        &config.id_prefixes,
+        only.as_deref(),
+        &sj_core::ids::shared_ids(root)?,
+    )?;
     let files = if write {
         sj_core::ids::check_prefixes_free(&root.join(&spec_root), &config.id_prefixes, &plan)?;
         sj_core::ids::write(&plan)?

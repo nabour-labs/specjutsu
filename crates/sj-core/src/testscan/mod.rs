@@ -767,6 +767,14 @@ impl<'a> Placer<'a> {
     }
 
     fn place(&self, rel: &str) -> Place<'_> {
+        // The shared folder's tests are its own repo's, not this one's (TRACE-049).
+        let shared = self.config.shared.as_ref();
+        if shared.is_some_and(|s| {
+            rel.strip_prefix(&s.path)
+                .is_some_and(|r| r.starts_with('/'))
+        }) {
+            return Place::None;
+        }
         let Some(pkg) = self.config.package_for(rel) else {
             return Place::None;
         };

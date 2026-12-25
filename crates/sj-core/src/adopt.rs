@@ -260,6 +260,7 @@ pub fn detect(root: &Path) -> Result<Detected> {
             orchestrate: Default::default(),
             overlap: Default::default(),
             gate_unarchived: Default::default(),
+            shared: None,
         },
         notes,
     })

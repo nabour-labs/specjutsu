@@ -375,8 +375,8 @@ and it checks it deterministically:
 
 The [public token benchmark](https://nabour-labs.github.io/specjutsu-bench/) is out: see how many context bytes each workflow
 spends on the same feature, bug fix and change. specjutsu is not ahead everywhere yet:
-the rest of OpenSpec parity (custom workflow schemas, multi-repo spec stores) is planned for
-v0.10. Specs for code that already exists ship as
+of the rest of OpenSpec parity, spec stores ship as [shared specs](#shared-specs), and custom
+workflow schemas and worksets stay planned for v0.10. Specs for code that already exists ship as
 `sj spec infer`, which drafts `[keep]` scenarios from untraced tests, and
 [`FOR ALL` scenarios](#property-scenarios) need a property test, whose shrunk
 counterexample the gate shows as evidence. See [How specjutsu compares](docs/competitive-analysis.md) for the full
@@ -777,17 +777,16 @@ still run. A test is `unverifiable` instead when nothing shows it fails on the o
 its build breaks only because of another module or a shared helper, `main.rs` doesn't
 compile, or the test target doesn't exist on base.
 
-The gate fails closed. Any changed file counts as source, so it needs a scenario
-or an exemption, unless it is a test, a spec, documentation or media (`*.md`,
-`*.txt`, images), repository metadata (`.github/`, `.gitignore`, `LICENSE`), tool
-configuration (`specjutsu.toml` and the root agent folders `.claude/`, `.agents/`,
-`.agent/`, `.codex/`, `.cursor/`, `.gemini/`, `.kiro/`, `.windsurf/`, `.clinerules/`),
-specjutsu's own files (the root `.specjutsu/ledger/` and `.specjutsu/coverage-map.json`, even
-when they aren't gitignored), or a
-manifest or lockfile (`Cargo.toml`, `package.json`, `pyproject.toml`, …). Files
-that hold no behaviour a scenario could check, such as infrastructure as code,
-generated files and build configuration, go in a top-level `non_source` list in
-`specjutsu.toml`:
+The gate fails closed. Any changed file counts as source, so it needs a scenario or an exemption,
+unless it is a test, a spec, documentation or media (`*.md`, `*.txt`, images), repository metadata
+(`.github/`, `.gitignore`, `LICENSE`), tool configuration (`specjutsu.toml` and the root agent
+folders `.claude/`, `.agents/`, `.agent/`, `.codex/`, `.cursor/`, `.gemini/`, `.kiro/`,
+`.windsurf/`, `.clinerules/`), specjutsu's own files (the root `.specjutsu/ledger/` and
+`.specjutsu/coverage-map.json`, even when they aren't gitignored), a manifest or lockfile
+(`Cargo.toml`, `package.json`, `pyproject.toml`, …), or, with a [`[shared]` table](#shared-specs),
+the shared submodule's commit (the pin) and `.gitmodules`. Files that hold no behaviour a scenario
+could check, such as infrastructure as code, generated files and build configuration, go in a
+top-level `non_source` list in `specjutsu.toml`:
 
 ```toml
 non_source = ["sst.config.ts", "**/sst-env.d.ts", "**/Dockerfile", "infra/**"]
@@ -804,23 +803,26 @@ out when empty), and the PR comment shows the line under **Info**. Files that wo
 skipped anyway (built-in rules, suite test and support globs, or outside a package's
 `sources`) aren't listed. A new
 or edited scenario without an ID fails as `unidentified`. Existing scenarios
-without IDs are counted in one warning. A scenario ID the branch adds that the base
-branch's tip already uses for another scenario fails as
-`id-taken MATH-002 (main: openspec/specs/math/spec.md:15 Subtracts)`, and an ID the head
-tree has twice (after merging base into such a branch) as `duplicate-id`. Both come with
-`fix: renumber MATH-002 to MATH-003: run sj ids rebase --base main`, naming the
-next ID free on both sides. Several clashes of one prefix get distinct IDs, the ones
-`sj ids rebase` gives them (see
-[Parallel branches took the same ID](#parallel-branches-took-the-same-id)). `sj verify`
-reports them too, against the base tip as of the last fetch. With no test suite configured (no
-`specjutsu.toml` suites and no root `Cargo.toml`), the gate exits 2 and suggests
-`sj adopt` instead of passing changes it can't test.
+without IDs are counted in one warning. A scenario ID the branch adds that the base branch's tip
+already uses for another scenario fails as
+`id-taken MATH-002 (main: openspec/specs/math/spec.md:15 Subtracts)`, and an ID the head tree has
+twice (after merging base into such a branch) as `duplicate-id`. Both come with
+`fix: renumber MATH-002 to MATH-003: run sj ids rebase --base main`, naming the next ID free on both
+sides (and past every [shared](#shared-specs) ID). A local scenario that reuses a shared ID is also
+`duplicate-id`, with a by-hand fix line unless it is new in an open change (see **Read only** under
+[Shared specs](#shared-specs)). Several clashes of one prefix get distinct IDs, the ones
+`sj ids rebase` gives them (see [Parallel branches took the same
+ID](#parallel-branches-took-the-same-id)). `sj verify` reports them too, against the base tip as of
+the last fetch. With no test suite configured (no `specjutsu.toml` suites and no root `Cargo.toml`),
+the gate exits 2 and suggests `sj adopt` instead of passing changes it can't test.
 
 When git can't read a base file the gate needs, because its object is missing or corrupt, the
 gate exits 2 and names the file, as `reading <commit>:specjutsu.toml failed: …`. It never
 takes such a file for one the base doesn't have. `sj verify`, `sj audit` and
-`sj ids rebase` do the same. A git submodule counts as absent for all of them, even when a
-suite's `tests` glob matches its path: its files belong to another repository.
+`sj ids rebase` do the same. A git submodule counts as absent when they read the base, even
+when a suite's `tests` glob matches its path: its files belong to another repository. The one
+exception is the specs of the [`[shared]`](#shared-specs) submodule, which the gate and
+`sj verify` read from the commit the base records for it.
 
 A source change with no scenario and no exemption fails as `unspecified change`,
 followed by its fix:
@@ -930,7 +932,8 @@ count: the gate replays the `test(<ID>)` commit's files with the base's later ch
 merged in, byte for byte, so a test file the base also edited (a renamed helper, say) is replayed
 as merged, and a file that then matches head's doesn't count as changed. If that merge conflicts,
 or the file is a link or a binary file both sides changed differently, the commit's
-file is replayed as it is. A submodule isn't replayed, and moving one is no edit to a test.
+file is replayed as it is. A submodule isn't replayed (the temporary checkouts get a copy of
+the [`[shared]`](#shared-specs) folder as head has it), and moving one is no edit to a test.
 A merged file is written in working-tree form, with `.gitattributes` line endings and filters applied. A Rust test inside a source file can't be replayed; when its file changed
 since the red commit, the gate prints
 `warn    test-unchecked TXT-002 txt_002_slugifies_a_greeting (inline in src/lib.rs, not replayed)`.
@@ -1340,7 +1343,8 @@ holds `sj-orchestrate`'s settings: usage recording, off by default, and the mode
 session and its feature sessions run on. `[overlap]` lists the files that parallel changes may
 both edit; see `sj status --worktrees` under [The agent loop](#the-agent-loop-1). `[gate]` sets
 whether the gate fails on a finished change that isn't archived; see
-[Finished changes that aren't archived](#finished-changes-that-arent-archived).
+[Finished changes that aren't archived](#finished-changes-that-arent-archived). `[shared]` names
+a git submodule of specs this repository implements; see [Shared specs](#shared-specs).
 
 Nobody should write it by hand. `sj init` writes it for a new project. `sj adopt`
 reads an existing one's manifests (Cargo, pnpm, npm and yarn workspaces,
@@ -1538,7 +1542,8 @@ Remove a glob if your project keeps behaviour in those files, for example logic 
 `sst.config.ts` you want specified.
 
 Every command reads the file first. An unknown key or runner exits 2 and names
-the problem. `--spec-root` still overrides `spec_root`. `sj doctor` lists config
+the problem. `--spec-root` still overrides `spec_root`, though not with one that overlaps a
+[shared folder](#shared-specs). `sj doctor` lists config
 errors, packages without a runner, runners that are not installed, `junit` suites that
 still hold adopt's placeholder `command` or `report`
 (`placeholder junit suite: <path> (set command and report)`), and missing
@@ -1574,13 +1579,88 @@ those English words. `sj spec validate` warns at a heading that looks translated
 such as `#### Scénario:`. An invalid tag exits 2. When `specjutsu.toml` sets no
 `language`, an unmigrated `openspec/config.yaml`'s `language` is used.
 
+## Shared specs
+
+Several repositories can implement one contract. Keep it in its own repository, add that as a
+git submodule, and name it in `specjutsu.toml`:
+
+```sh
+git submodule add https://github.com/acme/contract contract
+```
+
+```toml
+[shared]
+path = "contract"
+capabilities = ["auth"]   # the capabilities this repository implements
+```
+
+Both keys are required. The specs are read from the first of `contract/specjutsu`,
+`contract/openspec` and `contract` itself that has a `specs/` or `changes/` folder, both
+`specs/` and open changes. The repository keeps its own specs beside them. A path that isn't a
+git submodule, or a listed capability with no spec there, exits 2. So does a submodule that
+isn't checked out, with `git submodule update --init contract`: run that in each new clone and
+worktree. The spec root must stay apart from the shared folder: one inside it, or one whose
+`specs/` or `changes/` holds it or is a symlink into it, exits 2, whether it comes from
+`spec_root`, the default or `--spec-root` (compared ignoring case; links deeper than `specs/`
+and `changes/` aren't followed).
+
+**What this repository owns.** The scenarios of the listed capabilities are yours to prove.
+`sj trace`, `sj test`, `sj next`, `sj task done`, `sj spec check`, `sj spec show`, `sj verify`,
+`sj gate` and the hooks treat them as local ones, and a task of a local change can name them.
+Scenarios of other capabilities are neither gaps nor, when a test names one, orphans; a task
+that names one is reported as `unknown`. Test files inside the shared folder aren't read as
+this repository's tests. `sj status`, `sj drift`, `sj badge`, `sj view`, `sj watch` and
+`sj migrate` read the local specs only.
+
+**Read only.** `sj` writes no file under the shared folder, unless a symlink deeper in your spec
+root, such as a linked capability or change folder, leads there; edit and archive the contract in
+its own repository. A local scenario can't reuse a shared ID, of any capability: `sj gate` and
+`sj verify` fail with `duplicate-id` (`sj spec validate` doesn't report it). `sj ids rebase`
+renumbers the local scenario only when it is new in an open change. For one in `specs/`, or one the
+base tip already has, the fix line is `the shared specs have BILL-001: give the local scenario
+another ID, such as BILL-002, and change its test links`, and you do that by hand. `sj ids`,
+`sj ids reserve`, `sj ids rebase`, `sj spec new`, `sj instructions` and `sj spec infer` number
+after the shared IDs.
+
+**Moving the pin.** The gate compares the shared folder as checked out with the submodule commit the
+merge base records, so run `git submodule update` after switching branches. Every owned scenario the
+new pin adds or rewords needs the same proof as a local one and counts as the specification of the
+branch's source changes. A new owned scenario without an ID fails as `unidentified`: give it one in
+the shared repository. A move that changes nothing you own passes. Neither the move nor
+`.gitmodules` is a source change. Listing another capability doesn't by itself make its existing
+scenarios new, and nor does adding the `[shared]` table: link tests to them as they come
+(`green:linked`). If the submodule lacks the commit the base records, the gate exits 2 with
+`git -C contract fetch`.
+
+**CI.** The checkout needs the submodule and, for the base commit and the pin it records, the
+full history:
+
+```yaml
+# .github/workflows/specjutsu.yml
+on: pull_request
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pull-requests: write }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: true
+      # set up your toolchains and install dependencies here
+      - uses: nabour-labs/specjutsu@v0
+```
+
+A private shared repository also needs a `token` or `ssh-key` on the checkout step that can
+read it.
+
 ## Scenario IDs across worktrees
 
 Changes worked on in parallel, each in its own worktree, would otherwise pick the same next
 ID. The next free ID that `sj spec new`, `sj instructions` and `sj ids reserve` print is one
 more than the highest number any worktree's specs or open changes use (from `git worktree
 list`, skipping a worktree whose folder is gone) or any reservation holds. Outside git, only
-the current spec root counts.
+the current spec root counts. With [shared specs](#shared-specs), their IDs count too.
 
 `sj ids reserve <change> <PREFIX> <n>` holds the next `n` numbers (1 to 100) for a change and
 prints `reserved AUTH-005..007 for add-login`. Reservations live in `.specjutsu/ids.json` in
@@ -1746,13 +1826,15 @@ $ git commit -am "spec: renumber MATH-002 to MATH-003"
 $ git merge origin/main
 ```
 
-- **The clash rules are the gate's.** An ID the branch adds that the base tip uses for a
-  scenario with other text, or an ID defined twice at head. The same scenario on both
-  sides is no clash. With none it prints `0 clashes`.
+- **The clash rules are the gate's.** An ID the branch adds that the base tip uses for a scenario
+  with other text, or an ID defined twice at head. The same scenario on both sides is no clash. With
+  none it prints `0 clashes`. A local scenario reusing a [shared](#shared-specs) ID that the base
+  tip already has isn't renumbered: give it another ID by hand.
 - **Only the branch's side moves**, never the base's. A MODIFIED copy keeps its
   original's ID; a scenario under `## ADDED Requirements`, or new under a MODIFIED
   requirement, is the branch's own. The new ID is the next free one as the gate counts
-  it, and several clashes get distinct numbers in the order of their old IDs.
+  it, so past every [shared](#shared-specs) ID too, and several clashes get distinct numbers in
+  the order of their old IDs.
 - **It rewrites three places:** the heading in the change's delta spec, the change's
   `tasks.md` (a range holding the ID is split: `MATH-002..004` becomes
   `MATH-005, MATH-003..004`), and the tests linked to the branch's scenario: `spec:`
@@ -3504,6 +3586,15 @@ exits 0 when the block could not run there:
 Outside a git repository init prints `git: not a git repository; skipped` and installs the
 other agents named.
 
+A git hook should run `sj` from the top of the work tree, where git starts it. In a linked
+worktree git also gives the hook `GIT_DIR`, and then takes the folder `sj` runs git in, `--root`
+or else the current folder, for that top. So there, run `unset GIT_DIR` before `sj` when the hook
+passes `--root` for a subfolder or has changed folder; without it `sj` judges the wrong files and
+can pass a commit or push it should block. The installed block needs neither, except that with
+[shared specs](#shared-specs) a project in a subfolder can't read them there without
+`unset GIT_DIR`: the gate exits 2 and the commit hook blocks as when the submodule isn't checked
+out.
+
 The block runs `sj hook git commit-msg "$1"`, which checks every staged path
 (`git diff --cached`), deletions and renames included, each in the project whose
 `specjutsu.toml` is its nearest folder above it. The commit message says which scenarios
@@ -3517,8 +3608,14 @@ need a red run:
 | anything else: `chore: …`, `feat(cli): …`, `fix(UTF-8): …` | the active task's scenarios, as the agents' pre-edit hooks are |
 
 The scope counts only when all of it is scenario IDs whose prefixes the project uses. A
-leading `fixup!`, `squash!` or `amend!` is ignored. In `guided` and `strict` modes a staged
-source file before its red run stops the commit:
+leading `fixup!`, `squash!` or `amend!` is ignored.
+
+One exception: when the [shared specs](#shared-specs) can't be read, as when the submodule
+isn't checked out, the hooks still block. A prefix no scenario uses may then be a shared one,
+so a commit naming such an ID needs a red run for the named IDs and the active task's, and a
+scope like `fix(UTF-8):` needs one too. The load error is printed with the reasons.
+
+In `guided` and `strict` modes a staged source file before its red run stops the commit:
 
 ```text
 specjutsu: src/auth.rs: write a failing test for AUTH-006 first (sj test AUTH-006)
@@ -3783,7 +3880,7 @@ two in step:
 | Beta | Reached: in steady daily use across many projects, including production ones |
 | v0.8.0 | `sj spec approve` records the scenarios you agreed to, and `sj verify` and `sj gate` flag specs changed since; `sj-orchestrate` runs a batch of features and root-cause fixes in parallel sessions; `sj status --worktrees` finds overlapping changes; `sj ids reserve` and `sj ids rebase` for scenario IDs across branches; `sj usage` token reports; the `sj-retro` skill. **Breaking:** `[review] plan` defaults to `true`, `[review] max_rounds` defaults to 2, and the orchestrator's retro moved into `sj-retro` |
 | v0.9.0 | `sj verify` and `sj gate` catch a finished change left unarchived, and `sj verify` a `feat` commit with no earlier red commit; the plan review runs before you approve the scenarios; a balanced default model per stage; `sj migrate` lists files that still name the old tool and points to the trace baseline; `sj adopt` reads vitest's `include`; fewer git processes in `sj gate`; a base file git can't read is an error. **Breaking:** `sj gate --base` fails on an unarchived finished change (`[gate] unarchived`), and stages left out of `[models]` run on the balanced set |
-| v0.10 | Custom workflow schemas (OpenSpec `schema.yaml` read in place); spec stores and worksets for specs kept outside the code repo |
+| v0.10 | Spec stores for specs kept outside the code repo ship as [shared specs](#shared-specs), a git submodule. Planned: custom workflow schemas (OpenSpec `schema.yaml` read in place) and worksets |
 
 ## Contributing
 

@@ -129,7 +129,7 @@ The gate SHALL fail when a test references a scenario ID that no scenario at hea
 - **THEN** the gate fails with reason `orphan AUTH-003 <test name>`
 
 ### Requirement: Behaviour changes need a scenario or an exemption
-The gate SHALL fail when the change modifies implementation files but adds or modifies no scenario and declares no exemption. Every changed file is an implementation file unless it is a test file, a file under the spec root, documentation or media (`*.md`, `*.txt`, `*.rst`, images), repository metadata (`.github/**`, `.gitignore`, `.gitattributes`, `LICENSE*`), or a package manifest or lockfile. Changes touching only those SHALL pass without an exemption.
+The gate SHALL fail when the change modifies implementation files but adds or modifies no scenario and declares no exemption. Every changed file is an implementation file unless it is a test file, a file under the spec root, documentation or media (`*.md`, `*.txt`, `*.rst`, images), repository metadata (`.github/**`, `.gitignore`, `.gitattributes`, `LICENSE*`), or a package manifest or lockfile. With a `[shared]` table, the shared submodule's commit and `.gitmodules` aren't implementation files either. Changes touching only those SHALL pass without an exemption.
 
 #### Scenario: GATE-013 Unspecified implementation change fails the gate
 - **WHEN** the change edits `src/auth.rs` and adds or modifies no scenario and declares no exemption
@@ -1010,7 +1010,8 @@ path, never an empty or absent file.
 When a file the base has can't be read from git, `sj audit`, `sj gate`, `sj verify` and
 `sj ids rebase` SHALL stop with an environment error that names its path, never go on as if the base
 didn't have it. A path the base doesn't have SHALL count as absent, and so SHALL a submodule
-when these commands read the files of the base or of another commit, whatever globs match its path. Only reading decides: a file that isn't UTF-8 or isn't valid TOML is not an unreadable one.
+when these commands read the files of the base or of another commit, whatever globs match its path. The one exception is the specs of the `[shared]` submodule, which
+`sj gate` and `sj verify` read from the commit recorded for it. Only reading decides: a file that isn't UTF-8 or isn't valid TOML is not an unreadable one.
 
 #### Scenario: GATE-209 The audit stops at a base file it can't read
 - **WHEN** a branch cuts the test in `tests/a.rs` from 2 assertions to 1 and adds a dependency to `Cargo.toml`, and `sj audit --base main` runs with only the git object of `main`'s `tests/a.rs` missing, and `sj audit --base main --registry` with only that of `main`'s `Cargo.toml` missing
@@ -1110,3 +1111,68 @@ SHALL NOT follow a link the base has there, nor write or remove anything outside
 #### Scenario: GATE-224 The base run writes nothing through a link the base has
 - **WHEN** `main` has a `mul` that returns 0 and tracks two symbolic links with absolute targets, `tests/data.txt` to a file outside the repository containing `precious` and `tests/data` to a folder outside it that holds only `keep.txt`, a branch replaces them with a file `tests/data.txt` and a folder `tests/data` holding `new.txt`, each file holding `12`, makes `mul` multiply and adds `MATH-002 Multiplies` in an open change with a cargo test that compares `mul(3, 4)` with both files' numbers and passes when it can't read one of them, and `sj gate --base main` runs
 - **THEN** it exits 0 and says `1 scenario proven (1 red:assert)`, the file outside the repository still contains `precious`, and the folder outside it still holds only `keep.txt`
+
+### Requirement: The gate judges shared scenarios against the base pin
+`sj gate` SHALL read the base shared specs from the submodule commit that the merge base records,
+at the path the merge base's `[shared]` table names, and the head shared specs from the
+checked-out folder. An owned shared scenario that the branch newly owns or rewords SHALL need the
+same proof as a local one, and SHALL count as the specification of the branch's source changes. A
+new owned shared scenario without an ID SHALL fail as a local one does. Listing another capability
+SHALL NOT by itself make its existing scenarios new. Moving the pin, and changing `.gitmodules` in a
+project with `[shared]`, SHALL NOT be source changes. When the merge base has no `[shared]` table,
+nothing in the shared specs SHALL count as new. A base commit that the submodule doesn't have SHALL
+be an environment error. A shared scenario whose `[keep]` marker was removed by archiving SHALL NOT
+count as modified. The base run and the test-drift replay SHALL each see a copy of the shared folder
+as head has it.
+
+#### Scenario: GATE-228 Existing shared scenarios are not new
+- **WHEN** `AUTH-001` is tested on `main`, a branch leaves the pin alone and adds a tested local scenario with its code, and `sj gate --base main` runs
+- **THEN** it passes and names `AUTH-001` in no failure
+
+#### Scenario: GATE-229 A new pin's new scenario needs a test
+- **WHEN** a branch moves the pin to a commit whose open change adds `AUTH-002`, and no test names it
+- **THEN** `sj gate --base main` fails with `untested AUTH-002`
+
+#### Scenario: GATE-230 A new pin's scenario is proven red on base
+- **WHEN** a branch moves the pin to add `AUTH-002`, adds a test that fails on `main` and the source that makes it pass
+- **THEN** `sj gate --base main` passes with `AUTH-002` as `red:assert` and no `unspecified` failure
+
+#### Scenario: GATE-231 A reworded shared scenario needs a new proof
+- **WHEN** a branch moves the pin to a commit that rewords `AUTH-001`, and its only test is unchanged
+- **THEN** `sj gate --base main` fails with `green-on-base AUTH-001`
+
+#### Scenario: GATE-232 A pin move that owns nothing new passes
+- **WHEN** the repo lists `auth`, a branch only moves the pin to a commit that rewords `BILL-001`, and `sj gate --base main` runs
+- **THEN** it passes with no `unspecified` failure
+
+#### Scenario: GATE-233 Adopting shared specs needs no red run
+- **WHEN** a project with no package `sources` adds the submodule, `.gitmodules`, the `[shared]` table and passing tests for `AUTH-001`, which `main`'s code already satisfies, on a branch
+- **THEN** `sj gate --base main` passes with `AUTH-001` as `green:linked`
+
+#### Scenario: GATE-234 A missing base commit is an environment error
+- **WHEN** the submodule lacks the commit that the merge base records, and `sj gate --base main` runs
+- **THEN** it exits 2 and names that commit and `git -C contract fetch`
+
+#### Scenario: GATE-235 Archiving a keep scenario in the shared repo changes nothing
+- **WHEN** a branch moves the pin from a commit with `AUTH-003 [keep]` in an open change to one that archived it without the marker
+- **THEN** `sj gate --base main` doesn't list `AUTH-003` as added or modified
+
+#### Scenario: GATE-236 The base run can read shared files
+- **WHEN** a branch moves the pin to add `AUTH-002`, whose new test reads `contract/fixtures/token.json` and is already satisfied by `main`'s source
+- **THEN** `sj gate --base main` fails with `green-on-base AUTH-002`
+
+#### Scenario: GATE-237 The test-drift replay can read shared files
+- **WHEN** the test for `AUTH-002` reads `contract/fixtures/token.json`, a later commit renames a variable in it after its `test(AUTH-002): red` commit, and `sj gate --base main` runs
+- **THEN** no line reports that test as edited or weakened
+
+#### Scenario: GATE-238 Renaming the shared folder hides nothing
+- **WHEN** a branch moves the submodule from `contract` to `spec-contract`, updates `path`, and moves the pin to a commit that rewords `AUTH-001`, whose test is unchanged
+- **THEN** `sj gate --base main` fails with `green-on-base AUTH-001`
+
+#### Scenario: GATE-239 A new shared scenario without an ID fails
+- **WHEN** a branch moves the pin to a commit that adds a scenario without an ID under `auth`
+- **THEN** `sj gate --base main` fails with `unidentified`, naming its file under `contract`
+
+#### Scenario: GATE-240 Listing another capability makes nothing new
+- **WHEN** `main` lists `auth`, a branch adds `billing` to `capabilities` at the same pin, and no test names `BILL-001`
+- **THEN** `sj gate --base main` passes with no `untested BILL-001`
