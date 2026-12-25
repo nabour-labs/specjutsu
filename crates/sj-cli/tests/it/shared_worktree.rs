@@ -574,6 +574,44 @@ fn gate_228_a_git_dir_inside_another_repository_passes_existing_shared_scenarios
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+// The repositories of the two `loop_241` tests above, where the gate reads another one or none.
+#[test]
+fn gate_228_a_git_dir_under_or_over_another_dot_git_passes_existing_shared_scenarios() {
+    let mut wrong: Vec<String> = Vec::new();
+    for dir in PROJECTS {
+        for above in [false, true] {
+            let mut apart = Apart::new(with_math(dir).0, dir);
+            let project = apart.top.join(dir);
+            let root = project.to_str().unwrap();
+            let commands = [("gate", "gate: pass"), ("verify", "verify: ok")];
+            let run = |apart: &Apart, command: &str| {
+                let vars: &[(&str, &Path)] =
+                    &[("GIT_DIR", &apart.git_dir), ("GIT_WORK_TREE", &apart.top)];
+                sj(&project, &[command, "--base", "main", "--root", root], vars)
+            };
+
+            // The fixture is right: with no other `.git` in the way, the command passes.
+            for (command, verdict) in commands {
+                let out = run(&apart, command);
+                assert_eq!(not_ok(dir, &out, verdict), None, "{command}, `o` plain");
+            }
+            let case = if above {
+                apart.move_above(dir);
+                "`GIT_DIR` is `o/.git`"
+            } else {
+                git_with(&apart.top, &["init", "-q", "-b", "main"], &[]);
+                "another `.git` at the top"
+            };
+            for (command, verdict) in commands {
+                let state = format!("sj {command}, project `{dir}`, {case}");
+                wrong.extend(not_ok(&state, &run(&apart, command), verdict));
+            }
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 // `git --git-dir=.git commit <path>` hands its hook `GIT_DIR` and the index of that commit alone.
 #[cfg(unix)]
 #[test]
