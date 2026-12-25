@@ -612,6 +612,28 @@ fn gate_228_a_git_dir_under_or_over_another_dot_git_passes_existing_shared_scena
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+// `git --git-dir=.git --work-tree=. push` gives its hook both as relative paths, read from the top of
+// the work tree, which is not where the gate of a project in a subfolder runs git.
+#[test]
+fn gate_228_a_relative_git_dir_passes_existing_shared_scenarios() {
+    let (repo, _specs) = with_math("svc");
+    let vars: &[(&str, &Path)] = &[
+        ("GIT_DIR", Path::new(".git")),
+        ("GIT_WORK_TREE", Path::new(".")),
+    ];
+    let args = ["gate", "--base", "main", "--root", "svc"];
+
+    // The fixture is right: without git's variables the command passes.
+    let plain = sj(repo.path(), &args, &[]);
+    assert_eq!(not_ok("no variables", &plain, "gate: pass"), None);
+    let hook = sj(repo.path(), &args, vars);
+    assert_eq!(
+        not_ok("a relative `GIT_DIR`", &hook, "gate: pass"),
+        None,
+        "sj gate from the top, project `svc`"
+    );
+}
+
 // `git --git-dir=.git commit <path>` hands its hook `GIT_DIR` and the index of that commit alone.
 #[cfg(unix)]
 #[test]
