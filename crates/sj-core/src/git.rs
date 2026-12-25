@@ -78,10 +78,12 @@ const OBJECT_VARS: [&str; 6] = [
 /// since git would take `dir` for the top. They are set on the command alone: a test that `sj`
 /// starts with `GIT_WORK_TREE` could write the user's work tree.
 ///
-/// Anywhere else, as in a submodule or a temporary checkout, git finds the repository from `dir`,
-/// without the hook's `GIT_INDEX_FILE`, which it would read or write as that work tree's index.
-/// With no `GIT_DIR`, the index stays for the work tree this process started in, as a partial
-/// commit's is nowhere else to be read.
+/// Anywhere else, git finds the repository from `dir`. It gets the hook's `GIT_INDEX_FILE` when
+/// that is an absolute path to a file in the git directory found there, as the index of
+/// `git commit -a` or `git commit <path>` is: a hook that left the top of the work tree has it
+/// nowhere else to read. With no `GIT_DIR`, it also stays for the repository this process started
+/// in, wherever it is. Otherwise, as in a submodule or a temporary checkout, it is dropped, since
+/// git would read or write it as that work tree's index.
 pub fn command(dir: &Path) -> Command {
     let mut command = Command::new("git");
     command.current_dir(dir);
@@ -112,7 +114,14 @@ pub fn command(dir: &Path) -> Command {
     for var in PLACE_VARS {
         command.env_remove(var);
     }
-    if named.is_some() || home.as_ref() != Some(&there) {
+    // A relative path would be read from another folder than the one it is resolved from here.
+    let own_index = std::env::var_os("GIT_INDEX_FILE")
+        .map(PathBuf::from)
+        .filter(|index| index.is_absolute())
+        .and_then(|index| index.parent()?.canonicalize().ok())
+        .is_some_and(|folder| folder == there);
+    let started_there = named.is_none() && home.as_ref() == Some(&there);
+    if !own_index && !started_there {
         command.env_remove("GIT_INDEX_FILE");
     }
     if home.map(|h| common_dir(&h)) != Some(common_dir(&there)) {
