@@ -64,6 +64,11 @@ worksets and references; cloning or fetching; more than one shared folder; neste
 
 ## Risks / Trade-offs
 
+- [In a linked worktree, also one of a submodule or a bare repository, git ignores `core.worktree`
+  and takes the folder a hook runs `sj` from as the top. A hook that runs `cd <subfolder>` and no
+  `--root` can then pass an unproven commit or fail a docs-only push, as `main` does] -> accepted; a
+  git hook runs `sj` from the top of the work tree.
+
 - [A branch drops a capability or the whole table to shed its obligations] -> its tests stop
   mapping or become orphans, and the config change shows in review.
 - [A checkout behind the recorded pin gives a different local result than CI] -> CI checks out the
