@@ -41,7 +41,7 @@ pub(super) fn read(
         .and_then(|(meta, _)| meta.strip_prefix("160000 commit "));
     let mut specs = Vec::new();
     if let Some(commit) = commit {
-        let submodule = Git::new(&root.join(&head.path));
+        let submodule = Git::submodule(&root.join(&head.path));
         if submodule.object_types(&[commit])?[0].as_deref() != Some("commit") {
             bail!(
                 "the merge base records `{path}` at commit {commit}, which the submodule \

@@ -6,7 +6,6 @@ use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::OnceLock;
 
 use anyhow::{bail, Context, Result};
 
@@ -18,8 +17,13 @@ pub struct Commit {
     pub body: String,
 }
 
+/// `git`, run in `root` with the environment `sj` has: in a hook, the one git set for the
+/// repository the hook runs in. Read anything else through [`Git::submodule`] or
+/// [`Git::checkout`], or git answers for that repository instead.
 pub struct Git {
     root: PathBuf,
+    /// The variables its commands run without: none for the project's own repository.
+    unset: &'static [&'static [&'static str]],
 }
 
 /// One entry of `git worktree list --porcelain`.
@@ -34,7 +38,7 @@ pub struct Worktree {
 /// The files of one commit, listed once and read through one `git cat-file --batch`. A submodule
 /// is a commit of another repository, not a file, so it is left out.
 pub struct Tree {
-    root: PathBuf,
+    git: Git,
     rev: String,
     /// Each path's object id.
     ids: BTreeMap<String, String>,
@@ -50,16 +54,17 @@ struct Batch {
     stderr: Option<ChildStderr>,
 }
 
-/// What a hook's environment says of its repository and work tree.
-const PLACE_VARS: [&str; 5] = [
+/// What a hook's environment says of its repository, work tree and index.
+const PLACE_VARS: [&str; 6] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_IMPLICIT_WORK_TREE",
     "GIT_COMMON_DIR",
     "GIT_PREFIX",
+    "GIT_INDEX_FILE",
 ];
 
-/// What a hook's environment says of its repository's objects and history.
+/// What it says of its objects and history, as a `pre-receive` hook's does of the pushed ones.
 const OBJECT_VARS: [&str; 6] = [
     "GIT_OBJECT_DIRECTORY",
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
@@ -69,134 +74,38 @@ const OBJECT_VARS: [&str; 6] = [
     "GIT_REPLACE_REF_BASE",
 ];
 
-/// A `git` command for the repository `dir` is in, run in `dir`. Every git process of this crate
-/// starts here, but the one in [`implicit_work_tree`].
-///
-/// Git hands its hooks variables that name one repository: in a linked worktree or a submodule an
-/// absolute `GIT_DIR`. With `GIT_DIR` set, the top of its work tree is `GIT_WORK_TREE`, or else
-/// [`implicit_work_tree`], whatever `.git` is at or above that folder. In that tree, down to any
-/// folder with a `.git` of its own, the command gets both as absolute paths, since git run in
-/// `dir` could take `dir` for the top. They are set on the command alone: a test that `sj` starts
-/// with `GIT_WORK_TREE` could write the user's work tree.
-///
-/// Anywhere else, git finds the repository from `dir`. It gets the hook's `GIT_INDEX_FILE` when
-/// that is an absolute path to a file in the git directory found there, as the index of
-/// `git commit -a` or `git commit <path>` is: a hook that left the top of the work tree has it
-/// nowhere else to read. With no `GIT_DIR`, it also stays for the repository this process started
-/// in, wherever it is. Otherwise, as in a submodule or a temporary checkout, it is dropped, since
-/// git would read or write it as that work tree's index.
-pub fn command(dir: &Path) -> Command {
-    let mut command = Command::new("git");
-    command.current_dir(dir);
-    let named = std::env::var_os("GIT_DIR").map(PathBuf::from);
-    if let Some(named) = &named {
-        let tree = std::env::var_os("GIT_WORK_TREE")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| implicit_work_tree().to_path_buf());
-        if in_work_tree(dir, &tree) {
-            // git runs in `dir`, so it would read a relative path from there.
-            for (var, path) in [
-                ("GIT_DIR", named.as_path()),
-                ("GIT_WORK_TREE", tree.as_path()),
-            ] {
-                if let Ok(path) = std::path::absolute(path) {
-                    command.env(var, path);
-                }
-            }
-            return command;
-        }
-    }
-    // No `.git`, as with a bare repository and `GIT_WORK_TREE`: the variables are all there is.
-    let Some((_, there)) = dot_git(dir) else {
-        return command;
-    };
-    let home = match &named {
-        Some(named) => named.canonicalize().ok(),
-        None => dot_git(Path::new(".")).map(|(_, git_dir)| git_dir),
-    };
-    for var in PLACE_VARS {
-        command.env_remove(var);
-    }
-    // A relative path would be read from another folder than the one it is resolved from here.
-    let own_index = std::env::var_os("GIT_INDEX_FILE")
-        .map(PathBuf::from)
-        .filter(|index| index.is_absolute())
-        .and_then(|index| index.parent()?.canonicalize().ok())
-        .is_some_and(|folder| folder == there);
-    let started_there = named.is_none() && home.as_ref() == Some(&there);
-    if !own_index && !started_there {
-        command.env_remove("GIT_INDEX_FILE");
-    }
-    if home.map(|h| common_dir(&h)) != Some(common_dir(&there)) {
-        for var in OBJECT_VARS {
-            command.env_remove(var);
-        }
-    }
-    command
-}
-
-/// The top of the work tree with `GIT_DIR` set and no `GIT_WORK_TREE`, as git answers where this
-/// process started, asked once: the `core.worktree` of that git directory, which every submodule
-/// sets, or else that folder. `.`, that folder, when git has no answer, as for a bare repository.
-fn implicit_work_tree() -> &'static Path {
-    static TOP: OnceLock<PathBuf> = OnceLock::new();
-    TOP.get_or_init(|| {
-        Command::new("git")
-            .args(["rev-parse", "--show-toplevel"])
-            .output()
-            .ok()
-            .filter(|out| out.status.success())
-            .map(|out| {
-                let top = String::from_utf8_lossy(&out.stdout);
-                PathBuf::from(top.trim_end_matches(['\r', '\n']))
-            })
-            .unwrap_or_else(|| ".".into())
-    })
-}
-
-/// Whether `dir` is `tree` or a folder of it, with no `.git` of its own below `tree`.
-fn in_work_tree(dir: &Path, tree: &Path) -> bool {
-    match (tree.canonicalize(), dir.canonicalize()) {
-        (Ok(tree), Ok(dir)) => {
-            dir.starts_with(&tree)
-                && !dir
-                    .ancestors()
-                    .take_while(|a| *a != tree)
-                    .any(|a| a.join(".git").exists())
-        }
-        _ => false,
-    }
-}
-
-/// The folder of the nearest `.git` at or above `dir`, and the git directory it names.
-fn dot_git(dir: &Path) -> Option<(PathBuf, PathBuf)> {
-    let dir = dir.canonicalize().ok()?;
-    let (top, dot) = dir
-        .ancestors()
-        .map(|a| (a, a.join(".git")))
-        .find(|(_, dot)| dot.exists())?;
-    if dot.is_dir() {
-        return Some((top.to_path_buf(), dot.canonicalize().ok()?));
-    }
-    // A linked worktree's or a submodule's `.git` is a file that names the directory.
-    let text = std::fs::read_to_string(&dot).ok()?;
-    let named = text.strip_prefix("gitdir:")?.trim();
-    Some((top.to_path_buf(), top.join(named).canonicalize().ok()?))
-}
-
-/// The directory a linked worktree's git directory shares with the repository's others.
-fn common_dir(git_dir: &Path) -> PathBuf {
-    std::fs::read_to_string(git_dir.join("commondir"))
-        .ok()
-        .and_then(|d| git_dir.join(d.trim()).canonicalize().ok())
-        .unwrap_or_else(|| git_dir.to_path_buf())
-}
-
 impl Git {
+    /// The project's own repository.
     pub fn new(root: &Path) -> Self {
+        Git::without(root, &[])
+    }
+
+    /// A submodule at `root`: another repository, so none of a hook's variables are about it.
+    pub fn submodule(root: &Path) -> Self {
+        Git::without(root, &[&PLACE_VARS, &OBJECT_VARS])
+    }
+
+    /// A temporary checkout at `root`: another work tree and index of the project's repository,
+    /// which keeps a hook's variables for its objects and history.
+    pub fn checkout(root: &Path) -> Self {
+        Git::without(root, &[&PLACE_VARS])
+    }
+
+    fn without(root: &Path, unset: &'static [&'static [&'static str]]) -> Self {
         Git {
             root: root.to_path_buf(),
+            unset,
         }
+    }
+
+    /// A `git` command in the root. Every git process of this type starts here.
+    fn command(&self) -> Command {
+        let mut command = Command::new("git");
+        command.current_dir(&self.root);
+        for var in self.unset.iter().copied().flatten() {
+            command.env_remove(var);
+        }
+        command
     }
 
     /// Run git with `args` in the repo root and return stdout.
@@ -206,7 +115,8 @@ impl Git {
 
     /// Like `run`, with extra environment variables.
     pub fn run_env(&self, args: &[&str], env: &[(&str, &OsStr)]) -> Result<String> {
-        let out = command(&self.root)
+        let out = self
+            .command()
             .args(args)
             .envs(env.iter().copied())
             .output()
@@ -223,7 +133,8 @@ impl Git {
 
     /// Like `run`, writing `input` to git's stdin: for path lists too long for argv.
     pub fn run_stdin(&self, args: &[&str], input: &str) -> Result<String> {
-        let mut child = command(&self.root)
+        let mut child = self
+            .command()
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -280,7 +191,8 @@ impl Git {
     /// trees. Each id must be a full hex object id ([`Git::object_id_len`]): git reads a
     /// shorter one as an abbreviation.
     pub fn object_types(&self, ids: &[&str]) -> Result<Vec<Option<String>>> {
-        let mut child = command(&self.root)
+        let mut child = self
+            .command()
             .args(["cat-file", "--batch-check"])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
@@ -330,7 +242,8 @@ impl Git {
 
     /// Run a git command that answers by exit code: 0 is yes, 1 is no, anything else an error.
     fn run_yes_no(&self, args: &[&str]) -> Result<bool> {
-        let out = command(&self.root)
+        let out = self
+            .command()
             .args(args)
             .output()
             .context("running git (is it installed and on PATH?)")?;
@@ -494,7 +407,7 @@ impl Git {
             ids.insert(path.to_string(), id.to_string());
         }
         Ok(Tree {
-            root: self.root.clone(),
+            git: Git::without(&self.root, self.unset),
             rev: rev.to_string(),
             ids,
             batch: RefCell::new(None),
@@ -517,7 +430,8 @@ impl Git {
         if mode != "100644" && mode != "100755" {
             return Ok(None);
         }
-        let out = command(&self.root)
+        let out = self
+            .command()
             .args(["cat-file", "blob", id])
             .output()
             .context("running git (is it installed and on PATH?)")?;
@@ -535,7 +449,8 @@ impl Git {
     pub fn blob_for_checkout(&self, id: &str, path: &str) -> Result<Vec<u8>> {
         // `--path` is read from the repository's top, not from the folder git runs in.
         let full = format!("{}{path}", self.prefix()?);
-        let out = command(&self.root)
+        let out = self
+            .command()
             .args(["cat-file", "--filters", &format!("--path={full}"), id])
             .output()
             .context("running git (is it installed and on PATH?)")?;
@@ -551,7 +466,8 @@ impl Git {
     /// The three-way merge of `ours`, `base` and `theirs` (`git merge-file`); `None` when it
     /// conflicts.
     pub fn merge_file(&self, ours: &Path, base: &Path, theirs: &Path) -> Result<Option<Vec<u8>>> {
-        let out = command(&self.root)
+        let out = self
+            .command()
             .arg("merge-file")
             .arg("-p")
             .args([ours, base, theirs])
@@ -615,7 +531,8 @@ impl Git {
     /// Like `run`, for a command that works on another worktree's index: git would write that
     /// one into a hook's `GIT_INDEX_FILE`.
     fn run_own_index(&self, args: &[&str]) -> Result<()> {
-        let out = command(&self.root)
+        let out = self
+            .command()
             .args(args)
             .env_remove("GIT_INDEX_FILE")
             .output()
@@ -803,7 +720,7 @@ impl Tree {
         let mut slot = self.batch.borrow_mut();
         let mut batch = match slot.take() {
             Some(batch) => batch,
-            None => Batch::start(&self.root).with_context(|| format!("reading {name}"))?,
+            None => Batch::start(&self.git).with_context(|| format!("reading {name}"))?,
         };
         match batch.read(id) {
             Ok(bytes) => {
@@ -823,8 +740,9 @@ impl Tree {
 }
 
 impl Batch {
-    fn start(root: &Path) -> Result<Self> {
-        let mut child = command(root)
+    fn start(git: &Git) -> Result<Self> {
+        let mut child = git
+            .command()
             .args(["cat-file", "--batch"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
