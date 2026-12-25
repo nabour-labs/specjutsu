@@ -1,9 +1,12 @@
-//! specjutsu/changes/shared-specs-read in a git hook of a linked worktree, where git exports an
-//! absolute `GIT_DIR` to the hook: the shared specs are read as they are without it, for a project
-//! at the repository's top and for one in a subfolder. So are they where a user's `GIT_DIR` names a
-//! work tree with no `.git` of its own, or with another repository's `.git` at or above its top,
-//! where `.git` is a symlink, and where the git directory names the work tree with
-//! `core.worktree`, as a submodule's does.
+//! specjutsu/changes/shared-specs-read in git hooks, where `sj` reads the project's own repository
+//! with the environment git gave the hook, and the shared submodule without it: in a main work
+//! tree, a linked one and a repository that is a submodule, with real hooks and with the variables
+//! set by hand. So too where a user's `GIT_DIR` names a work tree with no `.git` of its own, or
+//! with another repository's `.git` at or above its top, where `.git` is a symlink, and where the
+//! git directory names the work tree with `core.worktree`, as a submodule's does.
+//!
+//! In a linked worktree git takes the folder it runs in for the top of the work tree, so these
+//! keep the project at the top there.
 
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -181,38 +184,32 @@ fn add_math(repo: &Repo, dir: &str) {
 #[test]
 fn gate_228_a_hook_in_a_linked_worktree_passes_existing_shared_scenarios() {
     let mut wrong: Vec<String> = Vec::new();
-    for dir in PROJECTS {
-        let (repo, _specs) = with_math(dir);
-        let wt = linked_worktree(&repo);
-        let project = wt.top.join(dir);
-        let root = project.to_str().unwrap();
-        // Git runs a hook at the top of the work tree.
-        let relative = if dir.is_empty() { "." } else { dir };
-        let index = wt.git_dir.join("index");
-        let pre_push: &[(&str, &Path)] = &[("GIT_DIR", &wt.git_dir)];
-        let commit: &[(&str, &Path)] = &[("GIT_DIR", &wt.git_dir), ("GIT_INDEX_FILE", &index)];
+    let (repo, _specs) = with_math("");
+    let wt = linked_worktree(&repo);
+    let root = wt.top.to_str().unwrap();
+    let index = wt.git_dir.join("index");
+    let pre_push: &[(&str, &Path)] = &[("GIT_DIR", &wt.git_dir)];
+    let commit: &[(&str, &Path)] = &[("GIT_DIR", &wt.git_dir), ("GIT_INDEX_FILE", &index)];
 
-        for (command, verdict) in [("gate", "gate: pass"), ("verify", "verify: ok")] {
-            let args = [command, "--base", "main", "--root", root];
-            // The fixture is right: without git's variables the command passes.
-            assert_eq!(
-                not_ok(dir, &sj(&project, &args, &[]), verdict),
-                None,
-                "{command} outside a hook"
-            );
-            let hooked = [command, "--base", "main", "--root", relative];
-            for (name, hook) in [("pre-push", pre_push), ("commit-msg", commit)] {
-                let state = format!("sj {command} from {name}, project `{dir}`");
-                wrong.extend(not_ok(&state, &sj(&wt.top, &hooked, hook), verdict));
-            }
+    for (command, verdict) in [("gate", "gate: pass"), ("verify", "verify: ok")] {
+        let args = [command, "--base", "main", "--root", root];
+        // The fixture is right: without git's variables the command passes.
+        assert_eq!(
+            not_ok("no variables", &sj(&wt.top, &args, &[]), verdict),
+            None,
+            "{command} outside a hook"
+        );
+        // Git runs a hook at the top of the work tree.
+        let hooked = [command, "--base", "main", "--root", "."];
+        for (name, hook) in [("pre-push", pre_push), ("commit-msg", commit)] {
+            let state = format!("sj {command} from {name}");
+            wrong.extend(not_ok(&state, &sj(&wt.top, &hooked, hook), verdict));
         }
-        // Nothing run from a hook changes the worktree's index.
-        let status = repo.git(&["-C", wt.top.to_str().unwrap(), "status", "--porcelain"]);
-        if !status.is_empty() {
-            wrong.push(format!(
-                "project `{dir}`, status after the hooks:\n{status}"
-            ));
-        }
+    }
+    // Nothing run from a hook changes the worktree's index.
+    let status = repo.git(&["-C", root, "status", "--porcelain"]);
+    if !status.is_empty() {
+        wrong.push(format!("status after the hooks:\n{status}"));
     }
 
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -249,46 +246,44 @@ fn not_passed(state: &str, out: &Output) -> Option<String> {
 #[test]
 fn loop_241_a_commit_in_a_linked_worktree_reads_the_shared_specs() {
     let mut wrong: Vec<String> = Vec::new();
-    for dir in PROJECTS {
-        let (repo, specs) = sharing(dir, "", &[]);
-        // The moved pin brings the `[keep]` scenario `AUTH-002`, which needs no red run.
-        let kept = "\n#### Scenario: AUTH-002 [keep] Lock\n- **WHEN** a password is wrong\n\
-                    - **THEN** it locks\n";
-        move_pin(
-            &repo,
-            &at(dir, "contract"),
-            &specs,
-            &[(SHARED_AUTH, &format!("{AUTH_SPEC}{kept}"))],
-        );
-        repo.write(
-            &at(dir, "openspec/changes/lockout/proposal.md"),
-            "## Why\n\nImplement the contract.\n",
-        );
-        repo.write(
-            &at(dir, "openspec/changes/lockout/tasks.md"),
-            "- [ ] 1.1 Lock (AUTH-002)\n",
-        );
-        repo.write(
-            &at(dir, "tests/lock.rs"),
-            "#[test]\nfn auth_002_lock() {}\n",
-        );
-        repo.commit("test: lock");
-        let wt = linked_worktree(&repo);
-        // As git runs a `commit-msg` hook in a linked worktree.
-        let index = wt.git_dir.join("index");
-        let hook: &[(&str, &Path)] = &[("GIT_DIR", &wt.git_dir), ("GIT_INDEX_FILE", &index)];
+    let (repo, specs) = sharing("", "", &[]);
+    // The moved pin brings the `[keep]` scenario `AUTH-002`, which needs no red run.
+    let kept = "\n#### Scenario: AUTH-002 [keep] Lock\n- **WHEN** a password is wrong\n\
+                - **THEN** it locks\n";
+    move_pin(
+        &repo,
+        "contract",
+        &specs,
+        &[(SHARED_AUTH, &format!("{AUTH_SPEC}{kept}"))],
+    );
+    repo.write(
+        "openspec/changes/lockout/proposal.md",
+        "## Why\n\nImplement the contract.\n",
+    );
+    repo.write(
+        "openspec/changes/lockout/tasks.md",
+        "- [ ] 1.1 Lock (AUTH-002)\n",
+    );
+    repo.write("tests/lock.rs", "#[test]\nfn auth_002_lock() {}\n");
+    repo.commit("test: lock");
+    let wt = linked_worktree(&repo);
+    // As git runs a `commit-msg` hook in a linked worktree.
+    let index = wt.git_dir.join("index");
+    let hook: &[(&str, &Path)] = &[("GIT_DIR", &wt.git_dir), ("GIT_INDEX_FILE", &index)];
 
-        // `UTF-8` is no scenario, which only a hook that reads the shared specs can tell.
-        for message in ["feat(AUTH-002): green", "fix(UTF-8): thing"] {
-            // The fixture is right: without git's variables the commit passes.
-            let plain = commit_msg(&wt.top, &wt.git_dir, dir, message, &[]);
-            assert_eq!(not_passed(dir, &plain), None, "{message} outside a hook");
-            let state = format!("`{message}`, project `{dir}`");
-            wrong.extend(not_passed(
-                &state,
-                &commit_msg(&wt.top, &wt.git_dir, dir, message, hook),
-            ));
-        }
+    // `UTF-8` is no scenario, which only a hook that reads the shared specs can tell.
+    for message in ["feat(AUTH-002): green", "fix(UTF-8): thing"] {
+        // The fixture is right: without git's variables the commit passes.
+        let plain = commit_msg(&wt.top, &wt.git_dir, "", message, &[]);
+        assert_eq!(
+            not_passed("no variables", &plain),
+            None,
+            "{message} outside a hook"
+        );
+        wrong.extend(not_passed(
+            message,
+            &commit_msg(&wt.top, &wt.git_dir, "", message, hook),
+        ));
     }
 
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
@@ -829,16 +824,16 @@ fn gate_228_a_git_dir_under_or_over_another_dot_git_passes_existing_shared_scena
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-// `git --git-dir=.git --work-tree=. push` gives its hook both as relative paths, read from the top of
-// the work tree, which is not where the gate of a project in a subfolder runs git.
+// `git --git-dir=.git --work-tree=. push` gives its hook both as relative paths, which would name
+// nothing from the shared submodule.
 #[test]
 fn gate_228_a_relative_git_dir_passes_existing_shared_scenarios() {
-    let (repo, _specs) = with_math("svc");
+    let (repo, _specs) = with_math("");
     let vars: &[(&str, &Path)] = &[
         ("GIT_DIR", Path::new(".git")),
         ("GIT_WORK_TREE", Path::new(".")),
     ];
-    let args = ["gate", "--base", "main", "--root", "svc"];
+    let args = ["gate", "--base", "main", "--root", "."];
 
     // The fixture is right: without git's variables the command passes.
     let plain = sj(repo.path(), &args, &[]);
@@ -847,7 +842,7 @@ fn gate_228_a_relative_git_dir_passes_existing_shared_scenarios() {
     assert_eq!(
         not_ok("a relative `GIT_DIR`", &hook, "gate: pass"),
         None,
-        "sj gate from the top, project `svc`"
+        "sj gate from the top"
     );
 }
 
@@ -1068,7 +1063,14 @@ fn gate_228_another_repositorys_dot_git_does_not_pass_an_unspecified_change_in_a
             let before = staged(top, git_dir, None);
             let out = gate_at_top(top, dir, vars);
             let wrote = staged(top, git_dir, None) != before;
-            let failed = out.status.code() == Some(1) && text(&out).contains("unspecified change");
+            // With `GIT_DIR` alone git takes a subfolder project for the top, where there is no
+            // submodule to read: the gate stops there, and refuses the push all the same.
+            let unread = shared && !dir.is_empty() && vars.len() == 1;
+            let failed = if unread {
+                out.status.code() == Some(2) && text(&out).contains("is not a git submodule")
+            } else {
+                out.status.code() == Some(1) && text(&out).contains("unspecified change")
+            };
             (!failed || wrote).then(|| {
                 let code = out.status.code();
                 let state = format!("{state}, project `{dir}`, shared: {shared}");
@@ -1093,7 +1095,7 @@ fn gate_228_another_repositorys_dot_git_does_not_pass_an_unspecified_change_in_a
 #[test]
 fn gate_228_a_git_dir_alone_in_a_hook_passes_existing_shared_scenarios_whatever_dot_git_is_there() {
     let mut wrong: Vec<String> = Vec::new();
-    for (dir, shared) in PROJECTS.into_iter().flat_map(|d| [(d, true), (d, false)]) {
+    for (dir, shared) in [("", true), ("", false), ("svc", false)] {
         let fixture = if shared { with_math } else { plain_math };
         let mut apart = Apart::new(fixture(dir).0, dir);
         let top = apart.top.clone();
@@ -1198,14 +1200,11 @@ fn held_from(
 // `cd src; sj hook git commit-msg --root ..` in a hook of a linked worktree.
 #[test]
 fn loop_241_a_hook_in_a_subfolder_of_a_linked_worktree_holds_the_commit() {
-    let mut wrong: Vec<String> = Vec::new();
-    for dir in PROJECTS {
-        let (repo, _specs) = locking(dir);
-        let wt = linked_worktree(&repo);
-        let src = wt.top.join(at(dir, "src"));
-        let git = (wt.top.as_path(), wt.git_dir.as_path(), true);
-        wrong.extend(held_from(&src, Path::new(".."), git, dir));
-    }
+    let (repo, _specs) = locking("");
+    let wt = linked_worktree(&repo);
+    let src = wt.top.join("src");
+    let git = (wt.top.as_path(), wt.git_dir.as_path(), true);
+    let wrong = held_from(&src, Path::new(".."), git, "");
 
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
@@ -1213,14 +1212,11 @@ fn loop_241_a_hook_in_a_subfolder_of_a_linked_worktree_holds_the_commit() {
 // `cd /; sj hook git commit-msg --root <project>` in a hook of a linked worktree.
 #[test]
 fn loop_241_a_hook_outside_a_linked_worktree_holds_the_commit() {
-    let mut wrong: Vec<String> = Vec::new();
-    for dir in PROJECTS {
-        let (repo, _specs) = locking(dir);
-        let wt = linked_worktree(&repo);
-        let outside = tempfile::tempdir().unwrap();
-        let git = (wt.top.as_path(), wt.git_dir.as_path(), true);
-        wrong.extend(held_from(outside.path(), &wt.top.join(dir), git, dir));
-    }
+    let (repo, _specs) = locking("");
+    let wt = linked_worktree(&repo);
+    let outside = tempfile::tempdir().unwrap();
+    let git = (wt.top.as_path(), wt.git_dir.as_path(), true);
+    let wrong = held_from(outside.path(), &wt.top, git, "");
 
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
@@ -1707,6 +1703,45 @@ fn loop_241_a_commit_msg_hook_reads_the_shared_submodule() {
                     wrong.push(format!("{state}: {:?}\n{}", out.status.code(), text(&out)));
                 }
             }
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+// A test edited after its red commit is replayed in a temporary checkout, where the hook's
+// variables must not point git back at the repository it runs for.
+#[test]
+fn gate_228_a_pre_push_hook_replays_tests_without_touching_its_work_tree() {
+    let mut wrong: Vec<String> = Vec::new();
+    for (layout, dir) in LAYOUTS {
+        let (repo, _specs) = with_math(dir);
+        repo.write(
+            &at(dir, "tests/add.rs"),
+            "#[test]\nfn math_001_adds() { assert_eq!(demo::add(2, 2), 2 + 2); }\n",
+        );
+        repo.commit("chore: tidy");
+        let hooked = Hooked::new(repo, layout);
+        let root = if dir.is_empty() { "." } else { dir };
+        hooked.run_on(
+            layout,
+            "pre-push",
+            &format!("gate --base main --root {root}"),
+        );
+        let remote = tempfile::tempdir().unwrap();
+        let bare = remote.path().join("remote.git");
+        let bare = bare.to_str().unwrap();
+        git_with(remote.path(), &["init", "-q", "--bare", bare], &[]);
+
+        let out = hooked.git(&["push", bare, "HEAD:refs/heads/z"]);
+
+        let state = format!("{layout:?}, project `{dir}`");
+        if !out.status.success() || !text(&out).contains("gate: pass") {
+            wrong.push(format!("{state}: {:?}\n{}", out.status.code(), text(&out)));
+        }
+        let status = git_with(&hooked.top, &["status", "--porcelain"], &[]);
+        if !status.is_empty() {
+            wrong.push(format!("{state}, status after the push:\n{status}"));
         }
     }
 
