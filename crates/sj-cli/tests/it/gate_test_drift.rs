@@ -50,9 +50,21 @@ fn commit(repo: &Repo, subject: &str, files: &[(&str, &str)]) {
     repo.commit(subject);
 }
 
+/// `sj gate --base main` with `CI` and `GITHUB_ACTIONS` both unset, whatever this run has.
 fn gate(repo: &Repo) -> (Option<i32>, String) {
-    let out = Command::cargo_bin("sj")
-        .unwrap()
+    gate_in(repo, None, None)
+}
+
+/// `sj gate --base main` with `CI` and `GITHUB_ACTIONS` each set to the value given, or unset.
+fn gate_in(repo: &Repo, ci: Option<&str>, actions: Option<&str>) -> (Option<i32>, String) {
+    let mut cmd = Command::cargo_bin("sj").unwrap();
+    for (name, value) in [("CI", ci), ("GITHUB_ACTIONS", actions)] {
+        match value {
+            Some(value) => cmd.env(name, value),
+            None => cmd.env_remove(name),
+        };
+    }
+    let out = cmd
         .arg("gate")
         .arg("--root")
         .arg(repo.path())
@@ -1220,4 +1232,66 @@ fn txt_002_slugifies_a_greeting() {
     let (code, out) = gate(&repo);
     assert!(!out.contains("test-weakened"), "{out}");
     assert_passes(code, &out);
+}
+
+/// The end of a `test-weakened TXT-002` hint when the run has no CI variable set to `true`.
+const RED_HINT_END: &str = "commit the change as `test(TXT-002): red`";
+
+/// A branch whose green commit weakens TXT-002's test, so the replayed red test fails.
+fn weakened_after_red() -> Repo {
+    let repo = red(&[("tests/slug.rs", TEST)]);
+    commit(
+        &repo,
+        "feat(TXT-002): green",
+        &[("tests/slug.rs", &weakened()), ("src/lib.rs", LAZY)],
+    );
+    repo
+}
+
+/// The `fix:` line under `sj gate`'s `test-weakened TXT-002` finding, run with these variables.
+fn weakened_fix(repo: &Repo, ci: Option<&str>, actions: Option<&str>) -> String {
+    let (code, out) = gate_in(repo, ci, actions);
+    assert_weakened(code, &out);
+    out.lines()
+        .skip_while(|l| !l.starts_with("fail    test-weakened TXT-002"))
+        .skip(1)
+        .take_while(|l| l.starts_with(char::is_whitespace))
+        .find(|l| l.trim_start().starts_with("fix:"))
+        .unwrap_or_else(|| panic!("no fix: line under the finding\n{out}"))
+        .to_string()
+}
+
+/// What the hint gains when the run has `vars`, such as `CI=true`, set.
+fn ci_hint_end(vars: &str) -> String {
+    format!(
+        "{RED_HINT_END}; this run set `{vars}`, which the replayed test sees: if it passes on \
+         your machine, reproduce it with `{vars} sj gate --base <base>`"
+    )
+}
+
+#[test]
+fn gate_241_the_fix_line_names_the_ci_variable_and_how_to_set_it() {
+    let repo = weakened_after_red();
+    let fix = weakened_fix(&repo, None, Some("true"));
+    assert!(fix.ends_with(&ci_hint_end("GITHUB_ACTIONS=true")), "{fix}");
+
+    let fix = weakened_fix(&repo, None, None);
+    assert!(fix.ends_with(RED_HINT_END), "{fix}");
+}
+
+#[test]
+fn gate_242_both_ci_variables_are_named() {
+    let repo = weakened_after_red();
+    let fix = weakened_fix(&repo, Some("true"), Some("true"));
+    assert!(
+        fix.ends_with(&ci_hint_end("CI=true GITHUB_ACTIONS=true")),
+        "{fix}"
+    );
+}
+
+#[test]
+fn gate_243_only_a_variable_set_to_true_is_named() {
+    let repo = weakened_after_red();
+    let fix = weakened_fix(&repo, Some("true"), Some("1"));
+    assert!(fix.ends_with(&ci_hint_end("CI=true")), "{fix}");
 }
