@@ -598,6 +598,36 @@ pub fn is_language_tag(tag: &str) -> bool {
     .is_match(tag)
 }
 
+/// Where a write to the absolute `path` lands, whether or not it is there yet: each symlink on
+/// the way is followed before a later `..` applies. Windows applies `..` to the spelling first.
+fn resolved(path: &Path) -> PathBuf {
+    let mut parts: Vec<Component> = Vec::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir if cfg!(windows) => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    let mut out = PathBuf::new();
+    for part in parts {
+        if part == Component::ParentDir {
+            out.pop();
+            continue;
+        }
+        out.push(part);
+        // A Windows drive alone names the folder that is current there.
+        if !matches!(part, Component::Prefix(_)) {
+            if let Ok(real) = out.canonicalize() {
+                out = real;
+            }
+        }
+    }
+    out
+}
+
 /// Load `<root>/specjutsu.toml`, or the defaults for `root` when it does not exist.
 pub fn load(root: &Path) -> Result<Config> {
     let path = root.join(FILE);
@@ -619,40 +649,26 @@ pub fn load(root: &Path) -> Result<Config> {
 
 impl Config {
     /// Refuse the spec root in effect, `spec_root` under `root`, when it overlaps the `[shared]`
-    /// folder: inside it, or holding it in `specs/` or `changes/` (CONF-106..109). Either way
-    /// `sj` would read or write the shared specs as its own. Case is ignored, as some disks do.
+    /// folder: inside it, or with a `specs/` or `changes/` that is inside it or holds it
+    /// (CONF-106..109). Either way `sj` would read or write the shared specs as its own. Links
+    /// deeper than those two folders aren't followed. Case is ignored, as some disks do.
     pub fn check_spec_root(&self, root: &Path, spec_root: &Path) -> Result<()> {
         let Some(shared) = &self.shared else {
             return Ok(());
         };
         let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
         let parts = |path: &Path| -> Vec<String> {
-            let path = root.join(path);
-            // A folder that isn't there yet has only its spelling to go by.
-            let path = path.canonicalize().unwrap_or_else(|_| {
-                let mut plain = PathBuf::new();
-                for part in path.components() {
-                    match part {
-                        Component::CurDir => {}
-                        Component::ParentDir => {
-                            plain.pop();
-                        }
-                        part => plain.push(part),
-                    }
-                }
-                plain
-            });
-            path.components()
+            resolved(&root.join(path))
+                .components()
                 .map(|c| c.as_os_str().to_string_lossy().to_lowercase())
                 .collect()
         };
-        let own = parts(spec_root);
         let other = parts(Path::new(&shared.path));
-        let held = other
-            .strip_prefix(own.as_slice())
-            .and_then(<[String]>::first)
-            .is_some_and(|part| part == "specs" || part == "changes");
-        if own.starts_with(&other) || held {
+        let held = ["specs", "changes"].iter().any(|folder| {
+            let folder = parts(&spec_root.join(folder));
+            folder.starts_with(&other) || other.starts_with(&folder)
+        });
+        if parts(spec_root).starts_with(&other) || held {
             bail!(
                 "{FILE}: spec_root `{}` overlaps the shared folder `{}` (shared.path); set \
                  `spec_root`, or `--spec-root`, to a folder apart from it",

@@ -15,6 +15,9 @@ pub fn check(root: &Path) -> Vec<String> {
         Err(e) => return vec![one_line(&format!("{e:#}"))],
     };
     let mut out = Vec::new();
+    if let Err(e) = config.check_spec_root(root, Path::new(&config.spec_root)) {
+        out.push(format!("{e:#}"));
+    }
     for p in &config.packages {
         if p.suites.is_empty() {
             out.push(format!("no runner: {}", p.path));

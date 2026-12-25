@@ -668,9 +668,13 @@ fn main() -> ExitCode {
 
 /// Refuse, before any command runs, a spec root in effect that overlaps the `[shared]` folder
 /// (CONF-106..109). Every command with a `--root` comes through here, except those that write a
-/// new project file (`init`, `adopt`) and the hooks, which don't fail a tool call on setup.
+/// new project file (`init`, `adopt`), the hooks, which don't fail a tool call on setup, and
+/// `doctor`, which lists the overlap with its other problems.
 fn check_spec_root(matches: &ArgMatches) -> Result<()> {
-    if matches!(matches.subcommand_name(), Some("init" | "adopt" | "hook")) {
+    if matches!(
+        matches.subcommand_name(),
+        Some("init" | "adopt" | "hook" | "doctor")
+    ) {
         return Ok(());
     }
     let mut args = matches;

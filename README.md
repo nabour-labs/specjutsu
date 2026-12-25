@@ -1600,8 +1600,9 @@ Both keys are required. The specs are read from the first of `contract/specjutsu
 git submodule, or a listed capability with no spec there, exits 2. So does a submodule that
 isn't checked out, with `git submodule update --init contract`: run that in each new clone and
 worktree. The spec root must stay apart from the shared folder: one inside it, or one whose
-`specs/` or `changes/` holds it, exits 2, whether it comes from `spec_root`, the default or
-`--spec-root` (compared ignoring case).
+`specs/` or `changes/` holds it or is a symlink into it, exits 2, whether it comes from
+`spec_root`, the default or `--spec-root` (compared ignoring case; links deeper than `specs/`
+and `changes/` aren't followed).
 
 **What this repository owns.** The scenarios of the listed capabilities are yours to prove.
 `sj trace`, `sj test`, `sj next`, `sj task done`, `sj spec check`, `sj spec show`, `sj verify`,
