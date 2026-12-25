@@ -1394,3 +1394,321 @@ fn gate_228_a_hook_in_a_subfolder_passes_where_the_git_dir_names_the_work_tree()
 
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// Writes `body` as the hook `name` in `hooks`, after `top`, the folder git starts it in, `msg`,
+/// the message file of a `commit-msg` hook, and `sj`.
+fn install(hooks: &Path, name: &str, body: &str) {
+    let sj = assert_cmd::cargo::cargo_bin("sj");
+    let sj = sj.to_string_lossy().replace('\\', "/");
+    let script = format!(
+        "#!/bin/sh\ntop=$PWD\ncase $1 in /*|?:*) msg=$1 ;; *) msg=$top/$1 ;; esac\n\
+         sj='{sj}'\n{body}\n"
+    );
+    std::fs::create_dir_all(hooks).unwrap();
+    let file = hooks.join(name);
+    std::fs::write(&file, script).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+/// Runs `git <args>` in `cwd` with the hooks in `hooks`, and none of [`GIT_VARS`] set.
+fn git_hooked(cwd: &Path, hooks: &Path, args: &[&str]) -> Output {
+    let hooks = format!("core.hooksPath={}", hooks.to_str().unwrap());
+    let mut cmd = std::process::Command::new("git");
+    for config in [
+        "user.name=fixture",
+        "user.email=fixture@example.com",
+        "commit.gpgsign=false",
+        "core.autocrlf=false",
+        &hooks,
+    ] {
+        cmd.args(["-c", config]);
+    }
+    cmd.args(args)
+        .current_dir(cwd)
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .env_remove("CARGO_TARGET_DIR");
+    for var in GIT_VARS {
+        cmd.env_remove(var);
+    }
+    cmd.output().unwrap()
+}
+
+/// The options that name `apart`'s repository on the command line, and its work tree too when
+/// `work_tree`: git passes them on to its hooks, as `GIT_DIR` and `GIT_WORK_TREE`.
+fn named(apart: &Apart, work_tree: bool) -> Vec<String> {
+    let mut args = vec![format!("--git-dir={}", apart.git_dir.to_str().unwrap())];
+    if work_tree {
+        args.push(format!("--work-tree={}", apart.top.to_str().unwrap()));
+    }
+    args
+}
+
+/// `git <options> <args>` at `apart`'s top, with the hooks of its git directory.
+fn git_apart(apart: &Apart, options: &[String], args: &[&str]) -> Output {
+    let args: Vec<&str> = options
+        .iter()
+        .map(String::as_str)
+        .chain(args.iter().copied())
+        .collect();
+    git_hooked(&apart.top, &apart.git_dir.join("hooks"), &args)
+}
+
+// `cd ..; sj hook git commit-msg --root "$top"` in a hook of `git --git-dir=<dir> commit`: the
+// work tree has no `.git`, and the hook left it.
+#[test]
+fn loop_241_a_hook_that_leaves_a_work_tree_with_no_dot_git_holds_the_commit() {
+    let mut wrong: Vec<String> = Vec::new();
+    for dir in PROJECTS {
+        for work_tree in [false, true] {
+            let apart = Apart::new(locking(dir).0, dir);
+            install(
+                &apart.git_dir.join("hooks"),
+                "commit-msg",
+                "cd .. && exec \"$sj\" hook git commit-msg --root \"$top\" \"$msg\"",
+            );
+            std::fs::write(apart.top.join(at(dir, "src/lib.rs")), "pub fn lock() {}\n").unwrap();
+            let out = git_apart(
+                &apart,
+                &named(&apart, work_tree),
+                &["commit", "-a", "-m", "feat(AUTH-002): green"],
+            );
+            let state = format!("project `{dir}`, `--work-tree`: {work_tree}");
+            wrong.extend(not_held(&state, &out));
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+// `cd ..; sj gate --base main --root "$top"` in a `pre-push` hook of the same repository: the gate
+// judges the work tree, and reads no file beside it.
+#[test]
+fn gate_228_a_hook_that_leaves_a_work_tree_with_no_dot_git_hashes_no_file_outside_it() {
+    let mut wrong: Vec<String> = Vec::new();
+    // Each with `--work-tree` or without, with a `[shared]` table or without, and with a tested
+    // local scenario, whose red run makes the gate hash the tree, or an unspecified change.
+    for case in 0..8 {
+        let (work_tree, shared, specified) = (case & 1 != 0, case & 2 != 0, case & 4 != 0);
+        let (repo, _specs) = if specified {
+            (if shared { with_math } else { plain_math })("")
+        } else {
+            let plain = plain_config();
+            let files: &[(&str, &str)] = if shared {
+                &[("tests/auth.rs", AUTH_TEST)]
+            } else {
+                &[("specjutsu.toml", &plain)]
+            };
+            let (repo, specs) = sharing("", WRONG_SUM, files);
+            repo.write("src/lib.rs", &WRONG_SUM.replace("a - b", "a + b"));
+            repo.commit("fix: add");
+            (repo, specs)
+        };
+        let apart = Apart::new(repo, "");
+        let outside = apart.outer.join("private.txt");
+        std::fs::write(&outside, "outside the work tree\n").unwrap();
+        install(
+            &apart.git_dir.join("hooks"),
+            "pre-push",
+            "cd .. && exec \"$sj\" gate --base main --root \"$top\"",
+        );
+        let remote = tempfile::tempdir().unwrap();
+        let bare = remote.path().join("remote.git");
+        let bare = bare.to_str().unwrap();
+        git_with(remote.path(), &["init", "-q", "--bare", bare], &[]);
+
+        let options = named(&apart, work_tree);
+        let out = git_apart(&apart, &options, &["push", bare, "HEAD:refs/heads/z"]);
+
+        let state = format!("`--work-tree`: {work_tree}, shared: {shared}, specified: {specified}");
+        let (pushed, verdict) = if specified {
+            (true, "gate: pass")
+        } else {
+            (false, "unspecified change")
+        };
+        if out.status.success() != pushed || !text(&out).contains(verdict) {
+            wrong.push(format!("{state}: {:?}\n{}", out.status.code(), text(&out)));
+        }
+        let file = outside.to_str().unwrap();
+        let blob = git_with(&apart.outer, &["hash-object", file], &[]);
+        if git_apart(&apart, &options, &["cat-file", "-e", blob.trim()])
+            .status
+            .success()
+        {
+            wrong.push(format!(
+                "{state}: the outside file is in the object database"
+            ));
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Where git runs a repository's hooks from.
+#[derive(Debug, Clone, Copy)]
+enum Layout {
+    /// The repository's main work tree, where git gives a hook no `GIT_DIR`.
+    Main,
+    /// A linked worktree, where `GIT_DIR` is absolute.
+    Linked,
+    /// A linked worktree, with a hook that drops `GIT_DIR` before it runs `sj`.
+    LinkedUnset,
+    /// The repository as a submodule of another, where `GIT_DIR` is absolute too.
+    Submodule,
+}
+
+/// Every layout with every project it can hold. In a linked worktree git takes the folder it runs
+/// in for the top, so a project in a subfolder needs `unset GIT_DIR` there.
+const LAYOUTS: [(Layout, &str); 6] = [
+    (Layout::Main, ""),
+    (Layout::Main, "svc"),
+    (Layout::Linked, ""),
+    (Layout::LinkedUnset, "svc"),
+    (Layout::Submodule, ""),
+    (Layout::Submodule, "svc"),
+];
+
+/// A repository set out as a [`Layout`].
+struct Hooked {
+    top: PathBuf,
+    hooks: PathBuf,
+    _keep: Box<dyn std::any::Any>,
+}
+
+impl Hooked {
+    fn new(repo: Repo, layout: Layout) -> Hooked {
+        match layout {
+            Layout::Main => Hooked {
+                top: repo.path().to_path_buf(),
+                hooks: repo.path().join(".git/hooks"),
+                _keep: Box::new(repo),
+            },
+            Layout::Linked | Layout::LinkedUnset => {
+                let wt = linked_worktree(&repo);
+                Hooked {
+                    top: wt.top.clone(),
+                    hooks: repo.path().join(".git/hooks"),
+                    _keep: Box::new((repo, wt)),
+                }
+            }
+            Layout::Submodule => {
+                let module = Named::submodule(repo);
+                Hooked {
+                    top: module.top.clone(),
+                    hooks: module.git_dir.join("hooks"),
+                    _keep: Box::new(module),
+                }
+            }
+        }
+    }
+
+    /// Installs the hook `name`, which runs `sj <args>` at the top of the work tree.
+    fn run_on(&self, layout: Layout, name: &str, args: &str) {
+        let unset = match layout {
+            Layout::LinkedUnset => "unset GIT_DIR\n",
+            _ => "",
+        };
+        install(&self.hooks, name, &format!("{unset}exec \"$sj\" {args}"));
+    }
+
+    fn git(&self, args: &[&str]) -> Output {
+        git_hooked(&self.top, &self.hooks, args)
+    }
+}
+
+// A real `pre-push` hook runs the gate, which reads the base shared specs in the submodule: without
+// them `AUTH-001` would be new, and the push would fail.
+#[test]
+fn gate_228_a_pre_push_hook_reads_the_shared_submodule() {
+    let mut wrong: Vec<String> = Vec::new();
+    for (layout, dir) in LAYOUTS {
+        let (repo, _specs) = with_math(dir);
+        let hooked = Hooked::new(repo, layout);
+        let root = if dir.is_empty() { "." } else { dir };
+        hooked.run_on(
+            layout,
+            "pre-push",
+            &format!("gate --base main --root {root}"),
+        );
+        let remote = tempfile::tempdir().unwrap();
+        let bare = remote.path().join("remote.git");
+        let bare = bare.to_str().unwrap();
+        git_with(remote.path(), &["init", "-q", "--bare", bare], &[]);
+
+        let out = hooked.git(&["push", bare, "HEAD:refs/heads/z"]);
+
+        if !out.status.success() || !text(&out).contains("gate: pass") {
+            let code = out.status.code();
+            wrong.push(format!(
+                "{layout:?}, project `{dir}`: {code:?}\n{}",
+                text(&out)
+            ));
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// [`sharing`] with a moved pin that brings the `[keep]` scenario `AUTH-002`, which needs no red
+/// run and which the active local task names.
+fn keeping(dir: &str) -> (Repo, Repo) {
+    let (repo, specs) = sharing(dir, "", &[]);
+    let kept = "\n#### Scenario: AUTH-002 [keep] Lock\n- **WHEN** a password is wrong\n\
+                - **THEN** it locks\n";
+    move_pin(
+        &repo,
+        &at(dir, "contract"),
+        &specs,
+        &[(SHARED_AUTH, &format!("{AUTH_SPEC}{kept}"))],
+    );
+    repo.write(
+        &at(dir, "openspec/changes/lockout/proposal.md"),
+        "## Why\n\nImplement the contract.\n",
+    );
+    repo.write(
+        &at(dir, "openspec/changes/lockout/tasks.md"),
+        "- [ ] 1.1 Lock (AUTH-002)\n",
+    );
+    repo.write(
+        &at(dir, "tests/lock.rs"),
+        "#[test]\nfn auth_002_lock() {}\n",
+    );
+    repo.commit("test: lock");
+    (repo, specs)
+}
+
+// A real `commit-msg` hook: a `[keep]` shared scenario and a scope that is no scenario pass, which
+// only a hook that reads the shared specs can tell, and a new shared scenario is held.
+#[test]
+fn loop_241_a_commit_msg_hook_reads_the_shared_submodule() {
+    let mut wrong: Vec<String> = Vec::new();
+    for (layout, dir) in LAYOUTS {
+        for kept in [true, false] {
+            let (repo, _specs) = if kept { keeping(dir) } else { locking(dir) };
+            let hooked = Hooked::new(repo, layout);
+            hooked.run_on(layout, "commit-msg", "hook git commit-msg \"$msg\"");
+            std::fs::write(hooked.top.join(at(dir, "src/lib.rs")), "pub fn lock() {}\n").unwrap();
+            let messages: &[&str] = if kept {
+                &["feat(AUTH-002): green", "fix(UTF-8): thing"]
+            } else {
+                &["feat(AUTH-002): green"]
+            };
+            for message in messages {
+                let out = hooked.git(&["commit", "-a", "-m", message]);
+                let state = format!("{layout:?}, `{message}`, project `{dir}`");
+                if !kept {
+                    wrong.extend(not_held(&state, &out));
+                } else if out.status.success() {
+                    git_with(&hooked.top, &["reset", "-q", "--soft", "HEAD~"], &[]);
+                } else {
+                    wrong.push(format!("{state}: {:?}\n{}", out.status.code(), text(&out)));
+                }
+            }
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
