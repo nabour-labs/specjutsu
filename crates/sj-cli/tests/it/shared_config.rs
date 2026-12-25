@@ -284,3 +284,208 @@ fn conf_109_a_spec_root_given_by_flag_is_held_to_the_same_rule() {
 
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// Makes `link` under `repo`'s root a symlink to `target`, which a relative path reads from the
+/// link's own folder.
+#[cfg(unix)]
+fn symlink(repo: &Repo, target: impl AsRef<std::path::Path>, link: &str) {
+    let link = repo.path().join(link);
+    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(target, link).unwrap();
+}
+
+// `sj spec new` makes the folders it writes to, so a spec root that isn't there yet is one it
+// writes to all the same.
+#[cfg(unix)]
+#[test]
+fn conf_109_a_spec_root_not_there_yet_is_followed_through_the_symlinks_in_its_path() {
+    let mut wrong: Vec<String> = Vec::new();
+    // A link to the repo itself, made here so that an absolute path goes through one on every
+    // system.
+    let elsewhere = tempfile::tempdir().unwrap();
+    for flag in [
+        // Through the link to the repo.
+        "{link}/contract",
+        "{link}/contract/new",
+        // Through a link to the shared folder.
+        "lnk/new",
+        "lnk/new/deeper",
+        // `..` after a link is the parent of the link's target, here the shared folder.
+        "deep/../new",
+        // `..` after a folder that isn't there.
+        "gone/../contract/new",
+        "gone/../lnk/new",
+    ] {
+        let (repo, _specs) = unnumbered(Some("openspec"), "contract", &[AT_ROOT]);
+        symlink(&repo, "contract", "lnk");
+        symlink(&repo, "contract/specs", "deep");
+        let link = elsewhere.path().join("repo");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(repo.path(), &link).unwrap();
+        let spec_root = flag.replace("{link}", link.to_str().unwrap());
+        let args = ["spec", "new", "add-lock", "--spec-root", &spec_root];
+        wrong.extend(under(
+            &format!("--spec-root {flag}"),
+            not_refused(&repo, "contract", &args, &["spec_root", "contract"]),
+        ));
+    }
+    // The same spec root from `specjutsu.toml`.
+    let (repo, _specs) = unnumbered(Some("lnk/new"), "contract", &[AT_ROOT]);
+    symlink(&repo, "contract", "lnk");
+    let args = ["spec", "new", "add-lock"];
+    wrong.extend(under(
+        "spec_root `lnk/new`",
+        not_refused(
+            &repo,
+            "contract",
+            &args,
+            &["spec_root", "lnk/new", "contract"],
+        ),
+    ));
+    // A folder that isn't there and leads nowhere near the shared one is no overlap.
+    for flag in ["fresh/new", "out/new", "gone/../fresh"] {
+        let (repo, _specs) = unnumbered(Some("openspec"), "contract", &[AT_ROOT]);
+        symlink(&repo, "openspec", "out");
+        let args = ["spec", "new", "add-lock", "--spec-root", flag];
+        wrong.extend(under(
+            &format!("--spec-root {flag}"),
+            not_accepted(&repo, "contract", &args),
+        ));
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[cfg(unix)]
+#[test]
+fn conf_106_specs_or_changes_that_link_into_the_shared_folder_are_refused() {
+    let mut wrong: Vec<String> = Vec::new();
+    // The link in the spec root `own`, what it leads to, and the shared spec that `sj ids --write`
+    // would number through it.
+    let in_changes = "changes/add-auth/specs/auth/spec.md";
+    for (link, target, file) in [
+        ("own/specs", "../contract/specs", AT_ROOT),
+        ("own/specs", "../contract/specjutsu/specs", IN_SPECJUTSU),
+        ("own/changes", "../contract/changes", in_changes),
+        ("own/changes", "../contract", "add-auth/specs/auth/spec.md"),
+    ] {
+        // The spec root from the flag, and from `specjutsu.toml`.
+        for flag in [true, false] {
+            let case = format!("`{link}` -> `{target}`, by flag: {flag}");
+            // `auth` is shared whatever the link leads to.
+            let files = if file == IN_SPECJUTSU {
+                vec![file]
+            } else {
+                vec![AT_ROOT, file]
+            };
+            let spec_root = if flag { "openspec" } else { "own" };
+            let (repo, _specs) = unnumbered(Some(spec_root), "contract", &files);
+            symlink(&repo, target, link);
+            let flags: &[&str] = if flag { &["--spec-root", "own"] } else { &[] };
+            for command in [&["ids", "--write"][..], &["trace"]] {
+                let args = [command, flags].concat();
+                let needles = ["spec_root", "own", "contract"];
+                wrong.extend(under(
+                    &case,
+                    not_refused(&repo, "contract", &args, &needles),
+                ));
+            }
+        }
+    }
+    // The default spec root, `openspec`.
+    let (repo, _specs) = unnumbered(None, "contract", &[AT_ROOT]);
+    std::fs::remove_dir_all(repo.path().join("openspec/specs")).ok();
+    symlink(&repo, "../contract/specs", "openspec/specs");
+    wrong.extend(under(
+        "no spec_root, `openspec/specs` -> `../contract/specs`",
+        not_refused(
+            &repo,
+            "contract",
+            &["ids", "--write"],
+            &["spec_root", "contract"],
+        ),
+    ));
+    // Links that lead elsewhere are no overlap.
+    let (repo, _specs) = unnumbered(Some("own"), "contract", &[AT_ROOT]);
+    repo.write("kept/specs/.gitkeep", "");
+    repo.write("kept/changes/.gitkeep", "");
+    symlink(&repo, "../kept/specs", "own/specs");
+    symlink(&repo, "../kept/changes", "own/changes");
+    wrong.extend(under(
+        "`own/specs` and `own/changes` -> `kept`",
+        not_accepted(&repo, "contract", &["ids", "--write"]),
+    ));
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[cfg(unix)]
+#[test]
+fn conf_107_specs_or_changes_that_link_to_a_folder_holding_the_shared_one_are_refused() {
+    let mut wrong: Vec<String> = Vec::new();
+    let path = "vendor/contract";
+    for link in ["own/specs", "own/changes"] {
+        let (repo, _specs) = unnumbered(Some("own"), path, &[AT_ROOT]);
+        symlink(&repo, "../vendor", link);
+        for args in [&["ids", "--write"][..], &["trace"]] {
+            let needles = ["spec_root", "own", path];
+            wrong.extend(under(
+                &format!("`{link}` -> `../vendor`"),
+                not_refused(&repo, path, args, &needles),
+            ));
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// What `sj doctor` did wrong on `repo`, whose `spec_root` overlaps the submodule `path`: anything
+/// but exit 1 with a report that has the overlap as a problem of its own, beside the package
+/// `extra` with no runner, and no file under `path` changed.
+fn not_listed(repo: &Repo, spec_root: &str, path: &str) -> Vec<String> {
+    let toml = std::fs::read_to_string(repo.path().join("specjutsu.toml")).unwrap();
+    repo.write(
+        "specjutsu.toml",
+        &format!("{toml}\n[[package]]\npath = \"extra\"\nsources = []\n"),
+    );
+    let out = run(repo, &["doctor"]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let listed = stdout.lines().any(|l| {
+        ["spec_root", spec_root, path, "shared.path"]
+            .iter()
+            .all(|n| l.contains(n))
+    });
+    let mut wrong = Vec::new();
+    if out.status.code() != Some(1)
+        || !stdout.starts_with("doctor: ")
+        || !listed
+        || !stdout.lines().any(|l| l == "no runner: extra")
+    {
+        wrong.push(format!(
+            "`sj doctor`: want exit 1 listing the overlap and `no runner: extra`, got {:?}\n{}",
+            out.status.code(),
+            text(&out)
+        ));
+    }
+    wrong.extend(changed(repo, path));
+    wrong
+}
+
+#[test]
+fn conf_106_doctor_lists_an_overlapping_spec_root_as_one_of_its_problems() {
+    let mut wrong: Vec<String> = Vec::new();
+    // Inside the shared folder, around it, and by default.
+    for (set, spec_root, path) in [
+        (Some("contract"), "contract", "contract"),
+        (Some("specjutsu"), "specjutsu", "specjutsu/specs"),
+        (None, "openspec", "openspec"),
+    ] {
+        let (repo, _specs) = unnumbered(set, path, &[AT_ROOT]);
+        wrong.extend(under(
+            &format!("spec_root {set:?}, path `{path}`"),
+            not_listed(&repo, spec_root, path),
+        ));
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
