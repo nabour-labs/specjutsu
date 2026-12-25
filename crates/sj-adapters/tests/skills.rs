@@ -4787,21 +4787,79 @@ fn skill_124_the_brief_asks_for_approval_once_with_the_full_scenarios() {
         &["scenarios change", "ask again", "mark", "what changed"],
     );
 
-    // A one-scenario fix skips it; one that grows drops `Size: small` and asks. Each in one
-    // sentence: the fix path also says "task" and names the approval twice.
-    let flat = flat_lower(text);
-    let says = |words: &[&str]| {
-        sentences_of(&flat)
-            .iter()
-            .any(|s| words.iter().all(|w| s.contains(w)))
-    };
+    // A small change, feature or fix, skips the approval but not the plan review.
+    assert_sentence_with(
+        "feature-brief.md",
+        text,
+        &["one-scenario fix", "skips the approval"],
+    );
+    const SMALL: [&str; 5] = [
+        "small change",
+        "`Size: small`",
+        "feature or fix",
+        "skips the approval",
+        "not the plan review",
+    ];
+    assert_sentence_with("feature-brief.md", text, &SMALL);
+    // A plan the session reviewed itself then goes in a status note.
+    let small = item_with(text, &SMALL)
+        .unwrap_or_else(|| panic!("feature-brief.md has no small-change rule:\n{text}"));
+    assert_sentence_with(
+        "the small-change rule",
+        &small,
+        &["reviewed", "yourself", "`STATUS <feature> note: …`"],
+    );
+
+    // A change that stops being small, at any step, asks after all.
+    let grown = item_with(text, &["stops being small", "at any step"]).unwrap_or_else(|| {
+        panic!("feature-brief.md does not say what a change that stops being small does:\n{text}")
+    });
+    let what = "the rule for a change that stops being small";
+    let flat = flat_lower(&grown);
+    // From the sentence that says it on: the rule for small changes may share its item.
+    let at = flat.find("stops being small").unwrap();
+    let rest = &flat[flat[..at].rfind(". ").map_or(0, |i| i + 2)..];
+    let missing = lacks(rest, &["drop", "write", "again"]);
+    assert!(missing.is_empty(), "{what} lacks {missing:?}:\n{grown}");
+    assert_in_order(what, rest, &["`Size: small`", "design.md", "plan review"]);
     assert!(
-        says(&["one-scenario fix", "skips the approval"]),
-        "no sentence says a one-scenario fix skips the approval:\n{text}"
+        ["`sj-clarify` step 5", "step 5 of `sj-clarify`"]
+            .iter()
+            .any(|p| rest.contains(p)),
+        "{what} does not settle the plan review as `sj-clarify` step 5 says:\n{grown}"
     );
     assert!(
-        says(&["grows", "drop", "`size: small`", "ask for approval"]),
-        "no sentence says a fix that grows drops `Size: small` and asks for approval:\n{text}"
+        sentences_of(rest).iter().any(|s| {
+            s.split(|c: char| !c.is_alphabetic())
+                .any(|w| w == "ask" || w == "asks")
+                && ["before you go on", "before it goes on", "before going on"]
+                    .iter()
+                    .any(|p| s.contains(p))
+        }),
+        "{what} does not say to ask before going on:\n{grown}"
+    );
+
+    // After the yes it resumes its step, resending `clarified` first where it must.
+    assert!(
+        sentences_of(rest).iter().any(|s| {
+            lacks(
+                s,
+                &[
+                    "after the yes",
+                    "carry on from the step",
+                    "first",
+                    "clarified` again",
+                    "`Files:` lines",
+                    "changed",
+                ],
+            )
+            .is_empty()
+                && (s.contains("not sent") || s.contains("n't sent"))
+                && (s.contains("for go") || s.contains("orchestrator's go"))
+        }),
+        "{what} does not say that after the yes it carries on from its step, first sending \
+         `clarified` again and waiting for go if it had not sent it or its `Files:` lines \
+         changed:\n{grown}"
     );
 }
 
@@ -6024,6 +6082,38 @@ fn skill_164_each_shall_clause_and_no_scenario_task_is_read_against_the_specs() 
             if !part.contains(want) {
                 missing.push(format!("{rel}, `## 6. Check it`: {want}"));
             }
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}
+
+// spec: SKILL-167
+#[test]
+fn skill_167_a_success_case_and_its_failure_case_share_a_task() {
+    const THEN: &str =
+        "Keep a success case and the failure case the same code path handles in one \
+                        task, so both can go red together";
+
+    let dir = installed_for_claude_and_codex();
+    let root = dir.path();
+
+    let mut missing = Vec::new();
+    for base in [".claude/skills", ".agents/skills"] {
+        let rel = format!("{base}/sj-propose/SKILL.md");
+        let skill =
+            std::fs::read_to_string(root.join(&rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        // Up to `## 6.`, not the next `## `: the section's example has `## ` lines of its own.
+        let start = skill
+            .find("\n## 5. tasks.md")
+            .unwrap_or_else(|| panic!("{rel} has no `## 5. tasks.md` section"));
+        let rest = &skill[start + 1..];
+        let end = rest
+            .find("\n## 6.")
+            .unwrap_or_else(|| panic!("{rel} has no section after tasks.md"));
+        // The sentence matches across line breaks.
+        let part = rest[..end].split_whitespace().collect::<Vec<_>>().join(" ");
+        if !part.contains(THEN) {
+            missing.push(format!("{rel}, `## 5. tasks.md`: {THEN}"));
         }
     }
     assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));

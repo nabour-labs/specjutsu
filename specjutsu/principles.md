@@ -95,6 +95,20 @@ true at the point where the step runs.
 afe83da3, a28519bf, 229caf93, 9ad2b794). On #255 a planned `sj-finish` step depended on a line that
 `sj next` no longer prints by then (7046f509).
 
+### P10. Tests control the variables a script reads
+A test sets or clears every environment variable the code under test branches on, from its
+first red commit. Before opening a PR, also run `GITHUB_ACTIONS=true sj gate --base origin/main`.
+
+**Why:** on #261 `gate` passed locally but failed on CI: four older tests didn't clear
+`GITHUB_ACTIONS`, so a check added later stopped the script (219d19b2).
+
+### P11. A live sample says whose login took it
+When a claim rests on live data, the design names the login that took the sample and checks each
+field the claim depends on, such as whether a repository is private.
+
+**Why:** on #261 a search run with a maintainer's login was read as three public repositories.
+Two were private, and the plan review caught it.
+
 ## Amendments
 
 - 2026-12-20: added P1, P2 and P3 (from the orchestrator work's retro).
@@ -107,3 +121,4 @@ afe83da3, a28519bf, 229caf93, 9ad2b794). On #255 a planned `sj-finish` step depe
 - 2026-12-23: amended P6 to cover existing scenarios' phrases and to search again after a finding
   (from the red-history-before-push and retro-skill-rules retros).
 - 2026-12-23: added P9 (from the plan-review-before-approval and retro-skill-rules retros).
+- 2026-12-24: added P10 and P11 (from the public-repo-census retro).
