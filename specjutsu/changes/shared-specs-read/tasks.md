@@ -4,7 +4,7 @@
 Files: crates/sj-core/src/config.rs, crates/sj-core/src/spec.rs, crates/sj-core/src/trace.rs, crates/sj-core/src/drift.rs, crates/sj-core/src/testscan/**, crates/sj-core/src/lib.rs, crates/sj-cli/src/**, crates/sj-cli/tests/**, README.md, CHANGELOG.md, site/**
 - [x] 1.1 The `[shared]` table and its errors (CONF-101, CONF-102, CONF-104)
 - [x] 1.2 Load and trace the owned shared scenarios (CONF-103, CONF-105, TRACE-046..049)
-- [ ] 1.3 Refuse a `spec_root` inside the shared folder, and say so where the docs describe `[shared]` (CONF-106)
+- [ ] 1.3 Refuse a spec root that overlaps the shared folder, and say so where the docs list the `[shared]` errors (`README.md`, `site/manual.html`, `CHANGELOG.md`) and describe `--spec-root` as an override (CONF-106..109)
 
 ## 2. Gate
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/gate/**, crates/sj-core/src/git.rs, crates/sj-core/src/spec.rs, crates/sj-cli/tests/**

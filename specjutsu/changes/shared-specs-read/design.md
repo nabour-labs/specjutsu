@@ -39,9 +39,12 @@ worksets and references; cloning or fetching; more than one shared folder; neste
   files.** Another submodule's own commit still is.
 - **The base path comes from the merge base's `[shared]` table**, as GATE-044 does for a moved
   `spec_root`. Rejected: head's path, which lets a rename hide every reworded scenario.
-- **`spec_root` can't be `shared.path` or under it**: it is a config error, because every command
-  that writes to the spec root would write into the shared folder. Rejected: skipping the write in
-  each command, which each new command could forget.
+- **The spec root and the shared folder can't overlap**: the spec root in effect (set, default or
+  `--spec-root`) can't be `shared.path` or under it, and `shared.path` can't be or lie under its
+  `specs/` or `changes/`, compared ignoring case. It is a config error, because every command that
+  writes to the spec root would write into the shared folder. A submodule elsewhere under the spec
+  root, such as `specjutsu/contract`, is never written to and stays allowed. Rejected: skipping the
+  write in each command, which each new command could forget.
 - **A shared scenario without an ID follows the local rule**: new ones fail, existing ones are
   counted. The fix is in the shared repo, so the repo keeps its old pin until then.
 

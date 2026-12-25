@@ -5,9 +5,11 @@
 `capabilities`, the shared capabilities this repo implements. The shared spec root SHALL be the
 first of `<path>/specjutsu`, `<path>/openspec` and `<path>` that has a `specs/` or `changes/`
 folder. A table that lacks either key, a `path` that is not a git submodule, or a listed capability that
-the shared specs have neither in `specs/` nor in an open change, SHALL be an error. A
-`spec_root` that is `path` or a folder under it SHALL be an error, so that `sj` never writes into
-the shared folder.
+the shared specs have neither in `specs/` nor in an open change, SHALL be an error. The
+spec root in effect, whether set in `specjutsu.toml`, the default or given by `--spec-root`, SHALL
+NOT be `path` or a folder under it, and `path` SHALL NOT be or lie under the spec root's `specs/`
+or `changes/` folder. Paths are compared ignoring case. Either overlap SHALL be an error that names
+both, so that `sj` never writes into the shared folder.
 
 #### Scenario: CONF-101 A shared table without capabilities is refused
 - **WHEN** `[shared]` has `path = "contract"` and no `capabilities`, or `capabilities` and no `path`, and `sj trace` runs
@@ -30,5 +32,17 @@ the shared folder.
 - **THEN** it accepts `pay` and `PAY-001` is in the report
 
 #### Scenario: CONF-106 A spec root inside the shared folder is refused
-- **WHEN** `[shared]` has `path = "contract"`, `spec_root` is `"contract"` or `"contract/specjutsu"`, and `sj ids --write` runs
+- **WHEN** `[shared]` has `path = "contract"`, `spec_root` is `"contract"`, `"contract/specjutsu"` or `"Contract"`, the shared specs have a scenario with no ID, and `sj ids --write` runs
 - **THEN** it exits 2, names `spec_root` and `contract`, and no file under `contract` changes
+
+#### Scenario: CONF-107 A shared folder inside the spec root's specs or changes is refused
+- **WHEN** `spec_root = "specjutsu"`, `[shared]` has `path = "specjutsu/specs"` or `"specjutsu/changes/pay"`, the shared specs have a scenario with no ID, and `sj ids --write` runs
+- **THEN** it exits 2, names `spec_root` and the path, and no file under the submodule changes
+
+#### Scenario: CONF-108 The default spec root is held to the same rule
+- **WHEN** `spec_root` is unset, there is no `specjutsu/` folder, `[shared]` has `path = "openspec"`, the shared specs have a scenario with no ID, and `sj ids --write` runs
+- **THEN** it exits 2, tells the user to set `spec_root`, and no file under `openspec` changes
+
+#### Scenario: CONF-109 A spec root given by flag is held to the same rule
+- **WHEN** `spec_root = "openspec"`, `[shared]` has `path = "contract"`, the shared specs have a scenario with no ID, and `sj ids --write --spec-root contract` runs
+- **THEN** it exits 2, names `contract`, and no file under `contract` changes
