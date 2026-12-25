@@ -1135,3 +1135,106 @@ fn gate_228_a_git_dir_alone_in_a_hook_passes_existing_shared_scenarios_whatever_
 
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// Changes the project's `src/lib.rs` in the work tree at `top` as `git commit -a` and
+/// `git commit <path>` find it: the index of that commit, which each makes in `git_dir`, holds the
+/// change, and the default index doesn't. Returns those indexes by command.
+fn commit_indexes(top: &Path, git_dir: &Path, dir: &str) -> [(&'static str, PathBuf); 2] {
+    let lib = at(dir, "src/lib.rs");
+    std::fs::write(top.join(&lib), "pub fn lock() {}\n").unwrap();
+    [
+        ("`git commit -a`", "index.lock"),
+        ("`git commit <path>`", "next-index-1.lock"),
+    ]
+    .map(|(command, name)| {
+        let index = git_dir.join(name);
+        std::fs::copy(git_dir.join("index"), &index).unwrap();
+        let vars: &[(&str, &Path)] = &[
+            ("GIT_DIR", git_dir),
+            ("GIT_WORK_TREE", top),
+            ("GIT_INDEX_FILE", &index),
+        ];
+        git_with(top, &["add", &lib], vars);
+        (command, index)
+    })
+}
+
+/// What `sj hook git commit-msg --root <root>`, run in `cwd` as a hook that left the top of the
+/// work tree runs it, did under each of [`commit_indexes`] where it didn't hold the commit.
+/// `linked` says git gives the hook `GIT_DIR` too, as in a linked worktree.
+fn held_from(
+    cwd: &Path,
+    root: &Path,
+    (top, git_dir, linked): (&Path, &Path, bool),
+    dir: &str,
+) -> Vec<String> {
+    let message = git_dir.join("COMMIT_EDITMSG");
+    std::fs::write(&message, "feat(AUTH-002): green\n").unwrap();
+    let message = message.to_str().unwrap();
+    let relative = if dir.is_empty() { "." } else { dir };
+    let hook = |cwd: &Path, root: &str, vars: &[(&str, &Path)]| {
+        sj(
+            cwd,
+            &["hook", "git", "commit-msg", "--root", root, message],
+            vars,
+        )
+    };
+    commit_indexes(top, git_dir, dir)
+        .iter()
+        .filter_map(|(command, index)| {
+            let mut vars = vec![("GIT_INDEX_FILE", index.as_path())];
+            if linked {
+                vars.push(("GIT_DIR", git_dir));
+            }
+            // The fixture is right: run at the top of the work tree, the hook holds the commit.
+            assert_eq!(not_held(command, &hook(top, relative, &vars)), None);
+            let state = format!("{command}, project `{dir}`");
+            not_held(&state, &hook(cwd, root.to_str().unwrap(), &vars))
+        })
+        .collect()
+}
+
+// `cd src; sj hook git commit-msg --root ..` in a hook of a linked worktree.
+#[test]
+fn loop_241_a_hook_in_a_subfolder_of_a_linked_worktree_holds_the_commit() {
+    let mut wrong: Vec<String> = Vec::new();
+    for dir in PROJECTS {
+        let (repo, _specs) = locking(dir);
+        let wt = linked_worktree(&repo);
+        let src = wt.top.join(at(dir, "src"));
+        let git = (wt.top.as_path(), wt.git_dir.as_path(), true);
+        wrong.extend(held_from(&src, Path::new(".."), git, dir));
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+// `cd /; sj hook git commit-msg --root <project>` in a hook of a linked worktree.
+#[test]
+fn loop_241_a_hook_outside_a_linked_worktree_holds_the_commit() {
+    let mut wrong: Vec<String> = Vec::new();
+    for dir in PROJECTS {
+        let (repo, _specs) = locking(dir);
+        let wt = linked_worktree(&repo);
+        let outside = tempfile::tempdir().unwrap();
+        let git = (wt.top.as_path(), wt.git_dir.as_path(), true);
+        wrong.extend(held_from(outside.path(), &wt.top.join(dir), git, dir));
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+// The same in the main work tree, where git gives the hook the index and no `GIT_DIR`.
+#[test]
+fn loop_241_a_hook_outside_the_main_work_tree_holds_the_commit() {
+    let mut wrong: Vec<String> = Vec::new();
+    for dir in PROJECTS {
+        let (repo, _specs) = locking(dir);
+        let git_dir = repo.path().join(".git");
+        let outside = tempfile::tempdir().unwrap();
+        let git = (repo.path(), git_dir.as_path(), false);
+        wrong.extend(held_from(outside.path(), &repo.path().join(dir), git, dir));
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
