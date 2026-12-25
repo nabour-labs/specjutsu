@@ -6028,3 +6028,35 @@ fn skill_164_each_shall_clause_and_no_scenario_task_is_read_against_the_specs() 
     }
     assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
 }
+
+// spec: SKILL-167
+#[test]
+fn skill_167_a_success_case_and_its_failure_case_share_a_task() {
+    const THEN: &str =
+        "Keep a success case and the failure case the same code path handles in one \
+                        task, so both can go red together";
+
+    let dir = installed_for_claude_and_codex();
+    let root = dir.path();
+
+    let mut missing = Vec::new();
+    for base in [".claude/skills", ".agents/skills"] {
+        let rel = format!("{base}/sj-propose/SKILL.md");
+        let skill =
+            std::fs::read_to_string(root.join(&rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        // Up to `## 6.`, not the next `## `: the section's example has `## ` lines of its own.
+        let start = skill
+            .find("\n## 5. tasks.md")
+            .unwrap_or_else(|| panic!("{rel} has no `## 5. tasks.md` section"));
+        let rest = &skill[start + 1..];
+        let end = rest
+            .find("\n## 6.")
+            .unwrap_or_else(|| panic!("{rel} has no section after tasks.md"));
+        // The sentence matches across line breaks.
+        let part = rest[..end].split_whitespace().collect::<Vec<_>>().join(" ");
+        if !part.contains(THEN) {
+            missing.push(format!("{rel}, `## 5. tasks.md`: {THEN}"));
+        }
+    }
+    assert!(missing.is_empty(), "missing:\n{}", missing.join("\n"));
+}

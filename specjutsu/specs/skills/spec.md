@@ -1390,3 +1390,13 @@ moved into them word for word, and each `SKILL.md` SHALL say when to read its fi
   commit from "If `remove` or `-d` refuses, check what is left" to "say so when you ask."
 - **AND** the first section says "Read `existing-tests.md` before you run it", and the second says "If
   `remove` or `-d` refuses, read `refused-cleanup.md` before using `--force` or `-D`"
+
+### Requirement: sj-propose keeps one code path's success and failure cases together
+The `tasks.md` section of the installed `sj-propose/SKILL.md` SHALL tell the agent to keep a
+success case and the failure case the same code path handles in one task, so both can go red
+together.
+
+#### Scenario: SKILL-167 A success case and its failure case share a task
+- **WHEN** the `## 5. tasks.md` section of the installed `sj-propose/SKILL.md` is read
+- **THEN** it says "Keep a success case and the failure case the same code path handles in one
+  task, so both can go red together"

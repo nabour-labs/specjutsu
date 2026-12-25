@@ -6,6 +6,10 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- `sj-propose` says to keep a success case and the failure case the same code path handles in one
+  task, so both can go red together (#263).
+
 ### Fixed
 - `sj gate`, `sj verify` and `sj ids rebase` no longer exit 2 when a git submodule's path matches a
   suite's `tests` glob, as in `reading <commit>:tests/vendor failed: git cat-file answered <id>
