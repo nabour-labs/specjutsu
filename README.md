@@ -1614,13 +1614,13 @@ this repository's tests. `sj status`, `sj drift`, `sj badge`, `sj view`, `sj wat
 
 **Read only.** `sj` writes no file under the shared folder, unless a symlink deeper in your spec
 root, such as a linked capability or change folder, leads there; edit and archive the contract in
-its own repository. A local
-scenario can't reuse a shared ID, of any capability: `sj gate` and `sj verify`
-fail with `duplicate-id` (`sj spec validate` doesn't report it). `sj ids rebase` renumbers the local
-scenario only when it is new in an open change. For one in `specs/`, or one the base tip already
-has, the fix line is `the shared specs have BILL-001: give the local scenario another ID, such as
-BILL-002, and change its test links`, and you do that by hand. `sj ids`, `sj ids reserve`, `sj ids
-rebase`, `sj spec new`, `sj instructions` and `sj spec infer` number after the shared IDs.
+its own repository. A local scenario can't reuse a shared ID, of any capability: `sj gate` and
+`sj verify` fail with `duplicate-id` (`sj spec validate` doesn't report it). `sj ids rebase`
+renumbers the local scenario only when it is new in an open change. For one in `specs/`, or one the
+base tip already has, the fix line is `the shared specs have BILL-001: give the local scenario
+another ID, such as BILL-002, and change its test links`, and you do that by hand. `sj ids`,
+`sj ids reserve`, `sj ids rebase`, `sj spec new`, `sj instructions` and `sj spec infer` number
+after the shared IDs.
 
 **Moving the pin.** The gate compares the shared folder as checked out with the submodule commit the
 merge base records, so run `git submodule update` after switching branches. Every owned scenario the

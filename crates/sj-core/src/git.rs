@@ -6,6 +6,7 @@ use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::OnceLock;
 
 use anyhow::{bail, Context, Result};
 
@@ -69,14 +70,14 @@ const OBJECT_VARS: [&str; 6] = [
 ];
 
 /// A `git` command for the repository `dir` is in, run in `dir`. Every git process of this crate
-/// starts here.
+/// starts here, but the one in [`implicit_work_tree`].
 ///
-/// Git hands its hooks variables that name one repository: in a linked worktree an absolute
-/// `GIT_DIR`. With `GIT_DIR` set, the top of its work tree is `GIT_WORK_TREE`, or else the folder
-/// this process started in, as git takes it, whatever `.git` is at or above that folder. In that
-/// tree, down to any folder with a `.git` of its own, the command gets both as absolute paths,
-/// since git would take `dir` for the top. They are set on the command alone: a test that `sj`
-/// starts with `GIT_WORK_TREE` could write the user's work tree.
+/// Git hands its hooks variables that name one repository: in a linked worktree or a submodule an
+/// absolute `GIT_DIR`. With `GIT_DIR` set, the top of its work tree is `GIT_WORK_TREE`, or else
+/// [`implicit_work_tree`], whatever `.git` is at or above that folder. In that tree, down to any
+/// folder with a `.git` of its own, the command gets both as absolute paths, since git run in
+/// `dir` could take `dir` for the top. They are set on the command alone: a test that `sj` starts
+/// with `GIT_WORK_TREE` could write the user's work tree.
 ///
 /// Anywhere else, git finds the repository from `dir`. It gets the hook's `GIT_INDEX_FILE` when
 /// that is an absolute path to a file in the git directory found there, as the index of
@@ -89,12 +90,14 @@ pub fn command(dir: &Path) -> Command {
     command.current_dir(dir);
     let named = std::env::var_os("GIT_DIR").map(PathBuf::from);
     if let Some(named) = &named {
-        let tree = std::env::var_os("GIT_WORK_TREE").unwrap_or_else(|| ".".into());
-        if in_work_tree(dir, Path::new(&tree)) {
+        let tree = std::env::var_os("GIT_WORK_TREE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| implicit_work_tree().to_path_buf());
+        if in_work_tree(dir, &tree) {
             // git runs in `dir`, so it would read a relative path from there.
             for (var, path) in [
                 ("GIT_DIR", named.as_path()),
-                ("GIT_WORK_TREE", tree.as_ref()),
+                ("GIT_WORK_TREE", tree.as_path()),
             ] {
                 if let Ok(path) = std::path::absolute(path) {
                     command.env(var, path);
@@ -130,6 +133,25 @@ pub fn command(dir: &Path) -> Command {
         }
     }
     command
+}
+
+/// The top of the work tree with `GIT_DIR` set and no `GIT_WORK_TREE`, as git answers where this
+/// process started, asked once: the `core.worktree` of that git directory, which every submodule
+/// sets, or else that folder. `.`, that folder, when git has no answer, as for a bare repository.
+fn implicit_work_tree() -> &'static Path {
+    static TOP: OnceLock<PathBuf> = OnceLock::new();
+    TOP.get_or_init(|| {
+        Command::new("git")
+            .args(["rev-parse", "--show-toplevel"])
+            .output()
+            .ok()
+            .filter(|out| out.status.success())
+            .map(|out| {
+                let top = String::from_utf8_lossy(&out.stdout);
+                PathBuf::from(top.trim_end_matches(['\r', '\n']))
+            })
+            .unwrap_or_else(|| ".".into())
+    })
 }
 
 /// Whether `dir` is `tree` or a folder of it, with no `.git` of its own below `tree`.
