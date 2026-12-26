@@ -355,6 +355,56 @@ fn imp_019_unrecognised_lines_are_listed_by_file_and_line() {
 }
 
 #[test]
+fn imp_019_every_definition_form_is_listed() {
+    let repo = specs_repo(&[
+        (
+            "001-portal",
+            &[
+                "# Feature Specification: Portal",
+                "",
+                "## Notes",
+                "",
+                "- [ ] FR-001: Brokers see their own leads.", // 5: unchecked box
+                "- [x] **FR-002** Brokers see new leads.",    // 6: checked box, bold
+                "* FR-003: Brokers can search leads.",        // 7
+                "+ FR-004: Brokers can sort leads.",          // 8
+                "1. FR-005: Brokers can export leads.",       // 9
+                "",
+                "FR-006 - Managers see every lead.", // 11: spaced dash
+                "",
+                "AC-001 (manager only): Every lead is listed.", // 13: note, colon
+                "",
+                "AC-002 (manager only) - Closed leads are listed.", // 15: note, dash
+                "",
+                "FR-007a: Brokers see the status of a lead.", // 17: lowercase suffix
+                "",
+                "~~~",
+                "FR-008: An example line.", // 20: fenced, not listed
+                "~~~",
+                "",
+                "**FR-009** Brokers see where a lead came from.", // 23: bold, after the fence
+            ],
+        ),
+        (
+            "002-other",
+            &[
+                "# Feature Specification: Other",
+                "",
+                "- [ ] FR-001: The other portal lists leads.", // 3
+                "",
+                "* AC-001: Leads are listed.", // 5
+            ],
+        ),
+    ]);
+    let out = output(repo.path(), &[]);
+    let end = "unrecognised FR/AC lines: 12\n  \
+               specs/001-portal/spec.md:5-9,11,13,15,17,23\n  \
+               specs/002-other/spec.md:3,5\n\
+               IDs defined more than once: 0\n";
+    assert!(out.ends_with(end), "{out}");
+}
+
+#[test]
 fn imp_020_used_lines_and_mentions_are_not_listed() {
     let mut lines = vec![
         "# Feature Specification: Portal",
