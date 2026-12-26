@@ -1066,12 +1066,16 @@ Files: src/auth/**, tests/auth/**
       <h3>Migration</h3>
       <div class="cmd">
         <h3>sj import speckit</h3>
-        <p>Preview converting Spec Kit's <code>specs/NNN-*/</code> features to the OpenSpec layout. <code>--write</code> converts; it never touches <code>specs/</code> or <code>.specify/</code>.</p>
+        <p>Preview converting Spec Kit's <code>specs/NNN-*/</code> features to the OpenSpec layout. <code>--write</code> converts; it never touches <code>specs/</code>, the <code>--specs</code> folder or <code>.specify/</code>.</p>
+        <dl>
+          <dt>--specs &lt;dir&gt;</dt><dd>Read the <code>NNN-*/</code> features from this folder instead of <code>specs/</code>, relative to <code>--root</code> or absolute, as in <code>sj import speckit --specs docs/specs</code>. A folder that doesn't exist or has no <code>NNN-*/spec.md</code> exits 2 and writes nothing.</dd>
+        </dl>
       </div>
       <div class="cmd">
         <h3>sj migrate --from &lt;tool&gt;</h3>
         <p>Replace <code>openspec</code>, <code>speckit</code> or <code>superpowers</code> (repeatable). A dry run unless <code>--write</code>, which needs a clean git tree and leaves the changes uncommitted.</p>
         <dl>
+          <dt>--specs &lt;dir&gt;</dt><dd>With <code>--from speckit</code>, read the features from this folder instead of <code>specs/</code>, relative to <code>--root</code> or absolute. The run exits 2 and changes nothing when the folder doesn't exist, holds no <code>NNN-*/spec.md</code> or lies outside the project (with symlinks followed), or when <code>--specs</code> comes without <code>--from speckit</code>.</dd>
           <dt>--diff</dt><dd>With the preview, print a unified diff of every file it would create or change. Can't be combined with <code>--write</code>.</dd>
           <dt>--write</dt><dd>Apply the plan, record an undo manifest and end with <code>rollback: sj migrate --undo</code>.</dd>
           <dt>--undo</dt><dd>Put back what the last <code>--write</code> changed. Takes no <code>--from</code>. See <a href="#migrating">Migrating from other tools</a>.</dd>
@@ -1086,12 +1090,12 @@ Files: src/auth/**, tests/auth/**
         <thead><tr><th>From</th><th>What <code>sj migrate</code> does</th></tr></thead>
         <tbody>
           <tr><td><code>openspec</code></td><td>Keeps <code>openspec/</code> as the spec root and gives every scenario an ID, first pinning the short prefixes <code>sj ids prefixes</code> suggests (<code>DIST-001</code>, not <code>DISTRIBUTION-001</code>). Moves <code>config.yaml</code>'s guidance to <code>principles.md</code>. Removes OpenSpec's generated skills and <code>/opsx</code> commands; your own skills stay.</td></tr>
-          <tr><td><code>speckit</code></td><td>Imports every feature, then removes <code>.specify/</code>, the imported <code>specs/NNN-*/</code> folders and the agent files Spec Kit's manifests list.</td></tr>
+          <tr><td><code>speckit</code></td><td>Imports every feature, then removes <code>.specify/</code>, the imported <code>specs/NNN-*/</code> folders and the agent files Spec Kit's manifests list. With <code>--specs</code>, only the imported feature folders of that folder are removed, and folders that leaves empty. A <code>--specs</code> folder inside <code>.specify/</code> is the exception: <code>.specify/</code> is still removed whole, with anything else in that folder.</td></tr>
           <tr><td><code>superpowers</code></td><td>Removes the plugin, its marketplace and its permission rules from <code>.claude/settings.json</code>, keeping every other byte. Lists files under <code>docs/superpowers/</code> for you to review.</td></tr>
         </tbody>
       </table></div>
       <h3>Preview, apply, undo</h3>
-      <p>The preview lists every file it would create, change or remove; the <code>.claude/settings.json</code> line says your hooks stay, as in <code>change .claude/settings.json (adapter) (merged: 1 existing hook kept)</code>. Then come the files left to review. When the project has no <code>specjutsu.toml</code>, the preview, <code>--diff</code> and <code>--write</code> also print on stderr every note <a href="#commands"><code>sj adopt</code></a> would, such as <code>note    vitest: could not use include from apps/web/vitest.config.ts; check the tests of apps/web:vitest</code>; notes don't change the exit code. <code>--diff</code> adds a unified diff per file, a new file diffed against nothing. The preview runs on a copy without gitignored files, so a step that reads one, such as a gitignored <code>.claude/settings.json</code>, can preview differently from the write.</p>
+      <p>The preview lists every file it would create, change or remove; the <code>.claude/settings.json</code> line says your hooks stay, as in <code>change .claude/settings.json (adapter) (merged: 1 existing hook kept)</code>. Then come the files left to review. When the project has no <code>specjutsu.toml</code>, the preview, <code>--diff</code> and <code>--write</code> also print on stderr every note <a href="#commands"><code>sj adopt</code></a> would, such as <code>note    vitest: could not use include from apps/web/vitest.config.ts; check the tests of apps/web:vitest</code>; notes don't change the exit code. <code>--diff</code> adds a unified diff per file, a new file diffed against nothing. The preview runs on a copy without gitignored files, so a step that reads one, such as a gitignored <code>.claude/settings.json</code>, can preview differently from the write. The features in a <code>--specs</code> folder are copied even when gitignored.</p>
 <pre class="code">$ sj migrate --from openspec --from superpowers --write
 <span class="c-m">…</span>
 review .github/workflows/ci.yml:8 (1 line names OpenSpec)

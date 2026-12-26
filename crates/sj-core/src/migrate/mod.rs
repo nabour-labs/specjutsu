@@ -189,8 +189,28 @@ fn dirty(root: &Path) -> Result<Vec<String>> {
         .collect())
 }
 
+/// The folder a `--specs <dir>` names, relative to `root` once symlinks are followed. One
+/// outside `root` is an error: the migration removes folders there, and undo covers the project
+/// alone.
+fn chosen_folder(root: &Path, dir: &Path) -> Result<PathBuf> {
+    let real = |p: &Path| {
+        p.canonicalize()
+            .with_context(|| format!("cannot resolve {}", p.display()))
+    };
+    let specs = real(&speckit::specs_folder(root, dir)?)?;
+    match specs.strip_prefix(real(root)?) {
+        Ok(inside) => Ok(inside.to_path_buf()),
+        Err(_) => bail!("--specs {}: outside the project", dir.display()),
+    }
+}
+
 /// The migration plan for `tools`, read from disk without writing.
 pub fn plan(root: &Path, tools: &[Tool], today: &str) -> Result<Plan> {
+    plan_with(root, tools, today, None)
+}
+
+/// [`plan`], reading the Spec Kit features from `specs`, when given, instead of `specs/`.
+pub fn plan_with(root: &Path, tools: &[Tool], today: &str, specs: Option<&Path>) -> Result<Plan> {
     let mut tools = tools.to_vec();
     tools.sort();
     tools.dedup();
@@ -228,7 +248,14 @@ pub fn plan(root: &Path, tools: &[Tool], today: &str) -> Result<Plan> {
 
     if tools.contains(&Tool::SpecKit) {
         let specify = root.join(".specify");
-        let import = speckit::plan(root, &spec_root, &config.id_prefixes, today)?;
+        let prefixes = &config.id_prefixes;
+        let import = match specs {
+            Some(dir) => {
+                let specs = root.join(chosen_folder(root, dir)?);
+                speckit::plan_from(root, &specs, &spec_root, prefixes, today)?
+            }
+            None => speckit::plan(root, &spec_root, prefixes, today)?,
+        };
         if !specify.is_dir() && import.features.is_empty() {
             bail!("--from speckit: no .specify/ or specs/NNN-<name>/ folders found");
         }
@@ -413,9 +440,11 @@ pub fn plan(root: &Path, tools: &[Tool], today: &str) -> Result<Plan> {
         }
         if specify.is_dir() {
             p.lines.push("remove .specify/".into());
-            p.remove_dirs.push(specify);
+            p.remove_dirs.push(specify.clone());
         }
-        for f in p.import.iter().flat_map(|i| &i.features) {
+        // A feature folder inside `.specify/` goes with it.
+        let features = p.import.iter().flat_map(|i| &i.features);
+        for f in features.filter(|f| !f.folder.starts_with(&specify)) {
             p.lines.push(format!("remove {}/", rel(&f.folder, root)));
             p.remove_dirs.push(f.folder.clone());
             p.prune.extend(parents(&f.folder.join("x"), root));
@@ -935,9 +964,32 @@ fn project_files(root: &Path) -> Vec<PathBuf> {
 /// A unified diff of every file the migration would create or change, without writing to
 /// `root`: the plan is carried out on a copy of the project and the copy compared with it.
 pub fn diff(root: &Path, tools: &[Tool], today: &str) -> Result<String> {
+    diff_with(root, tools, today, None)
+}
+
+/// [`diff`] of [`plan_with`]. The features of a chosen `specs` folder are copied even when
+/// ignored.
+pub fn diff_with(root: &Path, tools: &[Tool], today: &str, specs: Option<&Path>) -> Result<String> {
+    let mut files = project_files(root);
+    // The chosen folder as a path inside the project, so planning on the copy reads the copy.
+    let inside = specs.map(|dir| chosen_folder(root, dir)).transpose()?;
+    if let Some(inside) = &inside {
+        let mut chosen = Vec::new();
+        let import = plan_with(root, tools, today, Some(inside))?.import;
+        for f in import.iter().flat_map(|i| &i.features) {
+            files_under(&f.folder, &mut chosen);
+        }
+        files.extend(
+            chosen
+                .iter()
+                .filter_map(|f| f.strip_prefix(root).ok().map(Path::to_path_buf)),
+        );
+        files.sort();
+        files.dedup();
+    }
     let tmp = tempfile::tempdir().context("creating a temporary copy of the project")?;
     let copy = tmp.path();
-    for f in project_files(root) {
+    for f in files {
         let dest = copy.join(&f);
         if let Some(dir) = dest.parent() {
             std::fs::create_dir_all(dir)
@@ -946,7 +998,7 @@ pub fn diff(root: &Path, tools: &[Tool], today: &str) -> Result<String> {
         std::fs::copy(root.join(&f), &dest)
             .with_context(|| format!("cannot copy {}", f.display()))?;
     }
-    write_plan(copy, &plan(copy, tools, today)?)?;
+    write_plan(copy, &plan_with(copy, tools, today, inside.as_deref())?)?;
     let mut out = String::new();
     for f in project_files(copy) {
         let new = std::fs::read(copy.join(&f))?;

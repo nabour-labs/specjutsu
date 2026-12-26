@@ -530,7 +530,7 @@ sj init --agents auto    # install for every agent the repo already has files fo
 sj update           # regenerate installed adapters; hand-edited files are kept
 sj update --dry-run # print what update would write, keep or remove; change nothing
 sj completions zsh  # print a shell completion script (bash, zsh, fish, powershell, elvish)
-sj import speckit   # preview converting Spec Kit's specs/NNN-*/ features; --write converts
+sj import speckit   # preview converting Spec Kit's specs/NNN-*/ features; --write converts, --specs <dir> reads another folder
 sj migrate --from openspec --diff  # preview replacing OpenSpec, with each file's diff
 sj migrate --undo   # put back what the last sj migrate --write changed
 ```
@@ -3683,9 +3683,15 @@ judges by the active task, so a line you added by hand keeps working; replace it
 ```bash
 sj import speckit           # print the plan: targets, counts and gaps; writes nothing
 sj import speckit --write   # convert (exits 2 if a target exists; --force overwrites)
+sj import speckit --specs docs/specs   # read the features from docs/specs/ instead of specs/
 ```
 
-Each `specs/NNN-<name>/` feature becomes the specjutsu layout under the spec root:
+The features are the `NNN-<name>/` folders in `specs/`. If yours are elsewhere,
+name that folder with `--specs <dir>`, relative to `--root` or absolute. A folder
+that doesn't exist, or has no `NNN-<name>/spec.md` directly in it, exits 2 and
+writes nothing.
+
+Each `NNN-<name>/` feature becomes the specjutsu layout under the spec root:
 
 - **A finished feature** (no unchecked task) becomes `specs/<name>/spec.md` plus
   an archived change, `changes/archive/<Created date>-<name>/`.
@@ -3712,8 +3718,9 @@ Nothing is lost along the way:
   spec's header go into `proposal.md`.
 - `.specify/memory/constitution.md` becomes `principles.md`.
 
-The import never modifies or deletes anything under `specs/` or `.specify/`. To
-remove them once the import is in, use `sj migrate --from speckit`.
+The import never modifies or deletes anything under `specs/`, the `--specs`
+folder or `.specify/`. To remove them once the import is in, use
+`sj migrate --from speckit`.
 
 ## Migrating from OpenSpec, Spec Kit or Superpowers
 
@@ -3747,6 +3754,15 @@ for the agent. `--from` is repeatable: `openspec`, `speckit` or `superpowers`.
   does it remove `.specify/`, the imported `specs/NNN-*/` folders and the agent
   files Spec Kit's manifests list. An import target that already exists stops
   the run before anything changes.
+
+  `--specs <dir>` reads the features from another folder, as in
+  `sj migrate --from speckit --specs docs/specs`. Of that folder, only the
+  imported feature folders are removed, and folders that leaves empty;
+  `sj migrate --undo` restores them.
+  The folder can be inside `.specify/`, which is still removed whole, with
+  anything else in that folder. The run exits 2 and changes nothing when the
+  folder doesn't exist, holds no feature or lies outside the project (with
+  symlinks followed), or when `--specs` comes without `--from speckit`.
 - **superpowers** removes the plugin, its marketplace and any permission rule
   naming `superpowers:` or `docs/superpowers/` from `.claude/settings.json`.
   Every other key, hook and rule stays byte for byte. Files under
@@ -3812,7 +3828,8 @@ and can't be combined with `--write`:
 
 The preview works on a copy of the project without its gitignored files, so a step
 that reads one, such as a gitignored `.claude/settings.json`, can preview differently
-from the real write.
+from the real write. The features in a `--specs` folder are copied even when
+gitignored.
 
 `--write` leaves the changes uncommitted and ends with the counts, the scenarios
 without a test and the rollback command:

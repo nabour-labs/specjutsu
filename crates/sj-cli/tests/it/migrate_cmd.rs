@@ -1884,3 +1884,205 @@ fn mig_026_a_migration_that_creates_the_config_prints_adopts_notes() {
         assert_eq!(note_lines(&stdout), Vec::<&str>::new(), "{flag}: {stdout}");
     }
 }
+
+/// [`speckit_repo`] with `specs/001-chrome-ai-agent/` moved into `folder`, and `ignore` added
+/// to `.gitignore`, committed.
+fn speckit_repo_with_feature_in(folder: &str, ignore: &str) -> support::Repo {
+    let repo = speckit_repo();
+    let to = repo.path().join(folder);
+    std::fs::create_dir_all(&to).unwrap();
+    std::fs::rename(
+        repo.path().join("specs/001-chrome-ai-agent"),
+        to.join("001-chrome-ai-agent"),
+    )
+    .unwrap();
+    repo.write(".gitignore", &format!("target/\nCargo.lock\n{ignore}"));
+    repo.commit("features moved");
+    repo
+}
+
+/// The files of a [`snapshot`] below `folder`.
+fn under(
+    files: &std::collections::BTreeMap<String, Vec<u8>>,
+    folder: &str,
+) -> std::collections::BTreeMap<String, Vec<u8>> {
+    let prefix = format!("{folder}/");
+    files
+        .iter()
+        .filter(|(path, _)| path.starts_with(&prefix))
+        .map(|(path, bytes)| (path.clone(), bytes.clone()))
+        .collect()
+}
+
+#[test]
+fn imp_014_migrate_removes_only_what_it_imported_from_the_chosen_folder() {
+    let repo = speckit_repo_with_feature_in("docs/specs", "docs/\n");
+    repo.write("docs/specs/README.md", "# Specs\n");
+    assert_eq!(status(&repo), "");
+    let before = snapshot(&repo);
+    let chosen = under(&before, "docs/specs/001-chrome-ai-agent");
+    let other = under(&before, "specs/002-history");
+    assert!(!chosen.is_empty() && !other.is_empty());
+
+    let specs = repo.path().join("docs/specs");
+    let out = migrated(
+        &repo,
+        &[
+            "--from",
+            "speckit",
+            "--specs",
+            specs.to_str().unwrap(),
+            "--write",
+        ],
+        "migrate: wrote speckit\n",
+    );
+    for line in [
+        "import docs/specs/001-chrome-ai-agent → chrome-ai-agent (finished, 6 requirements, 5 scenarios, 3 gaps)",
+        "remove docs/specs/001-chrome-ai-agent/",
+    ] {
+        assert!(out.lines().any(|l| l == line), "{line}\n{out}");
+    }
+    assert!(!out.contains("002-history"), "{out}");
+    let root = repo.path();
+    assert!(root
+        .join("openspec/specs/chrome-ai-agent/spec.md")
+        .is_file());
+    assert!(!root.join(".specify").exists());
+    assert!(!root.join("docs/specs/001-chrome-ai-agent").exists());
+    assert_eq!(read(&repo, "docs/specs/README.md"), "# Specs\n");
+    assert_eq!(under(&snapshot(&repo), "specs/002-history"), other);
+
+    migrate(repo.path(), &["--undo"]).assert().success();
+    assert_eq!(
+        under(&snapshot(&repo), "docs/specs/001-chrome-ai-agent"),
+        chosen
+    );
+}
+
+/// Run `sj migrate` with `args`, which it must refuse with exit 2. Returns stderr without its
+/// backticks.
+fn refusal(root: &Path, args: &[&str]) -> String {
+    let out = migrate(root, args)
+        .assert()
+        .code(2)
+        .get_output()
+        .stderr
+        .clone();
+    String::from_utf8(out).unwrap().replace('`', "")
+}
+
+#[test]
+fn imp_015_migrate_refuses_a_chosen_folder_it_cannot_use() {
+    // `around` holds the project and, beside it, `shared/`.
+    let around = support::Repo {
+        dir: tempfile::tempdir().unwrap(),
+    };
+    let repo = support::Repo::with_lib_in(around.path(), "");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../sj-core/tests/fixtures/speckit");
+    copy(&fixture, repo.path());
+    for feature in [
+        repo.path().join("docs/specs/001-chrome-ai-agent"),
+        around.path().join("shared/001-chrome-ai-agent"),
+    ] {
+        std::fs::create_dir_all(&feature).unwrap();
+        copy(&fixture.join("specs/001-chrome-ai-agent"), &feature);
+    }
+    // `docs` holds no feature: a numbered folder without a spec, and one a level too deep.
+    repo.write("docs/001-notes/plan.md", "# Plan\n");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("../shared", repo.path().join("linked-specs")).unwrap();
+    repo.commit("spec kit project");
+    let before = snapshot(&around);
+
+    for folder in [
+        "docs/spec",
+        "docs",
+        "../shared",
+        #[cfg(unix)]
+        "linked-specs",
+    ] {
+        let err = refusal(
+            repo.path(),
+            &["--from", "speckit", "--specs", folder, "--write"],
+        );
+        assert!(
+            err.contains(folder) && !err.contains("unexpected argument"),
+            "{folder}: {err}"
+        );
+        assert_eq!(snapshot(&around), before, "{folder}");
+        assert_eq!(status(&repo), "", "{folder}");
+    }
+
+    let openspec: &[&str] = &["--from", "openspec", "--specs", "docs/specs", "--write"];
+    let undo: &[&str] = &["--undo", "--specs", "docs/specs"];
+    for args in [openspec, undo] {
+        let err = refusal(repo.path(), args);
+        assert!(
+            err.contains("--specs needs --from speckit"),
+            "{args:?}: {err}"
+        );
+        assert_eq!(snapshot(&around), before, "{args:?}");
+        assert_eq!(status(&repo), "", "{args:?}");
+    }
+
+    // With a migration to undo, the refused `--undo` leaves it in place.
+    migrated(
+        &repo,
+        &["--from", "speckit", "--write"],
+        "migrate: wrote speckit\n",
+    );
+    let written = snapshot(&around);
+    let err = refusal(repo.path(), undo);
+    assert!(err.contains("--specs needs --from speckit"), "{err}");
+    assert_eq!(snapshot(&around), written);
+}
+
+#[test]
+fn imp_016_migrate_imports_features_kept_inside_specify() {
+    let repo = speckit_repo_with_feature_in(".specify/specs", "");
+    let out = migrated(
+        &repo,
+        &["--from", "speckit", "--specs", ".specify/specs", "--write"],
+        "migrate: wrote speckit\n",
+    );
+    assert!(repo
+        .path()
+        .join("openspec/specs/chrome-ai-agent/spec.md")
+        .is_file());
+    assert!(out.lines().any(|l| l == "remove .specify/"), "{out}");
+    assert!(
+        !out.lines()
+            .any(|l| l == "remove .specify/specs/001-chrome-ai-agent/"),
+        "{out}"
+    );
+    assert_eq!(
+        out.lines().last(),
+        Some("rollback: sj migrate --undo"),
+        "{out}"
+    );
+}
+
+#[test]
+fn imp_017_the_diff_preview_reads_an_ignored_chosen_folder() {
+    let repo = speckit_repo_with_feature_in("docs/specs", "docs/\n");
+    assert_eq!(status(&repo), "");
+    let before = snapshot(&repo);
+    let out = migrate(
+        repo.path(),
+        &["--from", "speckit", "--specs", "docs/specs", "--diff"],
+    )
+    .assert()
+    .success()
+    .get_output()
+    .stdout
+    .clone();
+    let out = String::from_utf8(out).unwrap();
+    let (_, minus, plus) = diff_lines(&out, "openspec/specs/chrome-ai-agent/spec.md");
+    assert!(minus.is_empty(), "{out}");
+    assert!(
+        plus.iter().any(|l| l == "# chrome-ai-agent Specification"),
+        "{out}"
+    );
+    assert_eq!(snapshot(&repo), before);
+    assert_eq!(status(&repo), "");
+}
