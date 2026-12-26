@@ -1,6 +1,6 @@
 ## 1. Summary
 Files: crates/sj-core/src/import/**, crates/sj-core/tests/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
-- [ ] 1.1 End the import with the summary, list unused and repeated IDs, add `--files` (IMP-001, IMP-018..022)
+- [x] 1.1 End the import with the summary, list unused and repeated IDs, add `--files` (IMP-001, IMP-018..022)
 
 ## 2. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
