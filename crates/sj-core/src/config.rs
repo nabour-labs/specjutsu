@@ -884,9 +884,14 @@ impl Config {
             for (name, value) in &suite.env {
                 let (first, other) = *cargo_env.entry(name).or_insert((value, path));
                 if first != value {
+                    let suites = if other == path {
+                        format!("two cargo suites of package {path}")
+                    } else {
+                        format!("the cargo suites of packages {other} and {path}")
+                    };
                     bail!(
-                        "{FILE}: the cargo suites of packages {other} and {path} set `{name}` to \
-                         different values; every Cargo run gets one environment"
+                        "{FILE}: {suites} set `{name}` to different values; every Cargo run gets \
+                         one environment"
                     );
                 }
             }

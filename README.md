@@ -2409,11 +2409,10 @@ temporary file:
 
 `command` replaces the launcher of a built-in runner (sj still adds its reporter
 and selection arguments), and `env` adds environment variables, over the ones `sj` was
-started with. Jest needs the
-`jest-junit` package in the project. A suite that exits without a report is a
-build failure, shown with the last lines of its output, and so is a test file
-that fails to load. `sj test` never installs anything. With more than one suite,
-the summary names the suites that failed.
+started with. Jest needs the `jest-junit` package in the project. A suite that
+exits without a report is a build failure, shown with the last lines of its
+output, and so is a test file that fails to load. `sj test` never installs
+anything. With more than one suite, the summary names the suites that failed.
 
 A `cargo` suite takes `env` too:
 
