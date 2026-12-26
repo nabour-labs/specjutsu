@@ -18,6 +18,8 @@ All notable changes are recorded here. The format follows
   its shared specs in a git hook of a linked worktree.
 
 ### Changed
+- **Breaking:** `specjutsu.toml` is refused (exit 2) when two `cargo` suites give one `env`
+  variable different values.
 - The `test-weakened` fix line names `CI` and `GITHUB_ACTIONS` when the run has them set to
   `true`, and shows how to reproduce the failure locally. The README covers this and the empty
   `test(<ID>)` commit that accepts an already-committed harness fix (#262).
@@ -27,6 +29,9 @@ All notable changes are recorded here. The format follows
   the plan review. A change that stops being small asks for approval after all (#274).
 
 ### Fixed
+- A `cargo` suite's `env` now reaches `sj test`, the gate's head, red-on-base and replayed runs
+  and the `sj verify` build check. Only the gate's `setup` and drift coverage commands got it
+  before. All `cargo` suites share the merged `env`.
 - `sj gate`, `sj verify` and `sj ids rebase` no longer exit 2 when a git submodule's path matches a
   suite's `tests` glob, as in
   `reading <commit>:tests/vendor failed: git cat-file answered <id> missing`. A submodule counts as

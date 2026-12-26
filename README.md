@@ -940,9 +940,9 @@ since the red commit, the gate prints
 Not checked this way: a branch without `test(<ID>)` commits, a change with a
 `refactor` or `spike` exemption, `red_on_base = "skip"` suites, and a weakening folded into the red commit by rewriting history.
 
-The replayed tests run with the gate's own environment (plus the suite's `env`, for a suite that
-isn't Cargo), so a test that doesn't set or clear a variable the code reads can pass on your
-machine and fail on CI. When the run has `CI` or `GITHUB_ACTIONS` set to `true`, the
+The replayed tests run with the gate's own environment plus the suite's `env` (for Cargo, the
+`env` of all `cargo` suites), so a test that doesn't set or clear a variable the code reads can
+pass on your machine and fail on CI. When the run has `CI` or `GITHUB_ACTIONS` set to `true`, the
 `test-weakened` fix line names them. To reproduce it, set the same variables locally, such as
 `GITHUB_ACTIONS=true sj gate --base origin/main`, and fix the test so it sets or clears what it
 depends on.
@@ -2408,11 +2408,27 @@ temporary file:
 | `junit` | your `command`, which writes the declared `report` |
 
 `command` replaces the launcher of a built-in runner (sj still adds its reporter
-and selection arguments), and `env` adds environment variables. Jest needs the
+and selection arguments), and `env` adds environment variables, over the ones `sj` was
+started with. Jest needs the
 `jest-junit` package in the project. A suite that exits without a report is a
 build failure, shown with the last lines of its output, and so is a test file
 that fails to load. `sj test` never installs anything. With more than one suite,
 the summary names the suites that failed.
+
+A `cargo` suite takes `env` too:
+
+```toml
+[[package.suite]]
+runner = "cargo"
+tests = ["**/*.rs"]
+env = { GREETING = "hi" }
+```
+
+One `cargo test` run can cover the whole workspace, so all `cargo` suites share one `env`: every
+Cargo build and test run of `sj test`, `sj gate` and `sj verify` gets the variables of them all.
+Two `cargo` suites that give one variable different values make `specjutsu.toml` an error
+(exit 2). The gate's red-on-base and replayed runs keep their own build folders, whatever
+`CARGO_TARGET_DIR` says there.
 
 Each run appends one line per test to `.specjutsu/ledger/runs.jsonl`
 (gitignored, local only). Each line holds the run ID, the time, the git tree hash
