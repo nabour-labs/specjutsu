@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use anyhow::{bail, Result};
 use regex::Regex;
 use serde::Serialize;
-use sj_runners::cargo::cargo_test_detailed;
+use sj_runners::cargo::cargo_test_detailed_env;
 pub use sj_runners::cargo::Outcome;
 
 use crate::config::Runner;
@@ -395,7 +395,7 @@ pub fn run_tests_limited(
         .any(|s| s.runner != Runner::Cargo);
     if !has_non_cargo {
         // Cargo only: exactly today's behaviour.
-        let mut run = run_cargo(root, spec_root, scope, limit)?;
+        let mut run = run_cargo(root, spec_root, scope, limit, &config.cargo_env())?;
         let name = config
             .packages
             .iter()
@@ -521,6 +521,7 @@ pub fn run_tests_limited(
                 spec_root,
                 cargo_scope.as_ref().unwrap_or(&Scope::All),
                 limit,
+                &config.cargo_env(),
             )?;
             run.passed += sub.passed;
             run.failed += sub.failed;
@@ -665,7 +666,13 @@ pub fn run_tests_limited(
 }
 
 /// Run the Cargo suite at `root` (a Cargo project) and join results to scenario IDs.
-fn run_cargo(root: &Path, spec_root: &Path, scope: &Scope, limit: usize) -> Result<TestRun> {
+fn run_cargo(
+    root: &Path,
+    spec_root: &Path,
+    scope: &Scope,
+    limit: usize,
+    env: &sj_runners::cargo::Env,
+) -> Result<TestRun> {
     if !root.join("Cargo.toml").is_file() {
         bail!(
             "no Cargo.toml in {}; sj test supports Cargo projects only for now",
@@ -675,7 +682,7 @@ fn run_cargo(root: &Path, spec_root: &Path, scope: &Scope, limit: usize) -> Resu
     let sel = resolve(root, spec_root, scope)?;
     let args: Vec<&str> = sel.cargo_args.iter().map(String::as_str).collect();
     let filters: Vec<&str> = sel.filters.iter().map(String::as_str).collect();
-    let d = cargo_test_detailed(root, &args, &filters)?;
+    let d = cargo_test_detailed_env(root, &args, &filters, env)?;
     let selected: Vec<(String, Vec<String>)> = sel
         .only
         .as_ref()

@@ -64,9 +64,20 @@ pub fn parse_libtest(output: &str) -> Vec<TestResult> {
         .collect()
 }
 
-/// Run `cargo test <args>` in `dir`, optionally with a separate target directory.
-pub fn cargo_test(dir: &Path, args: &[&str], target_dir: Option<&Path>) -> Result<Run> {
-    Ok(cargo_test_failures(dir, args, target_dir)?.run)
+/// Environment variables set on a Cargo build or test run.
+pub type Env = BTreeMap<String, String>;
+
+fn cargo_command(dir: &Path, env: &Env) -> Command {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let mut cmd = Command::new(cargo);
+    cmd.envs(env).current_dir(dir);
+    cmd
+}
+
+/// Run `cargo test <args>` in `dir` with `env`, optionally with a separate target directory,
+/// which wins over a `CARGO_TARGET_DIR` in `env`.
+pub fn cargo_test(dir: &Path, args: &[&str], target_dir: Option<&Path>, env: &Env) -> Result<Run> {
+    Ok(cargo_test_failures(dir, args, target_dir, env)?.run)
 }
 
 /// What [`cargo_test_failures`] saw.
@@ -88,13 +99,10 @@ pub fn cargo_test_failures(
     dir: &Path,
     args: &[&str],
     target_dir: Option<&Path>,
+    env: &Env,
 ) -> Result<Failures> {
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let mut cmd = Command::new(cargo);
-    cmd.arg("test")
-        .args(["--color", "never"])
-        .args(args)
-        .current_dir(dir);
+    let mut cmd = cargo_command(dir, env);
+    cmd.arg("test").args(["--color", "never"]).args(args);
     if let Some(t) = target_dir {
         cmd.env("CARGO_TARGET_DIR", t);
     }
@@ -151,11 +159,19 @@ pub const BUILD_ERROR_CAP: usize = 40;
 /// `cargo test --no-fail-fast <cargo_args> -- <filters>`, so a failing test binary doesn't stop
 /// the ones after it. A failed build is reported as such instead of as an empty run.
 pub fn cargo_test_detailed(dir: &Path, cargo_args: &[&str], filters: &[&str]) -> Result<Detailed> {
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let build = Command::new(&cargo)
+    cargo_test_detailed_env(dir, cargo_args, filters, &Env::new())
+}
+
+/// [`cargo_test_detailed`] with `env` set on both runs.
+pub fn cargo_test_detailed_env(
+    dir: &Path,
+    cargo_args: &[&str],
+    filters: &[&str],
+    env: &Env,
+) -> Result<Detailed> {
+    let build = cargo_command(dir, env)
         .args(["test", "--no-run", "--color", "never"])
         .args(cargo_args)
-        .current_dir(dir)
         .output()
         .with_context(|| format!("running cargo test --no-run in {}", dir.display()))?;
     if !build.status.success() {
@@ -167,12 +183,11 @@ pub fn cargo_test_detailed(dir: &Path, cargo_args: &[&str], filters: &[&str]) ->
             ..Detailed::default()
         });
     }
-    let out = Command::new(&cargo)
+    let out = cargo_command(dir, env)
         .args(["test", "--no-fail-fast", "--color", "never"])
         .args(cargo_args)
         .arg("--")
         .args(filters)
-        .current_dir(dir)
         .output()
         .with_context(|| format!("running cargo test in {}", dir.display()))?;
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -205,11 +220,9 @@ pub fn cargo_workspace_root(dir: &Path) -> Result<std::path::PathBuf> {
 
 /// Build every test target of the workspace at `dir` once (`cargo test --workspace --no-run`).
 /// Returns the compiler `error` lines and their `-->` locations; empty when the build passed.
-pub fn cargo_build_workspace_tests(dir: &Path) -> Result<Vec<String>> {
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let build = Command::new(&cargo)
+pub fn cargo_build_workspace_tests(dir: &Path, env: &Env) -> Result<Vec<String>> {
+    let build = cargo_command(dir, env)
         .args(["test", "--workspace", "--no-run", "--color", "never"])
-        .current_dir(dir)
         .output()
         .with_context(|| {
             format!(
