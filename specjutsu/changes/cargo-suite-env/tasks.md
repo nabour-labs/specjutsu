@@ -2,7 +2,7 @@
 
 ## 1. Config
 Files: crates/sj-core/src/config.rs, crates/sj-cli/tests/it/**
-- [ ] 1.1 Merge the cargo suites' env and refuse conflicting values (CONF-110)
+- [x] 1.1 Merge the cargo suites' env and refuse conflicting values (CONF-110)
 
 ## 2. Cargo runs
 Files: crates/sj-runners/src/cargo.rs, crates/sj-runners/tests/**, crates/sj-core/src/**, crates/sj-cli/tests/it/**
