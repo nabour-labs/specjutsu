@@ -585,3 +585,12 @@ both, so that `sj` never writes into the shared folder.
 #### Scenario: CONF-109 A spec root given by flag is held to the same rule
 - **WHEN** `spec_root = "openspec"`, `[shared]` has `path = "contract"`, the shared specs have a scenario with no ID, and `sj ids --write --spec-root contract` runs
 - **THEN** it exits 2, names `contract`, and no file under `contract` changes
+
+### Requirement: Cargo suites agree on their environment
+`specjutsu.toml` SHALL be refused, as an environment error naming the file, the variable and the
+suites' packages, when two `cargo` suites give one `env` variable different values, in two packages or in one.
+
+#### Scenario: CONF-110 Two cargo suites that disagree are refused
+- **WHEN** packages `crates/x` and `crates/y` each have a `cargo` suite, with `env = { GREETING = "hi" }` and `env = { GREETING = "yo" }`, and `sj trace` runs
+- **THEN** it exits 2 with an error naming `specjutsu.toml`, `GREETING`, `crates/x` and `crates/y`
+- **AND** when both suites say `GREETING = "hi"`, the file is accepted

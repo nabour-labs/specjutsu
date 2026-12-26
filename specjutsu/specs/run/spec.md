@@ -279,3 +279,11 @@ SHALL stop it with exit 2 and an error that names the file.
 #### Scenario: RUN-061 A Rust file that can't be read is named
 - **WHEN** a Cargo project has a passing `math_001_adds` in `tests/a.rs` and a file `old/notes.rs` that can't be read, as in TRACE-043, and `sj test MATH-001` runs
 - **THEN** it exits 2, stderr says `cannot read old/notes.rs`, and no test runs
+
+### Requirement: sj test applies a cargo suite's env
+`sj test` SHALL build and run Cargo tests with the `env` of the `cargo` suites added to its own
+environment, the suite's value winning.
+
+#### Scenario: RUN-062 The build and the tests get the cargo suite's env
+- **WHEN** the `cargo` suite has `env = { GREETING = "hi" }`, a test asserts that both `env!("GREETING")` and `std::env::var("GREETING")` are `hi`, and `sj test` runs with `GREETING=outer` set
+- **THEN** that test passes and `sj test` exits 0

@@ -1681,7 +1681,8 @@ pub fn run(opts: &Options) -> Result<GateReport> {
 
     // Head runs.
     let head_run = if need_head && has_cargo {
-        Some(cargo_test(root, &["--workspace", "--no-fail-fast"], None)?)
+        let args = ["--workspace", "--no-fail-fast"];
+        Some(cargo_test(root, &args, None, &config.cargo_env())?)
     } else {
         None
     };
@@ -2373,6 +2374,7 @@ fn run_in_checkout(
             shared::lay(root, &wt, &shared.path)?;
         }
         let target_dir = root.join("target").join(names.target);
+        let env = config.cargo_env();
         // One cargo invocation per test target: (crate dir, target name).
         let mut runs: BTreeMap<(String, String), Failures> = BTreeMap::new();
         let mut built: BTreeMap<(String, String), bool> = BTreeMap::new();
@@ -2409,7 +2411,7 @@ fn run_in_checkout(
                 }
                 let mut run = Failures::default();
                 if dir.join("Cargo.toml").is_file() {
-                    run = cargo_test_failures(&dir, &args, Some(&target_dir))?;
+                    run = cargo_test_failures(&dir, &args, Some(&target_dir), &env)?;
                     // GATE-129: a module that doesn't compile takes its whole target with it,
                     // so it is emptied and the target built again without it.
                     // A file that first fails once others are empty may only miss them.
@@ -2425,7 +2427,7 @@ fn run_in_checkout(
                                     std::fs::write(&f, "")?;
                                     emptied.insert(f, reason.clone());
                                 }
-                                run = cargo_test_failures(&dir, &args, Some(&target_dir))?;
+                                run = cargo_test_failures(&dir, &args, Some(&target_dir), &env)?;
                             }
                             // GATE-130
                             Err(reason) => {
@@ -2523,8 +2525,13 @@ fn run_in_checkout(
                     if !built.contains_key(&key) {
                         let dir = wt.join(&crate_dir);
                         let ok = dir.join("Cargo.toml").is_file()
-                            && cargo_test(&dir, &["--no-run", "--test", &stem], Some(&target_dir))?
-                                .success;
+                            && cargo_test(
+                                &dir,
+                                &["--no-run", "--test", &stem],
+                                Some(&target_dir),
+                                &env,
+                            )?
+                            .success;
                         built.insert(key.clone(), ok);
                     }
                     if built[&key] {

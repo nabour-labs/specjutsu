@@ -841,7 +841,7 @@ fn build_failed_files(root: &Path, config: &crate::config::Config) -> Result<Vec
     };
     let mut files = Vec::new();
     for ws in &workspaces {
-        let errors = sj_runners::cargo::cargo_build_workspace_tests(ws)?;
+        let errors = sj_runners::cargo::cargo_build_workspace_tests(ws, &config.cargo_env())?;
         let mut named = false;
         for line in &errors {
             let Some(loc) = line.trim_start().strip_prefix("-->") else {

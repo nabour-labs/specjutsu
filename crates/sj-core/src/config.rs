@@ -679,6 +679,14 @@ impl Config {
         Ok(())
     }
 
+    /// The `env` of every `cargo` suite in one map, for the Cargo runs. [`Config::parse`] refuses
+    /// suites that disagree (CONF-110).
+    pub fn cargo_env(&self) -> BTreeMap<String, String> {
+        cargo_suites(&self.packages)
+            .flat_map(|(_, suite)| suite.env.clone())
+            .collect()
+    }
+
     /// Whether a test that took `ms` milliseconds is slow: at least `[test] slow_after`
     /// seconds (RUN-020).
     pub fn is_slow(&self, ms: u64) -> bool {
@@ -871,6 +879,24 @@ impl Config {
             });
         }
 
+        let mut cargo_env = BTreeMap::new();
+        for (path, suite) in cargo_suites(&packages) {
+            for (name, value) in &suite.env {
+                let (first, other) = *cargo_env.entry(name).or_insert((value, path));
+                if first != value {
+                    let suites = if other == path {
+                        format!("two cargo suites of package {path}")
+                    } else {
+                        format!("the cargo suites of packages {other} and {path}")
+                    };
+                    bail!(
+                        "{FILE}: {suites} set `{name}` to different values; every Cargo run gets \
+                         one environment"
+                    );
+                }
+            }
+        }
+
         let (drift_fail, drift_shared_permille) = match &raw.drift {
             Some(d) => {
                 let t = d.shared_threshold.unwrap_or(0.5);
@@ -1019,6 +1045,14 @@ impl Config {
             .filter(|p| owns(&p.path, rel))
             .max_by_key(|p| if p.path == "." { 0 } else { p.path.len() + 1 })
     }
+}
+
+/// Each `cargo` suite, with its package's path.
+fn cargo_suites(packages: &[Package]) -> impl Iterator<Item = (&str, &Suite)> {
+    packages
+        .iter()
+        .flat_map(|p| p.suites.iter().map(move |s| (p.path.as_str(), s)))
+        .filter(|(_, s)| s.runner == Runner::Cargo)
 }
 
 fn quote(s: &str) -> String {
