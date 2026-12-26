@@ -21,6 +21,10 @@ All notable changes are recorded here. The format follows
   imported from there, though a folder inside `.specify/` goes whole with `.specify/` (#266).
 
 ### Changed
+- **Breaking:** `sj import speckit` prints where each feature's source files go (`source → target`)
+  only with `--files`. With or without `--write`, its output now ends with a summary of the
+  features, requirements and scenarios, the `FR-`/`AC-` lines it didn't use and the IDs a feature
+  defines more than once, and `--json` carries `unrecognised` and `duplicates` per feature (#270).
 - **Breaking:** `specjutsu.toml` is refused (exit 2) when two `cargo` suites give one `env`
   variable different values.
 - The `test-weakened` fix line names `CI` and `GITHUB_ACTIONS` when the run has them set to
