@@ -22,7 +22,7 @@ All notable changes are recorded here. The format follows
 
 ### Changed
 - **Breaking:** `sj import speckit` prints where each feature's source files go (`source → target`)
-  only with `--files`. With or without `--write`, its output now ends with a summary of the
+  only with `--files`. With or without `--write`, its text output now ends with a summary of the
   features, requirements and scenarios, the `FR-`/`AC-` lines it didn't use and the IDs a feature
   defines more than once, and `--json` carries `unrecognised` and `duplicates` per feature (#270).
 - **Breaking:** `specjutsu.toml` is refused (exit 2) when two `cargo` suites give one `env`

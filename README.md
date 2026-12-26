@@ -3692,8 +3692,8 @@ name that folder with `--specs <dir>`, relative to `--root` or absolute. A folde
 that doesn't exist, or has no `NNN-<name>/spec.md` directly in it, exits 2 and
 writes nothing.
 
-The output, with or without `--write`, ends with a summary of what was read and
-what wasn't:
+The text output, with or without `--write`, ends with a summary of what was read
+and what wasn't:
 
 ```text
 summary: 2 features, 8 requirements, 6 scenarios
@@ -3734,18 +3734,31 @@ Inside the spec:
 - **Each `FR-NNN` item becomes a requirement too**, when written as
   `- **FR-001**: text` (or with `*`) under `### Functional Requirements`. Spec
   Kit doesn't link requirements to scenarios, so an FR is a gap until a scenario
-  names it. The
-  import lists `gap FR-NNN (no scenario)`, and the spec gets a
+  names it. The import lists `gap FR-NNN (no scenario)`, and the spec gets a
   `[NEEDS CLARIFICATION]` marker that `sj spec check` reports.
 
-Nothing is lost along the way:
+The rest of the feature is kept:
 
 - `plan.md` becomes `design.md`.
 - Research, data model, quickstart, contracts, checklists and tasks are copied
   byte for byte. Spec Kit tasks keep their `T001` form.
 - Clarifications, edge cases, key entities, success criteria, assumptions and the
-  spec's header go into `proposal.md`.
+  spec's header go into `proposal.md`, and so does the whole
+  `### Functional Requirements` section, verbatim.
 - `.specify/memory/constitution.md` becomes `principles.md`.
+
+Some of `spec.md` isn't carried over:
+
+- Lines after a story's `**Acceptance Scenarios**` that aren't numbered items,
+  such as `- **AC-001** (FR-001): …` or closing notes.
+- The continuation lines of a wrapped acceptance item.
+- Text of a numbered item outside its **Given / When / Then** clauses. An item
+  with no clauses becomes a scenario with no name or steps.
+- Text under `## User Scenarios & Testing` or `## Requirements` before the first
+  `###` heading, `FR` lines included.
+
+So an unrecognised line may be missing from the output. Check the listed lines,
+and the cases above, before you remove the sources.
 
 The import never modifies or deletes anything under `specs/`, the `--specs`
 folder or `.specify/`. To remove them once the import is in, use
