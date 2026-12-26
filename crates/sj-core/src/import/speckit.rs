@@ -1,4 +1,4 @@
-//! `sj import speckit`: convert Spec Kit features (`specs/NNN-<name>/`) into the specjutsu layout.
+//! `sj import speckit`: convert Spec Kit features (`NNN-<name>/`, in `specs/` by default) into the specjutsu layout.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -29,7 +29,7 @@ pub struct Output {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Feature {
     pub name: String,
-    /// The feature folder, `specs/NNN-<name>/`.
+    /// The feature folder, `NNN-<name>/`.
     pub folder: PathBuf,
     /// No unchecked task: the feature becomes current specs plus an archived change.
     pub finished: bool,
@@ -435,22 +435,12 @@ fn has_open_task(tasks: &Path) -> Result<bool> {
     Ok(open.is_match(&read(tasks)?))
 }
 
-/// Work out every file the import would write. `spec_root` is absolute; `today` names the
-/// archive of a finished feature without a `**Created**` date.
-pub fn plan(
-    root: &Path,
-    spec_root: &Path,
-    prefixes: &BTreeMap<String, String>,
-    today: &str,
-) -> Result<Plan> {
+/// The `NNN-<name>/` folders of `specs` that hold a `spec.md`, sorted, each with its `<name>`.
+fn feature_folders(specs: &Path) -> Result<Vec<(PathBuf, String)>> {
     static FOLDER: OnceLock<Regex> = OnceLock::new();
     let folder_re = re(&FOLDER, r"^\d+-(.+)$");
-    let mut highest = ids::highest_numbers(spec_root)?;
-    let mut plan = Plan::default();
-
-    let specs = root.join("specs");
     let mut folders: Vec<PathBuf> = if specs.is_dir() {
-        std::fs::read_dir(&specs)
+        std::fs::read_dir(specs)
             .with_context(|| format!("cannot read {}", specs.display()))?
             .filter_map(|e| e.ok().map(|e| e.path()))
             .filter(|p| p.join("spec.md").is_file())
@@ -459,16 +449,54 @@ pub fn plan(
         Vec::new()
     };
     folders.sort();
+    Ok(folders
+        .into_iter()
+        .filter_map(|p| {
+            let folder_name = p.file_name()?.to_string_lossy().into_owned();
+            let name = folder_re.captures(&folder_name)?[1].to_string();
+            Some((p, name))
+        })
+        .collect())
+}
 
-    for folder in folders {
+/// The folder a `--specs <dir>` names, relative to `root` or absolute. One without a feature is
+/// an error.
+pub fn specs_folder(root: &Path, dir: &Path) -> Result<PathBuf> {
+    let specs = root.join(dir);
+    if feature_folders(&specs)?.is_empty() {
+        bail!("--specs {}: no NNN-<name>/spec.md there", dir.display());
+    }
+    Ok(specs)
+}
+
+/// Work out every file the import of `<root>/specs` would write. `spec_root` is absolute; `today`
+/// names the archive of a finished feature without a `**Created**` date.
+pub fn plan(
+    root: &Path,
+    spec_root: &Path,
+    prefixes: &BTreeMap<String, String>,
+    today: &str,
+) -> Result<Plan> {
+    plan_from(root, &root.join("specs"), spec_root, prefixes, today)
+}
+
+/// [`plan`], reading the features from `specs` instead.
+pub fn plan_from(
+    root: &Path,
+    specs: &Path,
+    spec_root: &Path,
+    prefixes: &BTreeMap<String, String>,
+    today: &str,
+) -> Result<Plan> {
+    let mut highest = ids::highest_numbers(spec_root)?;
+    let mut plan = Plan::default();
+
+    for (folder, name) in feature_folders(specs)? {
         let folder_name = folder
             .file_name()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        let Some(name) = folder_re.captures(&folder_name).map(|c| c[1].to_string()) else {
-            continue;
-        };
         let parsed = parse_spec(&read(&folder.join("spec.md"))?, &folder_name);
         let prefix = prefixes
             .get(&name)

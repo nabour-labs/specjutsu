@@ -566,6 +566,9 @@ enum ImportCommand {
     Speckit {
         #[command(flatten)]
         args: SpecArgs,
+        /// Folder holding the `NNN-<name>/` features, relative to --root or absolute (default: specs).
+        #[arg(long)]
+        specs: Option<PathBuf>,
         /// Write the files (default: print the plan).
         #[arg(long)]
         write: bool,
@@ -1024,11 +1027,12 @@ fn run() -> Result<ExitCode> {
             command:
                 ImportCommand::Speckit {
                     args,
+                    specs,
                     write,
                     force,
                     json,
                 },
-        } => import_speckit_cmd(&args, write, force, json),
+        } => import_speckit_cmd(&args, specs.as_deref(), write, force, json),
         Command::Migrate {
             from,
             write,
@@ -2697,12 +2701,25 @@ fn print_archived(a: &sj_core::authoring::archive::Archived, root: &Path) {
     println!("archived {} → {}", a.change, rel(&a.dest, root));
 }
 
-fn import_speckit_cmd(args: &SpecArgs, write: bool, force: bool, json: bool) -> Result<ExitCode> {
+fn import_speckit_cmd(
+    args: &SpecArgs,
+    specs: Option<&Path>,
+    write: bool,
+    force: bool,
+    json: bool,
+) -> Result<ExitCode> {
     use sj_core::import::speckit::{self, Content};
     let config = sj_core::config::load(&args.root)?;
     let (root, spec_root) = spec_paths(args)?;
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-    let plan = speckit::plan(&root, &spec_root, &config.id_prefixes, &today)?;
+    let prefixes = &config.id_prefixes;
+    let plan = match specs {
+        Some(dir) => {
+            let specs = speckit::specs_folder(&root, dir)?;
+            speckit::plan_from(&root, &specs, &spec_root, prefixes, &today)?
+        }
+        None => speckit::plan(&root, &spec_root, prefixes, &today)?,
+    };
     if write {
         speckit::write(&plan, force)?;
     }
