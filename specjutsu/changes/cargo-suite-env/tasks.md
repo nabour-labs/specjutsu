@@ -10,4 +10,4 @@ Files: crates/sj-runners/src/cargo.rs, crates/sj-runners/tests/**, crates/sj-cor
 
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 3.1 README: the `env` sentence and the replay paragraph's "for a suite that isn't Cargo", stating that all `cargo` suites share one merged `env`, that two values for one variable exit 2 (breaking), and that the gate's `CARGO_TARGET_DIR` wins in its base and replayed runs; manual if it says otherwise; and CHANGELOG (no-scenario: docs)
+- [x] 3.1 README: the `env` sentence and the replay paragraph's "for a suite that isn't Cargo", stating that all `cargo` suites share one merged `env`, that two values for one variable exit 2 (breaking), and that the gate's `CARGO_TARGET_DIR` wins in its base and replayed runs; manual if it says otherwise; and CHANGELOG (no-scenario: docs)
