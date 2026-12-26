@@ -18,7 +18,7 @@ All notable changes are recorded here. The format follows
   its shared specs in a git hook of a linked worktree.
 - `sj import speckit` and `sj migrate --from speckit` take `--specs <dir>` to read Spec Kit
   features from a folder other than `specs/`. The migration removes only the feature folders it
-  imported from there (#266).
+  imported from there, though a folder inside `.specify/` goes whole with `.specify/` (#266).
 
 ### Changed
 - **Breaking:** `specjutsu.toml` is refused (exit 2) when two `cargo` suites give one `env`

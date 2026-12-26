@@ -1090,7 +1090,7 @@ Files: src/auth/**, tests/auth/**
         <thead><tr><th>From</th><th>What <code>sj migrate</code> does</th></tr></thead>
         <tbody>
           <tr><td><code>openspec</code></td><td>Keeps <code>openspec/</code> as the spec root and gives every scenario an ID, first pinning the short prefixes <code>sj ids prefixes</code> suggests (<code>DIST-001</code>, not <code>DISTRIBUTION-001</code>). Moves <code>config.yaml</code>'s guidance to <code>principles.md</code>. Removes OpenSpec's generated skills and <code>/opsx</code> commands; your own skills stay.</td></tr>
-          <tr><td><code>speckit</code></td><td>Imports every feature, then removes <code>.specify/</code>, the imported <code>specs/NNN-*/</code> folders and the agent files Spec Kit's manifests list. With <code>--specs</code>, only the imported feature folders of that folder are removed, and folders that leaves empty.</td></tr>
+          <tr><td><code>speckit</code></td><td>Imports every feature, then removes <code>.specify/</code>, the imported <code>specs/NNN-*/</code> folders and the agent files Spec Kit's manifests list. With <code>--specs</code>, only the imported feature folders of that folder are removed, and folders that leaves empty. A <code>--specs</code> folder inside <code>.specify/</code> is the exception: <code>.specify/</code> is still removed whole, with anything else in that folder.</td></tr>
           <tr><td><code>superpowers</code></td><td>Removes the plugin, its marketplace and its permission rules from <code>.claude/settings.json</code>, keeping every other byte. Lists files under <code>docs/superpowers/</code> for you to review.</td></tr>
         </tbody>
       </table></div>

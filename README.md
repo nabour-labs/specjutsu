@@ -3691,7 +3691,7 @@ name that folder with `--specs <dir>`, relative to `--root` or absolute. A folde
 that doesn't exist, or has no `NNN-<name>/spec.md` directly in it, exits 2 and
 writes nothing.
 
-Each `specs/NNN-<name>/` feature becomes the specjutsu layout under the spec root:
+Each `NNN-<name>/` feature becomes the specjutsu layout under the spec root:
 
 - **A finished feature** (no unchecked task) becomes `specs/<name>/spec.md` plus
   an archived change, `changes/archive/<Created date>-<name>/`.
@@ -3719,8 +3719,8 @@ Nothing is lost along the way:
 - `.specify/memory/constitution.md` becomes `principles.md`.
 
 The import never modifies or deletes anything under `specs/`, the `--specs`
-folder or `.specify/`. To
-remove them once the import is in, use `sj migrate --from speckit`.
+folder or `.specify/`. To remove them once the import is in, use
+`sj migrate --from speckit`.
 
 ## Migrating from OpenSpec, Spec Kit or Superpowers
 
@@ -3759,8 +3759,9 @@ for the agent. `--from` is repeatable: `openspec`, `speckit` or `superpowers`.
   `sj migrate --from speckit --specs docs/specs`. Of that folder, only the
   imported feature folders are removed, and folders that leaves empty;
   `sj migrate --undo` restores them.
-  The folder can be inside `.specify/`. The run exits 2 and changes nothing when
-  the folder doesn't exist, holds no feature or lies outside the project (with
+  The folder can be inside `.specify/`, which is still removed whole, with
+  anything else in that folder. The run exits 2 and changes nothing when the
+  folder doesn't exist, holds no feature or lies outside the project (with
   symlinks followed), or when `--specs` comes without `--from speckit`.
 - **superpowers** removes the plugin, its marketplace and any permission rule
   naming `superpowers:` or `docs/superpowers/` from `.claude/settings.json`.
