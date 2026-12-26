@@ -55,15 +55,16 @@ fn imp_001_dry_run_writes_nothing() {
             "chrome-ai-agent  finished  6 requirements, 5 scenarios, 3 gaps\n",
         ))
         .stdout(predicate::str::contains(
-            "  specs/001-chrome-ai-agent/plan.md → openspec/changes/archive/2026-09-27-chrome-ai-agent/design.md\n",
+            "history  open  2 requirements, 1 scenario, 1 gap\n",
         ))
-        .stdout(predicate::str::contains(
-            "  → openspec/specs/chrome-ai-agent/spec.md\n",
-        ))
-        .stdout(predicate::str::contains("history  open  2 requirements, 1 scenario, 1 gap\n"))
         .stdout(predicate::str::contains("gap FR-007 (no scenario)\n"))
         .stdout(predicate::str::contains(
             "principles .specify/memory/constitution.md → openspec/principles.md\n",
+        ))
+        .stdout(predicate::str::ends_with(
+            "summary: 2 features, 8 requirements, 6 scenarios\n\
+             unrecognised FR/AC lines: 0\n\
+             IDs defined more than once: 0\n",
         ));
     assert_eq!(status(&repo), "");
 }
@@ -243,4 +244,203 @@ fn imp_013_a_chosen_folder_without_features_is_an_error() {
             .stderr(predicate::str::contains("unexpected argument").not());
         assert_eq!(status(&repo), "", "{folder}");
     }
+}
+
+/// The standard output of a successful import.
+fn output(root: &Path, args: &[&str]) -> String {
+    let out = import(root, args)
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    String::from_utf8(out).unwrap()
+}
+
+#[test]
+fn imp_018_the_per_file_list_is_printed_only_with_files() {
+    let repo = support::Repo::with_lib("");
+    copy_feature(&repo, "001-chrome-ai-agent", "specs/001-chrome-ai-agent");
+    repo.write(".specify/memory/constitution.md", "# Constitution\n");
+    repo.commit("spec kit project");
+    let root = repo.path();
+    let design = "  specs/001-chrome-ai-agent/plan.md → openspec/changes/archive/2026-09-27-chrome-ai-agent/design.md\n";
+    let spec = "  → openspec/specs/chrome-ai-agent/spec.md\n";
+    let file_line = |l: &&str| l.starts_with("  ") && l.contains('→');
+
+    let plain = output(root, &[]);
+    let files = output(root, &["--files"]);
+    assert!(files.contains(design), "{files}");
+    assert!(files.contains(spec), "{files}");
+    assert!(!plain.contains(design), "{plain}");
+    assert!(!plain.contains(spec), "{plain}");
+    assert_eq!(plain.lines().find(file_line), None, "{plain}");
+    for out in [&plain, &files] {
+        for part in [
+            "chrome-ai-agent  finished  6 requirements, 5 scenarios, 3 gaps\n",
+            "gap FR-001 (no scenario)\n",
+            "gap FR-002 (no scenario)\n",
+            "gap FR-007 (no scenario)\n",
+            "principles .specify/memory/constitution.md → openspec/principles.md\n",
+            "summary: 1 feature",
+            ", 6 requirements, 5 scenarios\n",
+            "unrecognised FR/AC lines: 0\n",
+            "IDs defined more than once: 0\n",
+        ] {
+            assert!(out.contains(part), "{part:?} missing from:\n{out}");
+        }
+    }
+    // Apart from the file lines, the two runs print the same.
+    let others: Vec<&str> = files.lines().filter(|l| !file_line(l)).collect();
+    assert_eq!(others, plain.lines().collect::<Vec<_>>());
+
+    assert_eq!(
+        output(root, &["--json"]),
+        output(root, &["--json", "--files"])
+    );
+    assert_eq!(status(&repo), "");
+
+    let written = output(root, &["--write"]);
+    assert_eq!(written.lines().find(file_line), None, "{written}");
+    let summary = |out: &str| out[out.find("summary: ").expect("a summary")..].to_string();
+    assert_eq!(summary(&written), summary(&plain));
+}
+
+/// A git repository holding these `specs/<folder>/spec.md` files, each given line by line.
+fn specs_repo(specs: &[(&str, &[&str])]) -> support::Repo {
+    let repo = support::Repo::with_lib("");
+    for (folder, lines) in specs {
+        repo.write(
+            &format!("specs/{folder}/spec.md"),
+            &format!("{}\n", lines.join("\n")),
+        );
+    }
+    repo.commit("spec kit project");
+    repo
+}
+
+/// A `spec.md` that defines `FR-001` in headings on lines 5 and 7.
+const TWICE: &[&str] = &[
+    "# Feature Specification: Portal",
+    "",
+    "**Status**: Draft",
+    "",
+    "### FR-001 Own leads only",
+    "",
+    "### FR-001 Every lead for a manager",
+];
+
+#[test]
+fn imp_019_unrecognised_lines_are_listed_by_file_and_line() {
+    let repo = specs_repo(&[(
+        "001-portal",
+        &[
+            "# Feature Specification: Portal",
+            "",
+            "**Status**: Draft",
+            "",
+            "### FR-001 Own leads only",
+            "",
+            "A broker sees their own leads.",
+            "",
+            "**AC-001**: A broker sees only their leads.",
+            "  - AC-002: A manager sees every lead.",
+        ],
+    )]);
+    let out = output(repo.path(), &[]);
+    let end = "unrecognised FR/AC lines: 3\n  \
+               specs/001-portal/spec.md:5,9-10\n\
+               IDs defined more than once: 0\n";
+    assert!(out.ends_with(end), "{out}");
+}
+
+#[test]
+fn imp_020_used_lines_and_mentions_are_not_listed() {
+    let mut lines = vec![
+        "# Feature Specification: Portal",
+        "",
+        "## User Scenarios & Testing",
+        "",
+        "### User Story 1 - See my leads (Priority: P1)",
+        "",
+        "A broker sees their own leads.",
+        "",
+        "**Acceptance Scenarios**:",
+        "",
+        "1. **Given** a broker, **When** they open the portal, **Then** their leads appear (FR-001).",
+        "",
+        "## Requirements",
+        "",
+        "### Functional Requirements",
+        "",
+        "- **FR-001**: The portal MUST show a broker their own leads.",
+        "",
+        "## Assumptions",
+        "",
+        "- FR-001 and FR-002 are out of scope",
+        "FR-003 applies here",
+        "",
+        "```",
+        "- **FR-009:** An example line.",
+        "```",
+    ];
+    let out = output(specs_repo(&[("001-portal", &lines)]).path(), &[]);
+    // The FR and the acceptance item that names it are both imported.
+    let counts = "portal  finished  2 requirements, 1 scenario, 0 gaps\n";
+    assert!(out.contains(counts), "{out}");
+    let end = "unrecognised FR/AC lines: 0\n\
+               IDs defined more than once: 0\n";
+    assert!(out.ends_with(end), "{out}");
+
+    // Of the two table rows, only the one whose ID nothing else defines (line 33) is listed.
+    lines.extend([
+        "",
+        "## Traceability",
+        "",
+        "| Requirement | Story |",
+        "| --- | --- |",
+        "| FR-001 | US1 |",
+        "| FR-004 | US1 |",
+    ]);
+    assert_eq!(lines[32], "| FR-004 | US1 |");
+    let out = output(specs_repo(&[("001-portal", &lines)]).path(), &[]);
+    let end = "unrecognised FR/AC lines: 1\n  \
+               specs/001-portal/spec.md:33\n\
+               IDs defined more than once: 0\n";
+    assert!(out.ends_with(end), "{out}");
+}
+
+#[test]
+fn imp_021_an_id_defined_twice_in_a_feature_is_listed() {
+    let repo = specs_repo(&[
+        ("001-portal", TWICE),
+        (
+            "002-other",
+            &[
+                "# Feature Specification: Other",
+                "",
+                "## Requirements",
+                "",
+                "### Functional Requirements",
+                "",
+                "- **FR-001**: The other portal MUST list leads.",
+            ],
+        ),
+    ]);
+    let out = output(repo.path(), &[]);
+    let end = "IDs defined more than once: 1\n  \
+               FR-001 specs/001-portal/spec.md:5,7\n";
+    assert!(out.ends_with(end), "{out}");
+}
+
+#[test]
+fn imp_022_json_lists_unrecognised_lines_and_duplicate_ids() {
+    let repo = specs_repo(&[("001-portal", TWICE)]);
+    let v: serde_json::Value = serde_json::from_str(&output(repo.path(), &["--json"])).unwrap();
+    let feature = &v["features"][0];
+    assert_eq!(feature["unrecognised"], serde_json::json!([5, 7]));
+    assert_eq!(
+        feature["duplicates"],
+        serde_json::json!([{"id": "FR-001", "lines": [5, 7]}])
+    );
 }
