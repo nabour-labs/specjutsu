@@ -1,4 +1,5 @@
-//! `sj import speckit`: convert Spec Kit features (`NNN-<name>/`, in `specs/` by default) into the specjutsu layout.
+//! `sj import speckit`: convert Spec Kit features (`NNN-<name>/`, in `specs/` by default) into
+//! the specjutsu layout.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

@@ -263,6 +263,10 @@ enum Command {
         /// The tool to migrate from: openspec, speckit or superpowers. Repeatable.
         #[arg(long = "from", required_unless_present = "undo", value_parser = ["openspec", "speckit", "superpowers"])]
         from: Vec<String>,
+        /// With --from speckit, read the features from this folder instead of specs/. It is
+        /// relative to --root, or absolute, and must be inside the project.
+        #[arg(long, value_name = "DIR")]
+        specs: Option<PathBuf>,
         /// Apply the plan. Needs a clean git working tree.
         #[arg(long)]
         write: bool,
@@ -1035,15 +1039,20 @@ fn run() -> Result<ExitCode> {
         } => import_speckit_cmd(&args, specs.as_deref(), write, force, json),
         Command::Migrate {
             from,
+            specs,
             write,
             diff,
             undo,
             root,
         } => {
+            // `--undo` takes no `--from`, so this refuses it too.
+            if specs.is_some() && !from.iter().any(|f| f == "speckit") {
+                anyhow::bail!("`--specs` needs `--from speckit`");
+            }
             if undo {
                 migrate_undo_cmd(&root)
             } else {
-                migrate_cmd(&root, &from, write, diff)
+                migrate_cmd(&root, &from, specs.as_deref(), write, diff)
             }
         }
         Command::Status {
@@ -2777,11 +2786,17 @@ fn migrate_undo_cmd(root: &Path) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn migrate_cmd(root: &Path, from: &[String], write: bool, diff: bool) -> Result<ExitCode> {
+fn migrate_cmd(
+    root: &Path,
+    from: &[String],
+    specs: Option<&Path>,
+    write: bool,
+    diff: bool,
+) -> Result<ExitCode> {
     use sj_core::migrate::{self, Tool};
     let tools: Vec<Tool> = from.iter().filter_map(|f| Tool::parse(f)).collect();
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-    let plan = migrate::plan(root, &tools, &today)?;
+    let plan = migrate::plan_with(root, &tools, &today, specs)?;
     let names: Vec<&str> = plan.tools.iter().map(|t| t.as_str()).collect();
     if write {
         migrate::apply(root, &plan)?;
@@ -2805,7 +2820,7 @@ fn migrate_cmd(root: &Path, from: &[String], write: bool, diff: bool) -> Result<
         println!("{l}");
     }
     if diff {
-        print!("{}", migrate::diff(root, &tools, &today)?);
+        print!("{}", migrate::diff_with(root, &tools, &today, specs)?);
     }
     if !write {
         return Ok(ExitCode::SUCCESS);
