@@ -940,11 +940,12 @@ since the red commit, the gate prints
 Not checked this way: a branch without `test(<ID>)` commits, a change with a
 `refactor` or `spike` exemption, `red_on_base = "skip"` suites, and a weakening folded into the red commit by rewriting history.
 
-The replayed tests run with the gate's own environment, plus the suite's `env`, so a test that doesn't set or clear a
-variable the code reads can pass on your machine and fail on CI. When the run has `CI` or
-`GITHUB_ACTIONS` set to `true`, the `test-weakened` fix line names them. To reproduce it, set the
-same variables locally, such as `GITHUB_ACTIONS=true sj gate --base origin/main`, and fix the
-test so it sets or clears what it depends on.
+The replayed tests run with the gate's own environment (plus the suite's `env`, for a suite that
+isn't Cargo), so a test that doesn't set or clear a variable the code reads can pass on your
+machine and fail on CI. When the run has `CI` or `GITHUB_ACTIONS` set to `true`, the
+`test-weakened` fix line names them. To reproduce it, set the same variables locally, such as
+`GITHUB_ACTIONS=true sj gate --base origin/main`, and fix the test so it sets or clears what it
+depends on.
 
 If that fix to the test or its harness is already committed, the last `test(<ID>)` commit still
 has the old harness. An empty commit takes its place, so nothing is replayed, and no
