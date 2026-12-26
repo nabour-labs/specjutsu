@@ -3753,7 +3753,8 @@ Some of `spec.md` isn't carried over:
   such as `- **AC-001** (FR-001): …` or closing notes.
 - The continuation lines of a wrapped acceptance item.
 - Text of a numbered item outside its **Given / When / Then** clauses. An item
-  with no clauses becomes a scenario with no name or steps.
+  with no clauses becomes a scenario named only
+  `US<story>.<item>`, with no steps.
 - Text under `## User Scenarios & Testing` or `## Requirements` before the first
   `###` heading, `FR` lines included.
 
