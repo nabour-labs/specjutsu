@@ -1,6 +1,6 @@
 ## 1. Import
 Files: crates/sj-core/src/import/**, crates/sj-cli/src/**, crates/sj-cli/tests/**, crates/sj-core/tests/**
-- [ ] 1.1 `sj import speckit --specs` reads the chosen folder and refuses one without features (IMP-012, IMP-013, IMP-006)
+- [x] 1.1 `sj import speckit --specs` reads the chosen folder and refuses one without features (IMP-012, IMP-013, IMP-006)
 
 ## 2. Migrate
 Files: crates/sj-core/src/**, crates/sj-cli/src/**, crates/sj-cli/tests/**, crates/sj-core/tests/**
