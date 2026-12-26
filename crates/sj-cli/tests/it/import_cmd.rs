@@ -174,3 +174,73 @@ fn imp_001_json_lists_the_plan() {
     assert_eq!(v["written"], false);
     assert_eq!(status(&repo), "");
 }
+
+/// Copy one feature folder of the Spec Kit fixture to `to`, relative to the repository.
+fn copy_feature(repo: &support::Repo, feature: &str, to: &str) {
+    let from = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../sj-core/tests/fixtures/speckit/specs")
+        .join(feature);
+    let dest = repo.path().join(to);
+    std::fs::create_dir_all(&dest).unwrap();
+    copy(&from, &dest);
+}
+
+#[test]
+fn imp_012_the_import_reads_features_from_the_chosen_folder() {
+    // A git repository named `app`, so the command runs from its parent with `--root app`.
+    let parent = tempfile::tempdir().unwrap();
+    let repo = support::Repo {
+        dir: tempfile::Builder::new()
+            .prefix("app")
+            .rand_bytes(0)
+            .tempdir_in(parent.path())
+            .unwrap(),
+    };
+    repo.git(&["init", "-q", "-b", "main"]);
+    repo.write("openspec/specs/.gitkeep", "");
+    copy_feature(
+        &repo,
+        "001-chrome-ai-agent",
+        "docs/specs/001-chrome-ai-agent",
+    );
+    copy_feature(&repo, "002-history", "specs/002-history");
+    repo.commit("spec kit project");
+
+    Command::cargo_bin("sj")
+        .unwrap()
+        .current_dir(parent.path())
+        .args(["import", "speckit", "--root", "app"])
+        .args(["--specs", "docs/specs", "--write"])
+        .assert()
+        .success();
+
+    let app = parent.path().join("app");
+    assert!(app.join("openspec/specs/chrome-ai-agent/spec.md").is_file());
+    assert!(app
+        .join("openspec/changes/archive/2026-09-27-chrome-ai-agent/design.md")
+        .is_file());
+    let status = status(&repo);
+    assert!(!status.contains("history"), "{status}");
+    assert_eq!(repo.git(&["status", "--porcelain", "--", "docs/specs"]), "");
+}
+
+#[test]
+fn imp_013_a_chosen_folder_without_features_is_an_error() {
+    let repo = repo();
+    // `docs` holds a numbered folder without a spec, and a feature one level too deep.
+    repo.write("docs/001-notes/plan.md", "# Plan\n");
+    copy_feature(
+        &repo,
+        "001-chrome-ai-agent",
+        "docs/specs/001-chrome-ai-agent",
+    );
+    repo.commit("docs");
+    for folder in ["docs/spec", "docs"] {
+        import(repo.path(), &["--specs", folder, "--write"])
+            .assert()
+            .code(2)
+            .stderr(predicate::str::contains(folder))
+            .stderr(predicate::str::contains("unexpected argument").not());
+        assert_eq!(status(&repo), "", "{folder}");
+    }
+}
