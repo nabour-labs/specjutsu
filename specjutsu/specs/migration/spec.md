@@ -24,7 +24,7 @@ With `--from openspec`, the migration SHALL keep `openspec/` (specs, open change
 - **THEN** after `--write`, every scenario has an ID and its text is otherwise unchanged, the 6 skills and `opsx` commands are gone, and `.claude/skills/deploy/` is unchanged
 
 ### Requirement: Migrating from Spec Kit imports, then removes Spec Kit files
-With `--from speckit`, the migration SHALL run the Spec Kit import, and only after it succeeds remove `.specify/`, each `specs/NNN-*/` folder it imported, and Spec Kit's agent command files. A failed import SHALL remove nothing.
+With `--from speckit`, the migration SHALL run the Spec Kit import, and only after it succeeds remove `.specify/`, each `NNN-*/` feature folder it imported from `specs/` or from the folder `--specs` names, and Spec Kit's agent command files. A failed import SHALL remove nothing.
 
 #### Scenario: MIG-004 Spec Kit files go only after a good import
 - **WHEN** `sj migrate --from speckit --write` runs in `chrome-agent`
