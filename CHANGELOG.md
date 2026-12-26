@@ -16,6 +16,9 @@ All notable changes are recorded here. The format follows
   the default or `--spec-root`, exits 2. `sj status`, `sj drift`, `sj badge`, `sj view`, `sj watch` and
   `sj migrate` still read local specs only. A project in a subfolder needs `unset GIT_DIR` to read
   its shared specs in a git hook of a linked worktree.
+- `sj import speckit` and `sj migrate --from speckit` take `--specs <dir>` to read Spec Kit
+  features from a folder other than `specs/`. The migration removes only the feature folders it
+  imported from there (#266).
 
 ### Changed
 - **Breaking:** `specjutsu.toml` is refused (exit 2) when two `cargo` suites give one `env`

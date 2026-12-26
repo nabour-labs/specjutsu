@@ -566,12 +566,12 @@ enum IdsCommand {
 
 #[derive(Subcommand)]
 enum ImportCommand {
-    /// Spec Kit features (`specs/NNN-<name>/`) and the constitution.
+    /// Spec Kit features (`NNN-<name>/`, in specs/ by default) and the constitution.
     Speckit {
         #[command(flatten)]
         args: SpecArgs,
         /// Folder holding the `NNN-<name>/` features, relative to --root or absolute (default: specs).
-        #[arg(long)]
+        #[arg(long, value_name = "DIR")]
         specs: Option<PathBuf>,
         /// Write the files (default: print the plan).
         #[arg(long)]
