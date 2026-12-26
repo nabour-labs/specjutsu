@@ -8,4 +8,4 @@ Files: crates/sj-core/src/**, crates/sj-cli/src/**, crates/sj-cli/tests/**, crat
 
 ## 3. Docs
 Files: README.md, site/**, CHANGELOG.md, crates/sj-cli/src/**
-- [ ] 3.1 Document `--specs`: `README.md` (the command list, Importing Spec Kit, its "never modifies" sentence, Migrating, the `--diff` note on gitignored files), `site/manual.html` (`sj import speckit`, the `sj migrate` options and its `speckit` row, Preview, apply, undo), the two subcommands' help and `CHANGELOG.md` (no-scenario: docs)
+- [x] 3.1 Document `--specs`: `README.md` (the command list, Importing Spec Kit, its "never modifies" sentence, Migrating, the `--diff` note on gitignored files), `site/manual.html` (`sj import speckit`, the `sj migrate` options and its `speckit` row, Preview, apply, undo), the two subcommands' help and `CHANGELOG.md` (no-scenario: docs)
