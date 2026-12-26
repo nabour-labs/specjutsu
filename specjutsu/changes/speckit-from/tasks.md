@@ -4,7 +4,7 @@ Files: crates/sj-core/src/import/**, crates/sj-cli/src/**, crates/sj-cli/tests/*
 
 ## 2. Migrate
 Files: crates/sj-core/src/**, crates/sj-cli/src/**, crates/sj-cli/tests/**, crates/sj-core/tests/**
-- [ ] 2.1 `sj migrate --specs` imports, previews and removes from the chosen folder, and refuses one it cannot use (IMP-014, IMP-015, IMP-016, IMP-017, MIG-004, MIG-005)
+- [x] 2.1 `sj migrate --specs` imports, previews and removes from the chosen folder, and refuses one it cannot use (IMP-014, IMP-015, IMP-016, IMP-017, MIG-004, MIG-005)
 
 ## 3. Docs
 Files: README.md, site/**, CHANGELOG.md, crates/sj-cli/src/**
