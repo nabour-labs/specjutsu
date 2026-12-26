@@ -8,9 +8,12 @@ use crate::base_read_errors::text;
 use crate::shared_support::trace;
 use crate::support::Repo;
 
+/// Package paths, each with the `GREETING` of each of its `cargo` suites.
+type Packages<'a> = &'a [(&'a str, &'a [&'a str])];
+
 /// A `specjutsu.toml` with a package for each of `packages`, which has one `cargo` suite for each
 /// of its values, setting `GREETING` to it.
-fn config(packages: &[(&str, &[&str])]) -> String {
+fn config(packages: Packages) -> String {
     let mut config = String::from("schema = 1\nspec_root = \"openspec\"\n");
     for (path, greetings) in packages {
         config.push_str(&format!(
@@ -39,7 +42,7 @@ fn conf_110_two_cargo_suites_that_disagree_are_refused() {
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
 
     // `hi` and `yo`, in two packages and then in one.
-    let cases: [(&[(&str, &[&str])], &[&str]); 2] = [
+    let cases: [(Packages, &[&str]); 2] = [
         (
             &[("crates/x", &["hi"]), ("crates/y", &["yo"])],
             &["specjutsu.toml", "GREETING", "crates/x", "crates/y"],
