@@ -1,7 +1,7 @@
 ## Why
 
-A `cargo` suite can set `env` in `specjutsu.toml`, and the gate's `setup` and the drift coverage
-command get it. The Cargo runs that test the code don't: `sj test`, the gate's head, base and
+A `cargo` suite can set `env` in `specjutsu.toml`, and the `sj drift` coverage
+command gets it. The Cargo runs that test the code don't: `sj test`, the gate's head, base and
 replayed runs, and `sj verify`'s build check all ignore it, with no message. A project that sets
 a variable its tests need sees them fail in `sj`, while the other runners get theirs.
 

@@ -30,8 +30,8 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 - A `cargo` suite's `env` now reaches `sj test`, the gate's head, red-on-base and replayed runs
-  and the `sj verify` build check. Only the gate's `setup` and drift coverage commands got it
-  before. All `cargo` suites share the merged `env`.
+  and the `sj verify` build check. Only the `sj drift` coverage command got it before. All
+  `cargo` suites share the merged `env`.
 - `sj gate`, `sj verify` and `sj ids rebase` no longer exit 2 when a git submodule's path matches a
   suite's `tests` glob, as in
   `reading <commit>:tests/vendor failed: git cat-file answered <id> missing`. A submodule counts as
