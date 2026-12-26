@@ -579,6 +579,9 @@ enum ImportCommand {
         /// Overwrite targets that already exist.
         #[arg(long)]
         force: bool,
+        /// Also print where each feature's source files go.
+        #[arg(long)]
+        files: bool,
         #[arg(long)]
         json: bool,
     },
@@ -1034,9 +1037,10 @@ fn run() -> Result<ExitCode> {
                     specs,
                     write,
                     force,
+                    files,
                     json,
                 },
-        } => import_speckit_cmd(&args, specs.as_deref(), write, force, json),
+        } => import_speckit_cmd(&args, specs.as_deref(), write, force, files, json),
         Command::Migrate {
             from,
             specs,
@@ -2715,6 +2719,7 @@ fn import_speckit_cmd(
     specs: Option<&Path>,
     write: bool,
     force: bool,
+    files: bool,
     json: bool,
 ) -> Result<ExitCode> {
     use sj_core::import::speckit::{self, Content};
@@ -2756,7 +2761,7 @@ fn import_speckit_cmd(
             plural(f.scenarios, "scenario"),
             plural(f.gaps.len(), "gap")
         );
-        for o in &f.outputs {
+        for o in f.outputs.iter().filter(|_| files) {
             match &o.content {
                 Content::Copy(src) => {
                     println!("  {} → {}", rel(src, &root), rel(&o.path, &root))
@@ -2773,7 +2778,44 @@ fn import_speckit_cmd(
             println!("principles {} → {}", rel(src, &root), rel(&p.path, &root));
         }
     }
+    print_import_summary(&plan, &root);
     Ok(ExitCode::SUCCESS)
+}
+
+/// What an import read, and what in the specs it did not.
+fn print_import_summary(plan: &sj_core::import::speckit::Plan, root: &Path) {
+    let features = &plan.features;
+    println!(
+        "summary: {}, {}, {}",
+        plural(features.len(), "feature"),
+        plural(features.iter().map(|f| f.requirements).sum(), "requirement"),
+        plural(features.iter().map(|f| f.scenarios).sum(), "scenario")
+    );
+    let spec = |folder: &Path| rel(&folder.join("spec.md"), root);
+    let unrecognised: usize = features.iter().map(|f| f.unrecognised.len()).sum();
+    println!("unrecognised FR/AC lines: {unrecognised}");
+    for f in features.iter().filter(|f| !f.unrecognised.is_empty()) {
+        println!("  {}:{}", spec(&f.folder), line_ranges(&f.unrecognised));
+    }
+    let duplicates: usize = features.iter().map(|f| f.duplicates.len()).sum();
+    println!("IDs defined more than once: {duplicates}");
+    for f in features {
+        for d in &f.duplicates {
+            println!("  {} {}:{}", d.id, spec(&f.folder), line_ranges(&d.lines));
+        }
+    }
+}
+
+/// Ascending line numbers, consecutive ones joined as `<first>-<last>`.
+fn line_ranges(lines: &[usize]) -> String {
+    lines
+        .chunk_by(|a, b| a + 1 == *b)
+        .map(|run| match run {
+            [one] => one.to_string(),
+            _ => format!("{}-{}", run[0], run[run.len() - 1]),
+        })
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 fn migrate_undo_cmd(root: &Path) -> Result<ExitCode> {

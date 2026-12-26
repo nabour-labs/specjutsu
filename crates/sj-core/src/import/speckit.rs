@@ -1,7 +1,7 @@
 //! `sj import speckit`: convert Spec Kit features (`NNN-<name>/`, in `specs/` by default) into
 //! the specjutsu layout.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -9,6 +9,7 @@ use anyhow::{bail, Context, Result};
 use regex::Regex;
 use serde::Serialize;
 
+use crate::authoring::blocks::fence_mask;
 use crate::ids;
 
 /// What a target file holds.
@@ -38,7 +39,17 @@ pub struct Feature {
     pub scenarios: usize,
     /// FR IDs no acceptance scenario names.
     pub gaps: Vec<String>,
+    /// `spec.md` lines that define an `FR-`/`AC-` ID but became no requirement or scenario.
+    pub unrecognised: Vec<usize>,
+    pub duplicates: Vec<Duplicate>,
     pub outputs: Vec<Output>,
+}
+
+/// An ID that two or more lines of one `spec.md` define.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Duplicate {
+    pub id: String,
+    pub lines: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -165,6 +176,8 @@ struct Item {
     when: Option<String>,
     then: Option<String>,
     raw: String,
+    /// The address of its line in the spec text.
+    at: usize,
 }
 
 fn clause(s: &str) -> String {
@@ -184,6 +197,7 @@ fn parse_item(text: &str) -> Item {
         when: None,
         then: None,
         raw: text.to_string(),
+        at: 0,
     };
     for (i, (kind, _, end)) in parts.iter().enumerate() {
         let stop = parts.get(i + 1).map_or(text.len(), |p| p.1);
@@ -219,8 +233,11 @@ fn parse_story(n: usize, title: &str, body: &[&str]) -> Story {
     );
     let items = body[cut..]
         .iter()
-        .filter_map(|l| item_re.captures(l))
-        .map(|c| parse_item(&c[1]))
+        .filter_map(|l| {
+            let mut item = parse_item(&item_re.captures(l)?[1]);
+            item.at = l.as_ptr() as usize;
+            Some(item)
+        })
         .collect();
     Story {
         n,
@@ -233,16 +250,21 @@ fn parse_story(n: usize, title: &str, body: &[&str]) -> Story {
 struct Fr {
     id: String,
     text: String,
+    /// The address of its line in the spec text.
+    at: usize,
 }
 
 fn parse_frs(body: &[&str]) -> Vec<Fr> {
     static FR: OnceLock<Regex> = OnceLock::new();
     let fr = re(&FR, r"^\s*[-*]\s+\*\*(FR-[0-9]+[a-z]*)\*\*:\s*(.*?)\s*$");
     body.iter()
-        .filter_map(|l| fr.captures(l))
-        .map(|c| Fr {
-            id: c[1].to_string(),
-            text: c[2].to_string(),
+        .filter_map(|l| {
+            let c = fr.captures(l)?;
+            Some(Fr {
+                id: c[1].to_string(),
+                text: c[2].to_string(),
+                at: l.as_ptr() as usize,
+            })
         })
         .collect()
 }
@@ -341,6 +363,78 @@ fn parse_spec(text: &str, folder: &str) -> Parsed {
         frs,
         proposal,
     }
+}
+
+/// A line that starts with an `FR-`/`AC-` ID and defines it, not merely mentions it.
+struct Definition<'a> {
+    line: usize,
+    id: &'a str,
+    table: bool,
+    /// The line became a requirement or a scenario.
+    used: bool,
+}
+
+fn definitions<'a>(text: &'a str, parsed: &Parsed) -> Vec<Definition<'a>> {
+    static START: OnceLock<Regex> = OnceLock::new();
+    static AFTER: OnceLock<Regex> = OnceLock::new();
+    let start = re(
+        &START,
+        r"^\s*(?P<marks>(?:(?:#+|[-*+]|[0-9]+\.|\[[ xX]\])\s+)*)(?P<pipe>\|\s*)?(?P<bold>\*\*|__)?(?P<id>(?:FR|AC)-[0-9]+[a-z]*)\b",
+    );
+    let after = re(&AFTER, r"^(?:\s*\([^)]*\))?(?:\s*:|\s+[-–—]\s)");
+    let used: HashSet<usize> = parsed
+        .frs
+        .iter()
+        .map(|f| f.at)
+        .chain(parsed.stories.iter().flat_map(|s| &s.items).map(|i| i.at))
+        .collect();
+    let lines: Vec<&str> = text.split('\n').collect();
+    let fenced = fence_mask(&lines);
+    let mut out = Vec::new();
+    for (i, l) in lines.iter().enumerate() {
+        if fenced[i] {
+            continue;
+        }
+        let Some(c) = start.captures(l) else { continue };
+        let table = c.name("pipe").is_some();
+        let defines = table
+            || c.name("bold").is_some()
+            || c["marks"].contains('#')
+            || after.is_match(&l[c.get(0).map_or(0, |m| m.end())..]);
+        if defines {
+            out.push(Definition {
+                line: i + 1,
+                id: c.name("id").map_or("", |m| m.as_str()),
+                table,
+                used: used.contains(&(l.as_ptr() as usize)),
+            });
+        }
+    }
+    out
+}
+
+/// The lines to report as unrecognised, and the IDs defined more than once. A table row whose ID
+/// a line outside a table defines only cites it.
+fn findings(text: &str, parsed: &Parsed) -> (Vec<usize>, Vec<Duplicate>) {
+    let all = definitions(text, parsed);
+    let mut defined: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for d in all.iter().filter(|d| !d.table) {
+        defined.entry(d.id).or_default().push(d.line);
+    }
+    let unrecognised = all
+        .iter()
+        .filter(|d| !(d.used || d.table && defined.contains_key(d.id)))
+        .map(|d| d.line)
+        .collect();
+    let duplicates = defined
+        .into_iter()
+        .filter(|(_, lines)| lines.len() > 1)
+        .map(|(id, lines)| Duplicate {
+            id: id.to_string(),
+            lines,
+        })
+        .collect();
+    (unrecognised, duplicates)
 }
 
 /// Requirement blocks for one feature, numbering scenarios from `next`.
@@ -498,7 +592,9 @@ pub fn plan_from(
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        let parsed = parse_spec(&read(&folder.join("spec.md"))?, &folder_name);
+        let text = read(&folder.join("spec.md"))?;
+        let parsed = parse_spec(&text, &folder_name);
+        let (unrecognised, duplicates) = findings(&text, &parsed);
         let prefix = prefixes
             .get(&name)
             .cloned()
@@ -560,6 +656,8 @@ pub fn plan_from(
             requirements: parsed.stories.len() + parsed.frs.len(),
             scenarios,
             gaps,
+            unrecognised,
+            duplicates,
             outputs,
         });
     }

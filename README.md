@@ -3681,7 +3681,8 @@ judges by the active task, so a line you added by hand keeps working; replace it
 ## Importing Spec Kit
 
 ```bash
-sj import speckit           # print the plan: targets, counts and gaps; writes nothing
+sj import speckit           # print the plan: counts, gaps and a summary; writes nothing
+sj import speckit --files   # also print where each feature's source files go
 sj import speckit --write   # convert (exits 2 if a target exists; --force overwrites)
 sj import speckit --specs docs/specs   # read the features from docs/specs/ instead of specs/
 ```
@@ -3690,6 +3691,32 @@ The features are the `NNN-<name>/` folders in `specs/`. If yours are elsewhere,
 name that folder with `--specs <dir>`, relative to `--root` or absolute. A folder
 that doesn't exist, or has no `NNN-<name>/spec.md` directly in it, exits 2 and
 writes nothing.
+
+The text output, with or without `--write`, ends with a summary of what was read
+and what wasn't:
+
+```text
+summary: 2 features, 8 requirements, 6 scenarios
+unrecognised FR/AC lines: 3
+  specs/002-history/spec.md:23-24,26
+IDs defined more than once: 1
+  FR-001 specs/002-history/spec.md:21,23
+```
+
+- **A definition line** is a line of a feature's `spec.md`, outside code fences,
+  that starts with an `FR-NNN` or `AC-NNN` ID, ignoring indentation and any
+  heading, list, checkbox, table or bold marks. The ID must be bold, in a
+  heading, in a table row's first cell, or followed by `:` or a spaced dash
+  (a note in parentheses may come first). Other mentions don't count.
+- **Unrecognised** lines are definition lines that became neither a requirement
+  nor a scenario. A table row isn't listed when a line outside a table defines
+  its ID.
+- **Defined more than once** means two or more definition lines of one feature
+  name the ID. Table rows don't count, and neither does the same ID in two
+  features.
+
+`--json` gives each feature these as `unrecognised` (line numbers) and
+`duplicates` (each with `id` and `lines`).
 
 Each `NNN-<name>/` feature becomes the specjutsu layout under the spec root:
 
@@ -3704,19 +3731,35 @@ Inside the spec:
   item becomes a scenario with a new ID, `US<story>.<item>` plus its When clause
   as the name, and its clauses kept verbatim as GIVEN, WHEN and THEN steps. An
   item without a When uses its Given as the WHEN step.
-- **Each `FR-NNN` line becomes a requirement too.** Spec Kit doesn't link
-  requirements to scenarios, so an FR is a gap until a scenario names it. The
-  import lists `gap FR-NNN (no scenario)`, and the spec gets a
+- **Each `FR-NNN` item becomes a requirement too**, when written as
+  `- **FR-001**: text` (or with `*`) under `### Functional Requirements`. Spec
+  Kit doesn't link requirements to scenarios, so an FR is a gap until a scenario
+  names it. The import lists `gap FR-NNN (no scenario)`, and the spec gets a
   `[NEEDS CLARIFICATION]` marker that `sj spec check` reports.
 
-Nothing is lost along the way:
+The rest of the feature is kept:
 
 - `plan.md` becomes `design.md`.
 - Research, data model, quickstart, contracts, checklists and tasks are copied
   byte for byte. Spec Kit tasks keep their `T001` form.
 - Clarifications, edge cases, key entities, success criteria, assumptions and the
-  spec's header go into `proposal.md`.
+  spec's header go into `proposal.md`, and so does the whole
+  `### Functional Requirements` section, verbatim.
 - `.specify/memory/constitution.md` becomes `principles.md`.
+
+Some of `spec.md` isn't carried over:
+
+- Lines after a story's `**Acceptance Scenarios**` that aren't numbered items,
+  such as `- **AC-001** (FR-001): …` or closing notes.
+- The continuation lines of a wrapped acceptance item.
+- Text of a numbered item outside its **Given / When / Then** clauses. An item
+  with no clauses becomes a scenario named only
+  `US<story>.<item>`, with no steps.
+- Text under `## User Scenarios & Testing` or `## Requirements` before the first
+  `###` heading, `FR` lines included.
+
+So an unrecognised line may be missing from the output. Check the listed lines,
+and the cases above, before you remove the sources.
 
 The import never modifies or deletes anything under `specs/`, the `--specs`
 folder or `.specify/`. To remove them once the import is in, use
