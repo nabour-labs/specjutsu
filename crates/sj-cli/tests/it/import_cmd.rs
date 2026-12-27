@@ -494,3 +494,34 @@ fn imp_022_json_lists_unrecognised_lines_and_duplicate_ids() {
         serde_json::json!([{"id": "FR-001", "lines": [5, 7]}])
     );
 }
+
+#[test]
+fn imp_024_a_fenced_fr_line_is_not_a_requirement() {
+    let repo = support::Repo::with_lib("");
+    repo.write(
+        "specs/001-sign-in/spec.md",
+        "# Feature Specification: Sign in\n\n## Requirements\n\n### Functional Requirements\n\n\
+         - **FR-001**: System MUST sign in.\n\n\
+         ```markdown\n\
+         - **FR-999**: An example.\n\
+         ```\n",
+    );
+    repo.commit("spec kit feature with a fenced FR line");
+
+    let out = import(repo.path(), &["--write"])
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.contains("gap FR-001 (no scenario)\n"), "{out}");
+    assert!(!out.contains("gap FR-999"), "{out}");
+
+    let spec = std::fs::read_to_string(repo.path().join("openspec/specs/sign-in/spec.md")).unwrap();
+    assert!(
+        spec.contains("### Requirement: FR-001 System MUST sign in.\n"),
+        "{spec}"
+    );
+    assert!(!spec.contains("FR-999"), "{spec}");
+}
