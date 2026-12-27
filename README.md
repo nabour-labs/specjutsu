@@ -3732,7 +3732,8 @@ Inside the spec:
   as the name, and its clauses kept verbatim as GIVEN, WHEN and THEN steps. An
   item without a When uses its Given as the WHEN step.
 - **Each `FR-NNN` item becomes a requirement too**, when written as
-  `- **FR-001**: text` (or with `*`) under `### Functional Requirements`. Spec
+  `- **FR-001**: text` (or with `*`) under `### Functional Requirements`, outside
+  code fences. Spec
   Kit doesn't link requirements to scenarios, so an FR is a gap until a scenario
   names it. The import lists `gap FR-NNN (no scenario)`, and the spec gets a
   `[NEEDS CLARIFICATION]` marker that `sj spec check` reports.

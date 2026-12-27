@@ -40,6 +40,8 @@ All notable changes are recorded here. The format follows
   the plan review. A change that stops being small asks for approval after all (#274).
 
 ### Fixed
+- `sj import speckit` and `sj migrate --from speckit` no longer import an `FR-` line that sits
+  inside a code fence as a requirement.
 - A `cargo` suite's `env` now reaches `sj test`, the gate's head, red-on-base and replayed runs
   and the `sj verify` build check. Only the `sj drift` coverage command got it before. All
   `cargo` suites share the merged `env`.
