@@ -2207,3 +2207,178 @@ fn imp_025_a_source_file_that_would_overwrite_the_copy_stops_the_import() {
     );
     assert_eq!(status(&repo), "");
 }
+
+/// A repo with the finished Spec Kit feature `specs/001-portal/`, holding `spec.md` and
+/// `files`, committed.
+fn portal_repo(files: &[(&str, &str)]) -> support::Repo {
+    let repo = support::Repo::with_lib("");
+    repo.write(
+        "specs/001-portal/spec.md",
+        "# Feature Specification: Portal\n\n**Created**: 2026-09-27\n\n## Requirements\n\n\
+         ### Functional Requirements\n\n- **FR-001**: The system MUST show the portal.\n",
+    );
+    for (file, text) in files {
+        repo.write(&format!("specs/001-portal/{file}"), text);
+    }
+    repo.commit("spec kit feature");
+    repo
+}
+
+#[test]
+fn imp_026_a_source_file_in_the_way_of_another_output_stops_the_import() {
+    // An open task makes the feature unfinished, so the import writes `specs/portal/spec.md`.
+    let open = ("tasks.md", "- [ ] T001 Show the portal\n");
+    let design: &[(&str, &str)] = &[("plan.md", "# Plan\n"), ("Design.md", "# My design\n")];
+    let cases: [(&[(&str, &str)], &str); 4] = [
+        (design, "specs/001-portal/Design.md"),
+        (
+            &[("proposal.md", "# My proposal\n")],
+            "specs/001-portal/proposal.md",
+        ),
+        (
+            &[("specs/portal/spec.md", "# My spec\n"), open],
+            "specs/001-portal/specs/portal/spec.md",
+        ),
+        (&[("specs", "my notes\n"), open], "specs/001-portal/specs"),
+    ];
+    for (files, taken) in cases {
+        let repo = portal_repo(files);
+        let err = refusal(repo.path(), &["--from", "speckit", "--write"]);
+        assert!(
+            err.contains(taken) && !err.contains(&format!("{taken}/")),
+            "stderr does not name {taken}: {err}"
+        );
+        assert_eq!(status(&repo), "", "{taken}");
+    }
+
+    let repo = portal_repo(design);
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["import", "speckit", "--write", "--force", "--root"])
+        .arg(repo.path())
+        .assert()
+        .code(2)
+        .get_output()
+        .stderr
+        .clone();
+    let err = String::from_utf8(out).unwrap().replace('`', "");
+    assert!(
+        err.contains("specs/001-portal/Design.md"),
+        "stderr does not name the source file: {err}"
+    );
+    assert_eq!(status(&repo), "");
+
+    // Without `plan.md`, and with the feature finished, neither file is in the way.
+    let kept = [
+        ("design.md", "# My design\r\n"),
+        ("specs/portal/spec.md", "# My own spec\n"),
+    ];
+    let repo = portal_repo(&kept);
+    migrate(repo.path(), &["--from", "speckit", "--write"])
+        .assert()
+        .stdout(predicate::str::starts_with("migrate: wrote speckit\n"));
+    for (file, text) in kept {
+        let archived = format!("openspec/changes/archive/2026-09-27-portal/{file}");
+        let bytes = std::fs::read(repo.path().join(&archived))
+            .unwrap_or_else(|e| panic!("{archived}: {e}"));
+        assert_eq!(bytes, text.as_bytes(), "{archived}");
+    }
+}
+
+/// A Spec Kit feature for [`features_repo`]: its folder in `specs/`, its `**Created**` date and
+/// whether a task is still open.
+type FeatureDir<'a> = (&'a str, &'a str, bool);
+
+/// The `spec.md` of the feature in `folder`, different for every folder.
+fn feature_spec(folder: &str, created: &str) -> String {
+    format!(
+        "# Feature Specification: {folder}\n\n**Created**: {created}\n\n## Requirements\n\n\
+         ### Functional Requirements\n\n- **FR-001**: The system MUST show {folder}.\n"
+    )
+}
+
+/// A repo with these Spec Kit features, committed.
+fn features_repo(features: &[FeatureDir]) -> support::Repo {
+    let repo = support::Repo::with_lib("");
+    for (folder, created, open) in features {
+        repo.write(
+            &format!("specs/{folder}/spec.md"),
+            &feature_spec(folder, created),
+        );
+        if *open {
+            repo.write(
+                &format!("specs/{folder}/tasks.md"),
+                "- [ ] T001 Show the portal\n",
+            );
+        }
+    }
+    repo.commit("spec kit features");
+    repo
+}
+
+#[test]
+fn imp_027_two_features_with_one_name_stop_the_import() {
+    let day = "2026-09-27";
+    let open_pair = [("001-portal", day, true), ("002-portal", day, true)];
+    let cases = [
+        open_pair,
+        [
+            ("001-portal", day, false),
+            ("002-portal", "2026-10-05", false),
+        ],
+        [("001-portal", day, true), ("002-Portal", day, true)],
+    ];
+    let names_both = |err: &str, features: &[FeatureDir], run: &str| {
+        for (folder, _, _) in features {
+            assert!(
+                err.contains(&format!("specs/{folder}")),
+                "{run}: stderr does not name specs/{folder}: {err}"
+            );
+        }
+    };
+
+    for features in &cases {
+        let repo = features_repo(features);
+        let err = refusal(repo.path(), &["--from", "speckit", "--write"]);
+        let run = format!("migrate --write on {features:?}");
+        names_both(&err, features, &run);
+        assert_eq!(status(&repo), "", "{run}");
+    }
+
+    let repo = features_repo(&open_pair);
+    for flags in [&[] as &[&str], &["--write", "--force"]] {
+        let out = Command::cargo_bin("sj")
+            .unwrap()
+            .args(["import", "speckit"])
+            .args(flags)
+            .arg("--root")
+            .arg(repo.path())
+            .assert()
+            .code(2)
+            .get_output()
+            .stderr
+            .clone();
+        let err = String::from_utf8(out).unwrap().replace('`', "");
+        let run = format!("import speckit {flags:?}");
+        names_both(&err, &open_pair, &run);
+        assert_eq!(status(&repo), "", "{run}");
+    }
+    let err = refusal(repo.path(), &["--from", "speckit"]);
+    names_both(&err, &open_pair, "migrate preview");
+    assert_eq!(status(&repo), "", "migrate preview");
+
+    // A finished and an unfinished feature of one name write no path twice.
+    let repo = features_repo(&[("001-portal", day, false), ("002-portal", day, true)]);
+    migrate(repo.path(), &["--from", "speckit", "--write"])
+        .assert()
+        .stdout(predicate::str::starts_with("migrate: wrote speckit\n"));
+    for (folder, change) in [
+        ("001-portal", "openspec/changes/archive/2026-09-27-portal"),
+        ("002-portal", "openspec/changes/portal"),
+    ] {
+        let copy = format!("{change}/speckit-spec.txt");
+        let bytes = std::fs::read(repo.path().join(&copy))
+            .unwrap_or_else(|e| panic!("{copy}, the copy of specs/{folder}/spec.md: {e}"));
+        assert_eq!(bytes, feature_spec(folder, day).as_bytes(), "{copy}");
+    }
+}

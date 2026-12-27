@@ -509,6 +509,12 @@ fn requirements(p: &Parsed, prefix: &str, next: &mut u64) -> (String, usize, Vec
     (out.trim_end().to_string() + "\n", scenarios, gaps)
 }
 
+/// `path` as a message shows it: relative to `root` where it is inside, with `/`.
+fn shown(root: &Path, path: &Path) -> String {
+    let path = path.strip_prefix(root).unwrap_or(path);
+    path.display().to_string().replace('\\', "/")
+}
+
 /// Files under `dir`, recursively, sorted.
 fn files_in(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut out = Vec::new();
@@ -594,6 +600,8 @@ pub fn plan_from(
 ) -> Result<Plan> {
     let mut highest = ids::highest_numbers(spec_root)?;
     let mut plan = Plan::default();
+    // Each output path, lowercased, with the feature folder that writes it.
+    let mut written: BTreeMap<String, PathBuf> = BTreeMap::new();
 
     for (folder, name) in feature_folders(specs)? {
         let folder_name = folder
@@ -646,20 +654,36 @@ pub fn plan_from(
                 content: Content::Text(parsed.proposal.clone()),
             },
         ];
-        for src in files_in(&folder)? {
-            let rel = src.strip_prefix(&folder).unwrap_or(&src);
-            // Any casing: on a case-insensitive disk it is the same file as the copy. A folder
-            // of that name is in the copy's way too.
-            if let Some(first) = rel.components().next() {
-                let first = first.as_os_str();
-                if first.eq_ignore_ascii_case("speckit-spec.txt") {
-                    let taken = folder.join(first);
-                    let taken = taken.strip_prefix(root).unwrap_or(&taken);
-                    bail!(
-                        "{} would overwrite the import's copy of spec.md; rename or remove it",
-                        taken.display().to_string().replace('\\', "/")
-                    );
-                }
+        let sources = files_in(&folder)?;
+        // The other files the import writes into the change folder, which no source may replace.
+        let mut taken = vec![PathBuf::from("speckit-spec.txt"), "proposal.md".into()];
+        if sources.contains(&folder.join("plan.md")) {
+            taken.push("design.md".into());
+        }
+        // A finished feature's spec is written outside the change folder.
+        taken.extend(
+            outputs[0]
+                .path
+                .strip_prefix(&change_dir)
+                .map(Path::to_path_buf),
+        );
+        for src in &sources {
+            let rel = src.strip_prefix(&folder).unwrap_or(src);
+            // Any casing: on a case-insensitive disk it is the same file. A file where a folder
+            // is needed, or a folder where a file is, is in the way too.
+            let in_way = taken.iter().find(|t| {
+                rel.components()
+                    .zip(t.components())
+                    .all(|(a, b)| a.as_os_str().eq_ignore_ascii_case(b.as_os_str()))
+            });
+            if let Some(out) = in_way {
+                let mut named = folder.clone();
+                named.extend(rel.components().take(out.components().count()));
+                bail!(
+                    "{} is in the way of the import's {}; rename or remove it",
+                    shown(root, &named),
+                    shown(root, out)
+                );
             }
             let target = match rel.to_str() {
                 // Not `.md`, so `sj spec check` doesn't count its markers a second time.
@@ -671,6 +695,20 @@ pub fn plan_from(
                 path: change_dir.join(target),
                 content: Content::Copy(src.clone()),
             });
+        }
+        for o in &outputs {
+            // Any casing: on a case-insensitive disk it is the same file.
+            let path = o.path.to_string_lossy().to_lowercase();
+            if let Some(other) = written.insert(path, folder.clone()) {
+                if other != folder {
+                    bail!(
+                        "{} and {} would both write {}; rename one of them",
+                        shown(root, &other),
+                        shown(root, &folder),
+                        shown(root, &o.path)
+                    );
+                }
+            }
         }
         plan.features.push(Feature {
             name,
