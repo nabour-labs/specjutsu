@@ -28,9 +28,11 @@ All notable changes are recorded here. The format follows
 - **Breaking:** `sj import speckit` and `sj migrate --from speckit` name a feature by its whole
   folder name, `193-some-feature` rather than `some-feature`, so references by number still
   resolve: its capability, its change and the `name` in `--json`. An `[ids.prefixes]` entry for an
-  imported feature is keyed by that name; one keyed `some-feature` no longer applies. Scenario IDs
-  don't change. If an earlier version imported a repository that still has `specs/`, importing
-  again writes numbered copies beside the bare ones instead of exiting 2 (#269).
+  imported feature is keyed by that name; one keyed `some-feature` no longer applies. ID prefixes
+  don't change. If an earlier version imported a repository that still has `specs/`,
+  don't import it again: that writes numbered copies, with new IDs, beside the bare ones. It exits
+  2 only when an imported constitution's `principles.md` is in the way, and `--force` then
+  overwrites that file too (#269).
 - **Breaking:** `sj import speckit` prints where each feature's source files go (`source → target`)
   only with `--files`. With or without `--write`, its text output now ends with a summary of the
   features, requirements and scenarios, the `FR-`/`AC-` lines it didn't use and the IDs a feature

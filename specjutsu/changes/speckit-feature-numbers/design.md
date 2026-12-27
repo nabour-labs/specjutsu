@@ -35,5 +35,5 @@ bare number; a flag that drops the number.
   numbers. `sj spec new --capability 001-portal` then asks for an `[ids.prefixes]` entry, as for
   any two capabilities with one prefix.
 - [A repository an earlier version imported without removing `specs/`] → importing again now
-  writes numbered copies beside the bare ones, with new IDs, where it used to exit 2. The
-  CHANGELOG says so.
+  writes numbered copies beside the bare ones, with new IDs. It exits 2 only when
+  `principles.md` is already there, and `--force` then overwrites it. The CHANGELOG says so.
