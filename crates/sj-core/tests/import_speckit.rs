@@ -72,7 +72,7 @@ fn imp_002_a_finished_feature_is_converted() {
         format!("{a}/contracts/api.md"),
         format!("{a}/checklists/requirements.md"),
         format!("{a}/tasks.md"),
-        format!("{a}/speckit-spec.md.orig"),
+        format!("{a}/speckit-spec.txt"),
     ];
     want.sort();
     assert_eq!(got, want);
@@ -102,7 +102,7 @@ fn imp_003_an_in_progress_feature_stays_in_progress() {
         [
             "openspec/changes/history/design.md",
             "openspec/changes/history/proposal.md",
-            "openspec/changes/history/speckit-spec.md.orig",
+            "openspec/changes/history/speckit-spec.txt",
             "openspec/changes/history/specs/history/spec.md",
             "openspec/changes/history/tasks.md",
         ]

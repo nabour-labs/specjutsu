@@ -2181,7 +2181,7 @@ fn imp_023_text_the_conversion_drops_survives_in_a_copy_of_spec_md() {
     );
 
     for (folder, spec, change) in &features {
-        let copy = format!("{change}/speckit-spec.md.orig");
+        let copy = format!("{change}/speckit-spec.txt");
         let bytes = std::fs::read(root.join(&copy))
             .unwrap_or_else(|e| panic!("{copy}, the copy of {folder}/spec.md: {e}"));
         assert_eq!(bytes, spec.as_bytes(), "{copy}");
