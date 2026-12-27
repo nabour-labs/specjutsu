@@ -286,19 +286,19 @@ fn mig_004_spec_kit_files_go_only_after_a_good_import() {
         .code(1)
         .stdout(predicate::str::starts_with("migrate: wrote speckit\n"))
         .stdout(predicate::str::contains(
-            "import specs/001-chrome-ai-agent → chrome-ai-agent (finished, 6 requirements, 5 scenarios, 3 gaps)\n",
+            "import specs/001-chrome-ai-agent → 001-chrome-ai-agent (finished, 6 requirements, 5 scenarios, 3 gaps)\n",
         ))
         .get_output()
         .stdout
         .clone();
     let root = repo.path();
     assert!(root
-        .join("openspec/specs/chrome-ai-agent/spec.md")
+        .join("openspec/specs/001-chrome-ai-agent/spec.md")
         .is_file());
     assert!(root
-        .join("openspec/changes/archive/2026-09-27-chrome-ai-agent/proposal.md")
+        .join("openspec/changes/archive/2026-09-27-001-chrome-ai-agent/proposal.md")
         .is_file());
-    assert!(root.join("openspec/changes/history/tasks.md").is_file());
+    assert!(root.join("openspec/changes/002-history/tasks.md").is_file());
     assert_eq!(
         std::fs::read_to_string(root.join("openspec/principles.md")).unwrap(),
         repo.git(&["show", "HEAD:.specify/memory/constitution.md"])
@@ -321,13 +321,13 @@ fn mig_004_spec_kit_files_go_only_after_a_good_import() {
 #[test]
 fn mig_005_a_failed_import_removes_nothing() {
     let repo = speckit_repo();
-    repo.write("openspec/specs/chrome-ai-agent/spec.md", "ours\n");
+    repo.write("openspec/specs/001-chrome-ai-agent/spec.md", "ours\n");
     repo.commit("existing spec");
     migrate(repo.path(), &["--from", "speckit", "--write"])
         .assert()
         .code(2)
         .stderr(predicate::str::contains(
-            "openspec/specs/chrome-ai-agent/spec.md",
+            "openspec/specs/001-chrome-ai-agent/spec.md",
         ));
     assert_eq!(status(&repo), "");
 }
@@ -1937,7 +1937,7 @@ fn imp_014_migrate_removes_only_what_it_imported_from_the_chosen_folder() {
         "migrate: wrote speckit\n",
     );
     for line in [
-        "import docs/specs/001-chrome-ai-agent → chrome-ai-agent (finished, 6 requirements, 5 scenarios, 3 gaps)",
+        "import docs/specs/001-chrome-ai-agent → 001-chrome-ai-agent (finished, 6 requirements, 5 scenarios, 3 gaps)",
         "remove docs/specs/001-chrome-ai-agent/",
     ] {
         assert!(out.lines().any(|l| l == line), "{line}\n{out}");
@@ -1945,7 +1945,7 @@ fn imp_014_migrate_removes_only_what_it_imported_from_the_chosen_folder() {
     assert!(!out.contains("002-history"), "{out}");
     let root = repo.path();
     assert!(root
-        .join("openspec/specs/chrome-ai-agent/spec.md")
+        .join("openspec/specs/001-chrome-ai-agent/spec.md")
         .is_file());
     assert!(!root.join(".specify").exists());
     assert!(!root.join("docs/specs/001-chrome-ai-agent").exists());
@@ -2047,7 +2047,7 @@ fn imp_016_migrate_imports_features_kept_inside_specify() {
     );
     assert!(repo
         .path()
-        .join("openspec/specs/chrome-ai-agent/spec.md")
+        .join("openspec/specs/001-chrome-ai-agent/spec.md")
         .is_file());
     assert!(out.lines().any(|l| l == "remove .specify/"), "{out}");
     assert!(
@@ -2077,10 +2077,11 @@ fn imp_017_the_diff_preview_reads_an_ignored_chosen_folder() {
     .stdout
     .clone();
     let out = String::from_utf8(out).unwrap();
-    let (_, minus, plus) = diff_lines(&out, "openspec/specs/chrome-ai-agent/spec.md");
+    let (_, minus, plus) = diff_lines(&out, "openspec/specs/001-chrome-ai-agent/spec.md");
     assert!(minus.is_empty(), "{out}");
     assert!(
-        plus.iter().any(|l| l == "# chrome-ai-agent Specification"),
+        plus.iter()
+            .any(|l| l == "# 001-chrome-ai-agent Specification"),
         "{out}"
     );
     assert_eq!(snapshot(&repo), before);
@@ -2141,9 +2142,9 @@ fn imp_023_text_the_conversion_drops_survives_in_a_copy_of_spec_md() {
         (
             "specs/001-chrome-ai-agent",
             finished,
-            "openspec/changes/archive/2026-09-27-chrome-ai-agent",
+            "openspec/changes/archive/2026-09-27-001-chrome-ai-agent",
         ),
-        ("specs/002-history", open, "openspec/changes/history"),
+        ("specs/002-history", open, "openspec/changes/002-history"),
     ];
     for (folder, spec, _) in &features {
         repo.write(&format!("{folder}/spec.md"), spec);
@@ -2162,7 +2163,7 @@ fn imp_023_text_the_conversion_drops_survives_in_a_copy_of_spec_md() {
     // The marker of the acceptance item is listed once, for the delta spec and not for the copy.
     let out = Command::cargo_bin("sj")
         .unwrap()
-        .args(["spec", "check", "history", "--root"])
+        .args(["spec", "check", "002-history", "--root"])
         .arg(root)
         .assert()
         .code(1)
@@ -2176,7 +2177,7 @@ fn imp_023_text_the_conversion_drops_survives_in_a_copy_of_spec_md() {
         .collect();
     assert_eq!(listed.len(), 1, "{out}");
     assert!(
-        listed[0].starts_with("clarify newest by start or by finish? (specs/history/spec.md:"),
+        listed[0].starts_with("clarify newest by start or by finish? (specs/002-history/spec.md:"),
         "{out}"
     );
 
@@ -2226,7 +2227,7 @@ fn portal_repo(files: &[(&str, &str)]) -> support::Repo {
 
 #[test]
 fn imp_026_a_source_file_in_the_way_of_another_output_stops_the_import() {
-    // An open task makes the feature unfinished, so the import writes `specs/portal/spec.md`.
+    // An open task makes the feature unfinished, so the import writes `specs/001-portal/spec.md`.
     let open = ("tasks.md", "- [ ] T001 Show the portal\n");
     let design: &[(&str, &str)] = &[("plan.md", "# Plan\n"), ("Design.md", "# My design\n")];
     let cases: [(&[(&str, &str)], &str); 4] = [
@@ -2236,8 +2237,8 @@ fn imp_026_a_source_file_in_the_way_of_another_output_stops_the_import() {
             "specs/001-portal/proposal.md",
         ),
         (
-            &[("specs/portal/spec.md", "# My spec\n"), open],
-            "specs/001-portal/specs/portal/spec.md",
+            &[("specs/001-portal/spec.md", "# My spec\n"), open],
+            "specs/001-portal/specs/001-portal/spec.md",
         ),
         (&[("specs", "my notes\n"), open], "specs/001-portal/specs"),
     ];
@@ -2271,14 +2272,14 @@ fn imp_026_a_source_file_in_the_way_of_another_output_stops_the_import() {
     // Without `plan.md`, and with the feature finished, neither file is in the way.
     let kept = [
         ("design.md", "# My design\r\n"),
-        ("specs/portal/spec.md", "# My own spec\n"),
+        ("specs/001-portal/spec.md", "# My own spec\n"),
     ];
     let repo = portal_repo(&kept);
     migrate(repo.path(), &["--from", "speckit", "--write"])
         .assert()
         .stdout(predicate::str::starts_with("migrate: wrote speckit\n"));
     for (file, text) in kept {
-        let archived = format!("openspec/changes/archive/2026-09-27-portal/{file}");
+        let archived = format!("openspec/changes/archive/2026-09-27-001-portal/{file}");
         let bytes = std::fs::read(repo.path().join(&archived))
             .unwrap_or_else(|e| panic!("{archived}: {e}"));
         assert_eq!(bytes, text.as_bytes(), "{archived}");
@@ -2292,8 +2293,12 @@ type FeatureDir<'a> = (&'a str, &'a str, bool);
 /// The `spec.md` of the feature in `folder`, different for every folder.
 fn feature_spec(folder: &str, created: &str) -> String {
     format!(
-        "# Feature Specification: {folder}\n\n**Created**: {created}\n\n## Requirements\n\n\
-         ### Functional Requirements\n\n- **FR-001**: The system MUST show {folder}.\n"
+        "# Feature Specification: {folder}\n\n**Created**: {created}\n\n\
+         ## User Scenarios & Testing\n\n### User Story 1 - See it (Priority: P1)\n\n\
+         A broker sees {folder}.\n\n**Acceptance Scenarios**:\n\n\
+         1. **Given** a broker, **When** they open {folder}, **Then** it appears (FR-001).\n\n\
+         ## Requirements\n\n### Functional Requirements\n\n\
+         - **FR-001**: The system MUST show {folder}.\n"
     )
 }
 
@@ -2316,36 +2321,102 @@ fn features_repo(features: &[FeatureDir]) -> support::Repo {
     repo
 }
 
+/// The scenario IDs the `spec.md` files at `paths` define, sorted.
+fn scenario_ids(repo: &support::Repo, paths: &[&str]) -> Vec<String> {
+    let mut ids: Vec<String> = paths
+        .iter()
+        .flat_map(|path| {
+            read(repo, path)
+                .lines()
+                .filter_map(|l| l.strip_prefix("#### Scenario: "))
+                .filter_map(|l| l.split(' ').next().map(str::to_string))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// Whether the disk temporary repos are on keeps `a` and `A` apart. macOS and Windows don't by
+/// default.
+fn disk_tells_case_apart() -> bool {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a"), "").unwrap();
+    !dir.path().join("A").exists()
+}
+
 #[test]
-fn imp_027_two_features_with_one_name_stop_the_import() {
+fn imp_027_only_folders_that_differ_in_case_clash() {
     let day = "2026-09-27";
-    let open_pair = [("001-portal", day, true), ("002-portal", day, true)];
-    let cases = [
-        open_pair,
-        [
-            ("001-portal", day, false),
-            ("002-portal", "2026-10-05", false),
-        ],
-        [("001-portal", day, true), ("002-Portal", day, true)],
-    ];
-    let names_both = |err: &str, features: &[FeatureDir], run: &str| {
-        for (folder, _, _) in features {
+    let migrate_write: &[&str] = &["--from", "speckit", "--write"];
+    let wrote = "migrate: wrote speckit\n";
+
+    // Both unfinished, then both finished.
+    for (features, specs) in [
+        (
+            [("001-portal", day, true), ("007-portal", day, true)],
+            [
+                "openspec/changes/001-portal/specs/001-portal/spec.md",
+                "openspec/changes/007-portal/specs/007-portal/spec.md",
+            ],
+        ),
+        (
+            [
+                ("001-portal", day, false),
+                ("007-portal", "2026-10-05", false),
+            ],
+            [
+                "openspec/specs/001-portal/spec.md",
+                "openspec/specs/007-portal/spec.md",
+            ],
+        ),
+    ] {
+        let repo = features_repo(&features);
+        migrated(&repo, migrate_write, wrote);
+        assert_eq!(
+            scenario_ids(&repo, &specs),
+            ["PORTAL-001", "PORTAL-002"],
+            "{specs:?}"
+        );
+    }
+
+    // A finished and an unfinished one.
+    let features = [("001-portal", day, false), ("007-portal", day, true)];
+    let repo = features_repo(&features);
+    migrated(&repo, migrate_write, wrote);
+    assert!(repo
+        .path()
+        .join("openspec/specs/001-portal/spec.md")
+        .is_file());
+    for (folder, change) in [
+        (
+            "001-portal",
+            "openspec/changes/archive/2026-09-27-001-portal",
+        ),
+        ("007-portal", "openspec/changes/007-portal"),
+    ] {
+        let copy = format!("{change}/speckit-spec.txt");
+        let bytes = std::fs::read(repo.path().join(&copy))
+            .unwrap_or_else(|e| panic!("{copy}, the copy of specs/{folder}/spec.md: {e}"));
+        assert_eq!(bytes, feature_spec(folder, day).as_bytes(), "{copy}");
+    }
+
+    // Folders that differ only in case can't both be made on every disk.
+    if !disk_tells_case_apart() {
+        eprintln!("skipped: this disk doesn't tell 001-portal and 001-Portal apart");
+        return;
+    }
+    let pair = [("001-portal", day, true), ("001-Portal", day, true)];
+    let repo = features_repo(&pair);
+    let names_both = |err: &str, run: &str| {
+        for (folder, _, _) in &pair {
             assert!(
                 err.contains(&format!("specs/{folder}")),
                 "{run}: stderr does not name specs/{folder}: {err}"
             );
         }
-    };
-
-    for features in &cases {
-        let repo = features_repo(features);
-        let err = refusal(repo.path(), &["--from", "speckit", "--write"]);
-        let run = format!("migrate --write on {features:?}");
-        names_both(&err, features, &run);
         assert_eq!(status(&repo), "", "{run}");
-    }
-
-    let repo = features_repo(&open_pair);
+    };
     for flags in [&[] as &[&str], &["--write", "--force"]] {
         let out = Command::cargo_bin("sj")
             .unwrap()
@@ -2359,26 +2430,10 @@ fn imp_027_two_features_with_one_name_stop_the_import() {
             .stderr
             .clone();
         let err = String::from_utf8(out).unwrap().replace('`', "");
-        let run = format!("import speckit {flags:?}");
-        names_both(&err, &open_pair, &run);
-        assert_eq!(status(&repo), "", "{run}");
+        names_both(&err, &format!("import speckit {flags:?}"));
     }
-    let err = refusal(repo.path(), &["--from", "speckit"]);
-    names_both(&err, &open_pair, "migrate preview");
-    assert_eq!(status(&repo), "", "migrate preview");
-
-    // A finished and an unfinished feature of one name write no path twice.
-    let repo = features_repo(&[("001-portal", day, false), ("002-portal", day, true)]);
-    migrate(repo.path(), &["--from", "speckit", "--write"])
-        .assert()
-        .stdout(predicate::str::starts_with("migrate: wrote speckit\n"));
-    for (folder, change) in [
-        ("001-portal", "openspec/changes/archive/2026-09-27-portal"),
-        ("002-portal", "openspec/changes/portal"),
-    ] {
-        let copy = format!("{change}/speckit-spec.txt");
-        let bytes = std::fs::read(repo.path().join(&copy))
-            .unwrap_or_else(|e| panic!("{copy}, the copy of specs/{folder}/spec.md: {e}"));
-        assert_eq!(bytes, feature_spec(folder, day).as_bytes(), "{copy}");
+    for args in [&["--from", "speckit"] as &[&str], migrate_write] {
+        let err = refusal(repo.path(), args);
+        names_both(&err, &format!("migrate {args:?}"));
     }
 }

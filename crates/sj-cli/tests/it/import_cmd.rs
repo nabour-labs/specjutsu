@@ -52,10 +52,10 @@ fn imp_001_dry_run_writes_nothing() {
             "import: 2 features (dry run; --write converts them)\n",
         ))
         .stdout(predicate::str::contains(
-            "chrome-ai-agent  finished  6 requirements, 5 scenarios, 3 gaps\n",
+            "\n001-chrome-ai-agent  finished  6 requirements, 5 scenarios, 3 gaps\n",
         ))
         .stdout(predicate::str::contains(
-            "history  open  2 requirements, 1 scenario, 1 gap\n",
+            "\n002-history  open  2 requirements, 1 scenario, 1 gap\n",
         ))
         .stdout(predicate::str::contains("gap FR-007 (no scenario)\n"))
         .stdout(predicate::str::contains(
@@ -78,9 +78,9 @@ fn imp_002_write_creates_specs_and_an_archived_change() {
         .stdout(predicate::str::starts_with("import: wrote 2 features\n"));
     let root = repo.path();
     assert!(root
-        .join("openspec/specs/chrome-ai-agent/spec.md")
+        .join("openspec/specs/001-chrome-ai-agent/spec.md")
         .is_file());
-    let archive = root.join("openspec/changes/archive/2026-09-27-chrome-ai-agent");
+    let archive = root.join("openspec/changes/archive/2026-09-27-001-chrome-ai-agent");
     let src = root.join("specs/001-chrome-ai-agent");
     for (from, to) in [
         ("plan.md", "design.md"),
@@ -104,7 +104,7 @@ fn imp_002_write_creates_specs_and_an_archived_change() {
 fn imp_003_an_open_feature_becomes_an_open_change() {
     let repo = repo();
     import(repo.path(), &["--write"]).assert().success();
-    let change = repo.path().join("openspec/changes/history");
+    let change = repo.path().join("openspec/changes/002-history");
     assert_eq!(
         std::fs::read(change.join("tasks.md")).unwrap(),
         std::fs::read(repo.path().join("specs/002-history/tasks.md")).unwrap()
@@ -112,12 +112,12 @@ fn imp_003_an_open_feature_becomes_an_open_change() {
     // The FR gap is an open question that `sj spec check` reports.
     Command::cargo_bin("sj")
         .unwrap()
-        .args(["spec", "check", "history", "--root"])
+        .args(["spec", "check", "002-history", "--root"])
         .arg(repo.path())
         .assert()
         .code(1)
         .stdout(predicate::str::contains(
-            "clarify add a scenario for FR-001 (specs/history/spec.md:",
+            "clarify add a scenario for FR-001 (specs/002-history/spec.md:",
         ));
     // Open changes are listed with their task progress.
     Command::cargo_bin("sj")
@@ -126,7 +126,7 @@ fn imp_003_an_open_feature_becomes_an_open_change() {
         .arg(repo.path())
         .assert()
         .success()
-        .stdout("history  1/4 tasks  1 scenario\n");
+        .stdout("002-history  1/4 tasks  1 scenario\n");
 }
 
 #[test]
@@ -147,7 +147,9 @@ fn imp_006_sources_are_untouched_and_principles_kept() {
 fn imp_001_existing_targets_need_force() {
     let repo = repo();
     import(repo.path(), &["--write"]).assert().success();
-    let spec = repo.path().join("openspec/specs/chrome-ai-agent/spec.md");
+    let spec = repo
+        .path()
+        .join("openspec/specs/001-chrome-ai-agent/spec.md");
     std::fs::write(&spec, "edited\n").unwrap();
     import(repo.path(), &["--write"])
         .assert()
@@ -170,7 +172,7 @@ fn imp_001_json_lists_the_plan() {
         .stdout
         .clone();
     let v: serde_json::Value = serde_json::from_slice(&out).unwrap();
-    assert_eq!(v["features"][0]["name"], "chrome-ai-agent");
+    assert_eq!(v["features"][0]["name"], "001-chrome-ai-agent");
     assert_eq!(v["features"][0]["gaps"][2], "FR-007");
     assert_eq!(v["written"], false);
     assert_eq!(status(&repo), "");
@@ -216,9 +218,11 @@ fn imp_012_the_import_reads_features_from_the_chosen_folder() {
         .success();
 
     let app = parent.path().join("app");
-    assert!(app.join("openspec/specs/chrome-ai-agent/spec.md").is_file());
     assert!(app
-        .join("openspec/changes/archive/2026-09-27-chrome-ai-agent/design.md")
+        .join("openspec/specs/001-chrome-ai-agent/spec.md")
+        .is_file());
+    assert!(app
+        .join("openspec/changes/archive/2026-09-27-001-chrome-ai-agent/design.md")
         .is_file());
     let status = status(&repo);
     assert!(!status.contains("history"), "{status}");
@@ -264,8 +268,8 @@ fn imp_018_the_per_file_list_is_printed_only_with_files() {
     repo.write(".specify/memory/constitution.md", "# Constitution\n");
     repo.commit("spec kit project");
     let root = repo.path();
-    let design = "  specs/001-chrome-ai-agent/plan.md → openspec/changes/archive/2026-09-27-chrome-ai-agent/design.md\n";
-    let spec = "  → openspec/specs/chrome-ai-agent/spec.md\n";
+    let design = "  specs/001-chrome-ai-agent/plan.md → openspec/changes/archive/2026-09-27-001-chrome-ai-agent/design.md\n";
+    let spec = "  → openspec/specs/001-chrome-ai-agent/spec.md\n";
     let file_line = |l: &&str| l.starts_with("  ") && l.contains('→');
 
     let plain = output(root, &[]);
@@ -277,7 +281,7 @@ fn imp_018_the_per_file_list_is_printed_only_with_files() {
     assert_eq!(plain.lines().find(file_line), None, "{plain}");
     for out in [&plain, &files] {
         for part in [
-            "chrome-ai-agent  finished  6 requirements, 5 scenarios, 3 gaps\n",
+            "\n001-chrome-ai-agent  finished  6 requirements, 5 scenarios, 3 gaps\n",
             "gap FR-001 (no scenario)\n",
             "gap FR-002 (no scenario)\n",
             "gap FR-007 (no scenario)\n",
@@ -436,7 +440,7 @@ fn imp_020_used_lines_and_mentions_are_not_listed() {
     ];
     let out = output(specs_repo(&[("001-portal", &lines)]).path(), &[]);
     // The FR and the acceptance item that names it are both imported.
-    let counts = "portal  finished  2 requirements, 1 scenario, 0 gaps\n";
+    let counts = "\n001-portal  finished  2 requirements, 1 scenario, 0 gaps\n";
     assert!(out.contains(counts), "{out}");
     let end = "unrecognised FR/AC lines: 0\n\
                IDs defined more than once: 0\n";
@@ -518,10 +522,102 @@ fn imp_024_a_fenced_fr_line_is_not_a_requirement() {
     assert!(out.contains("gap FR-001 (no scenario)\n"), "{out}");
     assert!(!out.contains("gap FR-999"), "{out}");
 
-    let spec = std::fs::read_to_string(repo.path().join("openspec/specs/sign-in/spec.md")).unwrap();
+    let spec =
+        std::fs::read_to_string(repo.path().join("openspec/specs/001-sign-in/spec.md")).unwrap();
     assert!(
         spec.contains("### Requirement: FR-001 System MUST sign in.\n"),
         "{spec}"
     );
     assert!(!spec.contains("FR-999"), "{spec}");
+}
+
+/// A `spec.md` with one acceptance scenario.
+const EXPORT: &[&str] = &[
+    "# Feature Specification: Export",
+    "",
+    "**Status**: Draft",
+    "",
+    "## User Scenarios & Testing",
+    "",
+    "### User Story 1 - Export my leads (Priority: P1)",
+    "",
+    "A broker exports their leads.",
+    "",
+    "**Acceptance Scenarios**:",
+    "",
+    "1. **Given** a broker, **When** they press Export, **Then** a file downloads.",
+];
+
+/// Stdout of a `sj spec show <item>` that succeeds.
+fn show(repo: &support::Repo, item: &str) -> String {
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["spec", "show", item, "--root"])
+        .arg(repo.path())
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    String::from_utf8(out).unwrap()
+}
+
+/// The ID of the first scenario in the delta spec of the open change `name`.
+fn first_scenario_id(repo: &support::Repo, name: &str) -> String {
+    let path = format!("openspec/changes/{name}/specs/{name}/spec.md");
+    let spec =
+        std::fs::read_to_string(repo.path().join(&path)).unwrap_or_else(|e| panic!("{path}: {e}"));
+    spec.lines()
+        .find_map(|l| l.strip_prefix("#### Scenario: "))
+        .and_then(|l| l.split(' ').next())
+        .unwrap_or_else(|| panic!("no scenario in {path}:\n{spec}"))
+        .to_string()
+}
+
+#[test]
+fn imp_028_a_feature_is_found_by_its_numbered_name() {
+    let repo = specs_repo(&[
+        ("002-history", EXPORT),
+        ("193-some-feature", EXPORT),
+        ("20260101-120000-export", EXPORT),
+    ]);
+    // `002-history` and the export have no `tasks.md`, so they are finished.
+    repo.write("specs/193-some-feature/tasks.md", "- [ ] T001 Export\n");
+    repo.commit("an open task");
+    output(repo.path(), &["--write"]);
+
+    for name in ["193-some-feature", "002-history"] {
+        let out = show(&repo, name);
+        assert!(out.starts_with(&format!("change {name}  ")), "{out}");
+    }
+    assert_eq!(
+        first_scenario_id(&repo, "193-some-feature"),
+        "SOMEFEATURE-001"
+    );
+    let v: serde_json::Value = serde_json::from_str(&output(repo.path(), &["--json"])).unwrap();
+    let names: Vec<&str> = v["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|f| f["name"].as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["002-history", "193-some-feature", "20260101-120000-export"]
+    );
+}
+
+#[test]
+fn imp_029_a_prefix_is_configured_under_the_numbered_name() {
+    let repo = specs_repo(&[("193-some-feature", EXPORT)]);
+    repo.write("specs/193-some-feature/tasks.md", "- [ ] T001 Export\n");
+    repo.write(
+        "specjutsu.toml",
+        "schema = 1\nspec_root = \"openspec\"\n\n\
+         [ids.prefixes]\n193-some-feature = \"SF\"\nsome-feature = \"OLD\"\n",
+    );
+    repo.commit("an open task and prefixes");
+    output(repo.path(), &["--write"]);
+
+    assert_eq!(first_scenario_id(&repo, "193-some-feature"), "SF-001");
 }
