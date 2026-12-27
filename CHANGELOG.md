@@ -40,6 +40,9 @@ All notable changes are recorded here. The format follows
   the plan review. A change that stops being small asks for approval after all (#274).
 
 ### Fixed
+- `sj import speckit` and `sj migrate --from speckit` no longer lose or overwrite a file when a
+  feature holds its own `proposal.md`, `design.md` next to `plan.md`, or, while unfinished,
+  `specs/<name>/spec.md`. Both now exit 2, naming the file, and write nothing.
 - `sj import speckit` and `sj migrate --from speckit` no longer import an `FR-` line that sits
   inside a code fence as a requirement.
 - A `cargo` suite's `env` now reaches `sj test`, the gate's head, red-on-base and replayed runs

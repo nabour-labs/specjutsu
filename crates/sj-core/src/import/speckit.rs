@@ -646,20 +646,37 @@ pub fn plan_from(
                 content: Content::Text(parsed.proposal.clone()),
             },
         ];
-        for src in files_in(&folder)? {
-            let rel = src.strip_prefix(&folder).unwrap_or(&src);
-            // Any casing: on a case-insensitive disk it is the same file as the copy. A folder
-            // of that name is in the copy's way too.
-            if let Some(first) = rel.components().next() {
-                let first = first.as_os_str();
-                if first.eq_ignore_ascii_case("speckit-spec.txt") {
-                    let taken = folder.join(first);
-                    let taken = taken.strip_prefix(root).unwrap_or(&taken);
-                    bail!(
-                        "{} would overwrite the import's copy of spec.md; rename or remove it",
-                        taken.display().to_string().replace('\\', "/")
-                    );
-                }
+        let sources = files_in(&folder)?;
+        // The other files the import writes into the change folder, which no source may replace.
+        let mut taken = vec![PathBuf::from("speckit-spec.txt"), "proposal.md".into()];
+        if sources.contains(&folder.join("plan.md")) {
+            taken.push("design.md".into());
+        }
+        // A finished feature's spec is written outside the change folder.
+        taken.extend(
+            outputs[0]
+                .path
+                .strip_prefix(&change_dir)
+                .map(Path::to_path_buf),
+        );
+        for src in &sources {
+            let rel = src.strip_prefix(&folder).unwrap_or(src);
+            // Any casing: on a case-insensitive disk it is the same file. A file where a folder
+            // is needed, or a folder where a file is, is in the way too.
+            let in_way = taken.iter().find(|t| {
+                rel.components()
+                    .zip(t.components())
+                    .all(|(a, b)| a.as_os_str().eq_ignore_ascii_case(b.as_os_str()))
+            });
+            if let Some(out) = in_way {
+                let mut named = folder.clone();
+                named.extend(rel.components().take(out.components().count()));
+                let named = named.strip_prefix(root).unwrap_or(&named);
+                bail!(
+                    "{} is in the way of the import's {}; rename or remove it",
+                    named.display().to_string().replace('\\', "/"),
+                    out.display().to_string().replace('\\', "/")
+                );
             }
             let target = match rel.to_str() {
                 // Not `.md`, so `sj spec check` doesn't count its markers a second time.
