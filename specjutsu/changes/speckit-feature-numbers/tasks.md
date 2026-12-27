@@ -2,7 +2,7 @@
 
 ## 1. Importer
 Files: crates/sj-core/src/import/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [ ] 1.1 Name each feature by its folder name (IMP-001..003, IMP-012..018, IMP-026..029, MIG-004, MIG-005)
+- [x] 1.1 Name each feature by its folder name (IMP-001..003, IMP-012..018, IMP-026..029, MIG-004, MIG-005)
 
 ## 2. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
