@@ -19,6 +19,10 @@ All notable changes are recorded here. The format follows
 - `sj import speckit` and `sj migrate --from speckit` take `--specs <dir>` to read Spec Kit
   features from a folder other than `specs/`. The migration removes only the feature folders it
   imported from there, though a folder inside `.specify/` goes whole with `.specify/` (#266).
+- `sj import speckit` and `sj migrate --from speckit` copy each feature's `spec.md` byte for byte
+  to `speckit-spec.txt` in its change folder, so text the conversion drops isn't lost when the
+  migration removes the sources. A feature that holds its own `speckit-spec.txt`, in any casing,
+  stops both with exit 2.
 
 ### Changed
 - **Breaking:** `sj import speckit` prints where each feature's source files go (`source → target`)
@@ -36,6 +40,8 @@ All notable changes are recorded here. The format follows
   the plan review. A change that stops being small asks for approval after all (#274).
 
 ### Fixed
+- `sj import speckit` and `sj migrate --from speckit` no longer import an `FR-` line that sits
+  inside a code fence as a requirement.
 - A `cargo` suite's `env` now reaches `sj test`, the gate's head, red-on-base and replayed runs
   and the `sj verify` build check. Only the `sj drift` coverage command got it before. All
   `cargo` suites share the merged `env`.

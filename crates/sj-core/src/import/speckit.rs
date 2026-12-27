@@ -254,10 +254,12 @@ struct Fr {
     at: usize,
 }
 
-fn parse_frs(body: &[&str]) -> Vec<Fr> {
+/// `fenced` holds the addresses of the spec's lines inside code fences; those define nothing.
+fn parse_frs(body: &[&str], fenced: &HashSet<usize>) -> Vec<Fr> {
     static FR: OnceLock<Regex> = OnceLock::new();
     let fr = re(&FR, r"^\s*[-*]\s+\*\*(FR-[0-9]+[a-z]*)\*\*:\s*(.*?)\s*$");
     body.iter()
+        .filter(|l| !fenced.contains(&(l.as_ptr() as usize)))
         .filter_map(|l| {
             let c = fr.captures(l)?;
             Some(Fr {
@@ -294,6 +296,13 @@ fn parse_spec(text: &str, folder: &str) -> Parsed {
     let input_re = re(&INPUT, r"^\*\*Input\*\*:\s*(.*)$");
     let lines: Vec<&str> = text.split('\n').collect();
     let (pre, top) = sections(&lines, 2);
+    // Over the whole spec, as `definitions` does: a fence may span section headings.
+    let fenced: HashSet<usize> = lines
+        .iter()
+        .zip(fence_mask(&lines))
+        .filter(|(_, fenced)| *fenced)
+        .map(|(l, _)| l.as_ptr() as usize)
+        .collect();
 
     let created = pre
         .iter()
@@ -329,7 +338,7 @@ fn parse_spec(text: &str, folder: &str) -> Parsed {
                 let (_, subs) = sections(&s.body, 3);
                 for sub in subs {
                     if key(&sub.title) == "functional requirements" {
-                        frs.extend(parse_frs(&sub.body));
+                        frs.extend(parse_frs(&sub.body, &fenced));
                         // Verbatim too, so group labels between FR lines aren't lost.
                         kept.push(format!("## {}\n\n{}", sub.title, trim_lines(&sub.body)));
                     } else {
@@ -639,8 +648,22 @@ pub fn plan_from(
         ];
         for src in files_in(&folder)? {
             let rel = src.strip_prefix(&folder).unwrap_or(&src);
+            // Any casing: on a case-insensitive disk it is the same file as the copy. A folder
+            // of that name is in the copy's way too.
+            if let Some(first) = rel.components().next() {
+                let first = first.as_os_str();
+                if first.eq_ignore_ascii_case("speckit-spec.txt") {
+                    let taken = folder.join(first);
+                    let taken = taken.strip_prefix(root).unwrap_or(&taken);
+                    bail!(
+                        "{} would overwrite the import's copy of spec.md; rename or remove it",
+                        taken.display().to_string().replace('\\', "/")
+                    );
+                }
+            }
             let target = match rel.to_str() {
-                Some("spec.md") => continue,
+                // Not `.md`, so `sj spec check` doesn't count its markers a second time.
+                Some("spec.md") => PathBuf::from("speckit-spec.txt"),
                 Some("plan.md") => PathBuf::from("design.md"),
                 _ => rel.to_path_buf(),
             };
