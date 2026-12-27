@@ -2086,3 +2086,104 @@ fn imp_017_the_diff_preview_reads_an_ignored_chosen_folder() {
     assert_eq!(snapshot(&repo), before);
     assert_eq!(status(&repo), "");
 }
+
+/// A Spec Kit `spec.md` holding every kind of text the conversion drops. `then` ends the first
+/// acceptance item, whose clauses the conversion keeps.
+fn lossy_spec(feature: &str, then: &str) -> String {
+    format!(
+        "# Feature Specification: {feature}
+
+**Created**: 2026-09-27
+
+## User Scenarios & Testing *(mandatory)*
+
+The stories were agreed in the March review.
+
+### User Story 1 - Return to past tasks (Priority: P2)
+
+A sidebar lists past tasks.
+
+**Acceptance Scenarios**:
+
+1. **Given** completed tasks, **When** the sidebar opens, **Then** {then}
+2. Starting from an empty profile, **Given** no completed tasks,
+   **When** the sidebar opens, **Then** it says that there are none.
+3. The list keeps its scroll position.
+
+Note: times are shown in the local time zone.
+
+---
+
+## Requirements *(mandatory)*
+
+The legal team reviewed these requirements.
+
+### Functional Requirements
+
+- **FR-001**: The sidebar MUST list tasks newest first.
+"
+    )
+}
+
+#[test]
+fn imp_023_text_the_conversion_drops_survives_in_a_copy_of_spec_md() {
+    let repo = speckit_repo();
+    // The finished feature's spec as a Windows editor saves it: a BOM and CRLF line endings.
+    let finished = format!(
+        "\u{feff}{}",
+        lossy_spec("Browser Agent", "they appear newest first.").replace('\n', "\r\n")
+    );
+    let open = lossy_spec(
+        "Task History",
+        "they appear newest first [NEEDS CLARIFICATION: newest by start or by finish?]",
+    );
+    let features = [
+        (
+            "specs/001-chrome-ai-agent",
+            finished,
+            "openspec/changes/archive/2026-09-27-chrome-ai-agent",
+        ),
+        ("specs/002-history", open, "openspec/changes/history"),
+    ];
+    for (folder, spec, _) in &features {
+        repo.write(&format!("{folder}/spec.md"), spec);
+    }
+    repo.commit("specs with text the conversion drops");
+    let root = repo.path();
+
+    migrate(root, &["--from", "speckit", "--write"])
+        .assert()
+        .stdout(predicate::str::starts_with("migrate: wrote speckit\n"));
+
+    for (folder, _, _) in &features {
+        assert!(!root.join(folder).exists(), "{folder}");
+    }
+
+    // The marker of the acceptance item is listed once, for the delta spec and not for the copy.
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["spec", "check", "history", "--root"])
+        .arg(root)
+        .assert()
+        .code(1)
+        .get_output()
+        .stdout
+        .clone();
+    let out = String::from_utf8(out).unwrap();
+    let listed: Vec<&str> = out
+        .lines()
+        .filter(|l| l.contains("newest by start or by finish?"))
+        .collect();
+    assert_eq!(listed.len(), 1, "{out}");
+    assert!(
+        listed[0].starts_with("clarify newest by start or by finish? (specs/history/spec.md:"),
+        "{out}"
+    );
+
+    for (folder, spec, change) in &features {
+        let copy = format!("{change}/speckit-spec.md.orig");
+        let bytes = std::fs::read(root.join(&copy))
+            .unwrap_or_else(|e| panic!("{copy}, the copy of {folder}/spec.md: {e}"));
+        assert_eq!(bytes, spec.as_bytes(), "{copy}");
+    }
+}
