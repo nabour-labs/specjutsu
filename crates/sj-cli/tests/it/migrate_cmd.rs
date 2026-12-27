@@ -2187,3 +2187,23 @@ fn imp_023_text_the_conversion_drops_survives_in_a_copy_of_spec_md() {
         assert_eq!(bytes, spec.as_bytes(), "{copy}");
     }
 }
+
+#[test]
+fn imp_025_a_source_file_that_would_overwrite_the_copy_stops_the_import() {
+    let repo = support::Repo::with_lib("");
+    repo.write(
+        "specs/001-portal/spec.md",
+        "# Feature Specification: Portal\n\n## Requirements\n\n### Functional Requirements\n\n\
+         - **FR-001**: The system MUST show the portal.\n",
+    );
+    repo.write("specs/001-portal/SPECKIT-SPEC.txt", "my own notes\n");
+    repo.commit("spec kit feature with its own SPECKIT-SPEC.txt");
+
+    let err = refusal(repo.path(), &["--from", "speckit", "--write"]);
+
+    assert!(
+        err.contains("specs/001-portal/SPECKIT-SPEC.txt"),
+        "stderr does not name the source file: {err}"
+    );
+    assert_eq!(status(&repo), "");
+}
