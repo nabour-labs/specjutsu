@@ -639,6 +639,19 @@ pub fn plan_from(
         ];
         for src in files_in(&folder)? {
             let rel = src.strip_prefix(&folder).unwrap_or(&src);
+            // Any casing: on a case-insensitive disk it is the same file as the copy. A folder
+            // of that name is in the copy's way too.
+            if let Some(first) = rel.components().next() {
+                let first = first.as_os_str();
+                if first.eq_ignore_ascii_case("speckit-spec.txt") {
+                    let taken = folder.join(first);
+                    let taken = taken.strip_prefix(root).unwrap_or(&taken);
+                    bail!(
+                        "{} would overwrite the import's copy of spec.md; rename or remove it",
+                        taken.display().to_string().replace('\\', "/")
+                    );
+                }
+            }
             let target = match rel.to_str() {
                 // Not `.md`, so `sj spec check` doesn't count its markers a second time.
                 Some("spec.md") => PathBuf::from("speckit-spec.txt"),

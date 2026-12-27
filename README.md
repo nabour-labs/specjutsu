@@ -3740,7 +3740,9 @@ Inside the spec:
 The rest of the feature is kept:
 
 - `spec.md` is copied byte for byte to `speckit-spec.txt` in the change
-  folder, so no text of it is lost.
+  folder, so no text of it is lost. A feature that holds its own
+  `speckit-spec.txt`, in any casing, stops the import with exit 2, `--force`
+  included.
 - `plan.md` becomes `design.md`.
 - Research, data model, quickstart, contracts, checklists and tasks are copied
   byte for byte. Spec Kit tasks keep their `T001` form.
