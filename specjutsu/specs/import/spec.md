@@ -136,3 +136,12 @@ A feature folder that holds a file or folder in the way of `proposal.md`, of `sp
 - **THEN** each run exits 2 naming `specs/001-portal/Design.md`, `specs/001-portal/proposal.md`, `specs/001-portal/specs/portal/spec.md` or `specs/001-portal/specs`, and `git status` shows no change
 - **AND** `sj import speckit --write --force` on the `plan.md` with `Design.md` folder also exits 2 naming `specs/001-portal/Design.md`, and `git status` shows no change
 - **AND** a finished feature holding `design.md` without `plan.md`, and `specs/portal/spec.md`, is imported, with both files byte-identical in its archived change folder
+
+### Requirement: Two features never share a path
+When two feature folders would write the same path, ignoring ASCII case, `sj import speckit` and `sj migrate --from speckit` SHALL exit 2, naming both folders, with or without `--write` or `--force`, and nothing SHALL be written or removed.
+
+#### Scenario: IMP-027 Two features with one name stop the import
+- **WHEN** `sj migrate --from speckit --write` runs, in turn, on `specs/001-portal/` and `specs/002-portal/` both unfinished, on both finished with different `**Created**` dates, and on `specs/001-portal/` and `specs/002-Portal/` both unfinished
+- **THEN** each run exits 2 naming both folders, and `git status` shows no change
+- **AND** `sj import speckit`, with no flag and with `--write --force`, on the first pair, and `sj migrate --from speckit` with no flag, also exit 2 naming both folders, and `git status` shows no change
+- **AND** `sj migrate --from speckit --write` on a finished `specs/001-portal/` with an unfinished `specs/002-portal/` imports both, and each change folder's `speckit-spec.txt` is byte-identical to its `spec.md`
