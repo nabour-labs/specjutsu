@@ -3733,10 +3733,10 @@ Inside the spec:
   item without a When uses its Given as the WHEN step.
 - **Each `FR-NNN` item becomes a requirement too**, when written as
   `- **FR-001**: text` (or with `*`) under `### Functional Requirements`, outside
-  code fences. Spec
-  Kit doesn't link requirements to scenarios, so an FR is a gap until a scenario
-  names it. The import lists `gap FR-NNN (no scenario)`, and the spec gets a
-  `[NEEDS CLARIFICATION]` marker that `sj spec check` reports.
+  code fences. Spec Kit doesn't link requirements to scenarios, so an FR is a
+  gap until a scenario names it. The import lists `gap FR-NNN (no scenario)`,
+  and the spec gets a `[NEEDS CLARIFICATION]` marker that `sj spec check`
+  reports.
 
 The rest of the feature is kept:
 
@@ -3801,8 +3801,10 @@ for the agent. `--from` is repeatable: `openspec`, `speckit` or `superpowers`.
   CLI; every other workflow stays.
 - **speckit** runs `sj import speckit --write` first. Only once that succeeds
   does it remove `.specify/`, the imported `specs/NNN-*/` folders and the agent
-  files Spec Kit's manifests list. An import target that already exists stops
-  the run before anything changes.
+  files Spec Kit's manifests list. Each feature's `spec.md` stays as
+  `speckit-spec.txt` in its change folder. An import target that already exists,
+  or a feature that holds its own `speckit-spec.txt`, stops the run before
+  anything changes.
 
   `--specs <dir>` reads the features from another folder, as in
   `sj migrate --from speckit --specs docs/specs`. Of that folder, only the
