@@ -35,11 +35,15 @@ Each `### User Story N - <title>` SHALL become `### Requirement: <title>`, with 
 - **THEN** the spec has `#### Scenario: CHROMEAIAGENT-002 US1.2 they enter a valid key and save` with GIVEN, WHEN and THEN steps holding those clauses verbatim
 
 ### Requirement: Functional requirements are kept and their gaps listed
-Each `**FR-NNN**: <text>` line SHALL become `### Requirement: FR-NNN <first clause>` with the full text as its description. An FR with no scenario SHALL be listed as `gap FR-NNN (no scenario)` in the import output and marked `[NEEDS CLARIFICATION: add a scenario for FR-NNN]` in the spec.
+Each `**FR-NNN**: <text>` line outside a code fence SHALL become `### Requirement: FR-NNN <first clause>` with the full text as its description. An FR with no scenario SHALL be listed as `gap FR-NNN (no scenario)` in the import output and marked `[NEEDS CLARIFICATION: add a scenario for FR-NNN]` in the spec.
 
 #### Scenario: IMP-005 An FR without a scenario is flagged
 - **WHEN** the feature has `**FR-007**: System MUST store keys encrypted at rest` and no acceptance scenario covers it
 - **THEN** the output lists `gap FR-007 (no scenario)`, and `sj spec check` on the result reports the clarification marker
+
+#### Scenario: IMP-024 A fenced FR line is not a requirement
+- **WHEN** `### Functional Requirements` holds `- **FR-001**: System MUST sign in.` and, inside a code fence, `- **FR-999**: An example.`
+- **THEN** the spec has a requirement for `FR-001` and none for `FR-999`, and the output lists no `gap FR-999`
 
 ### Requirement: Clarifications, edge cases and principles are preserved
 The `## Clarifications` and `### Edge Cases` sections SHALL be copied verbatim into the change's `proposal.md`. `.specify/memory/constitution.md` SHALL be copied to `<spec_root>/principles.md`. The import SHALL NOT delete or modify any file under `specs/`, the folder `--specs` names, or `.specify/`.
@@ -111,3 +115,15 @@ The summary SHALL count each ID that two or more definition lines of one feature
 #### Scenario: IMP-022 JSON lists unrecognised lines and duplicate IDs
 - **WHEN** `sj import speckit --json` runs on a feature whose `spec.md` has the headings `### FR-001 …` on lines 5 and 7
 - **THEN** that feature has `"unrecognised": [5, 7]` and `"duplicates": [{"id": "FR-001", "lines": [5, 7]}]`
+
+### Requirement: The source spec is kept whole
+The import SHALL copy each feature's `spec.md`, byte for byte, to `speckit-spec.txt` in the feature's change folder: `<spec_root>/changes/archive/<created-date>-<name>/` for a finished feature, `<spec_root>/changes/<name>/` for an unfinished one. A feature folder that already holds a root file named `speckit-spec.txt`, ignoring ASCII case, SHALL exit 2, naming it, and nothing SHALL be written or removed.
+
+#### Scenario: IMP-023 Text the conversion drops survives in a copy of spec.md
+- **WHEN** `sj migrate --from speckit --write` runs on a finished and an unfinished feature whose `spec.md` each hold text before the first `###` of `## User Scenarios & Testing` and of `## Requirements`, a `---` line, an acceptance item wrapped onto a second line with words before its **Given**, a numbered item with no clauses, and a note after the acceptance items, one of the two with a BOM and CRLF line endings
+- **THEN** each feature's change folder holds `speckit-spec.txt` byte-identical to the `spec.md` it was imported from, and the source folders are removed
+- **AND** `sj spec check` on the unfinished one lists a `[NEEDS CLARIFICATION: …]` marker of its acceptance item once, for `specs/<name>/spec.md`
+
+#### Scenario: IMP-025 A source file that would overwrite the copy stops the import
+- **WHEN** `sj migrate --from speckit --write` runs on `specs/001-portal/` holding `spec.md` and `SPECKIT-SPEC.txt`
+- **THEN** it exits 2 naming `specs/001-portal/SPECKIT-SPEC.txt`, and `git status` shows no change
