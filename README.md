@@ -3747,6 +3747,10 @@ The rest of the feature is kept:
 - So does a feature that holds a file in the way of another one the import
   writes to the change folder: `proposal.md`, `design.md` next to a `plan.md`,
   or, in an unfinished feature, `specs/<name>/spec.md`.
+- Two features that would write one path, in any casing, stop the import with
+  exit 2 too, `--force` included: `001-portal` and `002-Portal` with both
+  unfinished, or both finished. The error names both folders; rename one. A
+  finished and an unfinished feature of one name are both imported.
 - `plan.md` becomes `design.md`.
 - Research, data model, quickstart, contracts, checklists and tasks are copied
   byte for byte. Spec Kit tasks keep their `T001` form.
@@ -3807,7 +3811,8 @@ for the agent. `--from` is repeatable: `openspec`, `speckit` or `superpowers`.
   files Spec Kit's manifests list. Each feature's `spec.md` stays as
   `speckit-spec.txt` in its change folder. An import target that already exists,
   or a feature that holds its own `speckit-spec.txt` or another file in the
-  import's way, stops the run before anything changes.
+  import's way, stops the run before anything changes, and so do two features
+  that would write one path.
 
   `--specs <dir>` reads the features from another folder, as in
   `sj migrate --from speckit --specs docs/specs`. Of that folder, only the

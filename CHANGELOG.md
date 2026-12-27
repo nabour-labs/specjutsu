@@ -43,6 +43,10 @@ All notable changes are recorded here. The format follows
 - `sj import speckit` and `sj migrate --from speckit` no longer lose or overwrite a file when a
   feature holds its own `proposal.md`, `design.md` next to `plan.md`, or, while unfinished,
   `specs/<name>/spec.md`. Both now exit 2, naming the file, and write nothing.
+- `sj import speckit` and `sj migrate --from speckit` no longer let one feature overwrite another,
+  as `specs/001-portal/` and `specs/002-portal/` did when both were unfinished, or both finished.
+  Two features that would write one path, in any casing, now exit 2, naming both folders, and write
+  nothing; before, the migration then removed both source folders.
 - `sj import speckit` and `sj migrate --from speckit` no longer import an `FR-` line that sits
   inside a code fence as a requirement.
 - A `cargo` suite's `env` now reaches `sj test`, the gate's head, red-on-base and replayed runs

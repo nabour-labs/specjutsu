@@ -509,6 +509,12 @@ fn requirements(p: &Parsed, prefix: &str, next: &mut u64) -> (String, usize, Vec
     (out.trim_end().to_string() + "\n", scenarios, gaps)
 }
 
+/// `path` as a message shows it: relative to `root` where it is inside, with `/`.
+fn shown(root: &Path, path: &Path) -> String {
+    let path = path.strip_prefix(root).unwrap_or(path);
+    path.display().to_string().replace('\\', "/")
+}
+
 /// Files under `dir`, recursively, sorted.
 fn files_in(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut out = Vec::new();
@@ -594,6 +600,8 @@ pub fn plan_from(
 ) -> Result<Plan> {
     let mut highest = ids::highest_numbers(spec_root)?;
     let mut plan = Plan::default();
+    // Each output path, lowercased, with the feature folder that writes it.
+    let mut written: BTreeMap<String, PathBuf> = BTreeMap::new();
 
     for (folder, name) in feature_folders(specs)? {
         let folder_name = folder
@@ -671,11 +679,10 @@ pub fn plan_from(
             if let Some(out) = in_way {
                 let mut named = folder.clone();
                 named.extend(rel.components().take(out.components().count()));
-                let named = named.strip_prefix(root).unwrap_or(&named);
                 bail!(
                     "{} is in the way of the import's {}; rename or remove it",
-                    named.display().to_string().replace('\\', "/"),
-                    out.display().to_string().replace('\\', "/")
+                    shown(root, &named),
+                    shown(root, out)
                 );
             }
             let target = match rel.to_str() {
@@ -688,6 +695,20 @@ pub fn plan_from(
                 path: change_dir.join(target),
                 content: Content::Copy(src.clone()),
             });
+        }
+        for o in &outputs {
+            // Any casing: on a case-insensitive disk it is the same file.
+            let path = o.path.to_string_lossy().to_lowercase();
+            if let Some(other) = written.insert(path, folder.clone()) {
+                if other != folder {
+                    bail!(
+                        "{} and {} would both write {}; rename one of them",
+                        shown(root, &other),
+                        shown(root, &folder),
+                        shown(root, &o.path)
+                    );
+                }
+            }
         }
         plan.features.push(Feature {
             name,
