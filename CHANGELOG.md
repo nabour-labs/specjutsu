@@ -25,6 +25,12 @@ All notable changes are recorded here. The format follows
   stops both with exit 2.
 
 ### Changed
+- **Breaking:** `sj import speckit` and `sj migrate --from speckit` name a feature by its whole
+  folder name, `193-some-feature` rather than `some-feature`, so references by number still
+  resolve: its capability, its change and the `name` in `--json`. An `[ids.prefixes]` entry for an
+  imported feature is keyed by that name; one keyed `some-feature` no longer applies. Scenario IDs
+  don't change. If an earlier version imported a repository that still has `specs/`, importing
+  again writes numbered copies beside the bare ones instead of exiting 2 (#269).
 - **Breaking:** `sj import speckit` prints where each feature's source files go (`source → target`)
   only with `--files`. With or without `--write`, its text output now ends with a summary of the
   features, requirements and scenarios, the `FR-`/`AC-` lines it didn't use and the IDs a feature
@@ -42,11 +48,11 @@ All notable changes are recorded here. The format follows
 ### Fixed
 - `sj import speckit` and `sj migrate --from speckit` no longer lose or overwrite a file when a
   feature holds its own `proposal.md`, `design.md` next to `plan.md`, or, while unfinished,
-  `specs/<name>/spec.md`. Both now exit 2, naming the file, and write nothing.
+  `specs/<folder>/spec.md`. Both now exit 2, naming the file, and write nothing.
 - `sj import speckit` and `sj migrate --from speckit` no longer let one feature overwrite another,
-  as `specs/001-portal/` and `specs/002-portal/` did when both were unfinished, or both finished.
-  Two features that would write one path, in any casing, now exit 2, naming both folders, and write
-  nothing; before, the migration then removed both source folders.
+  as `specs/001-portal/` and `specs/002-portal/` did when both were unfinished, or both finished;
+  each now keeps its number and is imported. Two features that would write one path, their folder
+  names differing only in casing, exit 2, naming both folders, and write nothing.
 - `sj import speckit` and `sj migrate --from speckit` no longer import an `FR-` line that sits
   inside a code fence as a requirement.
 - A `cargo` suite's `env` now reaches `sj test`, the gate's head, red-on-base and replayed runs

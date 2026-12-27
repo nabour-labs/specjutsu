@@ -3718,12 +3718,22 @@ IDs defined more than once: 1
 `--json` gives each feature these as `unrecognised` (line numbers) and
 `duplicates` (each with `id` and `lines`).
 
-Each `NNN-<name>/` feature becomes the specjutsu layout under the spec root:
+Each `NNN-<name>/` feature becomes the specjutsu layout under the spec root. It keeps
+the folder's whole name, number included (`<folder>` below, such as
+`193-some-feature`), so documents and commits that cite the number still find it:
+`sj spec show 193-some-feature`.
 
-- **A finished feature** (no unchecked task) becomes `specs/<name>/spec.md` plus
-  an archived change, `changes/archive/<Created date>-<name>/`.
-- **A feature with open tasks** becomes an open change, `changes/<name>/`, whose
+- **A finished feature** (no unchecked task) becomes `specs/<folder>/spec.md` plus
+  an archived change, `changes/archive/<Created date>-<folder>/`.
+- **A feature with open tasks** becomes an open change, `changes/<folder>/`, whose
   spec is an `## ADDED Requirements` delta.
+
+Scenario ID prefixes come from the letters only: `193-some-feature` gets
+`SOMEFEATURE-001`. To choose one, key the `[ids.prefixes]` entry by the whole name,
+`193-some-feature = "SF"`. Features such as `001-portal` and `007-portal` are two
+capabilities that share the prefix `PORTAL` and one run of numbers;
+`sj spec new <change> --capability 001-portal` then asks you to give one of them its
+own prefix in `[ids.prefixes]`.
 
 Inside the spec:
 
@@ -3746,11 +3756,11 @@ The rest of the feature is kept:
   included.
 - So does a feature that holds a file in the way of another one the import
   writes to the change folder: `proposal.md`, `design.md` next to a `plan.md`,
-  or, in an unfinished feature, `specs/<name>/spec.md`.
+  or, in an unfinished feature, `specs/<folder>/spec.md`.
 - Two features that would write one path, in any casing, stop the import with
-  exit 2 too, `--force` included: `001-portal` and `002-Portal` with both
-  unfinished, or both finished. The error names both folders; rename one. A
-  finished and an unfinished feature of one name are both imported.
+  exit 2 too, `--force` included. That takes two folder names that differ only in
+  letter case, such as `001-portal` and `001-Portal` on a case-sensitive disk.
+  The error names both folders; rename one.
 - `plan.md` becomes `design.md`.
 - Research, data model, quickstart, contracts, checklists and tasks are copied
   byte for byte. Spec Kit tasks keep their `T001` form.
