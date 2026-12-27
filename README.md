@@ -3739,7 +3739,7 @@ Inside the spec:
 
 The rest of the feature is kept:
 
-- `spec.md` is copied byte for byte to `speckit-spec.md.orig` in the change
+- `spec.md` is copied byte for byte to `speckit-spec.txt` in the change
   folder, so no text of it is lost.
 - `plan.md` becomes `design.md`.
 - Research, data model, quickstart, contracts, checklists and tasks are copied
@@ -3750,7 +3750,7 @@ The rest of the feature is kept:
 - `.specify/memory/constitution.md` becomes `principles.md`.
 
 Some of `spec.md` isn't carried into the converted files, and is only in
-`speckit-spec.md.orig`:
+`speckit-spec.txt`:
 
 - Lines after a story's `**Acceptance Scenarios**` that aren't numbered items,
   such as `- **AC-001** (FR-001): …` or closing notes.

@@ -20,7 +20,7 @@ All notable changes are recorded here. The format follows
   features from a folder other than `specs/`. The migration removes only the feature folders it
   imported from there, though a folder inside `.specify/` goes whole with `.specify/` (#266).
 - `sj import speckit` and `sj migrate --from speckit` copy each feature's `spec.md` byte for byte
-  to `speckit-spec.md.orig` in its change folder, so text the conversion drops isn't lost when the
+  to `speckit-spec.txt` in its change folder, so text the conversion drops isn't lost when the
   migration removes the sources.
 
 ### Changed
