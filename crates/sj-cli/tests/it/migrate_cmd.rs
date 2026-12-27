@@ -2207,3 +2207,80 @@ fn imp_025_a_source_file_that_would_overwrite_the_copy_stops_the_import() {
     );
     assert_eq!(status(&repo), "");
 }
+
+/// A repo with the finished Spec Kit feature `specs/001-portal/`, holding `spec.md` and
+/// `files`, committed.
+fn portal_repo(files: &[(&str, &str)]) -> support::Repo {
+    let repo = support::Repo::with_lib("");
+    repo.write(
+        "specs/001-portal/spec.md",
+        "# Feature Specification: Portal\n\n**Created**: 2026-09-27\n\n## Requirements\n\n\
+         ### Functional Requirements\n\n- **FR-001**: The system MUST show the portal.\n",
+    );
+    for (file, text) in files {
+        repo.write(&format!("specs/001-portal/{file}"), text);
+    }
+    repo.commit("spec kit feature");
+    repo
+}
+
+#[test]
+fn imp_026_a_source_file_in_the_way_of_another_output_stops_the_import() {
+    // An open task makes the feature unfinished, so the import writes `specs/portal/spec.md`.
+    let open = ("tasks.md", "- [ ] T001 Show the portal\n");
+    let design: &[(&str, &str)] = &[("plan.md", "# Plan\n"), ("Design.md", "# My design\n")];
+    let cases: [(&[(&str, &str)], &str); 4] = [
+        (design, "specs/001-portal/Design.md"),
+        (
+            &[("proposal.md", "# My proposal\n")],
+            "specs/001-portal/proposal.md",
+        ),
+        (
+            &[("specs/portal/spec.md", "# My spec\n"), open],
+            "specs/001-portal/specs/portal/spec.md",
+        ),
+        (&[("specs", "my notes\n"), open], "specs/001-portal/specs"),
+    ];
+    for (files, taken) in cases {
+        let repo = portal_repo(files);
+        let err = refusal(repo.path(), &["--from", "speckit", "--write"]);
+        assert!(
+            err.contains(taken) && !err.contains(&format!("{taken}/")),
+            "stderr does not name {taken}: {err}"
+        );
+        assert_eq!(status(&repo), "", "{taken}");
+    }
+
+    let repo = portal_repo(design);
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["import", "speckit", "--write", "--force", "--root"])
+        .arg(repo.path())
+        .assert()
+        .code(2)
+        .get_output()
+        .stderr
+        .clone();
+    let err = String::from_utf8(out).unwrap().replace('`', "");
+    assert!(
+        err.contains("specs/001-portal/Design.md"),
+        "stderr does not name the source file: {err}"
+    );
+    assert_eq!(status(&repo), "");
+
+    // Without `plan.md`, and with the feature finished, neither file is in the way.
+    let kept = [
+        ("design.md", "# My design\r\n"),
+        ("specs/portal/spec.md", "# My own spec\n"),
+    ];
+    let repo = portal_repo(&kept);
+    migrate(repo.path(), &["--from", "speckit", "--write"])
+        .assert()
+        .stdout(predicate::str::starts_with("migrate: wrote speckit\n"));
+    for (file, text) in kept {
+        let archived = format!("openspec/changes/archive/2026-09-27-portal/{file}");
+        let bytes = std::fs::read(repo.path().join(&archived))
+            .unwrap_or_else(|e| panic!("{archived}: {e}"));
+        assert_eq!(bytes, text.as_bytes(), "{archived}");
+    }
+}
