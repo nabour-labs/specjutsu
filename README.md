@@ -3739,6 +3739,8 @@ Inside the spec:
 
 The rest of the feature is kept:
 
+- `spec.md` is copied byte for byte to `speckit-spec.md.orig` in the change
+  folder, so no text of it is lost.
 - `plan.md` becomes `design.md`.
 - Research, data model, quickstart, contracts, checklists and tasks are copied
   byte for byte. Spec Kit tasks keep their `T001` form.
@@ -3747,7 +3749,8 @@ The rest of the feature is kept:
   `### Functional Requirements` section, verbatim.
 - `.specify/memory/constitution.md` becomes `principles.md`.
 
-Some of `spec.md` isn't carried over:
+Some of `spec.md` isn't carried into the converted files, and is only in
+`speckit-spec.md.orig`:
 
 - Lines after a story's `**Acceptance Scenarios**` that aren't numbered items,
   such as `- **AC-001** (FR-001): …` or closing notes.
@@ -3758,8 +3761,8 @@ Some of `spec.md` isn't carried over:
 - Text under `## User Scenarios & Testing` or `## Requirements` before the first
   `###` heading, `FR` lines included.
 
-So an unrecognised line may be missing from the output. Check the listed lines,
-and the cases above, before you remove the sources.
+So an unrecognised line may be missing from the converted files. Check the listed
+lines, and the cases above, against the copy.
 
 The import never modifies or deletes anything under `specs/`, the `--specs`
 folder or `.specify/`. To remove them once the import is in, use

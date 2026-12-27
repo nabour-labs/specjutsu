@@ -640,7 +640,8 @@ pub fn plan_from(
         for src in files_in(&folder)? {
             let rel = src.strip_prefix(&folder).unwrap_or(&src);
             let target = match rel.to_str() {
-                Some("spec.md") => continue,
+                // Not `.md`, so `sj spec check` doesn't count its markers a second time.
+                Some("spec.md") => PathBuf::from("speckit-spec.md.orig"),
                 Some("plan.md") => PathBuf::from("design.md"),
                 _ => rel.to_path_buf(),
             };
