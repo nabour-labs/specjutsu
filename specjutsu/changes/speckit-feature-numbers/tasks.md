@@ -6,4 +6,4 @@ Files: crates/sj-core/src/import/**, crates/sj-core/tests/**, crates/sj-cli/test
 
 ## 2. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 2.1 README "Importing Spec Kit", the manual's `sj import speckit` entry and CHANGELOG: names keep the number; rewrite every text about two features of one name clashing (README, manual, the unreleased CHANGELOG fix) and every `<name>` that meant the bare name; the CHANGELOG entry names the `[ids.prefixes]` key and the re-import warning (no-scenario: docs)
+- [x] 2.1 README "Importing Spec Kit", the manual's `sj import speckit` entry and CHANGELOG: names keep the number; rewrite every text about two features of one name clashing (README, manual, the unreleased CHANGELOG fix) and every `<name>` that meant the bare name; the CHANGELOG entry names the `[ids.prefixes]` key and the re-import warning (no-scenario: docs)
