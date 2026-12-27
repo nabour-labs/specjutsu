@@ -15,17 +15,18 @@ Given/When/Then clauses. Fenced numbered items under **Acceptance Scenarios** ar
 - **Copy `spec.md` whole**, as one more copied output. Rejected: carrying each dropped kind of line
   into the generated files, which holds only for the shapes someone thought of and rewrites the
   parser the unmerged `speckit-list-format` change also edits.
-- **The name `speckit-spec.md.orig`**, at the change folder's root. Rejected: `spec.md`, which reads as
+- **The name `speckit-spec.txt`**, at the change folder's root. Rejected: `spec.md`, which reads as
   the change's spec beside `specs/`.
 - **Fences by `fence_mask` over the whole `spec.md`**, as the unrecognised-line report does, so the
   two can't disagree on nested fences. Rejected: a mask per section body.
-- **A source `speckit-spec.md.orig` stops the import** with exit 2. Rejected: picking another name, which
+- **A source `speckit-spec.txt` stops the import** with exit 2. Rejected: picking another name, which
   makes the copy's place depend on the feature. `--force` doesn't bypass it. The name is compared
   ignoring ASCII case, as macOS and Windows would resolve both to one file.
 
 ## Risks / Trade-offs
 
 - The text is stored twice, in the copy and in the generated files.
-- `.orig` keeps `sj spec check`, which reads every `.md` file of a change, from counting a marker
-  twice. A marker in text the conversion drops is therefore not reported. Editors may not render the
-  copy as Markdown. Rejected: a `.md` copy the check skips, which changes the checker.
+- `.txt` keeps `sj spec check`, which reads every `.md` file of a change, from counting a marker
+  twice. A marker in text the conversion drops is therefore not reported. Editors don't render the
+  copy as Markdown. Rejected: a `.md` copy the check skips, which changes the checker, and
+  `.md.orig`, which common ignore rules (`*.orig`) keep out of git.

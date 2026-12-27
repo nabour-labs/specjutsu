@@ -11,7 +11,7 @@ It also reads an `FR` line inside a code fence, an example, as a real requiremen
 ## What Changes
 
 - `sj import speckit` and `sj migrate --from speckit` copy each feature's `spec.md`, byte for byte,
-  to `speckit-spec.md.orig` in the feature's change folder. A feature that already has a file of that name
+  to `speckit-spec.txt` in the feature's change folder. A feature that already has a file of that name
   stops the import.
 - An `FR` line inside a code fence under `### Functional Requirements` is no longer imported.
 

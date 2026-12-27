@@ -1,16 +1,16 @@
 ## ADDED Requirements
 
 ### Requirement: The source spec is kept whole
-The import SHALL copy each feature's `spec.md`, byte for byte, to `speckit-spec.md.orig` in the feature's change folder: `<spec_root>/changes/archive/<created-date>-<name>/` for a finished feature, `<spec_root>/changes/<name>/` for an unfinished one. A feature folder that already holds a root file named `speckit-spec.md.orig`, ignoring ASCII case, SHALL exit 2, naming it, and nothing SHALL be written or removed.
+The import SHALL copy each feature's `spec.md`, byte for byte, to `speckit-spec.txt` in the feature's change folder: `<spec_root>/changes/archive/<created-date>-<name>/` for a finished feature, `<spec_root>/changes/<name>/` for an unfinished one. A feature folder that already holds a root file named `speckit-spec.txt`, ignoring ASCII case, SHALL exit 2, naming it, and nothing SHALL be written or removed.
 
 #### Scenario: IMP-023 Text the conversion drops survives in a copy of spec.md
 - **WHEN** `sj migrate --from speckit --write` runs on a finished and an unfinished feature whose `spec.md` each hold text before the first `###` of `## User Scenarios & Testing` and of `## Requirements`, a `---` line, an acceptance item wrapped onto a second line with words before its **Given**, a numbered item with no clauses, and a note after the acceptance items, one of the two with a BOM and CRLF line endings
-- **THEN** each feature's change folder holds `speckit-spec.md.orig` byte-identical to the `spec.md` it was imported from, and the source folders are removed
+- **THEN** each feature's change folder holds `speckit-spec.txt` byte-identical to the `spec.md` it was imported from, and the source folders are removed
 - **AND** `sj spec check` on the unfinished one lists a `[NEEDS CLARIFICATION: …]` marker of its acceptance item once, for `specs/<name>/spec.md`
 
 #### Scenario: IMP-025 A source file that would overwrite the copy stops the import
-- **WHEN** `sj migrate --from speckit --write` runs on `specs/001-portal/` holding `spec.md` and `SPECKIT-SPEC.md.orig`
-- **THEN** it exits 2 naming `specs/001-portal/SPECKIT-SPEC.md.orig`, and `git status` shows no change
+- **WHEN** `sj migrate --from speckit --write` runs on `specs/001-portal/` holding `spec.md` and `SPECKIT-SPEC.txt`
+- **THEN** it exits 2 naming `specs/001-portal/SPECKIT-SPEC.txt`, and `git status` shows no change
 
 ## MODIFIED Requirements
 
