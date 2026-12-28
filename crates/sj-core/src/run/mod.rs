@@ -158,6 +158,9 @@ pub struct TestRun {
     /// Combined stdout and stderr bytes of every runner process.
     #[serde(skip)]
     pub raw_bytes: u64,
+    /// The scenarios the run ran whole, as its records carry it (LEDGER-037).
+    #[serde(skip)]
+    pub whole: Option<Vec<String>>,
 }
 
 /// One suite's part of a run.
@@ -395,7 +398,7 @@ pub fn run_tests_limited(
         .any(|s| s.runner != Runner::Cargo);
     if !has_non_cargo {
         // Cargo only: exactly today's behaviour.
-        let mut run = run_cargo(root, spec_root, scope, limit, &config.cargo_env())?;
+        let (mut run, complete) = run_cargo(root, spec_root, scope, limit, &config.cargo_env())?;
         let name = config
             .packages
             .iter()
@@ -408,6 +411,7 @@ pub fn run_tests_limited(
             build_failed: run.build_failed,
             build_errors: run.build_errors.clone(),
         });
+        run.whole = ran_whole(scope, run.pass && complete);
         return Ok(run);
     }
 
@@ -511,18 +515,21 @@ pub fn run_tests_limited(
     }
 
     let mut run = TestRun::default();
+    // No suite lost a test's result: its runner succeeded, or every selected test reported.
+    let mut complete = true;
     for (pi, si, pick, cargo_scope) in plans {
         let pkg = &config.packages[pi];
         let s = &pkg.suites[si];
         let name = format!("{}:{}", pkg.path, s.runner.as_str());
         if s.runner == Runner::Cargo {
-            let sub = run_cargo(
+            let (sub, sub_complete) = run_cargo(
                 root,
                 spec_root,
                 cargo_scope.as_ref().unwrap_or(&Scope::All),
                 limit,
                 &config.cargo_env(),
             )?;
+            complete &= sub_complete;
             run.passed += sub.passed;
             run.failed += sub.failed;
             run.ignored += sub.ignored;
@@ -591,6 +598,17 @@ pub fn run_tests_limited(
             }
             run.suites.push(sr);
             continue;
+        }
+        if let suite::Pick::Tests(picked) = &pick {
+            complete &= res.exit_ok
+                || picked.iter().all(|p| {
+                    res.joined.iter().any(|j| {
+                        j.outcome != suite::JoinedOutcome::BuildFailed
+                            && j.test.is_some_and(|i| {
+                                traced[i].file == p.file && traced[i].name == p.name
+                            })
+                    })
+                });
         }
         let mut failed = 0;
         for j in res.joined {
@@ -662,17 +680,29 @@ pub fn run_tests_limited(
             .collect()
     };
     run.pass = !run.suites.is_empty() && run.suites.iter().all(|s| s.pass);
+    run.whole = ran_whole(scope, run.pass && complete);
     Ok(run)
 }
 
-/// Run the Cargo suite at `root` (a Cargo project) and join results to scenario IDs.
+/// A record's `whole` for a run of `scope`: only an unscoped or a scenario run that `passed`
+/// and lost no result ran anything whole.
+fn ran_whole(scope: &Scope, passed: bool) -> Option<Vec<String>> {
+    match scope {
+        Scope::All if passed => None,
+        Scope::Scenario(id) if passed => Some(vec![id.clone()]),
+        _ => Some(Vec::new()),
+    }
+}
+
+/// Run the Cargo suite at `root` (a Cargo project) and join results to scenario IDs. Also
+/// returns whether no result was lost: cargo succeeded, or every selected test reported one.
 fn run_cargo(
     root: &Path,
     spec_root: &Path,
     scope: &Scope,
     limit: usize,
     env: &sj_runners::cargo::Env,
-) -> Result<TestRun> {
+) -> Result<(TestRun, bool)> {
     if !root.join("Cargo.toml").is_file() {
         bail!(
             "no Cargo.toml in {}; sj test supports Cargo projects only for now",
@@ -689,13 +719,14 @@ fn run_cargo(
         .map(|o| o.iter().map(|(n, i)| (n.clone(), i.clone())).collect())
         .unwrap_or_default();
     if d.build_failed {
-        return Ok(TestRun {
+        let run = TestRun {
             build_failed: true,
             build_errors: d.build_errors,
             selected,
             raw_bytes: d.output_bytes,
             ..TestRun::default()
-        });
+        };
+        return Ok((run, false));
     }
     let mut run = TestRun {
         selected,
@@ -737,5 +768,13 @@ fn run_cargo(
     }
     // With a post-filter, a dropped unrelated failure must not fail the run.
     run.pass = run.failed == 0 && (sel.only.is_some() || d.run.success);
-    Ok(run)
+    let complete = d.run.success
+        || sel.only.as_ref().is_some_and(|only| {
+            only.keys().all(|name| {
+                run.tests
+                    .iter()
+                    .any(|t| t.path.rsplit("::").next() == Some(name))
+            })
+        });
+    Ok((run, complete))
 }

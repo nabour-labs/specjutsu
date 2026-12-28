@@ -54,6 +54,13 @@ All notable changes are recorded here. The format follows
   the plan review. A change that stops being small asks for approval after all (#274).
 
 ### Fixed
+- `sj status`, `sj ledger`, `sj spec show` and `sj task done` no longer report a scenario as passed
+  when one of its tests failed. Its latest result was whatever record was written last; it is now
+  the worst result across its tests, and a run with a failing test no longer counts as the green of
+  red-before-green. A test's failure stays until it runs again or a passing whole run (`sj test`,
+  `sj test <ID>`, `sj verify`, `sj gate`) replaces it, so a package, suite or `--affected` run can't
+  hide it. `sj verify` doesn't reuse a run while the ledger holds the scenario red. Ledger records
+  gain an optional `whole` field.
 - The JS/TS test scan no longer loses tests after a JSX closing tag (`</div>`), an apostrophe in
   JSX text (`don't`), or a quote, backtick or `/` with no closer. A string continued with `\` over
   a CRLF line break is read as one string. A regex after an `if (…)`, `while (…)`, `for (…)` or

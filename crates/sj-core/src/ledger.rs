@@ -37,6 +37,16 @@ impl LedgerResult {
             LedgerResult::BuildFailed => "build-failed",
         }
     }
+
+    /// Higher is worse: a scenario's result in one run is the worst of its tests'.
+    fn severity(self) -> u8 {
+        match self {
+            LedgerResult::Ignored => 0,
+            LedgerResult::Passed => 1,
+            LedgerResult::BuildFailed => 2,
+            LedgerResult::Failed => 3,
+        }
+    }
 }
 
 impl From<Outcome> for LedgerResult {
@@ -71,6 +81,9 @@ pub struct Record {
     /// absent on `sj test` records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<String>,
+    /// The scenarios the run ran whole (LEDGER-037): absent for all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole: Option<Vec<String>>,
 }
 
 /// `<root>/.specjutsu/ledger/runs.jsonl`.
@@ -96,6 +109,7 @@ pub fn records_for(run: &TestRun, run_id: &str, ts: u64, tree: &str) -> Vec<Reco
                 counterexample: counterexample.cloned(),
                 ms,
                 base: None,
+                whole: run.whole.clone(),
             }
         };
     if run.build_failed {
@@ -197,7 +211,8 @@ pub fn load(root: &Path) -> Result<Loaded> {
             Line::Record(r) => records.push(r),
             Line::Renumber(n) => {
                 for r in records.iter_mut().filter(|r| n.tests.contains(&r.test)) {
-                    for id in r.ids.iter_mut().filter(|id| **id == n.from) {
+                    let whole = r.whole.iter_mut().flatten();
+                    for id in r.ids.iter_mut().chain(whole).filter(|id| **id == n.from) {
                         id.clone_from(&n.to);
                     }
                 }
@@ -355,6 +370,61 @@ pub fn record_with_tree(root: &Path, run: &TestRun, tree: &str) -> Result<Record
     Ok(Recorded::Records(recs.len()))
 }
 
+/// One scenario's records from one run on one tree, as one step of its history.
+pub(crate) struct Step<'a> {
+    pub tree: &'a str,
+    /// The scenario's result after the step: the worst of its tests' current results.
+    pub latest: LedgerResult,
+    /// The step has a red record.
+    pub red: bool,
+    /// The step has a passed record and leaves the latest result passed (LEDGER-034).
+    pub green: bool,
+    /// The gate recorded a red result of this step on base.
+    pub on_base: bool,
+}
+
+/// The history of scenario `id`, from its records in file order. A run's records are written
+/// together; the tree splits `sj gate`'s base and head records, which share a run ID. A step
+/// that ran the scenario whole replaces every earlier result, and any other step only those of
+/// the tests it ran.
+pub(crate) fn steps<'a>(id: &str, records: impl IntoIterator<Item = &'a Record>) -> Vec<Step<'a>> {
+    let records: Vec<&Record> = records.into_iter().collect();
+    let worst = |a: LedgerResult, b: LedgerResult| if b.severity() > a.severity() { b } else { a };
+    let mut current: BTreeMap<&str, LedgerResult> = BTreeMap::new();
+    records
+        .chunk_by(|a, b| a.run == b.run && a.tree == b.tree)
+        .map(|step| {
+            let mut ran: BTreeMap<&str, LedgerResult> = BTreeMap::new();
+            for r in step {
+                let result = ran.entry(&r.test).or_insert(r.result);
+                *result = worst(*result, r.result);
+            }
+            if step
+                .iter()
+                .any(|r| r.whole.as_ref().map_or(true, |w| w.iter().any(|i| i == id)))
+            {
+                current.clear();
+            }
+            // LEDGER-038: a build failure recorded by function name alone is replaced by any
+            // later result of a test with that name.
+            current.retain(|test, result| {
+                *result != LedgerResult::BuildFailed
+                    || !ran.keys().any(|t| t.rsplit("::").next() == Some(*test))
+            });
+            current.extend(&ran);
+            let latest = current.values().copied().fold(LedgerResult::Ignored, worst);
+            Step {
+                tree: &step[0].tree,
+                latest,
+                red: step.iter().any(|r| r.result.is_red()),
+                green: latest == LedgerResult::Passed
+                    && step.iter().any(|r| r.result == LedgerResult::Passed),
+                on_base: step.iter().any(|r| r.result.is_red() && r.base.is_some()),
+            }
+        })
+        .collect()
+}
+
 /// Where one scenario stands in the ledger.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ScenarioStatus {
@@ -370,37 +440,37 @@ pub struct ScenarioStatus {
 
 /// Per-scenario status, sorted by ID. History order is file order.
 pub fn report(records: &[Record]) -> Vec<ScenarioStatus> {
-    struct Acc<'a> {
-        latest: LedgerResult,
-        red_trees: BTreeSet<&'a str>,
-        proven: bool,
-        counterexample: Option<&'a str>,
-    }
-    let mut by_id: BTreeMap<&str, Acc> = BTreeMap::new();
+    let mut by_id: BTreeMap<&str, Vec<&Record>> = BTreeMap::new();
     for r in records {
         for id in &r.ids {
-            let a = by_id.entry(id.as_str()).or_insert(Acc {
-                latest: r.result,
-                red_trees: BTreeSet::new(),
-                proven: false,
-                counterexample: None,
-            });
-            a.latest = r.result;
-            if r.result.is_red() {
-                a.red_trees.insert(r.tree.as_str());
-                a.counterexample = r.counterexample.as_deref();
-            } else if r.result == LedgerResult::Passed && a.red_trees.iter().any(|t| *t != r.tree) {
-                a.proven = true;
-            }
+            by_id.entry(id.as_str()).or_default().push(r);
         }
     }
     by_id
         .into_iter()
-        .map(|(id, a)| ScenarioStatus {
-            id: id.to_string(),
-            latest: a.latest,
-            proven: a.proven,
-            counterexample: a.counterexample.map(str::to_string),
+        .map(|(id, records)| {
+            let counterexample = records
+                .iter()
+                .rev()
+                .find(|r| r.result.is_red())
+                .and_then(|r| r.counterexample.clone());
+            let mut latest = LedgerResult::Ignored;
+            let mut red_trees: BTreeSet<&str> = BTreeSet::new();
+            let mut proven = false;
+            for s in steps(id, records) {
+                latest = s.latest;
+                if s.red {
+                    red_trees.insert(s.tree);
+                } else if s.green {
+                    proven |= red_trees.iter().any(|t| *t != s.tree);
+                }
+            }
+            ScenarioStatus {
+                id: id.to_string(),
+                latest,
+                proven,
+                counterexample,
+            }
         })
         .collect()
 }
