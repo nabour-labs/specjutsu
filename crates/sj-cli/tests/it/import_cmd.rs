@@ -2,6 +2,7 @@
 
 use crate::support;
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use assert_cmd::Command;
@@ -620,4 +621,153 @@ fn imp_029_a_prefix_is_configured_under_the_numbered_name() {
     output(repo.path(), &["--write"]);
 
     assert_eq!(first_scenario_id(&repo, "193-some-feature"), "SF-001");
+}
+
+const OPEN_TASK: &str = "- [ ] T002 Ship it\n";
+
+/// Write `specs/<folder>/spec.md` and its `tasks.md`.
+fn write_feature(repo: &support::Repo, folder: &str, spec: &str, tasks: &str) {
+    repo.write(&format!("specs/{folder}/spec.md"), spec);
+    repo.write(&format!("specs/{folder}/tasks.md"), tasks);
+}
+
+/// A `spec.md` whose title is followed by `header`.
+fn headed(header: &str) -> String {
+    format!("# Feature Specification: Portal\n\n{header}\n")
+}
+
+/// The `finished` value `sj import speckit --json` gives each feature, by name.
+fn finished(root: &Path) -> BTreeMap<String, bool> {
+    let v: serde_json::Value = serde_json::from_str(&output(root, &["--json"])).unwrap();
+    v["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f["name"].as_str().unwrap().to_string(),
+                f["finished"].as_bool().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn imp_030_a_complete_feature_with_open_tasks_is_history() {
+    let repo = support::Repo::with_lib("");
+    write_feature(
+        &repo,
+        "001-portal",
+        &headed("**Created**: 2026-09-27\n**Status**: Complete"),
+        OPEN_TASK,
+    );
+    repo.commit("spec kit project");
+    let root = repo.path();
+
+    let out = output(root, &["--write"]);
+    assert!(out.contains("\n001-portal  finished  "), "{out}");
+    assert!(root.join("openspec/specs/001-portal/spec.md").is_file());
+    assert!(!root.join("openspec/changes/001-portal").exists());
+    let archived = root.join("openspec/changes/archive/2026-09-27-001-portal/tasks.md");
+    assert_eq!(
+        std::fs::read(archived).unwrap(),
+        std::fs::read(root.join("specs/001-portal/tasks.md")).unwrap()
+    );
+}
+
+#[test]
+fn imp_031_every_done_word_and_header_form_finishes_a_feature() {
+    let repo = support::Repo::with_lib("");
+    // The status is on the first line, behind a BOM, in a file with CRLF line endings.
+    write_feature(
+        &repo,
+        "001-completed",
+        "\u{feff}**Status:** Completed\r\n\r\n# Feature Specification: Portal\r\n",
+        OPEN_TASK,
+    );
+    for (folder, line) in [
+        ("002-done", "**Status**: done"),
+        ("003-implemented", "**Status**: ✅ Implemented (v1.2)"),
+        ("004-shipped", "**Status**: **Shipped**"),
+        ("005-released", "**Status**: Released - 2026-05-01"),
+        ("006-dated", "**Status**: Completed 2026-05-01"),
+        ("007-merged", "**Status**: MERGED."),
+    ] {
+        write_feature(&repo, folder, &headed(line), OPEN_TASK);
+    }
+    repo.commit("spec kit project");
+
+    let want: BTreeMap<String, bool> = [
+        "001-completed",
+        "002-done",
+        "003-implemented",
+        "004-shipped",
+        "005-released",
+        "006-dated",
+        "007-merged",
+    ]
+    .map(|name| (name.to_string(), true))
+    .into();
+    assert_eq!(finished(repo.path()), want);
+}
+
+#[test]
+fn imp_032_any_other_status_leaves_the_task_boxes_to_decide() {
+    let repo = support::Repo::with_lib("");
+    let mut want = BTreeMap::new();
+    for (folder, header) in [
+        ("001-draft", "**Status**: Draft"),
+        ("002-in-progress", "**Status**: In Progress"),
+        ("003-pending", "**Status**: Complete pending review"),
+        ("004-negated", "**Status**: Not implemented"),
+        ("005-choice", "**Status**: Draft | Complete"),
+        ("006-unchecked", "**Status**: [ ] Done"),
+        ("007-struck", "**Status**: ~~Done~~ Reopened"),
+        ("008-partial", "**Status**: Done in part"),
+        ("009-second", "**Status**: Draft\n**Status**: Done"),
+        ("010-below", "## Notes\n\n**Status**: Done"),
+        ("011-fenced", "```\n**Status**: Done\n```"),
+        ("012-none", ""),
+    ] {
+        write_feature(&repo, folder, &headed(header), OPEN_TASK);
+        want.insert(folder.to_string(), false);
+    }
+    // Imported with them: a done status, and a feature whose boxes are all checked.
+    write_feature(
+        &repo,
+        "013-complete",
+        &headed("**Status**: Complete"),
+        OPEN_TASK,
+    );
+    write_feature(
+        &repo,
+        "014-checked",
+        &headed("**Status**: Draft"),
+        "- [x] T002 Ship it\n",
+    );
+    want.insert("013-complete".to_string(), true);
+    want.insert("014-checked".to_string(), true);
+    repo.commit("spec kit project");
+
+    assert_eq!(finished(repo.path()), want);
+}
+
+#[test]
+fn imp_037_a_colon_inside_the_bold_dates_the_archive() {
+    let repo = support::Repo::with_lib("");
+    write_feature(
+        &repo,
+        "001-portal",
+        &headed("**Created:** 2026-05-01\n**Status:** Completed"),
+        OPEN_TASK,
+    );
+    repo.commit("spec kit project");
+
+    output(repo.path(), &["--write"]);
+    let archived = "openspec/changes/archive/2026-05-01-001-portal/tasks.md";
+    assert!(
+        repo.path().join(archived).is_file(),
+        "no {archived}:\n{}",
+        status(&repo)
+    );
 }
