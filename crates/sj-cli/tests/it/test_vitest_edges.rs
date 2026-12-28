@@ -1,9 +1,11 @@
 //! RUN-024 and RUN-025 from specjutsu/changes/fix-vitest-monorepo: a vitest package with no
 //! test files, and a test file that fails to load in an unscoped run. RUN-050 and RUN-051
 //! from specjutsu/changes/feedback-small-gaps: folded `.each` cases in the summary and JSON.
+//! RUN-067..071 and RUN-076 from specjutsu/changes/empty-scoped-run: scenario runs whose
+//! tests did not run, or whose runner failed before any test.
 //!
-//! A fake `pnpm` on PATH stands in for vitest 5: it copies a canned JUnit report to the path
-//! `sj` asks for, logs its arguments, and exits like vitest does (Unix only).
+//! Fake `pnpm` and `python3` on PATH stand in for the runners: they copy a canned JUnit report
+//! to the path `sj` asks for, log their arguments, and exit like the runner does (Unix only).
 
 #![cfg(unix)]
 
@@ -29,26 +31,35 @@ fn vitest_repo(report: &str, no_tests: bool) -> Repo {
 
 /// A repo with one vitest package whose fake runner writes `report`, then runs `exit`.
 fn vitest_repo_exiting(report: &str, exit: &str) -> Repo {
+    runner_repo(VITEST_PACKAGE, report, exit)
+}
+
+/// A repo configured with `package` at `app` whose fake runner writes `report`, then runs
+/// `exit`.
+fn runner_repo(package: &str, report: &str, exit: &str) -> Repo {
     use std::os::unix::fs::PermissionsExt;
 
     let repo = Repo {
         dir: tempfile::tempdir().unwrap(),
     };
     repo.git(&["init", "-q", "-b", "main"]);
-    repo.write("specjutsu.toml", &format!("schema = 1\n\n{VITEST_PACKAGE}"));
+    repo.write("specjutsu.toml", &format!("schema = 1\n\n{package}"));
     repo.write("pnpm-lock.yaml", "");
     repo.write("app/report.src.xml", report);
     let bin = repo.path().join("fakebin");
     std::fs::create_dir_all(&bin).unwrap();
-    let pnpm = bin.join("pnpm");
-    std::fs::write(
-        &pnpm,
-        format!(
-            "#!/bin/sh\necho \"$*\" >> ../calls.log\nfor a in \"$@\"; do\n  case \"$a\" in --outputFile.junit=*) cp report.src.xml \"${{a#--outputFile.junit=}}\" ;; esac\ndone\n{exit}"
-        ),
-    )
-    .unwrap();
-    std::fs::set_permissions(&pnpm, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let script = format!(
+        "#!/bin/sh\necho \"$*\" >> ../calls.log\nout=\"$PLAYWRIGHT_JUNIT_OUTPUT_NAME\"\n\
+         for a in \"$@\"; do\n  case \"$a\" in\n    \
+         --outputFile.junit=*) out=\"${{a#--outputFile.junit=}}\" ;;\n    \
+         --junitxml=*) out=\"${{a#--junitxml=}}\" ;;\n  esac\ndone\n\
+         cp report.src.xml \"$out\"\n{exit}"
+    );
+    for name in ["pnpm", "python3"] {
+        let fake = bin.join(name);
+        std::fs::write(&fake, &script).unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
     repo
 }
 
@@ -293,4 +304,122 @@ fn run_069_a_passing_suite_does_not_cover_one_that_ran_nothing() {
     assert_eq!(out.status.code(), Some(1), "{text}");
     assert_eq!(v["pass"], false, "{text}");
     assert_eq!(v["not_run"], serde_json::json!(["web:vitest"]), "{text}");
+}
+
+/// A JUnit report with no test cases, as a runner writes when it fails before any test.
+const NO_CASES_XML: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n\
+    <testsuites tests=\"0\" failures=\"0\" errors=\"0\" time=\"0\">\n</testsuites>\n";
+
+const PLAYWRIGHT_PACKAGE: &str = "[[package]]\npath = \"app\"\nsources = [\"app/src/**\"]\n\n\
+    [[package.suite]]\nrunner = \"playwright\"\ntests = [\"app/e2e/**/*.spec.ts\"]\n";
+
+const PYTEST_PACKAGE: &str = "[[package]]\npath = \"app\"\nsources = [\"app/src/**\"]\n\n\
+    [[package.suite]]\nrunner = \"pytest\"\ntests = [\"app/tests/**/*.py\"]\n";
+
+/// A playwright suite with one test of AUTH-001 whose runner writes a report with no test
+/// cases, then runs `exit`.
+fn empty_playwright_repo(exit: &str) -> Repo {
+    let repo = runner_repo(PLAYWRIGHT_PACKAGE, NO_CASES_XML, exit);
+    repo.write(
+        "app/e2e/a.spec.ts",
+        "import { test } from '@playwright/test'\n\ntest('AUTH-001 adds', async () => {})\n",
+    );
+    repo.add_change("demo", &[("AUTH-001", "adds")]);
+    repo
+}
+
+fn ledger_records(repo: &Repo) -> Vec<serde_json::Value> {
+    std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+/// Asserts that `sj test AUTH-001` printed a build failure, exited 1 and recorded it for
+/// AUTH-001; returns its stdout.
+fn assert_build_failed(repo: &Repo) -> String {
+    let out = sj(repo, &["test", "AUTH-001"]);
+    let text = stdout(&out);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{text}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        text.lines().next(),
+        Some("test: fail — build failed"),
+        "{text}"
+    );
+    let records = ledger_records(repo);
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_eq!(records[0]["ids"], serde_json::json!(["AUTH-001"]));
+    assert_eq!(records[0]["result"], "build-failed", "{records:?}");
+    text
+}
+
+/// RUN-070 (specjutsu/changes/empty-scoped-run).
+#[test]
+fn run_070_a_global_setup_that_throws_is_red() {
+    let repo = vitest_repo_exiting(NO_CASES_XML, "echo 'Error: setup boom' >&2\nexit 1\n");
+    repo.write(
+        "app/src/a.test.ts",
+        "import { it, expect } from 'vitest'\n\n\
+         it('AUTH-001 adds', () => {\n  expect(1 + 2).toBe(3)\n})\n",
+    );
+    repo.add_change("demo", &[("AUTH-001", "adds")]);
+
+    let text = assert_build_failed(&repo);
+    assert!(
+        text.lines().any(|l| l.trim() == "Error: setup boom"),
+        "{text}"
+    );
+    assert!(!text.contains("no test of"), "{text}");
+}
+
+/// RUN-071 (specjutsu/changes/empty-scoped-run).
+#[test]
+fn run_071_a_runner_that_found_no_test_records_nothing() {
+    let playwright = empty_playwright_repo("echo 'Error: No tests found.'\nexit 1\n");
+    let pytest = [4, 5].map(|code| {
+        let repo = runner_repo(PYTEST_PACKAGE, NO_CASES_XML, &format!("exit {code}\n"));
+        repo.write(
+            "app/tests/test_a.py",
+            "def test_auth_001_adds():\n    assert 1 + 2 == 3\n",
+        );
+        repo.add_change("demo", &[("AUTH-001", "adds")]);
+        (repo, "app:pytest", format!("pytest exit {code}"))
+    });
+    let playwright = (playwright, "app:playwright", "playwright".to_string());
+
+    for (repo, suite, case) in std::iter::once(playwright).chain(pytest) {
+        let out = sj(&repo, &["test", "AUTH-001"]);
+        let text = stdout(&out);
+        assert_eq!(
+            out.status.code(),
+            Some(1),
+            "{case}: {text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let line = format!("no test of AUTH-001 ran in {suite}");
+        assert!(text.lines().any(|l| l == line), "{case}: {text}");
+        let records = ledger_records(&repo);
+        assert!(records.is_empty(), "{case}: {records:?}");
+    }
+}
+
+/// RUN-076 (specjutsu/changes/empty-scoped-run).
+#[test]
+fn run_076_a_playwright_file_that_fails_to_load_is_red() {
+    let repo = empty_playwright_repo(
+        "echo \"Error: Cannot find module './nope'\"\necho 'Error: No tests found.'\nexit 1\n",
+    );
+
+    let text = assert_build_failed(&repo);
+    assert!(
+        text.lines()
+            .any(|l| l.contains("Cannot find module './nope'")),
+        "{text}"
+    );
 }
