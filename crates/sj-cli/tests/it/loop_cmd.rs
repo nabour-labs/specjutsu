@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use crate::approved;
+use crate::ledger_cmd::write_ledger;
 
 use assert_cmd::Command;
 use predicates::prelude::*;
@@ -865,4 +866,58 @@ fn loop_067_verify_before_the_first_push() {
             "note: no default branch found, so changes already committed on this branch weren't \
              checked for scenarios; pass --base <ref>\n",
         ));
+}
+
+/// `add-login` adds AUTH-001, named by task 1.1. Its ledger holds a failed record on tree A, then
+/// one run on tree B where one of AUTH-001's two tests fails and the other, recorded after it,
+/// passes.
+fn one_failing_test_project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    put(
+        root,
+        "openspec/changes/add-login/proposal.md",
+        "## Why\n\nLogin.\n",
+    );
+    put(
+        root,
+        "openspec/changes/add-login/specs/auth/spec.md",
+        &support::spec_md(&[("AUTH-001", "Log in")]),
+    );
+    put(root, "openspec/changes/add-login/tasks.md", ONE_TASK);
+    write_ledger(
+        root,
+        &[
+            ("r1", "A", "auth_001_rejects", "AUTH-001", "failed"),
+            ("r2", "B", "auth_001_rejects", "AUTH-001", "failed"),
+            ("r2", "B", "auth_001_accepts", "AUTH-001", "passed"),
+        ],
+    );
+    dir
+}
+
+const ONE_TASK: &str = "# Tasks\n\n- [ ] 1.1 Login (AUTH-001)\n";
+
+#[test]
+fn loop_247_status_counts_a_scenario_with_one_failing_test_as_red() {
+    let dir = one_failing_test_project();
+    let out = stdout(&mut sj(dir.path(), &["status", "add-login", "--json"]));
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let scenarios = &v[0]["scenarios"];
+    assert_eq!(scenarios["red"], serde_json::json!(["AUTH-001"]), "{out}");
+    assert_eq!(scenarios["proven"], serde_json::json!([]), "{out}");
+}
+
+#[test]
+fn loop_248_strict_task_done_refuses_a_scenario_with_one_failing_test() {
+    let dir = one_failing_test_project();
+    mode(dir.path(), "strict");
+    sj(dir.path(), &["task", "done", "add-login", "1.1"])
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains(
+            "unproven AUTH-001 (latest failed)",
+        ));
+    let file = dir.path().join("openspec/changes/add-login/tasks.md");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), ONE_TASK);
 }

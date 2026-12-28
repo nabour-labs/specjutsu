@@ -1940,6 +1940,7 @@ fn record_proof(
         counterexample: None,
         ms: None,
         base: base.map(str::to_string),
+        whole: None,
     };
     let (mut red, mut passed) = (Vec::new(), Vec::new());
     for m in input

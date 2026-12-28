@@ -1,6 +1,7 @@
 //! LEDGER-016..020 (specjutsu/changes/reworded-scenario-proof): `sj gate --base` records the
 //! scenarios it proves red-on-base in the ledger.
 
+use crate::ledger_cmd::write_ledger;
 use crate::support;
 
 use assert_cmd::Command;
@@ -77,6 +78,27 @@ fn ledger_016_gate_proof_is_red_before_green_in_the_ledger() {
     assert_eq!(failed.len(), 1, "{text}");
     assert_eq!(failed[0]["ids"], serde_json::json!(["AUTH-006"]));
     assert_eq!(failed[0]["base"], mb.as_str());
+}
+
+#[test]
+fn ledger_043_a_gate_proof_drops_a_test_that_is_gone() {
+    let repo = feature(REFRESH_OLD, REJECTS);
+    write_ledger(
+        repo.path(),
+        &[("r1", "A", "auth_006_old", "AUTH-006", "failed")],
+    );
+    sj(&repo, "gate")
+        .args(["--base", "main"])
+        .assert()
+        .success()
+        .stdout(predicate::str::starts_with(
+            "gate: pass — 1 scenario proven (1 red:assert)\n",
+        ));
+    sj(&repo, "ledger")
+        .arg("AUTH-006")
+        .assert()
+        .success()
+        .stdout("ledger: 1 scenario, 1 proven red-before-green\nproven  AUTH-006  latest passed\n");
 }
 
 #[test]

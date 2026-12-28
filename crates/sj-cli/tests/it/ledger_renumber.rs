@@ -339,6 +339,33 @@ fn ledger_029_a_same_named_test_in_another_rust_module_keeps_the_old_id() {
 }
 
 #[test]
+fn ledger_040_a_renumber_keeps_a_run_whole_for_the_new_id() {
+    let repo = cargo_module_fixture();
+    let failed = record(
+        "r1",
+        1,
+        "A",
+        "mult::tests::math_002_multiplies",
+        "MATH-002",
+        "failed",
+    );
+    // Whole for MATH-002, so it also replaces the result of the test it didn't run.
+    let passed = "{\"v\":1,\"run\":\"r2\",\"ts\":2,\"tree\":\"B\",\
+                  \"test\":\"mult::math_002_multiplies\",\"ids\":[\"MATH-002\"],\
+                  \"result\":\"passed\",\"whole\":[\"MATH-002\"]}\n";
+    repo.write(RUNS, &(failed + passed));
+
+    rebase(&repo);
+
+    let after = read_runs(&repo);
+    let out = ledger(&repo, "MATH-003");
+    assert!(
+        out.contains("MATH-003  latest passed\n"),
+        "{out}\nledger:\n{after}"
+    );
+}
+
+#[test]
 fn ledger_030_a_test_in_a_module_inside_the_moved_file_carries_over() {
     let repo = cargo_fixture_with(
         "tests/it/mult.rs",
