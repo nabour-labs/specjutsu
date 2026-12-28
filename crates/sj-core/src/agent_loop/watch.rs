@@ -22,9 +22,10 @@ use crate::{config, spec, testscan, trace};
 /// One feed line, without its timestamp.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Line {
-    /// A new ledger record: `test <IDs> <result>`, plus ` (was <prev>)` when the IDs' previous
-    /// result differs. Several IDs are joined with `, `. `was` is shown only when every ID
-    /// that has a previous record agrees on it.
+    /// A scenario's result after a new run: `test <IDs> <result>`, plus ` (was <prev>)` when its
+    /// result after the run before differs. The result is the worst of its tests' current
+    /// results, so a failure the run didn't rerun stays. Scenarios named by the same records of
+    /// the run share a line when both results match, their IDs joined with `, `.
     Test {
         ids: Vec<String>,
         result: LedgerResult,
@@ -47,7 +48,7 @@ pub enum Line {
         heading: String,
         globs: Vec<String>,
     },
-    /// A scenario whose last `runs` records all failed, right after the test line of the
+    /// A scenario whose last `runs` records all failed, after the test lines of the run with the
     /// record that completed the streak: `⚠ stuck <ID> red <runs> runs in a row`. Printed once
     /// per streak; a `passed` record starts a new one.
     Stuck { id: String, runs: u32 },
@@ -175,8 +176,8 @@ pub struct WatchState {
     baseline_taken: bool,
     /// Bytes of the ledger already read (always at a line end).
     ledger_offset: u64,
-    /// Each ID's latest ledger result.
-    latest: BTreeMap<String, LedgerResult>,
+    /// Each ID's ledger records, in file order.
+    history: BTreeMap<String, Vec<Record>>,
     /// Not-passed records in a row after which an ID is stuck.
     stuck_after: u32,
     /// Each ID's current run of not-passed records, and whether it was already reported.
@@ -198,6 +199,10 @@ struct LinkedTests {
     files: Vec<String>,
 }
 
+/// What scenarios sharing a test line agree on: the run's records that name them, their result
+/// and their previous one.
+type Shared = (Vec<usize>, LedgerResult, Option<LedgerResult>);
+
 /// Files larger than this are compared by size and mtime instead of hashed.
 const HASH_LIMIT: u64 = 4 * 1024 * 1024;
 
@@ -218,7 +223,7 @@ impl WatchState {
             change,
             baseline_taken: false,
             ledger_offset: 0,
-            latest: BTreeMap::new(),
+            history: BTreeMap::new(),
             stuck_after: config::WATCH_STUCK_AFTER,
             streaks: BTreeMap::new(),
             tasks: BTreeMap::new(),
@@ -234,18 +239,24 @@ impl WatchState {
         self
     }
 
-    /// Read what changed since the last poll and return its lines, in order: test lines in
-    /// ledger order, then task lines in tasks.md order, then edit lines in path order, each
-    /// followed by its out-of-scope line when it has one.
+    /// Read what changed since the last poll and return its lines, in order: each new run's test
+    /// lines in ledger order followed by its stuck lines, then task lines in tasks.md order, then
+    /// edit lines in path order, each followed by its out-of-scope line when it has one.
     pub fn poll(&mut self) -> Result<Vec<Line>> {
         let report = self.baseline_taken;
         self.baseline_taken = true;
         let mut out = Vec::new();
-        for r in self.new_records()? {
-            let line = self.apply(&r);
-            let stuck = self.stuck_lines(&r);
+        let records = self.new_records()?;
+        // `sj gate`'s base and head records share a run ID but not a tree.
+        for run in records.chunk_by(|a, b| a.run == b.run && a.tree == b.tree) {
+            for r in run {
+                for id in &r.ids {
+                    self.history.entry(id.clone()).or_default().push(r.clone());
+                }
+            }
+            let stuck: Vec<Line> = run.iter().flat_map(|r| self.stuck_lines(r)).collect();
             if report {
-                out.push(line);
+                out.extend(self.test_lines(run));
                 out.extend(stuck);
             }
         }
@@ -404,6 +415,7 @@ impl WatchState {
         if len < self.ledger_offset {
             // The ledger was replaced or truncated: read it again from the start.
             self.ledger_offset = 0;
+            self.history.clear();
         }
         f.seek(SeekFrom::Start(self.ledger_offset))?;
         let mut buf = Vec::new();
@@ -420,26 +432,41 @@ impl WatchState {
             .collect())
     }
 
-    /// Update each ID's latest result and describe the record.
-    fn apply(&mut self, r: &Record) -> Line {
-        let mut prev: Vec<LedgerResult> = Vec::new();
-        for p in r.ids.iter().filter_map(|id| self.latest.get(id).copied()) {
-            if !prev.contains(&p) {
-                prev.push(p);
+    /// The test lines of one run's records, already in the history, in the order the records
+    /// first name their scenarios.
+    fn test_lines(&self, run: &[Record]) -> Vec<Line> {
+        // Each ID in that order, with the records of the run that name it.
+        let mut named: Vec<(&String, Vec<usize>)> = Vec::new();
+        for (i, r) in run.iter().enumerate() {
+            for id in &r.ids {
+                match named.iter_mut().find(|(n, _)| *n == id) {
+                    Some((_, records)) => records.push(i),
+                    None => named.push((id, vec![i])),
+                }
             }
         }
-        let was = match prev[..] {
-            [p] if p != r.result => Some(p),
-            _ => None,
-        };
-        for id in &r.ids {
-            self.latest.insert(id.clone(), r.result);
+        let mut lines: Vec<(Shared, Vec<String>)> = Vec::new();
+        for (id, records) in named {
+            let steps = ledger::steps(id, &self.history[id]);
+            let mut latest = steps.iter().rev().map(|s| s.latest);
+            let Some(result) = latest.next() else {
+                continue;
+            };
+            let prev = latest.next();
+            let shared = (records, result, prev);
+            match lines.iter_mut().find(|(s, _)| *s == shared) {
+                Some((_, ids)) => ids.push(id.clone()),
+                None => lines.push((shared, vec![id.clone()])),
+            }
         }
-        Line::Test {
-            ids: r.ids.clone(),
-            result: r.result,
-            was,
-        }
+        lines
+            .into_iter()
+            .map(|((_, result, prev), ids)| Line::Test {
+                ids,
+                result,
+                was: prev.filter(|p| *p != result),
+            })
+            .collect()
     }
 
     /// Count the record into each ID's streak; a stuck line for each ID whose streak reached
