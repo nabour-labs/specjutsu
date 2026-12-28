@@ -422,7 +422,7 @@ pub fn why_unproven_against_base(
 }
 
 /// How to prove an unproven `id` judged against `base`: run the gate there, or mark it `[keep]`.
-/// Only when its latest run passed and `changes`, the merge-base classification, exists: without
+/// Only when its latest result is passed and `changes`, the merge-base classification, exists: without
 /// a merge-base, or when it is HEAD, the gate has nothing to compare against (LOOP-061..063).
 pub fn fix_hint(
     ledger: &Ledger,
