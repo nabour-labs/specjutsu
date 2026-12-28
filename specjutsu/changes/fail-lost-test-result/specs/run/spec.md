@@ -28,11 +28,11 @@ run that lost no selected test's result.
 - **THEN** the run passes and reports only `foo_001_adds`
 - **AND** `sj test FOO-001 --json` has no `lost` key
 
-#### Scenario: RUN-067 A lost test leaves its scenario red in the ledger
+#### Scenario: RUN-077 A lost test leaves its scenario red in the ledger
 - **WHEN** FOO-001 maps to passing test `foo_001_adds` in `tests/a.rs` and to `foo_001_aborts` in `tests/b.rs`, which calls `std::process::abort`, and `sj test FOO-001` runs
 - **THEN** the ledger holds a `failed` record for FOO-001 from `foo_001_aborts`, and `sj ledger FOO-001` reports latest failed
 
-#### Scenario: RUN-068 A lost Cargo test is reported in a project with another runner
+#### Scenario: RUN-078 A lost Cargo test is reported in a project with another runner
 - **WHEN** a project has a Cargo suite and a `junit` suite, FOO-001 maps to Cargo test `foo_001_aborts`, which calls `std::process::abort`, and `sj test FOO-001` runs
 - **THEN** it exits 1, prints the `lost` line for `foo_001_aborts`, and the ledger holds a `failed` record for FOO-001 from it
 
