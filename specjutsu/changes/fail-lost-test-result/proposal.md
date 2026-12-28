@@ -23,6 +23,8 @@ Known limits:
   run stops early.
 - In a whole-workspace run, a same-named test in a file the scenario doesn't use can supply a
   missing result.
+- A source file built into two targets, such as a module of both `lib.rs` and `main.rs`, gives two
+  results, so one can stand in for a same-named lost test elsewhere.
 
 The new `run` requirement extends three existing ones, which stay as written: the output also has
 `lost` lines, `--json` also has `lost`, and the ledger also records a test that reported nothing
