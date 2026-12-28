@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use anyhow::{bail, Result};
 
@@ -587,7 +588,11 @@ pub struct SuiteResult {
     pub joined: Vec<Joined>,
     /// No parsable report: the suite failed before running (RUN-013).
     pub no_report: bool,
-    /// The last lines of the runner's output, when there is no report.
+    /// The runner exited non-zero with a report that has no test case, and did not just find
+    /// no test (RUN-070). Only scenario runs read it.
+    pub failed_before_tests: bool,
+    /// The last lines of the runner's output, when there is no report or it failed before any
+    /// test.
     pub build_errors: Vec<String>,
     /// Combined stdout and stderr bytes of the runner process.
     pub output_bytes: u64,
@@ -649,18 +654,7 @@ pub fn run_suite(
         .and_then(|xml| sj_runners::junit::parse(&xml).ok());
     let Some(cases) = cases else {
         result.no_report = true;
-        let text = format!(
-            "{}\n{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        let lines: Vec<&str> = text
-            .lines()
-            .map(str::trim_end)
-            .filter(|l| !l.trim().is_empty())
-            .collect();
-        let from = lines.len().saturating_sub(BUILD_ERROR_LINES);
-        result.build_errors = lines[from..].iter().map(|l| l.to_string()).collect();
+        result.build_errors = last_lines(&out);
         if result.build_errors.is_empty() {
             result.build_errors.push(format!(
                 "{} exited with {} and wrote no report",
@@ -669,6 +663,16 @@ pub fn run_suite(
         }
         return Ok(result);
     };
+    if cases.is_empty() && !result.exit_ok && !found_no_test(suite.runner, &out) {
+        result.failed_before_tests = true;
+        result.build_errors = last_lines(&out);
+        if result.build_errors.is_empty() {
+            result.build_errors.push(format!(
+                "{} exited with {} before any test",
+                inv.program, out.status
+            ));
+        }
+    }
     let mut joined = match_cases(suite.runner, traced, &cases);
     if let Pick::Tests(picked) = pick {
         let keep: Vec<bool> = traced
@@ -679,6 +683,49 @@ pub fn run_suite(
     }
     result.joined = joined;
     Ok(result)
+}
+
+/// The runner's stdout, then its stderr.
+fn output_text(out: &std::process::Output) -> String {
+    format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+}
+
+/// The last [`BUILD_ERROR_LINES`] non-blank lines of the runner's output.
+fn last_lines(out: &std::process::Output) -> Vec<String> {
+    let text = output_text(out);
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim_end)
+        .filter(|l| !l.trim().is_empty())
+        .collect();
+    let from = lines.len().saturating_sub(BUILD_ERROR_LINES);
+    lines[from..].iter().map(|l| l.to_string()).collect()
+}
+
+/// Whether the runner only says it found no test: pytest exits 4 or 5, and Playwright prints
+/// `Error: No tests found` with no other error (RUN-071, RUN-076).
+fn found_no_test(runner: Runner, out: &std::process::Output) -> bool {
+    match runner {
+        Runner::Pytest => matches!(out.status.code(), Some(4 | 5)),
+        Runner::Playwright => {
+            static ANSI: OnceLock<regex::Regex> = OnceLock::new();
+            static ERROR: OnceLock<regex::Regex> = OnceLock::new();
+            let ansi = ANSI.get_or_init(|| regex::Regex::new(r"\x1b\[[0-9;]*m").unwrap());
+            // `Error:`, `SyntaxError:`, Node's `Error [ERR_…]:`.
+            let error =
+                ERROR.get_or_init(|| regex::Regex::new(r"^\s*\w*Error( \[\w+\])?:").unwrap());
+            let text = output_text(out);
+            let text = ansi.replace_all(&text, "");
+            let mut errors = text.lines().filter(|l| error.is_match(l)).peekable();
+            errors.peek().is_some()
+                && errors.all(|l| l.trim_start().starts_with("Error: No tests found"))
+        }
+        _ => false,
+    }
 }
 
 /// Adds the invocation's arguments. On Windows a `junit` command goes to

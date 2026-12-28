@@ -592,7 +592,7 @@ pub fn run_tests_limited(
             name,
             ..SuiteRun::default()
         };
-        if res.no_report {
+        if res.no_report || (scenario_scope && res.failed_before_tests) {
             sr.build_failed = true;
             sr.build_errors = res.build_errors;
             if let suite::Pick::Tests(picked) = &pick {
