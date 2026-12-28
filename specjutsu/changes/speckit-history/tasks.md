@@ -6,7 +6,7 @@ Files: crates/sj-core/src/import/**, crates/sj-core/tests/**, crates/sj-cli/test
 
 ## 2. --history
 Files: crates/sj-core/src/import/**, crates/sj-core/src/migrate/**, crates/sj-cli/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/it/**
-- [ ] 2.1 `--history` on import and migrate (IMP-033..036)
+- [x] 2.1 `--history` on import and migrate (IMP-033..036)
 
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
