@@ -190,7 +190,7 @@ SHALL print one line per glob it adds, saying so.
 - **THEN** it prints `support: apps/api/src/testing/** (not source; overlaid on base; remove it if this folder holds product code)`
 
 ### Requirement: The watch table sets when a scenario counts as stuck
-`specjutsu.toml` MAY have a `[watch]` table with `stuck_after`, a whole number of at least 2 (default 5): the number of failing records in a row after which `sj watch` reports a scenario as stuck. Any other value SHALL be a config error naming the key.
+`specjutsu.toml` MAY have a `[watch]` table with `stuck_after`, a whole number of at least 2 (default 5): the number of test runs in a row leaving a scenario not passed after which `sj watch` reports it as stuck. Any other value SHALL be a config error naming the key.
 
 #### Scenario: CONF-042 stuck_after changes the stuck count and rejects bad values
 - **WHEN** `specjutsu.toml` has `[watch] stuck_after = 3`, and in a second project `stuck_after = 1`
