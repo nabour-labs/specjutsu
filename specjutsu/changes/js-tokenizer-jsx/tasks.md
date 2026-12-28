@@ -8,4 +8,4 @@ Files: crates/sj-core/src/testscan/js.rs, crates/sj-core/tests/scan_js.rs, CHANG
 
 ## 2. Function extents
 Files: crates/sj-core/src/testscan/js.rs, crates/sj-core/src/audit.rs, crates/sj-core/tests/scan_js.rs, CHANGELOG.md
-- [ ] 2.1 JSX-bodied helpers end at their last tag, with the CHANGELOG entry (AUDIT-083)
+- [x] 2.1 JSX-bodied helpers end at their last tag, with the CHANGELOG entry (AUDIT-083)
