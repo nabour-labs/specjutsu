@@ -81,6 +81,7 @@ mod ledger_cmd;
 mod ledger_counterexample;
 mod ledger_renumber;
 mod ledger_time;
+mod ledger_whole;
 mod loop_cmd;
 mod migrate_cmd;
 mod next_brief;
