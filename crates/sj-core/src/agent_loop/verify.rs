@@ -160,7 +160,7 @@ impl SameTree<'_> {
 }
 
 /// The records of `id`'s latest ledger run when that run can stand in for running its tests
-/// again: it ran on a tree that `same` matches (the current tree, or one differing only in
+/// again: the ledger doesn't hold `id` red (LOOP-249), that run was on a tree that `same` matches (the current tree, or one differing only in
 /// spec Markdown: LOOP-122, LOOP-130), every test now linked to `id` has a passed record in
 /// it (LOOP-123..LOOP-125), and no record of `id` in that run failed or was skipped.
 ///
@@ -181,6 +181,14 @@ fn reusable_run<'a>(
         .rev()
         .find(|r| r.ids.iter().any(|i| i == id))?;
     if linked.is_empty() || !same.matches(&latest.tree) {
+        return None;
+    }
+    // LOOP-249: an earlier red result can outlast the latest run (a test it didn't run).
+    let of_id = records.iter().filter(|r| r.ids.iter().any(|i| i == id));
+    if ledger::steps(id, of_id)
+        .last()
+        .is_some_and(|s| s.latest.is_red())
+    {
         return None;
     }
     let in_run: Vec<&ledger::Record> = records.iter().filter(|r| r.run == latest.run).collect();
