@@ -1,7 +1,8 @@
 //! RUN-063..066, RUN-077 and RUN-078 (specjutsu/changes/fail-lost-test-result): a `sj test <ID>`
 //! run on a Cargo suite fails when a selected test reported no result because a test binary
-//! stopped early.
+//! stopped early. LOOP-250 and LOOP-251: `sj verify` reports each such test as a problem.
 
+use crate::approved;
 use crate::support;
 
 use std::path::Path;
@@ -235,4 +236,87 @@ fn run_064_an_unmapped_test_of_the_same_target_doesnt_stand_in_for_a_lost_one() 
         ("tests/it/a.rs", MAPPED_ABORTS),
         ("tests/it/b.rs", "#[test]\nfn adds() {}\n"),
     ]);
+}
+
+const LOST_FIX: &str = "run sj test FOO-001; a test binary stopped early (a crash or \
+     std::process::exit), so fix that";
+
+// Each asserts something, so `sj verify`'s audit has nothing else to report.
+const CHECKS: &str = "#[test]\nfn foo_001_adds() { assert_eq!(1 + 1, 2); }\n";
+const CHECKS_THEN_ABORTS: &str = "#[test]\nfn foo_001_aborts() {\n    \
+     assert_eq!(1 + 1, 2);\n    std::process::abort();\n}\n";
+
+/// [`fixture`] on a `feature` branch whose approved change `add` adds FOO-001, so `sj verify`
+/// checks it.
+fn verify_fixture(files: &[(&str, &str)]) -> Repo {
+    let repo = Repo::with_lib("");
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\nz-ran\n");
+    repo.branch("feature");
+    repo.add_change("add", &[("FOO-001", "Add")]);
+    repo.write("openspec/changes/add/tasks.md", "- [ ] 1.1 Add (FOO-001)\n");
+    for (path, content) in files {
+        repo.write(path, content);
+    }
+    approved::approve(repo.path(), "add");
+    repo.commit("add");
+    repo
+}
+
+/// `out` is a failed verify that shows `test` as lost, with its fix line, and doesn't count
+/// FOO-001 as passing.
+fn assert_verify_lost(out: &Output, test: &str) {
+    let shown = stdout(out);
+    assert_eq!(out.status.code(), Some(1), "{shown}");
+    // The lost test alone is what keeps verify from being ok.
+    assert!(shown.contains("verify: 1 problem\n"), "{shown}");
+    assert!(
+        shown.contains(&format!("lost {test}  FOO-001\n        fix: {LOST_FIX}\n")),
+        "{shown}"
+    );
+    // Only a passing scenario is checked for a red run.
+    assert!(!shown.contains("unproven FOO-001"), "{shown}");
+}
+
+#[test]
+fn loop_250_a_lost_test_is_a_verify_problem() {
+    let repo = verify_fixture(&[("tests/a.rs", CHECKS), ("tests/b.rs", CHECKS_THEN_ABORTS)]);
+
+    let out = sj(repo.path(), &["verify"]);
+    assert_verify_lost(&out, "foo_001_aborts");
+
+    let out = sj(repo.path(), &["verify", "--json"]);
+    let v = parsed(&out);
+    assert_eq!(out.status.code(), Some(1), "{v}");
+    assert!(
+        v["problems"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["kind"] == "lost" && p["id"] == "FOO-001" && p["hint"] == LOST_FIX),
+        "{v}"
+    );
+}
+
+#[test]
+fn loop_251_a_run_with_a_lost_same_named_test_isnt_reused() {
+    let repo = verify_fixture(&[
+        ("tests/a.rs", CHECKS),
+        (
+            "tests/b.rs",
+            "#[test]\nfn foo_001_adds() {\n    assert_eq!(1 + 1, 2);\n    \
+             std::fs::write(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/z-ran\"), \"\").unwrap();\n    \
+             std::process::abort();\n}\n",
+        ),
+    ]);
+    let ran = repo.path().join("z-ran");
+
+    let out = sj(repo.path(), &["verify"]);
+    assert!(ran.is_file(), "tests/b.rs didn't run: {out:?}");
+    // Ignored by git, so the second verify sees the same tree.
+    std::fs::remove_file(&ran).unwrap();
+
+    let out = sj(repo.path(), &["verify"]);
+    assert!(ran.is_file(), "tests/b.rs didn't run again: {out:?}");
+    assert!(!stdout(&out).contains("cached FOO-001"), "{out:?}");
+    assert_verify_lost(&out, "foo_001_adds");
 }
