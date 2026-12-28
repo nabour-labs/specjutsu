@@ -1,4 +1,5 @@
-//! TRACE-009..012 from specjutsu/changes/polyglot-trace: vitest, Jest and Playwright tests.
+//! vitest, Jest and Playwright tests: TRACE-009..012 from specjutsu/changes/polyglot-trace,
+//! TRACE-050, 052 and 053 from specjutsu/changes/js-tokenizer-jsx.
 
 use std::path::Path;
 
@@ -165,4 +166,110 @@ it("real", () => { const r = /}/; const q = '}'; })
 it("after", () => {})
 "#;
     assert_eq!(names(&scan(src)), ["real", "after"]);
+}
+
+/// The trace of `src` against the one scenario `id` links it to the test `name` and no other.
+fn assert_links(id: &str, name: &str, src: &str) {
+    let report = build_report(&spec(&[id]), &scan(src));
+    let linked: Vec<&str> = report
+        .mapped
+        .iter()
+        .flat_map(|m| &m.tests)
+        .map(|t| t.name.as_str())
+        .collect();
+    assert_eq!(linked, [name], "source: {src:?}");
+}
+
+#[test]
+fn trace_050_a_jsx_closing_tag_is_not_a_regex() {
+    for src in [
+        r#"it("AUTH-001 x", () => { render(<div>x</div>) });"#,
+        r#"it("AUTH-001 x", () => { render(<>x</>) });"#,
+        "const ui = <App />\nit(\"AUTH-001 x\", () => {\n  render(ui)\n})\n",
+    ] {
+        assert_links("AUTH-001", "AUTH-001 x", src);
+    }
+    let in_describe = r#"
+describe("ui", () => {
+  const ui = <p>x</p>
+  it("AUTH-001 x", () => {
+    render(ui)
+  })
+})
+"#;
+    assert_links("AUTH-001", "ui > AUTH-001 x", in_describe);
+}
+
+#[test]
+fn trace_052_an_apostrophe_in_jsx_text_is_not_a_string() {
+    for src in [
+        r#"it("AUTH-003 z", () => { render(wrap(<p>don't</p>)); t('a') });"#,
+        r#"it("AUTH-003 z", () => { return'a(' });"#,
+    ] {
+        assert_links("AUTH-003", "AUTH-003 z", src);
+    }
+    // design.md: the words after which a touching `'` still opens a string.
+    for word in [
+        "return",
+        "typeof",
+        "case",
+        "do",
+        "else",
+        "in",
+        "of",
+        "new",
+        "delete",
+        "void",
+        "throw",
+        "await",
+        "from",
+        "import",
+        "export",
+        "as",
+        "default",
+        "yield",
+        "extends",
+        "instanceof",
+        "get",
+        "set",
+        "static",
+        "async",
+        "is",
+        "satisfies",
+        "module",
+    ] {
+        let src = format!("it(\"AUTH-003 z\", () => {{ {word}'a(' }});");
+        assert_links("AUTH-003", "AUTH-003 z", &src);
+    }
+}
+
+#[test]
+fn trace_053_a_quote_backtick_or_slash_with_no_closer_is_a_plain_character() {
+    for src in [
+        // A lone backtick in JSX text above the test.
+        "const a = <p>`</p>;\nit(\"AUTH-004 w\", () => {});\n",
+        // A lone quote in the call's JSX text.
+        r#"it("AUTH-004 w", () => { render(<p>"</p>) });"#,
+        r#"it("AUTH-004 w", () => { render(<p>'</p>) });"#,
+        // `(/ month)` on a line of its own, and before a closing tag, named or not.
+        "it(\"AUTH-004 w\", () => {\n  render(\n    <p>\n      (/ month)\n    </p>\n  );\n});\n",
+        r#"it("AUTH-004 w", () => { render(<p>(/ month)</p>) });"#,
+        r#"it("AUTH-004 w", () => { render(<>(/ month)</>) });"#,
+        r#"it("AUTH-004 w", () => { render(<Card.Price>(/ month)</Card.Price>) });"#,
+        // design.md: a `/` after `<` that begins no closing tag still closes its regex.
+        r#"it("AUTH-004 w", () => { s.replace(/\(</g, "&lt;") });"#,
+        // A string continued with `\` over an LF or CRLF line break has a closer.
+        "it(\"AUTH-004 w\", () => {\n  t('a (\\\nb');\n});\n",
+        "it(\"AUTH-004 w\", () => {\r\n  t('a (\\\r\nb');\r\n});\r\n",
+        "it(\"AUTH-004 w\", () => {\r\n  t(\"a (\\\r\nb\");\r\n});\r\n",
+    ] {
+        assert_links("AUTH-004", "AUTH-004 w", src);
+    }
+    // A backtick closed on a later line still opens a template literal.
+    for src in [
+        "const t = `\nit(\"AUTH-004 in a template\", () => {})\n`;\nit(\"AUTH-004 w\", () => {});\n",
+        "const t = `${x}\nit(\"AUTH-004 in a template\", () => {})\n`;\nit(\"AUTH-004 w\", () => {});\n",
+    ] {
+        assert_eq!(names(&scan(src)), ["AUTH-004 w"], "source: {src:?}");
+    }
 }
