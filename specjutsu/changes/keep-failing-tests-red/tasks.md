@@ -8,4 +8,4 @@ Files: crates/sj-core/src/ledger.rs, crates/sj-core/src/gate.rs, crates/sj-core/
 
 ## 2. Docs
 Files: README.md, site/**, CHANGELOG.md
-- [ ] 2.1 README, manual and CHANGELOG say how a scenario's latest result is worked out (no-scenario: docs)
+- [x] 2.1 README, manual and CHANGELOG say how a scenario's latest result is worked out (no-scenario: docs)
