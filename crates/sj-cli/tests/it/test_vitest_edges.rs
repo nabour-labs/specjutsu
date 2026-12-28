@@ -2,7 +2,8 @@
 //! test files, and a test file that fails to load in an unscoped run. RUN-050 and RUN-051
 //! from specjutsu/changes/feedback-small-gaps: folded `.each` cases in the summary and JSON.
 //! RUN-067..071 and RUN-076 from specjutsu/changes/empty-scoped-run: scenario runs whose
-//! tests did not run, or whose runner failed before any test.
+//! tests did not run, or whose runner failed before any test. RUN-073..075, from the same
+//! change: Vitest and Jest hooks that throw.
 //!
 //! Fake `pnpm` and `python3` on PATH stand in for the runners: they copy a canned JUnit report
 //! to the path `sj` asks for, log their arguments, and exit like the runner does (Unix only).
@@ -49,7 +50,7 @@ fn runner_repo(package: &str, report: &str, exit: &str) -> Repo {
     let bin = repo.path().join("fakebin");
     std::fs::create_dir_all(&bin).unwrap();
     let script = format!(
-        "#!/bin/sh\necho \"$*\" >> ../calls.log\nout=\"$PLAYWRIGHT_JUNIT_OUTPUT_NAME\"\n\
+        "#!/bin/sh\necho \"$*\" >> ../calls.log\nout=\"${{PLAYWRIGHT_JUNIT_OUTPUT_NAME:-$JEST_JUNIT_OUTPUT_FILE}}\"\n\
          for a in \"$@\"; do\n  case \"$a\" in\n    \
          --outputFile.junit=*) out=\"${{a#--outputFile.junit=}}\" ;;\n    \
          --junitxml=*) out=\"${{a#--junitxml=}}\" ;;\n  esac\ndone\n\
@@ -421,5 +422,140 @@ fn run_076_a_playwright_file_that_fails_to_load_is_red() {
         text.lines()
             .any(|l| l.contains("Cannot find module './nope'")),
         "{text}"
+    );
+}
+
+/// Asserts that AUTH-001's only ledger record after the first `from` records is `build-failed`
+/// for `test`.
+fn assert_only_build_failed(repo: &Repo, from: usize, test: &str) {
+    let records = ledger_records(repo);
+    let got: Vec<(&str, &str)> = records[from..]
+        .iter()
+        .filter(|r| r["ids"] == serde_json::json!(["AUTH-001"]))
+        .map(|r| (r["test"].as_str().unwrap(), r["result"].as_str().unwrap()))
+        .collect();
+    assert_eq!(got, [(test, "build-failed")], "{records:?}");
+}
+
+/// Asserts that `sj test AUTH-001` exits 1, prints `line` and records only `build-failed` for
+/// `test`.
+fn assert_hook_red(repo: &Repo, line: &str, test: &str) {
+    let out = sj(repo, &["test", "AUTH-001"]);
+    let text = stdout(&out);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{text}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(text.lines().any(|l| l.trim() == line), "{text}");
+    assert_only_build_failed(repo, 0, test);
+}
+
+/// RUN-073 (specjutsu/changes/empty-scoped-run). Vitest names a file relative to its root: the
+/// repository's, as the scenario writes it, or the package's.
+#[test]
+fn run_073_a_before_all_that_throws_is_red() {
+    for file in ["app/src/a.test.ts", "src/a.test.ts"] {
+        let repo = vitest_repo_exiting(
+            &format!(
+                r#"<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="2" failures="1" errors="0" time="0">
+    <testsuite name="{file}" tests="2" failures="1" errors="0" skipped="1" time="0">
+        <testcase classname="{file}" name="AUTH-001 adds" time="0">
+            <skipped/>
+        </testcase>
+        <testcase classname="{file}" name="{file}" time="0">
+            <failure message="hook boom" type="Error">hook boom</failure>
+        </testcase>
+    </testsuite>
+</testsuites>
+"#
+            ),
+            "exit 1\n",
+        );
+        repo.write(
+            "app/src/a.test.ts",
+            "import { it, expect, beforeAll } from 'vitest'\n\n\
+             beforeAll(() => {\n  throw new Error('hook boom')\n})\n\n\
+             it('AUTH-001 adds', () => {\n  expect(1 + 2).toBe(3)\n})\n",
+        );
+        repo.add_change("demo", &[("AUTH-001", "adds")]);
+        let test = "app/src/a.test.ts::AUTH-001 adds";
+
+        assert_hook_red(&repo, "app/src/a.test.ts: hook boom", test);
+
+        let before = ledger_records(&repo).len();
+        sj(&repo, &["test"]);
+        assert_only_build_failed(&repo, before, test);
+    }
+}
+
+/// RUN-074 (specjutsu/changes/empty-scoped-run).
+#[test]
+fn run_074_an_after_all_of_a_nested_block_that_throws_is_red() {
+    let repo = vitest_repo_exiting(
+        r#"<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="2" failures="1" errors="0" time="0.01">
+    <testsuite name="src/a.test.ts" tests="2" failures="1" errors="0" skipped="0" time="0.01">
+        <testcase classname="src/a.test.ts" name="g &gt; h &gt; AUTH-001 adds" time="0.001">
+        </testcase>
+        <testcase classname="src/a.test.ts" name="h" time="0">
+            <failure message="after boom" type="Error">after boom</failure>
+        </testcase>
+    </testsuite>
+</testsuites>
+"#,
+        "exit 1\n",
+    );
+    repo.write(
+        "app/src/a.test.ts",
+        "import { describe, it, expect, afterAll } from 'vitest'\n\n\
+         describe('g', () => {\n  describe('h', () => {\n    \
+         afterAll(() => {\n      throw new Error('after boom')\n    })\n\n    \
+         it('AUTH-001 adds', () => {\n      expect(1 + 2).toBe(3)\n    })\n  })\n})\n",
+    );
+    repo.add_change("demo", &[("AUTH-001", "adds")]);
+
+    assert_hook_red(
+        &repo,
+        "app/src/a.test.ts: after boom",
+        "app/src/a.test.ts::g > h > AUTH-001 adds",
+    );
+}
+
+const JEST_PACKAGE: &str = "[[package]]\npath = \"app\"\nsources = [\"app/src/**\"]\n\n\
+    [[package.suite]]\nrunner = \"jest\"\ntests = [\"app/src/**/*.test.ts\"]\n";
+
+/// RUN-075 (specjutsu/changes/empty-scoped-run). The failure text is jest-junit's JSON, whose
+/// `\n` is two characters.
+#[test]
+fn run_075_a_jest_after_all_that_throws_is_red() {
+    let repo = runner_repo(
+        JEST_PACKAGE,
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="2" failures="1" errors="0" time="0.01">
+    <testsuite name="AUTH-001 adds" errors="0" failures="1" skipped="0" time="0.01" tests="2">
+        <testcase classname="" name="AUTH-001 adds" time="0.001" file="src/a.test.ts">
+        </testcase>
+        <testcase classname="" name="Test execution failure: could be caused by test hooks like &apos;afterAll&apos;." time="0" file="src/a.test.ts">
+            <failure>{&quot;message&quot;:&quot;&quot;,&quot;stack&quot;:&quot;Error: after boom\n    at Object.&lt;anonymous&gt;&quot;}</failure>
+        </testcase>
+    </testsuite>
+</testsuites>
+"#,
+        "exit 1\n",
+    );
+    repo.write(
+        "app/src/a.test.ts",
+        "afterAll(() => {\n  throw new Error('after boom')\n})\n\n\
+         it('AUTH-001 adds', () => {\n  expect(1 + 2).toBe(3)\n})\n",
+    );
+    repo.add_change("demo", &[("AUTH-001", "adds")]);
+
+    assert_hook_red(
+        &repo,
+        "app/src/a.test.ts: Error: after boom",
+        "app/src/a.test.ts::AUTH-001 adds",
     );
 }
