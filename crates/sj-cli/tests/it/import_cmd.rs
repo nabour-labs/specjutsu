@@ -638,7 +638,12 @@ fn headed(header: &str) -> String {
 
 /// The `finished` value `sj import speckit --json` gives each feature, by name.
 fn finished(root: &Path) -> BTreeMap<String, bool> {
-    let v: serde_json::Value = serde_json::from_str(&output(root, &["--json"])).unwrap();
+    finished_with(root, &["--json"])
+}
+
+/// [`finished`] for an import run with `args`, which must include `--json`.
+fn finished_with(root: &Path, args: &[&str]) -> BTreeMap<String, bool> {
+    let v: serde_json::Value = serde_json::from_str(&output(root, args)).unwrap();
     v["features"]
         .as_array()
         .unwrap()
@@ -791,4 +796,67 @@ fn imp_037_a_colon_inside_the_bold_dates_the_archive() {
         "no {archived}:\n{}",
         status(&repo)
     );
+}
+
+#[test]
+fn imp_033_history_imports_every_feature_as_finished() {
+    let repo = support::Repo::with_lib("");
+    write_feature(
+        &repo,
+        "001-portal",
+        &headed("**Created**: 2026-09-27\n**Status**: In Progress"),
+        OPEN_TASK,
+    );
+    write_feature(
+        &repo,
+        "002-history",
+        &headed("**Created**: 2026-09-27"),
+        "- [ ] T001 Store it\n- [ ] T002 List it\n- [ ] T003 Show it\n",
+    );
+    repo.write(
+        "docs/specs/003-export/spec.md",
+        &headed("**Created**: 2026-09-27"),
+    );
+    repo.write("docs/specs/003-export/tasks.md", OPEN_TASK);
+    repo.commit("spec kit project");
+    let root = repo.path();
+    let names = ["001-portal", "002-history"];
+
+    let preview = output(root, &["--history"]);
+    for name in names {
+        let line = format!("\n{name}  finished  ");
+        assert!(preview.contains(&line), "{preview}");
+    }
+    assert_eq!(status(&repo), "");
+
+    let want: BTreeMap<String, bool> = names.map(|name| (name.to_string(), true)).into();
+    assert_eq!(finished_with(root, &["--history", "--json"]), want);
+    assert_eq!(status(&repo), "");
+
+    let chosen = output(root, &["--specs", "docs/specs", "--history"]);
+    assert!(chosen.contains("\n003-export  finished  "), "{chosen}");
+    assert_eq!(status(&repo), "");
+
+    let written = output(root, &["--history", "--write"]);
+    for name in names {
+        let line = format!("\n{name}  finished  ");
+        assert!(written.contains(&line), "{written}");
+        let spec = format!("openspec/specs/{name}/spec.md");
+        assert!(root.join(&spec).is_file(), "{spec}");
+        let change = format!("openspec/changes/{name}");
+        assert!(!root.join(&change).exists(), "{change}");
+        let archived = format!("openspec/changes/archive/2026-09-27-{name}/tasks.md");
+        assert_eq!(
+            std::fs::read(root.join(&archived)).unwrap_or_else(|e| panic!("{archived}: {e}")),
+            std::fs::read(root.join(format!("specs/{name}/tasks.md"))).unwrap(),
+            "{archived}"
+        );
+    }
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(["status", "--root"])
+        .arg(root)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("no open changes\n"));
 }

@@ -2437,3 +2437,101 @@ fn imp_027_only_folders_that_differ_in_case_clash() {
         names_both(&err, &format!("migrate {args:?}"));
     }
 }
+
+/// An open task, which leaves a Spec Kit feature unfinished without `--history`.
+const UNCHECKED_TASK: &str = "- [ ] T001 Show the portal\n";
+
+#[test]
+fn imp_034_migrate_history_imports_every_feature_as_finished() {
+    let repo = portal_repo(&[("tasks.md", UNCHECKED_TASK), ("plan.md", "# Plan\r\n")]);
+    let source = under(&snapshot(&repo), "specs/001-portal");
+    assert_eq!(source.len(), 3);
+
+    let out = migrated(
+        &repo,
+        &["--from", "speckit", "--history", "--write"],
+        "migrate: wrote speckit\n",
+    );
+
+    assert!(
+        out.lines()
+            .any(|l| l.starts_with("import specs/001-portal → 001-portal (finished, ")),
+        "{out}"
+    );
+    let root = repo.path();
+    assert!(root.join("openspec/specs/001-portal/spec.md").is_file());
+    assert!(!root.join("openspec/changes/001-portal").exists());
+    assert!(!root.join("specs/001-portal").exists());
+
+    migrate(root, &["--undo"]).assert().success();
+    assert_eq!(under(&snapshot(&repo), "specs/001-portal"), source);
+}
+
+#[test]
+fn imp_035_the_diff_preview_shows_the_history_layout() {
+    let portal = portal_repo(&[("tasks.md", UNCHECKED_TASK)]);
+    let export = support::Repo::with_lib("");
+    export.write(
+        "docs/specs/003-export/spec.md",
+        "# Feature Specification: Export\n",
+    );
+    export.write("docs/specs/003-export/tasks.md", UNCHECKED_TASK);
+    export.commit("spec kit feature in docs/specs");
+    let chosen: &[&str] = &["--specs", "docs/specs"];
+
+    for (repo, specs, name) in [
+        (&portal, &[] as &[&str], "001-portal"),
+        (&export, chosen, "003-export"),
+    ] {
+        let before = snapshot(repo);
+        let mut args = vec!["--from", "speckit"];
+        args.extend(specs);
+        args.extend(["--history", "--diff"]);
+
+        let out = previewed(
+            repo,
+            &args,
+            "migrate: speckit (dry run; --write applies it)\n",
+        );
+
+        let (_, minus, plus) = diff_lines(&out, &format!("openspec/specs/{name}/spec.md"));
+        assert!(minus.is_empty(), "{out}");
+        let title = format!("# {name} Specification");
+        assert!(plus.contains(&title), "{out}");
+        assert!(!out.contains(&format!("openspec/changes/{name}/")), "{out}");
+        assert_eq!(snapshot(repo), before);
+    }
+}
+
+#[test]
+fn imp_036_history_without_spec_kit_is_refused() {
+    let repo = openspec_repo();
+    let message = "`--history` needs `--from speckit`";
+    let openspec: &[&str] = &["--from", "openspec", "--history", "--write"];
+    let undo: &[&str] = &["--undo", "--history"];
+    let before = snapshot(&repo);
+
+    for args in [openspec, undo] {
+        migrate(repo.path(), args)
+            .assert()
+            .code(2)
+            .stderr(predicate::str::contains(message));
+        assert_eq!(snapshot(&repo), before, "{args:?}");
+        assert_eq!(status(&repo), "", "{args:?}");
+    }
+
+    // With a migration to undo, the refused `--undo` leaves it in place.
+    migrated(
+        &repo,
+        &["--from", "openspec", "--write"],
+        "migrate: wrote openspec\n",
+    );
+    let written = snapshot(&repo);
+    let manifest = std::fs::read(undo_manifest(&repo)).unwrap();
+    migrate(repo.path(), undo)
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains(message));
+    assert_eq!(snapshot(&repo), written);
+    assert_eq!(std::fs::read(undo_manifest(&repo)).unwrap(), manifest);
+}
