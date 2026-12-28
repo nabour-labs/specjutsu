@@ -50,7 +50,8 @@ All notable changes are recorded here. The format follows
 ### Fixed
 - The JS/TS test scan no longer loses tests after a JSX closing tag (`</div>`), an apostrophe in
   JSX text (`don't`), or a quote, backtick or `/` with no closer. A string continued with `\` over
-  a CRLF line break is read as one string.
+  a CRLF line break is read as one string. A regex after an `if (…)`, `while (…)`, `for (…)` or
+  `with (…)` condition, or first on its line after a block's `}`, is read as a regex.
 - `sj import speckit` and `sj migrate --from speckit` no longer lose or overwrite a file when a
   feature holds its own `proposal.md`, `design.md` next to `plan.md`, or, while unfinished,
   `specs/<folder>/spec.md`. Both now exit 2, naming the file, and write nothing.

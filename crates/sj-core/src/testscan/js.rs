@@ -54,6 +54,9 @@ const REGEX_AFTER: [&str; 12] = [
     "return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw", "await",
 ];
 
+/// Keywords whose `(…)` is a condition: after its `)`, `/` starts a regex literal.
+const CONDITION: [&str; 4] = ["if", "while", "for", "with"];
+
 /// Words after which a `'` that touches them opens a string; after any other it is an
 /// apostrophe.
 const QUOTE_AFTER: [&str; 27] = [
@@ -617,6 +620,10 @@ fn lex_with(chars: &[char], lone: &HashSet<usize>) -> Result<Lexed, usize> {
     // position of the template's backtick.
     let mut brace = 0usize;
     let mut tmpl: Vec<(usize, usize)> = Vec::new();
+    // For each open `(`, whether it opens a condition; and the number of tokens up to the
+    // last `)` that closed one.
+    let mut parens: Vec<bool> = Vec::new();
+    let mut condition_end = 0;
 
     while i < chars.len() {
         let c = chars[i];
@@ -646,7 +653,19 @@ fn lex_with(chars: &[char], lone: &HashSet<usize>) -> Result<Lexed, usize> {
                 comments.push((start, i.min(chars.len())));
             }
             // Never after `<`, where it begins a JSX closing tag.
-            '/' if regex_allowed(toks.last()) && (i == 0 || chars[i - 1] != '<') => {
+            '/' if (i == 0 || chars[i - 1] != '<')
+                && match toks.last() {
+                    Some(t) if t.tok == Tok::Punct(')') => condition_end == toks.len(),
+                    // A block's `}`, unlike `{a}/{b}`, a `/>` or a wrapped `/ total`.
+                    Some(t) if t.tok == Tok::Punct('}') => {
+                        t.line < line
+                            && !chars
+                                .get(i + 1)
+                                .is_some_and(|&n| n.is_whitespace() || n == '>')
+                    }
+                    prev => regex_allowed(prev),
+                } =>
+            {
                 // A regex is an operand; record it so a following `/` is division.
                 let (tok, next) = match regex_end(chars, i + 1) {
                     Some(next) => (
@@ -718,7 +737,7 @@ fn lex_with(chars: &[char], lone: &HashSet<usize>) -> Result<Lexed, usize> {
                 });
                 i += 2;
             }
-            c if is_word(c) && !c.is_numeric() => {
+            c if c == '_' || c == '$' || c.is_alphabetic() => {
                 let start = i;
                 while i < chars.len() && is_word(chars[i]) {
                     i += 1;
@@ -741,6 +760,8 @@ fn lex_with(chars: &[char], lone: &HashSet<usize>) -> Result<Lexed, usize> {
                 match c {
                     '{' => brace += 1,
                     '}' => brace = brace.saturating_sub(1),
+                    '(' => parens.push(opens_condition(&toks)),
+                    ')' if parens.pop() == Some(true) => condition_end = toks.len() + 1,
                     _ => {}
                 }
                 toks.push(Token {
@@ -759,6 +780,26 @@ fn lex_with(chars: &[char], lone: &HashSet<usize>) -> Result<Lexed, usize> {
 
 fn is_word(c: char) -> bool {
     c == '_' || c == '$' || c.is_alphanumeric()
+}
+
+/// Whether a `(` after `toks` opens a condition: it follows a [`CONDITION`] keyword that is not
+/// a `.` member, or `for await`.
+fn opens_condition(toks: &[Token]) -> bool {
+    let is_await = matches!(toks.last(), Some(Token { tok: Tok::Ident(w), .. }) if w == "await");
+    let head = &toks[..toks.len() - usize::from(is_await)];
+    let Some(Token {
+        tok: Tok::Ident(w), ..
+    }) = head.last()
+    else {
+        return false;
+    };
+    let member = head.len() > 1 && head[head.len() - 2].tok == Tok::Punct('.');
+    let keyword = if is_await {
+        w == "for"
+    } else {
+        CONDITION.contains(&w.as_str())
+    };
+    keyword && !member
 }
 
 /// A `/` starts a regex when the previous token cannot end an operand.
