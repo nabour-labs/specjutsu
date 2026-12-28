@@ -692,6 +692,15 @@ fn imp_031_every_done_word_and_header_form_finishes_a_feature() {
         ("005-released", "**Status**: Released - 2026-05-01"),
         ("006-dated", "**Status**: Completed 2026-05-01"),
         ("007-merged", "**Status**: MERGED."),
+        // Any leading characters that are neither letters nor digits.
+        ("008-check-mark", "**Status**: ✔️ Done"),
+        ("009-emoji", "**Status**: 🚀 Shipped"),
+        ("010-emphasis", "**Status**: _Implemented_"),
+        // After the word, any character that is neither a letter nor a digit.
+        ("011-dash", "**Status**: Done — v2"),
+        ("012-comma", "**Status**: Complete, see notes"),
+        ("013-semicolon", "**Status**: Merged; PR 12"),
+        ("014-colon", "**Status**: Done: all of it"),
     ] {
         write_feature(&repo, folder, &headed(line), OPEN_TASK);
     }
@@ -705,6 +714,13 @@ fn imp_031_every_done_word_and_header_form_finishes_a_feature() {
         "005-released",
         "006-dated",
         "007-merged",
+        "008-check-mark",
+        "009-emoji",
+        "010-emphasis",
+        "011-dash",
+        "012-comma",
+        "013-semicolon",
+        "014-colon",
     ]
     .map(|name| (name.to_string(), true))
     .into();
@@ -728,6 +744,11 @@ fn imp_032_any_other_status_leaves_the_task_boxes_to_decide() {
         ("010-below", "## Notes\n\n**Status**: Done"),
         ("011-fenced", "```\n**Status**: Done\n```"),
         ("012-none", ""),
+        // A letter or a digit before the done word, or after it.
+        ("015-numbered", "**Status**: 2 Done"),
+        ("016-checked-box", "**Status**: [x] Done"),
+        ("017-longer-word", "**Status**: Completely"),
+        ("018-count", "**Status**: Done 3 of 5"),
     ] {
         write_feature(&repo, folder, &headed(header), OPEN_TASK);
         want.insert(folder.to_string(), false);
