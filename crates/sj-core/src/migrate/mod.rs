@@ -204,13 +204,22 @@ fn chosen_folder(root: &Path, dir: &Path) -> Result<PathBuf> {
     }
 }
 
-/// The migration plan for `tools`, read from disk without writing.
-pub fn plan(root: &Path, tools: &[Tool], today: &str) -> Result<Plan> {
-    plan_with(root, tools, today, None)
+/// How [`plan_with`] reads a Spec Kit project.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SpecKit<'a> {
+    /// The features folder, when not `specs/`.
+    pub specs: Option<&'a Path>,
+    /// Import every feature as finished.
+    pub history: bool,
 }
 
-/// [`plan`], reading the Spec Kit features from `specs`, when given, instead of `specs/`.
-pub fn plan_with(root: &Path, tools: &[Tool], today: &str, specs: Option<&Path>) -> Result<Plan> {
+/// The migration plan for `tools`, read from disk without writing.
+pub fn plan(root: &Path, tools: &[Tool], today: &str) -> Result<Plan> {
+    plan_with(root, tools, today, SpecKit::default())
+}
+
+/// [`plan`], reading the Spec Kit features as `speckit` says.
+pub fn plan_with(root: &Path, tools: &[Tool], today: &str, speckit: SpecKit) -> Result<Plan> {
     let mut tools = tools.to_vec();
     tools.sort();
     tools.dedup();
@@ -249,13 +258,12 @@ pub fn plan_with(root: &Path, tools: &[Tool], today: &str, specs: Option<&Path>)
     if tools.contains(&Tool::SpecKit) {
         let specify = root.join(".specify");
         let prefixes = &config.id_prefixes;
-        let import = match specs {
-            Some(dir) => {
-                let specs = root.join(chosen_folder(root, dir)?);
-                speckit::plan_from(root, &specs, &spec_root, prefixes, today)?
-            }
-            None => speckit::plan(root, &spec_root, prefixes, today)?,
+        let specs = match speckit.specs {
+            Some(dir) => root.join(chosen_folder(root, dir)?),
+            None => root.join("specs"),
         };
+        let history = speckit.history;
+        let import = speckit::plan_from(root, &specs, &spec_root, prefixes, today, history)?;
         if !specify.is_dir() && import.features.is_empty() {
             bail!("--from speckit: no .specify/ or specs/NNN-<name>/ folders found");
         }
@@ -964,18 +972,25 @@ fn project_files(root: &Path) -> Vec<PathBuf> {
 /// A unified diff of every file the migration would create or change, without writing to
 /// `root`: the plan is carried out on a copy of the project and the copy compared with it.
 pub fn diff(root: &Path, tools: &[Tool], today: &str) -> Result<String> {
-    diff_with(root, tools, today, None)
+    diff_with(root, tools, today, SpecKit::default())
 }
 
 /// [`diff`] of [`plan_with`]. The features of a chosen `specs` folder are copied even when
 /// ignored.
-pub fn diff_with(root: &Path, tools: &[Tool], today: &str, specs: Option<&Path>) -> Result<String> {
+pub fn diff_with(root: &Path, tools: &[Tool], today: &str, speckit: SpecKit) -> Result<String> {
     let mut files = project_files(root);
     // The chosen folder as a path inside the project, so planning on the copy reads the copy.
-    let inside = specs.map(|dir| chosen_folder(root, dir)).transpose()?;
-    if let Some(inside) = &inside {
+    let inside = speckit
+        .specs
+        .map(|dir| chosen_folder(root, dir))
+        .transpose()?;
+    let speckit = SpecKit {
+        specs: inside.as_deref(),
+        ..speckit
+    };
+    if inside.is_some() {
         let mut chosen = Vec::new();
-        let import = plan_with(root, tools, today, Some(inside))?.import;
+        let import = plan_with(root, tools, today, speckit)?.import;
         for f in import.iter().flat_map(|i| &i.features) {
             files_under(&f.folder, &mut chosen);
         }
@@ -998,7 +1013,7 @@ pub fn diff_with(root: &Path, tools: &[Tool], today: &str, specs: Option<&Path>)
         std::fs::copy(root.join(&f), &dest)
             .with_context(|| format!("cannot copy {}", f.display()))?;
     }
-    write_plan(copy, &plan_with(copy, tools, today, inside.as_deref())?)?;
+    write_plan(copy, &plan_with(copy, tools, today, speckit)?)?;
     let mut out = String::new();
     for f in project_files(copy) {
         let new = std::fs::read(copy.join(&f))?;
