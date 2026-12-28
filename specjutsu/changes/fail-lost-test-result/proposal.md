@@ -25,6 +25,8 @@ Known limits:
   missing result.
 - A source file built into two targets, such as a module of both `lib.rs` and `main.rs`, gives two
   results, so one can stand in for a same-named lost test elsewhere.
+- A same-named test in a shared module, such as `tests/common/mod.rs` or a `#[path]` module, isn't
+  counted, so it can stand in for a lost one.
 
 The new `run` requirement extends three existing ones, which stay as written: the output also has
 `lost` lines, `--json` also has `lost`, and the ledger also records a test that reported nothing
