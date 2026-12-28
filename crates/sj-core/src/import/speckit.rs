@@ -33,7 +33,8 @@ pub struct Feature {
     pub name: String,
     /// The feature folder, `NNN-<name>/`.
     pub folder: PathBuf,
-    /// No unchecked task: the feature becomes current specs plus an archived change.
+    /// The header's status is a done word, or no task is unchecked: the feature becomes current
+    /// specs plus an archived change.
     pub finished: bool,
     pub requirements: usize,
     pub scenarios: usize,
@@ -283,6 +284,8 @@ fn first_clause(text: &str) -> String {
 /// The parts of a Spec Kit `spec.md` the conversion needs.
 struct Parsed {
     created: Option<String>,
+    /// The header's first status line says the feature is done.
+    done: bool,
     purpose: String,
     stories: Vec<Story>,
     frs: Vec<Fr>,
@@ -292,7 +295,19 @@ struct Parsed {
 fn parse_spec(text: &str, folder: &str) -> Parsed {
     static CREATED: OnceLock<Regex> = OnceLock::new();
     static INPUT: OnceLock<Regex> = OnceLock::new();
-    let created_re = re(&CREATED, r"^\*\*Created\*\*:\s*(\d{4}-\d{2}-\d{2})\b");
+    static STATUS: OnceLock<Regex> = OnceLock::new();
+    static DONE: OnceLock<Regex> = OnceLock::new();
+    // The colon of a header field sits after its bold name or inside it.
+    let created_re = re(
+        &CREATED,
+        r"^\*\*Created(?:\*\*:|:\*\*)\s*(\d{4}-\d{2}-\d{2})\b",
+    );
+    let status_re = re(&STATUS, r"^\*\*Status(?:\*\*:|:\*\*)\s*(.*?)\s*$");
+    // A done word, alone or followed only by a full stop, a note or a date.
+    let done_re = re(
+        &DONE,
+        r"(?i)^(?:✅\s*)?(?:\*\*)?(?:completed?|done|implemented|shipped|released|merged)(?:\*\*)?\.?(?:$|\s+(?:\(|- |\d{4}-\d{2}-\d{2}))",
+    );
     let input_re = re(&INPUT, r"^\*\*Input\*\*:\s*(.*)$");
     let lines: Vec<&str> = text.split('\n').collect();
     let (pre, top) = sections(&lines, 2);
@@ -307,6 +322,11 @@ fn parse_spec(text: &str, folder: &str) -> Parsed {
     let created = pre
         .iter()
         .find_map(|l| created_re.captures(l).map(|c| c[1].to_string()));
+    let done = pre
+        .iter()
+        .filter(|l| !fenced.contains(&(l.as_ptr() as usize)))
+        .find_map(|l| status_re.captures(l))
+        .is_some_and(|c| done_re.is_match(&c[1]));
     let input = pre
         .iter()
         .find_map(|l| input_re.captures(l).map(|c| c[1].trim().to_string()));
@@ -367,6 +387,7 @@ fn parse_spec(text: &str, folder: &str) -> Parsed {
     }
     Parsed {
         created,
+        done,
         purpose,
         stories,
         frs,
@@ -616,7 +637,7 @@ pub fn plan_from(
         }
         let next = highest.entry(prefix.clone()).or_insert(0);
         let (blocks, scenarios, gaps) = requirements(&parsed, &prefix, next);
-        let finished = !has_open_task(&folder.join("tasks.md"))?;
+        let finished = parsed.done || !has_open_task(&folder.join("tasks.md"))?;
 
         let (spec_path, spec_text, change_dir) = if finished {
             let date = parsed.created.clone().unwrap_or_else(|| today.to_string());
