@@ -117,6 +117,88 @@ fn ledger_012_corrupt_line_is_skipped_with_a_warning() {
         .stderr(predicate::str::contains("skipped 1 unreadable ledger line"));
 }
 
+/// Write ledger lines in order: (run, tree, test, ID, result). No line carries `whole`.
+pub(crate) fn write_ledger(root: &std::path::Path, records: &[(&str, &str, &str, &str, &str)]) {
+    let mut s = String::new();
+    for (i, (run, tree, test, id, result)) in records.iter().enumerate() {
+        s.push_str(&format!(
+            "{{\"v\":1,\"run\":\"{run}\",\"ts\":{i},\"tree\":\"{tree}\",\"test\":\"{test}\",\"ids\":[\"{id}\"],\"result\":\"{result}\"}}\n"
+        ));
+    }
+    let p = root.join(".specjutsu/ledger/runs.jsonl");
+    std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+    std::fs::write(p, s).unwrap();
+}
+
+/// The stdout of a successful `sj ledger` on a ledger holding `records`, all from one run.
+fn ledger_of_one_run(records: &[(&str, &str, &str)]) -> String {
+    let dir = tempfile::tempdir().unwrap();
+    let lines: Vec<_> = records
+        .iter()
+        .map(|&(test, id, result)| ("r1", "A", test, id, result))
+        .collect();
+    write_ledger(dir.path(), &lines);
+    let out = sj(dir.path(), "ledger")
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    String::from_utf8(out).unwrap()
+}
+
+#[test]
+fn ledger_032_a_failing_test_outranks_the_tests_recorded_after_it() {
+    let out = ledger_of_one_run(&[
+        ("auth_007_a", "AUTH-007", "failed"),
+        ("auth_007_b", "AUTH-007", "passed"),
+        ("auth_007_c", "AUTH-007", "passed"),
+        ("auth_008_a", "AUTH-008", "build-failed"),
+        ("auth_008_b", "AUTH-008", "passed"),
+        ("auth_009_a", "AUTH-009", "failed"),
+        ("auth_009_b", "AUTH-009", "build-failed"),
+        ("auth_010_a", "AUTH-010", "failed"),
+        ("auth_010_a", "AUTH-010", "passed"),
+    ]);
+    for line in [
+        "AUTH-007  latest failed\n",
+        "AUTH-008  latest build-failed\n",
+        "AUTH-009  latest failed\n",
+        "AUTH-010  latest failed\n",
+    ] {
+        assert!(out.contains(line), "{line:?} not in:\n{out}");
+    }
+}
+
+#[test]
+fn ledger_033_a_passing_test_outranks_an_ignored_one() {
+    let out = ledger_of_one_run(&[
+        ("auth_007_a", "AUTH-007", "passed"),
+        ("auth_007_b", "AUTH-007", "ignored"),
+        ("auth_008_a", "AUTH-008", "ignored"),
+    ]);
+    for line in ["AUTH-007  latest passed\n", "AUTH-008  latest ignored\n"] {
+        assert!(out.contains(line), "{line:?} not in:\n{out}");
+    }
+}
+
+#[test]
+fn ledger_036_a_whole_run_drops_a_test_it_no_longer_ran() {
+    let dir = tempfile::tempdir().unwrap();
+    write_ledger(
+        dir.path(),
+        &[
+            ("r1", "A", "auth_007_old", "AUTH-007", "failed"),
+            ("r2", "B", "auth_007_new", "AUTH-007", "passed"),
+        ],
+    );
+    sj(dir.path(), "ledger")
+        .arg("AUTH-007")
+        .assert()
+        .success()
+        .stdout("ledger: 1 scenario, 1 proven red-before-green\nproven  AUTH-007  latest passed\n");
+}
+
 #[test]
 fn ledger_008_unknown_scenario_has_no_records() {
     let repo = red_then_green();
