@@ -334,3 +334,10 @@ The Rust scanner SHALL ignore attributes, `fn` headers and `// spec:` comments o
 #### Scenario: AUDIT-069 A fn inside a string is not a same-file helper
 - **WHEN** the change adds to `tests/gen.rs` `const SRC: &str = "`, `fn check(x: u32) { assert!(x > 0); }` and `";` on three lines, then `fn check(x: u32) -> u32 { x }` and `#[test] fn uses() { check(1); }`
 - **THEN** `sj audit` reports `assertion-free-test tests/gen.rs › uses` and exits 1
+
+### Requirement: A JS function whose body is JSX ends at its last tag
+The audit SHALL end an arrow function whose unparenthesised body is JSX at its closing or self-closing tag, so a helper takes no assertion from the statements after it.
+
+#### Scenario: AUDIT-083 A JSX helper without a semicolon takes no later assertion
+- **WHEN** a test file has `const ui = () => <p>x</p>`, `() => <>x</>` or `() => <App />` without a semicolon, then a test holding `expect(1).toBe(1)`, then `it('A-1 renders', () => { render(ui()) })`
+- **THEN** `sj audit` reports `assertion-free-test` for `A-1 renders`

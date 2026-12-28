@@ -5,6 +5,7 @@
 //! an identifier chain like `test.describe.serial` or `it.each(table)` followed by `(` and a
 //! string-literal title.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -51,6 +52,41 @@ const SKIPPING: [&str; 3] = ["skip", "todo", "fixme"];
 /// Keywords after which `/` starts a regex literal.
 const REGEX_AFTER: [&str; 12] = [
     "return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw", "await",
+];
+
+/// Keywords whose `(…)` is a condition: after its `)`, `/` starts a regex literal.
+const CONDITION: [&str; 4] = ["if", "while", "for", "with"];
+
+/// Words after which a `'` that touches them opens a string; after any other it is an
+/// apostrophe.
+const QUOTE_AFTER: [&str; 27] = [
+    "return",
+    "typeof",
+    "case",
+    "do",
+    "else",
+    "in",
+    "of",
+    "new",
+    "delete",
+    "void",
+    "throw",
+    "await",
+    "from",
+    "import",
+    "export",
+    "as",
+    "default",
+    "yield",
+    "extends",
+    "instanceof",
+    "get",
+    "set",
+    "static",
+    "async",
+    "is",
+    "satisfies",
+    "module",
 ];
 
 /// Find tests in one JS/TS file.
@@ -162,8 +198,10 @@ fn match_call(toks: &[Token], close: &[Option<usize>], i: usize) -> Option<Call>
     if !is_test_root && !is_group_root {
         return None;
     }
-    // Not `obj.it(`, and not JSX text right after a tag's `>`.
-    if i > 0 && matches!(toks[i - 1].tok, Tok::Punct('.') | Tok::Punct('>')) {
+    // Not `obj.it(`, and not JSX text after a tag's `>` on the same line. A `>` that ends an
+    // earlier line rules nothing out: it may close the JSX of the statement before.
+    let after = |c| i > 0 && toks[i - 1].tok == Tok::Punct(c);
+    if after('.') || (after('>') && toks[i - 1].line == toks[i].line) {
         return None;
     }
 
@@ -439,7 +477,9 @@ fn arrow_end(toks: &[Token], braces: &[Option<usize>], arrow: usize) -> Option<u
                 toks[j - 1].tok,
                 Tok::Ident(_) | Tok::Str { .. } | Tok::Punct(')' | ']' | '}')
             );
-            if ends_operand && matches!(t, Tok::Ident(_) | Tok::Str { .. }) {
+            if (ends_operand || ends_jsx_tag(&toks[..j]))
+                && matches!(t, Tok::Ident(_) | Tok::Str { .. })
+            {
                 return Some(last);
             }
         }
@@ -453,6 +493,24 @@ fn arrow_end(toks: &[Token], braces: &[Option<usize>], arrow: usize) -> Option<u
         last = j;
     }
     Some(last)
+}
+
+/// Whether `toks` ends in a JSX tag's `>`: one after `/`, or after `</` and an optional name.
+fn ends_jsx_tag(toks: &[Token]) -> bool {
+    let Some((last, head)) = toks.split_last() else {
+        return false;
+    };
+    let name = head
+        .iter()
+        .rev()
+        .take_while(|t| matches!(t.tok, Tok::Ident(_) | Tok::Punct('.' | '-' | ':')))
+        .count();
+    let slash = |t: Option<&Token>| t.is_some_and(|t| t.tok == Tok::Punct('/'));
+    let closes = matches!(
+        &head[..head.len() - name],
+        [.., open, s] if open.tok == Tok::Punct('<') && slash(Some(s))
+    );
+    last.tok == Tok::Punct('>') && (slash(head.last()) || closes)
 }
 
 /// Byte offset in `decl` just past the first whole-word occurrence of `name`.
@@ -526,7 +584,7 @@ fn title_ids(title: &str) -> Vec<String> {
 }
 
 fn dedup(v: &mut Vec<String>) {
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     v.retain(|x| seen.insert(x.clone()));
 }
 
@@ -556,15 +614,36 @@ pub(super) fn blank_js_comments(content: &str) -> String {
     out
 }
 
+/// Tokens and the char ranges of comments.
+type Lexed = (Vec<Token>, Vec<(usize, usize)>);
+
 /// The tokens of `chars` and the char ranges of its comments.
-fn lex(chars: &[char]) -> (Vec<Token>, Vec<(usize, usize)>) {
+fn lex(chars: &[char]) -> Lexed {
+    // Backticks with no closer, found by lexing to the end of the file.
+    let mut lone = HashSet::new();
+    loop {
+        match lex_with(chars, &lone) {
+            Ok(lexed) => return lexed,
+            Err(at) => lone.insert(at),
+        };
+    }
+}
+
+/// [`lex`] with the backticks at `lone` as punctuation. Fails with the position of another
+/// backtick that has no closer.
+fn lex_with(chars: &[char], lone: &HashSet<usize>) -> Result<Lexed, usize> {
     let mut toks: Vec<Token> = Vec::new();
     let mut comments: Vec<(usize, usize)> = Vec::new();
     let mut line = 1;
     let mut i = 0;
-    // Brace depth at each open `${`, to know when a `}` resumes the template.
+    // Brace depth at each open `${`, to know when a `}` resumes the template, and the
+    // position of the template's backtick.
     let mut brace = 0usize;
-    let mut tmpl: Vec<usize> = Vec::new();
+    let mut tmpl: Vec<(usize, usize)> = Vec::new();
+    // For each open `(`, whether it opens a condition; and the number of tokens up to the
+    // last `)` that closed one.
+    let mut parens: Vec<bool> = Vec::new();
+    let mut condition_end = 0;
 
     while i < chars.len() {
         let c = chars[i];
@@ -593,62 +672,81 @@ fn lex(chars: &[char]) -> (Vec<Token>, Vec<(usize, usize)>) {
                 i += 2;
                 comments.push((start, i.min(chars.len())));
             }
-            '/' if regex_allowed(toks.last()) => {
-                i += 1;
-                let mut class = false;
-                while i < chars.len() && chars[i] != '\n' {
-                    match chars[i] {
-                        '\\' => i += 1,
-                        '[' => class = true,
-                        ']' => class = false,
-                        '/' if !class => break,
-                        _ => {}
+            // Never after `<`, where it begins a JSX closing tag.
+            '/' if (i == 0 || chars[i - 1] != '<')
+                && match toks.last() {
+                    Some(t) if t.tok == Tok::Punct(')') => condition_end == toks.len(),
+                    // A block's `}`, unlike `{a}/{b}`, a `/>` or a wrapped `/ total`.
+                    Some(t) if t.tok == Tok::Punct('}') => {
+                        t.line < line
+                            && !chars
+                                .get(i + 1)
+                                .is_some_and(|&n| n.is_whitespace() || n == '>')
                     }
-                    i += 1;
-                }
-                i += 1;
-                while i < chars.len() && chars[i].is_ascii_alphabetic() {
-                    i += 1;
-                }
+                    prev => regex_allowed(prev),
+                } =>
+            {
                 // A regex is an operand; record it so a following `/` is division.
-                toks.push(Token {
-                    tok: Tok::Str {
-                        text: String::new(),
-                        plain: false,
-                    },
-                    line,
-                });
+                let (tok, next) = match regex_end(chars, i + 1) {
+                    Some(next) => (
+                        Tok::Str {
+                            text: String::new(),
+                            plain: false,
+                        },
+                        next,
+                    ),
+                    None => (Tok::Punct(c), i + 1),
+                };
+                toks.push(Token { tok, line });
+                i = next;
             }
             '\'' | '"' => {
                 let start_line = line;
-                let (text, next) = quoted(chars, i + 1, c, &mut line);
-                i = next;
+                let mut end_line = line;
+                let apostrophe = c == '\''
+                    && i > 0
+                    && is_word(chars[i - 1])
+                    && !matches!(toks.last().map(|t| &t.tok), Some(Tok::Ident(w)) if QUOTE_AFTER.contains(&w.as_str()));
+                let string = (!apostrophe)
+                    .then(|| quoted(chars, i + 1, c, &mut end_line))
+                    .flatten();
+                let tok = match string {
+                    Some((text, next)) => {
+                        i = next;
+                        line = end_line;
+                        Tok::Str { text, plain: true }
+                    }
+                    None => {
+                        i += 1;
+                        Tok::Punct(c)
+                    }
+                };
                 toks.push(Token {
-                    tok: Tok::Str { text, plain: true },
+                    tok,
                     line: start_line,
                 });
             }
-            '`' => {
+            '`' if !lone.contains(&i) => {
                 let start_line = line;
-                let (text, plain, next, opened) = template(chars, i + 1, &mut line);
-                i = next;
+                let (text, plain, next, opened) = template(chars, i + 1, &mut line).ok_or(i)?;
                 if opened {
-                    tmpl.push(brace);
+                    tmpl.push((brace, i));
                     brace += 1;
                 }
+                i = next;
                 toks.push(Token {
                     tok: Tok::Str { text, plain },
                     line: start_line,
                 });
             }
-            '}' if tmpl.last() == Some(&(brace.wrapping_sub(1))) && brace > 0 => {
+            '}' if brace > 0 && tmpl.last().is_some_and(|&(depth, _)| depth == brace - 1) => {
                 // End of a `${…}`: continue the template literal.
-                tmpl.pop();
+                let (_, at) = tmpl.pop().expect("an open `${`");
                 brace -= 1;
-                let (_, _, next, opened) = template(chars, i + 1, &mut line);
+                let (_, _, next, opened) = template(chars, i + 1, &mut line).ok_or(at)?;
                 i = next;
                 if opened {
-                    tmpl.push(brace);
+                    tmpl.push((brace, at));
                     brace += 1;
                 }
             }
@@ -661,9 +759,7 @@ fn lex(chars: &[char]) -> (Vec<Token>, Vec<(usize, usize)>) {
             }
             c if c == '_' || c == '$' || c.is_alphabetic() => {
                 let start = i;
-                while i < chars.len()
-                    && (chars[i] == '_' || chars[i] == '$' || chars[i].is_alphanumeric())
-                {
+                while i < chars.len() && is_word(chars[i]) {
                     i += 1;
                 }
                 toks.push(Token {
@@ -684,6 +780,8 @@ fn lex(chars: &[char]) -> (Vec<Token>, Vec<(usize, usize)>) {
                 match c {
                     '{' => brace += 1,
                     '}' => brace = brace.saturating_sub(1),
+                    '(' => parens.push(opens_condition(&toks)),
+                    ')' if parens.pop() == Some(true) => condition_end = toks.len() + 1,
                     _ => {}
                 }
                 toks.push(Token {
@@ -694,7 +792,34 @@ fn lex(chars: &[char]) -> (Vec<Token>, Vec<(usize, usize)>) {
             }
         }
     }
-    (toks, comments)
+    match tmpl.last() {
+        Some(&(_, at)) => Err(at),
+        None => Ok((toks, comments)),
+    }
+}
+
+fn is_word(c: char) -> bool {
+    c == '_' || c == '$' || c.is_alphanumeric()
+}
+
+/// Whether a `(` after `toks` opens a condition: it follows a [`CONDITION`] keyword that is not
+/// a `.` member, or `for await`.
+fn opens_condition(toks: &[Token]) -> bool {
+    let is_await = matches!(toks.last(), Some(Token { tok: Tok::Ident(w), .. }) if w == "await");
+    let head = &toks[..toks.len() - usize::from(is_await)];
+    let Some(Token {
+        tok: Tok::Ident(w), ..
+    }) = head.last()
+    else {
+        return false;
+    };
+    let member = head.len() > 1 && head[head.len() - 2].tok == Tok::Punct('.');
+    let keyword = if is_await {
+        w == "for"
+    } else {
+        CONDITION.contains(&w.as_str())
+    };
+    keyword && !member
 }
 
 /// A `/` starts a regex when the previous token cannot end an operand.
@@ -707,14 +832,50 @@ fn regex_allowed(prev: Option<&Token>) -> bool {
     }
 }
 
-/// A single- or double-quoted string from `i` (after the quote). Stops at a newline, which a JS
-/// string cannot contain, so a stray apostrophe in JSX text spoils at most one line.
-/// A `\` before a newline continues the string; that newline is counted in `line`.
-fn quoted(chars: &[char], mut i: usize, q: char, line: &mut usize) -> (String, usize) {
+/// The index after the regex literal and its flags, from `i` (after the `/`). `None` when no
+/// `/` closes it on its line; one that begins a JSX closing tag closes nothing.
+fn regex_end(chars: &[char], mut i: usize) -> Option<usize> {
+    let mut class = false;
+    while i < chars.len() && chars[i] != '\n' {
+        match chars[i] {
+            '\\' if chars.get(i + 1) != Some(&'\n') => i += 1,
+            '[' => class = true,
+            ']' => class = false,
+            '/' if !class => {
+                if chars[i - 1] == '<' && ends_closing_tag(&chars[i + 1..]) {
+                    return None;
+                }
+                i += 1;
+                while i < chars.len() && chars[i].is_ascii_alphabetic() {
+                    i += 1;
+                }
+                return Some(i);
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Whether `rest`, the text after `</`, is an optional tag name and `>`.
+fn ends_closing_tag(rest: &[char]) -> bool {
+    rest.iter()
+        .find(|&&c| !(is_word(c) || matches!(c, '.' | '-' | ':')))
+        == Some(&'>')
+}
+
+/// A single- or double-quoted string from `i` (after the quote): its text and the index after
+/// the closing quote. `None` when its line has no closing quote. A `\` before an LF or CRLF
+/// line break continues the string onto the next line; that break is counted in `line`.
+fn quoted(chars: &[char], mut i: usize, q: char, line: &mut usize) -> Option<(String, usize)> {
     let mut text = String::new();
     while i < chars.len() && chars[i] != q && chars[i] != '\n' {
         if chars[i] == '\\' && i + 1 < chars.len() {
             i += 1;
+            if chars[i] == '\r' && chars.get(i + 1) == Some(&'\n') {
+                i += 1;
+            }
             if chars[i] == '\n' {
                 *line += 1;
             }
@@ -722,20 +883,18 @@ fn quoted(chars: &[char], mut i: usize, q: char, line: &mut usize) -> (String, u
         text.push(chars[i]);
         i += 1;
     }
-    if chars.get(i) == Some(&q) {
-        i += 1;
-    }
-    (text, i)
+    (chars.get(i) == Some(&q)).then(|| (text, i + 1))
 }
 
 /// Template literal text from `i` up to the closing backtick or a `${`. Returns the text,
-/// whether it had no `${`, the next index, and whether it stopped at a `${`.
-fn template(chars: &[char], mut i: usize, line: &mut usize) -> (String, bool, usize, bool) {
+/// whether it had no `${`, the next index, and whether it stopped at a `${`; `None` when the
+/// file ends first.
+fn template(chars: &[char], mut i: usize, line: &mut usize) -> Option<(String, bool, usize, bool)> {
     let mut text = String::new();
     while i < chars.len() {
         match chars[i] {
-            '`' => return (text, true, i + 1, false),
-            '$' if chars.get(i + 1) == Some(&'{') => return (text, false, i + 2, true),
+            '`' => return Some((text, true, i + 1, false)),
+            '$' if chars.get(i + 1) == Some(&'{') => return Some((text, false, i + 2, true)),
             '\\' => {
                 if let Some(&n) = chars.get(i + 1) {
                     text.push(n);
@@ -749,5 +908,5 @@ fn template(chars: &[char], mut i: usize, line: &mut usize) -> (String, bool, us
         text.push(chars[i]);
         i += 1;
     }
-    (text, true, i, false)
+    None
 }

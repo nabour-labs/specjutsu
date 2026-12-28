@@ -1,7 +1,11 @@
-//! TRACE-009..012 from specjutsu/changes/polyglot-trace: vitest, Jest and Playwright tests.
+//! vitest, Jest and Playwright tests: TRACE-009..012 from specjutsu/changes/polyglot-trace,
+//! TRACE-050..053 and AUDIT-083 from specjutsu/changes/js-tokenizer-jsx.
+
+mod support;
 
 use std::path::Path;
 
+use sj_core::audit::{self, Options};
 use sj_core::spec::parse_scenarios;
 use sj_core::testscan::{scan_js, TestFn};
 use sj_core::trace::build_report;
@@ -165,4 +169,212 @@ it("real", () => { const r = /}/; const q = '}'; })
 it("after", () => {})
 "#;
     assert_eq!(names(&scan(src)), ["real", "after"]);
+}
+
+/// The trace of `src` against the one scenario `id` links it to the test `name` and no other.
+fn assert_links(id: &str, name: &str, src: &str) {
+    let report = build_report(&spec(&[id]), &scan(src));
+    let linked: Vec<&str> = report
+        .mapped
+        .iter()
+        .flat_map(|m| &m.tests)
+        .map(|t| t.name.as_str())
+        .collect();
+    assert_eq!(linked, [name], "source: {src:?}");
+}
+
+#[test]
+fn trace_050_a_jsx_closing_tag_is_not_a_regex() {
+    for src in [
+        r#"it("AUTH-001 x", () => { render(<div>x</div>) });"#,
+        r#"it("AUTH-001 x", () => { render(<>x</>) });"#,
+        "const ui = <App />\nit(\"AUTH-001 x\", () => {\n  render(ui)\n})\n",
+    ] {
+        assert_links("AUTH-001", "AUTH-001 x", src);
+    }
+    let in_describe = r#"
+describe("ui", () => {
+  const ui = <p>x</p>
+  it("AUTH-001 x", () => {
+    render(ui)
+  })
+})
+"#;
+    assert_links("AUTH-001", "ui > AUTH-001 x", in_describe);
+}
+
+#[test]
+fn trace_051_a_regex_after_a_condition_or_a_block_is_read_as_a_regex() {
+    let call = |body: &str| format!("it(\"AUTH-002 y\", () => {{ {body} }});\n");
+    // A `/` that is division, or ends a tag, takes no `)` or `}` with it.
+    for body in [
+        "((a) / 2) / 3",
+        "(x.if(a) / 2) / 3",
+        "({a}/{b}) / 2",
+        "({n}\n/ total) / 2",
+        "return <ul>{xs.map(() => <A b={x}\n/>)}</ul>",
+        // design.md: `while`, `for` and `with` as `.` members open no condition either.
+        "(x.while(a) / 2) / 3",
+        "(x.for(a) / 2) / 3",
+        "(x.with(a) / 2) / 3",
+        // design.md: `await (` is a condition only after `for`, and parentheses inside a
+        // condition are not one themselves.
+        "(await (a) / 2) / 3",
+        "if (((a) / 2) / 3) {}",
+        // design.md: a `/>` first on its line, with another `/` later on that line.
+        "return <ul>{xs.map(() => <A b={x}\n/>)} and/or</ul>",
+    ] {
+        assert_links("AUTH-002", "AUTH-002 y", &call(body));
+    }
+    for body in [
+        r"if (x) /\(/.test(s);",
+        r"while (x) /\(/.test(s);",
+        r"for await (a of b) /\(/.test(s);",
+        r"with (o) /\(/.test(s);",
+        // First on its line after a block's `}`, with LF and CRLF line breaks.
+        "\n  if (x) {\n    f();\n  }\n  /\\(/.test(s);\n",
+        "\r\n  if (x) {\r\n    f();\r\n  }\r\n  /\\(/.test(s);\r\n",
+        // design.md: a plain `for`, and a condition that holds parentheses of its own.
+        r"for (a of b) /\(/.test(s);",
+        r"if (f(x)) /\(/.test(s);",
+    ] {
+        assert_links("AUTH-002", "AUTH-002 y", &call(body));
+    }
+}
+
+#[test]
+fn trace_052_an_apostrophe_in_jsx_text_is_not_a_string() {
+    for src in [
+        r#"it("AUTH-003 z", () => { render(wrap(<p>don't</p>)); t('a') });"#,
+        r#"it("AUTH-003 z", () => { return'a(' });"#,
+    ] {
+        assert_links("AUTH-003", "AUTH-003 z", src);
+    }
+    // design.md: the words after which a touching `'` still opens a string.
+    for word in [
+        "return",
+        "typeof",
+        "case",
+        "do",
+        "else",
+        "in",
+        "of",
+        "new",
+        "delete",
+        "void",
+        "throw",
+        "await",
+        "from",
+        "import",
+        "export",
+        "as",
+        "default",
+        "yield",
+        "extends",
+        "instanceof",
+        "get",
+        "set",
+        "static",
+        "async",
+        "is",
+        "satisfies",
+        "module",
+    ] {
+        let src = format!("it(\"AUTH-003 z\", () => {{ {word}'a(' }});");
+        assert_links("AUTH-003", "AUTH-003 z", &src);
+    }
+}
+
+#[test]
+fn trace_053_a_quote_backtick_or_slash_with_no_closer_is_a_plain_character() {
+    for src in [
+        // A lone backtick in JSX text above the test.
+        "const a = <p>`</p>;\nit(\"AUTH-004 w\", () => {});\n",
+        // A lone quote in the call's JSX text.
+        r#"it("AUTH-004 w", () => { render(<p>"</p>) });"#,
+        r#"it("AUTH-004 w", () => { render(<p>'</p>) });"#,
+        // `(/ month)` on a line of its own, and before a closing tag, named or not.
+        "it(\"AUTH-004 w\", () => {\n  render(\n    <p>\n      (/ month)\n    </p>\n  );\n});\n",
+        r#"it("AUTH-004 w", () => { render(<p>(/ month)</p>) });"#,
+        r#"it("AUTH-004 w", () => { render(<>(/ month)</>) });"#,
+        r#"it("AUTH-004 w", () => { render(<Card.Price>(/ month)</Card.Price>) });"#,
+        // design.md: a `/` after `<` that begins no closing tag still closes its regex.
+        r#"it("AUTH-004 w", () => { s.replace(/\(</g, "&lt;") });"#,
+        // A string continued with `\` over an LF or CRLF line break has a closer, and runs on
+        // to it: the `(` on either line is string text.
+        "it(\"AUTH-004 w\", () => {\n  t('a (\\\n(b');\n});\n",
+        "it(\"AUTH-004 w\", () => {\r\n  t('a (\\\r\n(b');\r\n});\r\n",
+        "it(\"AUTH-004 w\", () => {\r\n  t(\"a (\\\r\n(b\");\r\n});\r\n",
+    ] {
+        assert_links("AUTH-004", "AUTH-004 w", src);
+    }
+    // A backtick closed on a later line still opens a template literal.
+    for src in [
+        "const t = `\nit(\"AUTH-004 in a template\", () => {})\n`;\nit(\"AUTH-004 w\", () => {});\n",
+        "const t = `${x}\nit(\"AUTH-004 in a template\", () => {})\n`;\nit(\"AUTH-004 w\", () => {});\n",
+    ] {
+        assert_eq!(names(&scan(src)), ["AUTH-004 w"], "source: {src:?}");
+    }
+}
+
+/// The `sj audit` findings, as kind and target, for a change that adds the test file `src`.
+fn audit_new_test_file(src: &str) -> Vec<(String, String)> {
+    let repo = support::Repo::with_lib("");
+    repo.branch("feature");
+    repo.write("a.test.tsx", src);
+    repo.commit("add tests");
+    let report = audit::run(&Options {
+        root: repo.path().to_path_buf(),
+        base: "main".to_string(),
+        registry: false,
+    })
+    .unwrap();
+    report
+        .findings
+        .into_iter()
+        .map(|f| (f.kind, f.target))
+        .collect()
+}
+
+#[test]
+fn audit_083_a_jsx_helper_without_a_semicolon_takes_no_later_assertion() {
+    for body in [
+        "<p>x</p>",
+        "<>x</>",
+        "<App />",
+        // design.md: a closing tag's name may hold `.`, `-` or `:`.
+        "<Card.Price>x</Card.Price>",
+        "<my-card>x</my-card>",
+        "<svg:g>x</svg:g>",
+    ] {
+        let src = format!(
+            "const ui = () => {body}\n\
+             it('adds', () => {{ expect(1).toBe(1) }})\n\
+             it('A-1 renders', () => {{ render(ui()) }})\n"
+        );
+        assert_eq!(
+            audit_new_test_file(&src),
+            [(
+                "assertion-free-test".to_string(),
+                "a.test.tsx › A-1 renders".to_string()
+            )],
+            "source: {src:?}"
+        );
+    }
+    // design.md: a comparison wrapped after `>` goes on to the next line, so the helper keeps
+    // the assertion there. A `/` further back than the `>` makes no tag of it without a `<`.
+    for body in [
+        "n >",
+        "n.length >",
+        "n / max >",
+        "n / limits.max >",
+        "n < max || n >",
+    ] {
+        let src = format!(
+            "const check = (n) => {body}\n  \
+             0 && expect(n).toBe(1)\n\
+             it('A-2 compares', () => {{ check(1) }})\n"
+        );
+        assert_eq!(audit_new_test_file(&src), [], "source: {src:?}");
+    }
 }

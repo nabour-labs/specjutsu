@@ -61,6 +61,11 @@ All notable changes are recorded here. The format follows
   `sj test <ID>`, `sj verify`, `sj gate`) replaces it, so a package, suite or `--affected` run can't
   hide it. `sj verify` doesn't reuse a run while the ledger holds the scenario red. Ledger records
   gain an optional `whole` field.
+- The JS/TS test scan no longer loses tests after a JSX closing tag (`</div>`), an apostrophe in
+  JSX text (`don't`), or a quote, backtick or `/` with no closer. A string continued with `\` over
+  a CRLF line break is read as one string. A regex after an `if (…)`, `while (…)`, `for (…)` or
+  `with (…)` condition, or first on its line after a block's `}`, is read as a regex. `sj audit`
+  no longer lets a JSX helper without a semicolon take the next test's assertion.
 - `sj import speckit` and `sj migrate --from speckit` no longer lose or overwrite a file when a
   feature holds its own `proposal.md`, `design.md` next to `plan.md`, or, while unfinished,
   `specs/<folder>/spec.md`. Both now exit 2, naming the file, and write nothing.
