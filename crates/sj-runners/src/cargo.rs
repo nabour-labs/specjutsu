@@ -147,6 +147,8 @@ pub struct Detailed {
     pub build_errors: Vec<String>,
     /// libtest path → captured failure output, for each failing test.
     pub failures: BTreeMap<String, String>,
+    /// A test binary stopped before printing its result line, e.g. a test aborted or exited.
+    pub stopped_early: bool,
     /// Combined stdout and stderr bytes of the cargo processes.
     #[serde(skip)]
     pub output_bytes: u64,
@@ -199,8 +201,23 @@ pub fn cargo_test_detailed_env(
         build_failed: false,
         build_errors: Vec::new(),
         failures: parse_failures(&stdout),
+        stopped_early: stopped_early(&stdout),
         output_bytes: output_bytes(&build) + output_bytes(&out),
     })
+}
+
+/// Whether fewer test binaries printed their result line than started. Counted, because a binary
+/// that stops early is followed by the output of the ones after it.
+fn stopped_early(stdout: &str) -> bool {
+    let started = stdout
+        .lines()
+        .filter(|l| l.starts_with("running ") && (l.ends_with(" test") || l.ends_with(" tests")))
+        .count();
+    let finished = stdout
+        .lines()
+        .filter(|l| l.starts_with("test result:"))
+        .count();
+    started > finished
 }
 
 /// The root directory of the Cargo workspace that `dir` belongs to.

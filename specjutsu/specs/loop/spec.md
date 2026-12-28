@@ -656,12 +656,13 @@ every scenario's tests and reuse none.
 
 ### Requirement: sj verify says how to fix each problem line of the common kinds
 `sj verify` SHALL print a `fix:` line under every problem line of kind `untested`, `failing`,
-`build-failed`, `orphan`, `uncovered`, `unknown`, `clarify` and `archive`, in addition to the
+`build-failed`, `orphan`, `uncovered`, `unknown`, `clarify`, `archive` and `lost`, in addition to the
 kinds that print one today. The fixes SHALL be:
 
 - `untested <ID>`: `write a test that names <ID> (in its name or a spec: <ID> comment), then run sj test <ID>`
 - `failing <test>  <ID>`: `run sj test <ID> to see the failure; fix the code, not the test (sj-debug if it is unexpected)`
 - `build-failed <ID>` and `build-failed <file>`: `run sj test <ID> to see the compile error` and `fix the compile error in <file>`
+- `lost <name>  <ID>`: `run sj test <ID>; a test binary stopped early (a crash or std::process::exit), so fix that`
 - `orphan <ID> <test>`: `correct the ID in the test, or add scenario <ID> to a spec`
 - `uncovered <ID>`: `name <ID> in a task of the change's tasks.md`
 - `unknown <ID> (…)`: `a task names <ID>, which no scenario defines: correct the ID or add the scenario`
@@ -1347,3 +1348,16 @@ tests, so one failing test keeps it red and unproven.
 #### Scenario: LOOP-248 Strict task done refuses a scenario with one failing test
 - **WHEN** mode is `strict`, the ledger is as in LOOP-247, and task 1.1 names AUTH-001
 - **THEN** `sj task done <change> 1.1` exits 1, names AUTH-001 with `latest failed`, and leaves the box unchecked
+
+### Requirement: sj verify reports a lost test result
+When a scenario's run in `sj verify` fails because it lost a test's result, `sj verify` SHALL
+report a problem for each lost test, `lost <name>  <ID>`, and SHALL NOT count the scenario as
+passing.
+
+#### Scenario: LOOP-250 A lost test is a verify problem
+- **WHEN** FOO-001 maps to passing test `foo_001_adds` in `tests/a.rs` and to `foo_001_aborts` in `tests/b.rs`, which calls `std::process::abort`, and `sj verify` runs
+- **THEN** it is not `verify: ok` and prints `lost foo_001_aborts  FOO-001` followed by `        fix: run sj test FOO-001; a test binary stopped early (a crash or std::process::exit), so fix that`
+
+#### Scenario: LOOP-251 A run with a lost same-named test isn't reused
+- **WHEN** FOO-001 maps to two tests named `foo_001_adds`, one of which calls `std::process::abort`, and `sj verify` runs twice on the same tree
+- **THEN** the second `sj verify` runs the tests again and reports `foo_001_adds` as lost

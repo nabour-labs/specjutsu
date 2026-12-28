@@ -21,9 +21,9 @@ use crate::run::{self, Outcome, Scope};
 /// One line of `sj verify` output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Problem {
-    /// `untested`, `not-property`, `failing`, `build-failed`, `unproven`, `orphan`, `baseline-added`,
-    /// `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `id-clash`, `audit`, `drift`,
-    /// `spec-changed`, `unapproved`, `unarchived` or `no-red-commit`.
+    /// `untested`, `not-property`, `failing`, `lost`, `build-failed`, `unproven`, `orphan`,
+    /// `baseline-added`, `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `id-clash`, `audit`,
+    /// `drift`, `spec-changed`, `unapproved`, `unarchived` or `no-red-commit`.
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -464,7 +464,18 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                 ),
             ));
         }
-        if failing.is_empty() && run.partial_build_failed.is_empty() {
+        for t in &run.lost {
+            r.problems.push(fixable(
+                "lost",
+                Some(id),
+                format!("lost {}  {id}", t.name),
+                format!(
+                    "run sj test {id}; a test binary stopped early (a crash or \
+                     std::process::exit), so fix that"
+                ),
+            ));
+        }
+        if failing.is_empty() && run.lost.is_empty() && run.partial_build_failed.is_empty() {
             passing.push(id.clone());
         } else if !run.partial_build_failed.is_empty() {
             r.problems.push(build_failed(id));

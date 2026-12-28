@@ -2352,6 +2352,28 @@ and Jest run with `--passWithNoTests`, so a package with no test files yet is an
 pass rather than a failed suite. Exit codes match the gate: 0 pass, 1 fail, 2 error.
 Pass `--json` for tools.
 
+In a Cargo suite, `sj test <ID>` also fails when a selected test reported no result and a
+test binary stopped early, for example on `std::process::abort`, `std::process::exit(0)` or
+a segfault, even when cargo itself succeeds. Each such test gets its own line, `--json`
+lists them under `lost` (`name` and `ids`, left out when empty), and the ledger records it
+as `failed`, under its function name:
+
+```
+lost    foo_001_aborts (FOO-001): no result, a test binary stopped early
+```
+
+Same-named tests in different files each need a result of their own, and a crash that loses
+no selected result doesn't fail the run. Only `sj test <ID>` and `sj verify` detect lost
+tests: a package, `--affected` or unscoped run still fails on a crash through cargo's exit
+status, but not on `std::process::exit(0)`. The check can miss a lost test when a same-named
+test supplies its result: one in a file the scenario doesn't use (in a whole-workspace run),
+in a source file built into two targets, or in a shared module such as `tests/common/mod.rs`.
+A selected test compiled out on this platform counts as lost when another test binary of
+the run stops early. A lost test is recorded under its function name, but a later pass under
+its libtest path (`a::foo_001_adds` for a test in a module), so for a test in a module only
+a [whole run](#test-runs-and-the-evidence-ledger) of the scenario, such as `sj test <ID>` or
+`sj verify`, clears it.
+
 The summary counts tests, not runner cases, so its total can be lower than your runner's.
 Every case of an `it.each`, `test.each` or pytest `parametrize` test joins the one test
 in your source it comes from and counts once: a failing case fails it, else a passing one
@@ -2443,8 +2465,10 @@ runs again, or until a run that was whole for the scenario replaces all of them,
 renamed or deleted test. A run is whole when it passed and lost no test result: an unscoped
 `sj test`, `sj test <ID>` or `sj verify`, and the proof `sj gate` records. A run with
 `--affected` or of one package or suite, and a run that failed, only update the tests they ran;
-a passing `sj test <ID>` clears a test that is gone. Each record's `whole` field lists the IDs
-its run was whole for, and is left out when it was whole for all of them.
+a passing `sj test <ID>` clears a test that is gone. A [lost test](#test-runs-and-the-evidence-ledger) in a
+module is the exception: running it again in a run that isn't whole doesn't clear its result.
+Each record's `whole` field lists the IDs its run was whole for, and is left out when it was
+whole for all of them.
 
 A scenario is **proven** when a failing run was recorded before one that recorded a pass and
 left the scenario passing, on different code. When a property test fails, `sj test` stores
@@ -2646,7 +2670,8 @@ takes `--json`, except `sj task done`.
   runs tests.
 - **`sj verify [<change>]`** is the local check before a PR. It runs the
   change's scenario tests (recording them), and reports untested and failing
-  scenarios, unproven ones, FOR ALL scenarios with only example tests
+  scenarios, [lost test results](#test-runs-and-the-evidence-ledger) (`lost <name>  <ID>`),
+  unproven ones, FOR ALL scenarios with only example tests
   (`not-property <ID> <test>`, as in the gate; a red-then-green example test
   doesn't prove them), orphans, `sj spec check` problems, deltas `sj spec archive`
   would refuse (`archive <change>: <reason> (<file>)`, kind `archive` in `--json`, each
@@ -2672,7 +2697,7 @@ takes `--json`, except `sj task done`.
   holds the scenario passed, prints `info    cached <IDs> (same tree as their
   last passing run; --fresh re-runs them)`, and records nothing new; `--fresh` runs
   everything, and `--json` lists them under `cached`. Every `untested`, `failing`,
-  `build-failed`, `orphan`, `uncovered`, `unknown`, `clarify` and `archive` line is
+  `build-failed`, `orphan`, `uncovered`, `unknown`, `clarify`, `archive` and `lost` line is
   followed by a `fix:` line saying what to do.
 
   A finished change that is still under `changes/` gets the warning
