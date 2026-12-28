@@ -1,6 +1,7 @@
 //! LOOP-122..LOOP-126 and LOOP-130 from specjutsu/changes/verify-cache: `sj verify` reuses a
 //! scenario's latest passing run when the work tree is unchanged (or only spec Markdown changed),
-//! and `--fresh` turns that off.
+//! and `--fresh` turns that off. LOOP-249 (specjutsu/changes/keep-failing-tests-red): a scenario
+//! the ledger holds red is run again.
 //!
 //! A fake `pnpm` on PATH logs each call to `app/pnpm.log` and copies a canned JUnit report to
 //! the path `sj` asks vitest for, so whether a test ran is visible (Unix only). The report and
@@ -270,6 +271,52 @@ fn loop_125_a_run_that_missed_a_linked_test_is_not_reused() {
         new_calls.iter().any(|c| c.contains(HOLDS)),
         "AUTO-007's tests ran: {new_calls:?}"
     );
+}
+
+#[test]
+fn loop_249_a_scenario_the_ledger_holds_red_is_run_again() {
+    const CLAMPS: &str = "auto_007 clamps the window";
+    let repo = repo();
+    let both = format!(
+        "{TEST_FILE}// spec: AUTO-007\n\
+         it(\"{CLAMPS}\", () => {{ expect(1 + 1).toBe(2) }})\n"
+    );
+    prove(&repo, &both, &[HOLDS, CLAMPS]);
+    // AUTO-007's ledger holds a `failed` record from `clamps`, which is then deleted.
+    repo.write(
+        "app/report.src.xml",
+        &report(&[(HOLDS, false), (CLAMPS, true)]),
+    );
+    assert_eq!(sj(&repo, &["test", "AUTO-007"]).status.code(), Some(1));
+    repo.write("app/src/window.test.ts", TEST_FILE);
+    repo.write("app/report.src.xml", &report(&[(HOLDS, false)]));
+    repo.commit("drop clamps");
+    // A package run on the current tree: every linked test passes, nothing is run whole.
+    let out = sj(&repo, &["test", "app"]);
+    assert!(out.status.success(), "{out:?}");
+    let records = ledger(&repo);
+    let last = records.last().unwrap();
+    assert_eq!(last["test"], format!("app/src/window.test.ts::{HOLDS}"));
+    assert_eq!(last["result"], "passed", "{records:?}");
+    assert_eq!(last["whole"], serde_json::json!([]), "{records:?}");
+    assert_eq!(
+        records.iter().filter(|r| r["run"] == last["run"]).count(),
+        1,
+        "{records:?}"
+    );
+    let before = stdout(&sj(&repo, &["ledger", "AUTO-007"]));
+    assert!(before.contains("AUTO-007  latest failed"), "{before}");
+    let calls = runner_calls(&repo).len();
+
+    let out = sj(&repo, &["verify", "autorun-window"]);
+    assert!(!stdout(&out).contains("cached"), "{out:?}");
+    let new_calls = &runner_calls(&repo)[calls..];
+    assert!(
+        new_calls.iter().any(|c| c.contains(HOLDS)),
+        "AUTO-007's tests ran: {new_calls:?}"
+    );
+    let after = stdout(&sj(&repo, &["ledger", "AUTO-007"]));
+    assert!(after.contains("AUTO-007  latest passed"), "{after}");
 }
 
 #[test]
