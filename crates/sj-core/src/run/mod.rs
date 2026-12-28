@@ -419,7 +419,7 @@ pub fn run_tests_limited(
         .any(|s| s.runner != Runner::Cargo);
     if !has_non_cargo {
         // Cargo only: exactly today's behaviour.
-        let mut run = run_cargo(root, spec_root, scope, limit, &config.cargo_env())?;
+        let (mut run, complete) = run_cargo(root, spec_root, scope, limit, &config.cargo_env())?;
         let name = config
             .packages
             .iter()
@@ -432,7 +432,7 @@ pub fn run_tests_limited(
             build_failed: run.build_failed,
             build_errors: run.build_errors.clone(),
         });
-        run.whole = ran_whole(scope, run.pass);
+        run.whole = ran_whole(scope, run.pass && complete);
         return Ok(run);
     }
 
@@ -536,21 +536,21 @@ pub fn run_tests_limited(
     }
 
     let mut run = TestRun::default();
-    // No non-Cargo suite lost a test's result: its runner succeeded, or every selected test
-    // reported. A Cargo suite that loses one fails.
+    // No suite lost a test's result: its runner succeeded, or every selected test reported.
     let mut complete = true;
     for (pi, si, pick, cargo_scope) in plans {
         let pkg = &config.packages[pi];
         let s = &pkg.suites[si];
         let name = format!("{}:{}", pkg.path, s.runner.as_str());
         if s.runner == Runner::Cargo {
-            let sub = run_cargo(
+            let (sub, sub_complete) = run_cargo(
                 root,
                 spec_root,
                 cargo_scope.as_ref().unwrap_or(&Scope::All),
                 limit,
                 &config.cargo_env(),
             )?;
+            complete &= sub_complete;
             run.passed += sub.passed;
             run.failed += sub.failed;
             run.ignored += sub.ignored;
@@ -716,14 +716,15 @@ fn ran_whole(scope: &Scope, passed: bool) -> Option<Vec<String>> {
     }
 }
 
-/// Run the Cargo suite at `root` (a Cargo project) and join results to scenario IDs.
+/// Run the Cargo suite at `root` (a Cargo project) and join results to scenario IDs. Also
+/// returns whether no result was lost: cargo succeeded, or every selected test reported one.
 fn run_cargo(
     root: &Path,
     spec_root: &Path,
     scope: &Scope,
     limit: usize,
     env: &sj_runners::cargo::Env,
-) -> Result<TestRun> {
+) -> Result<(TestRun, bool)> {
     if !root.join("Cargo.toml").is_file() {
         bail!(
             "no Cargo.toml in {}; sj test supports Cargo projects only for now",
@@ -747,7 +748,7 @@ fn run_cargo(
             raw_bytes: d.output_bytes,
             ..TestRun::default()
         };
-        return Ok(run);
+        return Ok((run, false));
     }
     let mut run = TestRun {
         selected,
@@ -787,22 +788,25 @@ fn run_cargo(
             ms: None,
         });
     }
-    // A test binary that stopped early loses each selected test that didn't report (RUN-063),
-    // one per file with a test of that name (RUN-064).
+    // The selected tests with no result, one per file with a test of that name (RUN-064).
+    let mut unreported = Vec::new();
+    for (name, ids) in sel.only.iter().flatten() {
+        let reported = run
+            .tests
+            .iter()
+            .filter(|t| t.path.rsplit("::").next() == Some(name))
+            .count();
+        unreported.extend((reported..sel.files[name]).map(|_| Lost {
+            name: name.clone(),
+            ids: ids.clone(),
+        }));
+    }
+    let complete = d.run.success || (sel.only.is_some() && unreported.is_empty());
+    // They are lost when a test binary stopped early (RUN-063).
     if d.stopped_early {
-        for (name, ids) in sel.only.iter().flatten() {
-            let reported = run
-                .tests
-                .iter()
-                .filter(|t| t.path.rsplit("::").next() == Some(name))
-                .count();
-            run.lost.extend((reported..sel.files[name]).map(|_| Lost {
-                name: name.clone(),
-                ids: ids.clone(),
-            }));
-        }
+        run.lost = unreported;
     }
     // With a post-filter, a dropped unrelated failure must not fail the run.
     run.pass = run.failed == 0 && run.lost.is_empty() && (sel.only.is_some() || d.run.success);
-    Ok(run)
+    Ok((run, complete))
 }
