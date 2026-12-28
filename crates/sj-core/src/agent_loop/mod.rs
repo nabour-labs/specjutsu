@@ -167,38 +167,38 @@ impl Ledger {
         id: &str,
         source: &BaseSource,
     ) -> Result<Option<WhyUnproven>> {
-        let records: Vec<&Record> = self
-            .records
-            .iter()
-            .filter(|r| r.ids.iter().any(|i| i == id))
-            .collect();
+        let steps = ledger::steps(
+            self.records
+                .iter()
+                .filter(|r| r.ids.iter().any(|i| i == id)),
+        );
         // One existence check for every red tree the gate didn't record.
         source.find_trees(
-            records
+            steps
                 .iter()
-                .filter(|r| r.result.is_red() && r.base.is_none())
-                .map(|r| r.tree.as_str()),
+                .filter(|s| s.result.is_red() && !s.on_base)
+                .map(|s| s.tree),
         )?;
         // Newest first: the latest red record gives the reason, and an older one is compared
         // only when a later pass has another tree, so the usual proof costs one diff.
         let mut later_passes: BTreeSet<&str> = BTreeSet::new();
         let mut latest_red: Option<Option<Vec<String>>> = None;
-        for r in records.into_iter().rev() {
-            if r.result == LedgerResult::Passed {
-                later_passes.insert(r.tree.as_str());
+        for s in steps.into_iter().rev() {
+            if s.result == LedgerResult::Passed {
+                later_passes.insert(s.tree);
                 continue;
             }
-            if !r.result.is_red() {
+            if !s.result.is_red() {
                 continue;
             }
-            let proves = later_passes.iter().any(|t| *t != r.tree);
+            let proves = later_passes.iter().any(|t| *t != s.tree);
             if !proves && latest_red.is_some() {
                 continue;
             }
-            let differing = if r.base.is_some() {
+            let differing = if s.on_base {
                 Some(Vec::new())
             } else {
-                source.differing_at(&r.tree)?
+                source.differing_at(s.tree)?
             };
             if proves && differing.as_ref().is_some_and(Vec::is_empty) {
                 return Ok(None);

@@ -37,6 +37,16 @@ impl LedgerResult {
             LedgerResult::BuildFailed => "build-failed",
         }
     }
+
+    /// Higher is worse: a scenario's result in one run is the worst of its tests'.
+    fn severity(self) -> u8 {
+        match self {
+            LedgerResult::Ignored => 0,
+            LedgerResult::Passed => 1,
+            LedgerResult::BuildFailed => 2,
+            LedgerResult::Failed => 3,
+        }
+    }
 }
 
 impl From<Outcome> for LedgerResult {
@@ -355,6 +365,40 @@ pub fn record_with_tree(root: &Path, run: &TestRun, tree: &str) -> Result<Record
     Ok(Recorded::Records(recs.len()))
 }
 
+/// One scenario's records from one run on one tree, as one step of its history.
+pub(crate) struct Step<'a> {
+    pub tree: &'a str,
+    /// The worst result among the step's records.
+    pub result: LedgerResult,
+    /// The gate recorded a red result of this step on base.
+    pub on_base: bool,
+}
+
+/// One scenario's history, from its records in file order. A run's records are written together;
+/// the tree splits `sj gate`'s base and head records, which share a run ID.
+pub(crate) fn steps<'a>(records: impl IntoIterator<Item = &'a Record>) -> Vec<Step<'a>> {
+    let mut steps: Vec<Step> = Vec::new();
+    let mut run = None;
+    for r in records {
+        let on_base = r.result.is_red() && r.base.is_some();
+        match steps.last_mut() {
+            Some(s) if run == Some(&r.run) && s.tree == r.tree => {
+                if r.result.severity() > s.result.severity() {
+                    s.result = r.result;
+                }
+                s.on_base |= on_base;
+            }
+            _ => steps.push(Step {
+                tree: &r.tree,
+                result: r.result,
+                on_base,
+            }),
+        }
+        run = Some(&r.run);
+    }
+    steps
+}
+
 /// Where one scenario stands in the ledger.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ScenarioStatus {
@@ -370,37 +414,37 @@ pub struct ScenarioStatus {
 
 /// Per-scenario status, sorted by ID. History order is file order.
 pub fn report(records: &[Record]) -> Vec<ScenarioStatus> {
-    struct Acc<'a> {
-        latest: LedgerResult,
-        red_trees: BTreeSet<&'a str>,
-        proven: bool,
-        counterexample: Option<&'a str>,
-    }
-    let mut by_id: BTreeMap<&str, Acc> = BTreeMap::new();
+    let mut by_id: BTreeMap<&str, Vec<&Record>> = BTreeMap::new();
     for r in records {
         for id in &r.ids {
-            let a = by_id.entry(id.as_str()).or_insert(Acc {
-                latest: r.result,
-                red_trees: BTreeSet::new(),
-                proven: false,
-                counterexample: None,
-            });
-            a.latest = r.result;
-            if r.result.is_red() {
-                a.red_trees.insert(r.tree.as_str());
-                a.counterexample = r.counterexample.as_deref();
-            } else if r.result == LedgerResult::Passed && a.red_trees.iter().any(|t| *t != r.tree) {
-                a.proven = true;
-            }
+            by_id.entry(id.as_str()).or_default().push(r);
         }
     }
     by_id
         .into_iter()
-        .map(|(id, a)| ScenarioStatus {
-            id: id.to_string(),
-            latest: a.latest,
-            proven: a.proven,
-            counterexample: a.counterexample.map(str::to_string),
+        .map(|(id, records)| {
+            let counterexample = records
+                .iter()
+                .rev()
+                .find(|r| r.result.is_red())
+                .and_then(|r| r.counterexample.clone());
+            let mut latest = LedgerResult::Ignored;
+            let mut red_trees: BTreeSet<&str> = BTreeSet::new();
+            let mut proven = false;
+            for s in steps(records) {
+                latest = s.result;
+                if s.result.is_red() {
+                    red_trees.insert(s.tree);
+                } else if s.result == LedgerResult::Passed {
+                    proven |= red_trees.iter().any(|t| *t != s.tree);
+                }
+            }
+            ScenarioStatus {
+                id: id.to_string(),
+                latest,
+                proven,
+                counterexample,
+            }
         })
         .collect()
 }
