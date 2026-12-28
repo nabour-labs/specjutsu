@@ -477,7 +477,9 @@ fn arrow_end(toks: &[Token], braces: &[Option<usize>], arrow: usize) -> Option<u
                 toks[j - 1].tok,
                 Tok::Ident(_) | Tok::Str { .. } | Tok::Punct(')' | ']' | '}')
             );
-            if ends_operand && matches!(t, Tok::Ident(_) | Tok::Str { .. }) {
+            if (ends_operand || ends_jsx_tag(&toks[..j]))
+                && matches!(t, Tok::Ident(_) | Tok::Str { .. })
+            {
                 return Some(last);
             }
         }
@@ -491,6 +493,24 @@ fn arrow_end(toks: &[Token], braces: &[Option<usize>], arrow: usize) -> Option<u
         last = j;
     }
     Some(last)
+}
+
+/// Whether `toks` ends in a JSX tag's `>`: one after `/`, or after `</` and an optional name.
+fn ends_jsx_tag(toks: &[Token]) -> bool {
+    let Some((last, head)) = toks.split_last() else {
+        return false;
+    };
+    let name = head
+        .iter()
+        .rev()
+        .take_while(|t| matches!(t.tok, Tok::Ident(_) | Tok::Punct('.' | '-' | ':')))
+        .count();
+    let slash = |t: Option<&Token>| t.is_some_and(|t| t.tok == Tok::Punct('/'));
+    let closes = matches!(
+        &head[..head.len() - name],
+        [.., open, s] if open.tok == Tok::Punct('<') && slash(Some(s))
+    );
+    last.tok == Tok::Punct('>') && (slash(head.last()) || closes)
 }
 
 /// Byte offset in `decl` just past the first whole-word occurrence of `name`.
