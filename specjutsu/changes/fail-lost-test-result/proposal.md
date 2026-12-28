@@ -27,6 +27,10 @@ Known limits:
   results, so one can stand in for a same-named lost test elsewhere.
 - A same-named test in a shared module, such as `tests/common/mod.rs` or a `#[path]` module, isn't
   counted, so it can stand in for a lost one.
+- A lost test is recorded under its function name, but a later pass under its libtest path, such as
+  `a::foo_001_adds` for a test in a module. A package, `--affected` or unscoped run that passes it
+  without running its scenario whole leaves the scenario `latest failed`; a whole run, such as
+  `sj test <ID>` or `sj verify`, clears it.
 
 The new `run` requirement extends three existing ones, which stay as written: the output also has
 `lost` lines, `--json` also has `lost`, and the ledger also records a test that reported nothing
