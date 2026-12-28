@@ -303,10 +303,10 @@ fn parse_spec(text: &str, folder: &str) -> Parsed {
         r"^\*\*Created(?:\*\*:|:\*\*)\s*(\d{4}-\d{2}-\d{2})\b",
     );
     let status_re = re(&STATUS, r"^\*\*Status(?:\*\*:|:\*\*)\s*(.*?)\s*$");
-    // A done word, alone or followed only by a full stop, a note or a date.
+    // A done word after marks, followed by the end, a date or a mark.
     let done_re = re(
         &DONE,
-        r"(?i)^(?:✅\s*)?(?:\*\*)?(?:completed?|done|implemented|shipped|released|merged)(?:\*\*)?\.?(?:$|\s+(?:\(|- |\d{4}-\d{2}-\d{2}))",
+        r"(?i)^[^\p{L}\p{N}]*(?:completed?|done|implemented|shipped|released|merged)(?:$|\s*(?:\d{4}-\d{2}-\d{2}|[^\p{L}\p{N}\s]))",
     );
     let input_re = re(&INPUT, r"^\*\*Input\*\*:\s*(.*)$");
     let lines: Vec<&str> = text.split('\n').collect();
@@ -326,7 +326,10 @@ fn parse_spec(text: &str, folder: &str) -> Parsed {
         .iter()
         .filter(|l| !fenced.contains(&(l.as_ptr() as usize)))
         .find_map(|l| status_re.captures(l))
-        .is_some_and(|c| done_re.is_match(&c[1]));
+        .is_some_and(|c| {
+            // An empty box or struck-out text is not done.
+            !c[1].starts_with("[ ]") && !c[1].starts_with("~~") && done_re.is_match(&c[1])
+        });
     let input = pre
         .iter()
         .find_map(|l| input_re.captures(l).map(|c| c[1].trim().to_string()));
