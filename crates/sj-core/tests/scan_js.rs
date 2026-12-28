@@ -1,5 +1,5 @@
 //! vitest, Jest and Playwright tests: TRACE-009..012 from specjutsu/changes/polyglot-trace,
-//! TRACE-050, 052 and 053 from specjutsu/changes/js-tokenizer-jsx.
+//! TRACE-050..053 from specjutsu/changes/js-tokenizer-jsx.
 
 use std::path::Path;
 
@@ -198,6 +198,45 @@ describe("ui", () => {
 })
 "#;
     assert_links("AUTH-001", "ui > AUTH-001 x", in_describe);
+}
+
+#[test]
+fn trace_051_a_regex_after_a_condition_or_a_block_is_read_as_a_regex() {
+    let call = |body: &str| format!("it(\"AUTH-002 y\", () => {{ {body} }});\n");
+    // A `/` that is division, or ends a tag, takes no `)` or `}` with it.
+    for body in [
+        "((a) / 2) / 3",
+        "(x.if(a) / 2) / 3",
+        "({a}/{b}) / 2",
+        "({n}\n/ total) / 2",
+        "return <ul>{xs.map(() => <A b={x}\n/>)}</ul>",
+        // design.md: `while`, `for` and `with` as `.` members open no condition either.
+        "(x.while(a) / 2) / 3",
+        "(x.for(a) / 2) / 3",
+        "(x.with(a) / 2) / 3",
+        // design.md: `await (` is a condition only after `for`, and parentheses inside a
+        // condition are not one themselves.
+        "(await (a) / 2) / 3",
+        "if (((a) / 2) / 3) {}",
+        // design.md: a `/>` first on its line, with another `/` later on that line.
+        "return <ul>{xs.map(() => <A b={x}\n/>)} and/or</ul>",
+    ] {
+        assert_links("AUTH-002", "AUTH-002 y", &call(body));
+    }
+    for body in [
+        r"if (x) /\(/.test(s);",
+        r"while (x) /\(/.test(s);",
+        r"for await (a of b) /\(/.test(s);",
+        r"with (o) /\(/.test(s);",
+        // First on its line after a block's `}`, with LF and CRLF line breaks.
+        "\n  if (x) {\n    f();\n  }\n  /\\(/.test(s);\n",
+        "\r\n  if (x) {\r\n    f();\r\n  }\r\n  /\\(/.test(s);\r\n",
+        // design.md: a plain `for`, and a condition that holds parentheses of its own.
+        r"for (a of b) /\(/.test(s);",
+        r"if (f(x)) /\(/.test(s);",
+    ] {
+        assert_links("AUTH-002", "AUTH-002 y", &call(body));
+    }
 }
 
 #[test]
