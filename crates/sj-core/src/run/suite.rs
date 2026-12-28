@@ -530,6 +530,65 @@ fn file_level_error(runner: Runner, c: &sj_runners::junit::Case) -> Option<Vec<S
     }
 }
 
+/// The traced tests in the file or `describe` block of each failed hook case: Vitest names one
+/// after the file or the block, jest-junit `Test execution failure: …` (RUN-073, RUN-075).
+fn hook_failures(
+    runner: Runner,
+    traced: &[TestFn],
+    cases: &[sj_runners::junit::Case],
+) -> Vec<(usize, String)> {
+    use sj_runners::junit::CaseOutcome;
+
+    let mut out = Vec::new();
+    for c in cases.iter().filter(|c| c.outcome == CaseOutcome::Failed) {
+        let file = c.file.as_deref().unwrap_or(&c.classname);
+        let (message, block) = match runner {
+            Runner::Vitest if c.name == file => (c.message.clone(), None),
+            // A case that is a traced test's stays a test failure.
+            Runner::Vitest
+                if match_cases(runner, traced, std::slice::from_ref(c))
+                    .iter()
+                    .all(|j| j.test.is_none()) =>
+            {
+                (c.message.clone(), Some(c.name.as_str()))
+            }
+            Runner::Jest if c.name.starts_with("Test execution failure:") => {
+                (jest_message(&c.message), None)
+            }
+            _ => continue,
+        };
+        let first = message.lines().next().unwrap_or("hook failed");
+        for (i, t) in traced.iter().enumerate() {
+            let in_block = block.map_or(true, |b| {
+                t.name.rsplit(" > ").skip(1).any(|s| Seg::new(s).matches(b))
+            });
+            if in_block && same_file(t, file) {
+                out.push((i, first.to_string()));
+            }
+        }
+    }
+    out
+}
+
+/// Whether a report's `file` names the traced test's file: either path may be the longer one.
+fn same_file(t: &TestFn, file: &str) -> bool {
+    let own = t.file.to_string_lossy().replace('\\', "/");
+    let own: Vec<&str> = own.split('/').collect();
+    let file: Vec<&str> = file.split('/').collect();
+    ends_with(&own, &file) || ends_with(&file, &own)
+}
+
+/// The text of jest-junit's `{"message":…,"stack":…}` failure: `message`, or `stack` when that
+/// is empty. Any other text is kept.
+fn jest_message(text: &str) -> String {
+    let json: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+    ["message", "stack"]
+        .iter()
+        .find_map(|k| json[*k].as_str().filter(|s| !s.is_empty()))
+        .unwrap_or(text)
+        .to_string()
+}
+
 /// A case's file components and title segments.
 fn case_key(runner: Runner, c: &sj_runners::junit::Case) -> (Vec<String>, Vec<String>) {
     let split = |s: &str, sep: &str| -> Vec<String> {
@@ -598,6 +657,9 @@ pub struct SuiteResult {
     pub output_bytes: u64,
     /// The runner exited 0.
     pub exit_ok: bool,
+    /// Selected traced tests (by index) a throwing hook covers, with the failure's first line.
+    /// Kept beside `joined`, which `sj gate` reads as before.
+    pub hook_failed: Vec<(usize, String)>,
 }
 
 /// Most output lines kept when a suite fails without a report.
@@ -674,14 +736,31 @@ pub fn run_suite(
         }
     }
     let mut joined = match_cases(suite.runner, traced, &cases);
+    let mut hooked = hook_failures(suite.runner, traced, &cases);
+    // A file that failed to load has already made its tests with no result build failures.
+    hooked.retain(|(i, _)| {
+        !joined
+            .iter()
+            .any(|j| j.test == Some(*i) && j.outcome == JoinedOutcome::BuildFailed)
+    });
     if let Pick::Tests(picked) = pick {
         let keep: Vec<bool> = traced
             .iter()
             .map(|t| picked.iter().any(|p| p.file == t.file && p.name == t.name))
             .collect();
         joined.retain(|j| j.test.is_some_and(|i| keep[i]));
+        hooked.retain(|(i, _)| keep[*i]);
     }
+    // A file's own case that its hooked tests report is not listed a second time.
+    joined.retain(|j| {
+        j.test.is_some()
+            || j.outcome != JoinedOutcome::BuildFailed
+            || !hooked
+                .iter()
+                .any(|(i, _)| same_file(&traced[*i], j.path.as_str()))
+    });
     result.joined = joined;
+    result.hook_failed = hooked;
     Ok(result)
 }
 

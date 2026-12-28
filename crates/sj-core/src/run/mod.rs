@@ -671,6 +671,19 @@ pub fn run_tests_limited(
                 ms: j.ms,
             });
         }
+        // A test a throwing hook covers is a build failure, once, whatever it reported.
+        for (i, first) in res.hook_failed {
+            let t = &traced[i];
+            let file = t.file.to_string_lossy().replace('\\', "/");
+            let path = format!("{file}::{}", t.name);
+            let line = format!("{file}: {first}");
+            if !sr.build_errors.contains(&line) {
+                sr.build_errors.push(line);
+            }
+            if !run.partial_build_failed.iter().any(|(p, _)| *p == path) {
+                run.partial_build_failed.push((path, ids_of(t)));
+            }
+        }
         sr.pass = failed == 0 && sr.build_errors.is_empty() && (scenario_scope || res.exit_ok);
         let ran = run.passed + run.failed - ran_before;
         if ran_none(scope, !sr.build_errors.is_empty(), ran) {
