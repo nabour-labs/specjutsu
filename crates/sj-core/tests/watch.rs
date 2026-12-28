@@ -537,6 +537,100 @@ fn loop_053_five_red_runs_in_a_row_print_stuck_once() {
     }
 }
 
+const STUCK_AUTH_005: &str = "⚠ stuck AUTH-005 red 5 runs in a row";
+
+/// A run on which one test of AUTH-005 fails and then another passes.
+fn failing_beside_passing(ts: u64) -> Vec<Record> {
+    let ids: &[&str] = &["AUTH-005"];
+    run_of(
+        ts,
+        None,
+        &[
+            ("auth_005_rejects_expired", ids, LedgerResult::Failed),
+            ("auth_005_refresh", ids, LedgerResult::Passed),
+        ],
+    )
+}
+
+#[test]
+fn loop_256_a_passing_test_beside_a_failing_one_does_not_end_the_streak() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let mut state =
+        WatchState::new(root, &root.join("specjutsu"), change(root)).with_stuck_after(5);
+    assert!(texts(&mut state).is_empty(), "first poll is a baseline");
+
+    for ts in 1..=5 {
+        ledger::append(root, &failing_beside_passing(ts)).unwrap();
+        let expected: &[&str] = match ts {
+            5 => &["test AUTH-005 failed", STUCK_AUTH_005],
+            _ => &["test AUTH-005 failed"],
+        };
+        assert_eq!(texts(&mut state), expected, "poll after run {ts}");
+    }
+}
+
+#[test]
+fn loop_257_several_failing_tests_in_one_run_count_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let ids: &[&str] = &["AUTH-005"];
+    let five_failing = [
+        "auth_005_refresh",
+        "auth_005_rejects_expired",
+        "auth_005_rejects_revoked",
+        "auth_005_rotates_the_token",
+        "auth_005_allows_clock_skew",
+    ]
+    .map(|test| (test, ids, LedgerResult::Failed));
+    let mut state =
+        WatchState::new(root, &root.join("specjutsu"), change(root)).with_stuck_after(5);
+    assert!(texts(&mut state).is_empty(), "first poll is a baseline");
+
+    for ts in 1..=5 {
+        ledger::append(root, &run_of(ts, None, &five_failing)).unwrap();
+        let expected: &[&str] = match ts {
+            5 => &["test AUTH-005 failed", STUCK_AUTH_005],
+            _ => &["test AUTH-005 failed"],
+        };
+        assert_eq!(texts(&mut state), expected, "poll after run {ts}");
+    }
+}
+
+#[test]
+fn loop_259_a_streak_from_before_watch_starts_prints_only_after_a_new_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let ids: &[&str] = &["AUTH-005"];
+    for ts in 1..=5 {
+        ledger::append(root, &failing_beside_passing(ts)).unwrap();
+    }
+    let mut state =
+        WatchState::new(root, &root.join("specjutsu"), change(root)).with_stuck_after(5);
+    assert!(texts(&mut state).is_empty(), "first poll is a baseline");
+
+    ledger::append(root, &failing_beside_passing(6)).unwrap();
+    assert_eq!(texts(&mut state), ["test AUTH-005 failed"], "the 6th run");
+
+    let whole = run_of(
+        7,
+        Some(ids),
+        &[("auth_005_refresh", ids, LedgerResult::Passed)],
+    );
+    ledger::append(root, &whole).unwrap();
+    assert_eq!(texts(&mut state), ["test AUTH-005 passed (was failed)"]);
+
+    for ts in 8..=12 {
+        ledger::append(root, &failing_beside_passing(ts)).unwrap();
+        let expected: &[&str] = match ts {
+            8 => &["test AUTH-005 failed (was passed)"],
+            12 => &["test AUTH-005 failed", STUCK_AUTH_005],
+            _ => &["test AUTH-005 failed"],
+        };
+        assert_eq!(texts(&mut state), expected, "poll after run {ts}");
+    }
+}
+
 #[test]
 fn loop_047_no_open_change_waits_for_one() {
     use sj_core::agent_loop::watch::Watch;
