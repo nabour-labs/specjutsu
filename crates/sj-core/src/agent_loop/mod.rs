@@ -168,27 +168,23 @@ impl Ledger {
         source: &BaseSource,
     ) -> Result<Option<WhyUnproven>> {
         let steps = ledger::steps(
+            id,
             self.records
                 .iter()
                 .filter(|r| r.ids.iter().any(|i| i == id)),
         );
         // One existence check for every red tree the gate didn't record.
-        source.find_trees(
-            steps
-                .iter()
-                .filter(|s| s.result.is_red() && !s.on_base)
-                .map(|s| s.tree),
-        )?;
+        source.find_trees(steps.iter().filter(|s| s.red && !s.on_base).map(|s| s.tree))?;
         // Newest first: the latest red record gives the reason, and an older one is compared
         // only when a later pass has another tree, so the usual proof costs one diff.
         let mut later_passes: BTreeSet<&str> = BTreeSet::new();
         let mut latest_red: Option<Option<Vec<String>>> = None;
         for s in steps.into_iter().rev() {
-            if s.result == LedgerResult::Passed {
+            if s.green {
                 later_passes.insert(s.tree);
                 continue;
             }
-            if !s.result.is_red() {
+            if !s.red {
                 continue;
             }
             let proves = later_passes.iter().any(|t| *t != s.tree);
