@@ -2,6 +2,7 @@
 
 use crate::support;
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use assert_cmd::Command;
@@ -620,4 +621,242 @@ fn imp_029_a_prefix_is_configured_under_the_numbered_name() {
     output(repo.path(), &["--write"]);
 
     assert_eq!(first_scenario_id(&repo, "193-some-feature"), "SF-001");
+}
+
+const OPEN_TASK: &str = "- [ ] T002 Ship it\n";
+
+/// Write `specs/<folder>/spec.md` and its `tasks.md`.
+fn write_feature(repo: &support::Repo, folder: &str, spec: &str, tasks: &str) {
+    repo.write(&format!("specs/{folder}/spec.md"), spec);
+    repo.write(&format!("specs/{folder}/tasks.md"), tasks);
+}
+
+/// A `spec.md` whose title is followed by `header`.
+fn headed(header: &str) -> String {
+    format!("# Feature Specification: Portal\n\n{header}\n")
+}
+
+/// The `finished` value `sj import speckit --json` gives each feature, by name.
+fn finished(root: &Path) -> BTreeMap<String, bool> {
+    finished_with(root, &["--json"])
+}
+
+/// [`finished`] for an import run with `args`, which must include `--json`.
+fn finished_with(root: &Path, args: &[&str]) -> BTreeMap<String, bool> {
+    let v: serde_json::Value = serde_json::from_str(&output(root, args)).unwrap();
+    v["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f["name"].as_str().unwrap().to_string(),
+                f["finished"].as_bool().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn imp_030_a_complete_feature_with_open_tasks_is_history() {
+    let repo = support::Repo::with_lib("");
+    write_feature(
+        &repo,
+        "001-portal",
+        &headed("**Created**: 2026-09-27\n**Status**: Complete"),
+        OPEN_TASK,
+    );
+    repo.commit("spec kit project");
+    let root = repo.path();
+
+    let out = output(root, &["--write"]);
+    assert!(out.contains("\n001-portal  finished  "), "{out}");
+    assert!(root.join("openspec/specs/001-portal/spec.md").is_file());
+    assert!(!root.join("openspec/changes/001-portal").exists());
+    let archived = root.join("openspec/changes/archive/2026-09-27-001-portal/tasks.md");
+    assert_eq!(
+        std::fs::read(archived).unwrap(),
+        std::fs::read(root.join("specs/001-portal/tasks.md")).unwrap()
+    );
+}
+
+#[test]
+fn imp_031_every_done_word_and_header_form_finishes_a_feature() {
+    let repo = support::Repo::with_lib("");
+    // The status is on the first line, behind a BOM, in a file with CRLF line endings.
+    write_feature(
+        &repo,
+        "001-completed",
+        "\u{feff}**Status:** Completed\r\n\r\n# Feature Specification: Portal\r\n",
+        OPEN_TASK,
+    );
+    for (folder, line) in [
+        ("002-done", "**Status**: done"),
+        ("003-implemented", "**Status**: ✅ Implemented (v1.2)"),
+        ("004-shipped", "**Status**: **Shipped**"),
+        ("005-released", "**Status**: Released - 2026-05-01"),
+        ("006-dated", "**Status**: Completed 2026-05-01"),
+        ("007-merged", "**Status**: MERGED."),
+        // Any leading characters that are neither letters nor digits.
+        ("008-check-mark", "**Status**: ✔️ Done"),
+        ("009-emoji", "**Status**: 🚀 Shipped"),
+        ("010-emphasis", "**Status**: _Implemented_"),
+        // After the word, any character that is neither a letter nor a digit.
+        ("011-dash", "**Status**: Done — v2"),
+        ("012-comma", "**Status**: Complete, see notes"),
+        ("013-semicolon", "**Status**: Merged; PR 12"),
+        ("014-colon", "**Status**: Done: all of it"),
+    ] {
+        write_feature(&repo, folder, &headed(line), OPEN_TASK);
+    }
+    repo.commit("spec kit project");
+
+    let want: BTreeMap<String, bool> = [
+        "001-completed",
+        "002-done",
+        "003-implemented",
+        "004-shipped",
+        "005-released",
+        "006-dated",
+        "007-merged",
+        "008-check-mark",
+        "009-emoji",
+        "010-emphasis",
+        "011-dash",
+        "012-comma",
+        "013-semicolon",
+        "014-colon",
+    ]
+    .map(|name| (name.to_string(), true))
+    .into();
+    assert_eq!(finished(repo.path()), want);
+}
+
+#[test]
+fn imp_032_any_other_status_leaves_the_task_boxes_to_decide() {
+    let repo = support::Repo::with_lib("");
+    let mut want = BTreeMap::new();
+    for (folder, header) in [
+        ("001-draft", "**Status**: Draft"),
+        ("002-in-progress", "**Status**: In Progress"),
+        ("003-pending", "**Status**: Complete pending review"),
+        ("004-negated", "**Status**: Not implemented"),
+        ("005-choice", "**Status**: Draft | Complete"),
+        ("006-unchecked", "**Status**: [ ] Done"),
+        ("007-struck", "**Status**: ~~Done~~ Reopened"),
+        ("008-partial", "**Status**: Done in part"),
+        ("009-second", "**Status**: Draft\n**Status**: Done"),
+        ("010-below", "## Notes\n\n**Status**: Done"),
+        ("011-fenced", "```\n**Status**: Done\n```"),
+        ("012-none", ""),
+        // A letter or a digit before the done word, or after it.
+        ("015-numbered", "**Status**: 2 Done"),
+        ("016-checked-box", "**Status**: [x] Done"),
+        ("017-longer-word", "**Status**: Completely"),
+        ("018-count", "**Status**: Done 3 of 5"),
+    ] {
+        write_feature(&repo, folder, &headed(header), OPEN_TASK);
+        want.insert(folder.to_string(), false);
+    }
+    // Imported with them: a done status, and a feature whose boxes are all checked.
+    write_feature(
+        &repo,
+        "013-complete",
+        &headed("**Status**: Complete"),
+        OPEN_TASK,
+    );
+    write_feature(
+        &repo,
+        "014-checked",
+        &headed("**Status**: Draft"),
+        "- [x] T002 Ship it\n",
+    );
+    want.insert("013-complete".to_string(), true);
+    want.insert("014-checked".to_string(), true);
+    repo.commit("spec kit project");
+
+    assert_eq!(finished(repo.path()), want);
+}
+
+#[test]
+fn imp_037_a_colon_inside_the_bold_dates_the_archive() {
+    let repo = support::Repo::with_lib("");
+    write_feature(
+        &repo,
+        "001-portal",
+        &headed("**Created:** 2026-05-01\n**Status:** Completed"),
+        OPEN_TASK,
+    );
+    repo.commit("spec kit project");
+
+    output(repo.path(), &["--write"]);
+    let archived = "openspec/changes/archive/2026-05-01-001-portal/tasks.md";
+    assert!(
+        repo.path().join(archived).is_file(),
+        "no {archived}:\n{}",
+        status(&repo)
+    );
+}
+
+#[test]
+fn imp_033_history_imports_every_feature_as_finished() {
+    let repo = support::Repo::with_lib("");
+    write_feature(
+        &repo,
+        "001-portal",
+        &headed("**Created**: 2026-09-27\n**Status**: In Progress"),
+        OPEN_TASK,
+    );
+    write_feature(
+        &repo,
+        "002-history",
+        &headed("**Created**: 2026-09-27"),
+        "- [ ] T001 Store it\n- [ ] T002 List it\n- [ ] T003 Show it\n",
+    );
+    repo.write(
+        "docs/specs/003-export/spec.md",
+        &headed("**Created**: 2026-09-27"),
+    );
+    repo.write("docs/specs/003-export/tasks.md", OPEN_TASK);
+    repo.commit("spec kit project");
+    let root = repo.path();
+    let names = ["001-portal", "002-history"];
+
+    let preview = output(root, &["--history"]);
+    for name in names {
+        let line = format!("\n{name}  finished  ");
+        assert!(preview.contains(&line), "{preview}");
+    }
+    assert_eq!(status(&repo), "");
+
+    let want: BTreeMap<String, bool> = names.map(|name| (name.to_string(), true)).into();
+    assert_eq!(finished_with(root, &["--history", "--json"]), want);
+    assert_eq!(status(&repo), "");
+
+    let chosen = output(root, &["--specs", "docs/specs", "--history"]);
+    assert!(chosen.contains("\n003-export  finished  "), "{chosen}");
+    assert_eq!(status(&repo), "");
+
+    let written = output(root, &["--history", "--write"]);
+    for name in names {
+        let line = format!("\n{name}  finished  ");
+        assert!(written.contains(&line), "{written}");
+        let spec = format!("openspec/specs/{name}/spec.md");
+        assert!(root.join(&spec).is_file(), "{spec}");
+        let change = format!("openspec/changes/{name}");
+        assert!(!root.join(&change).exists(), "{change}");
+        let archived = format!("openspec/changes/archive/2026-09-27-{name}/tasks.md");
+        assert_eq!(
+            std::fs::read(root.join(&archived)).unwrap_or_else(|e| panic!("{archived}: {e}")),
+            std::fs::read(root.join(format!("specs/{name}/tasks.md"))).unwrap(),
+            "{archived}"
+        );
+    }
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(["status", "--root"])
+        .arg(root)
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("no open changes\n"));
 }

@@ -530,7 +530,7 @@ sj init --agents auto    # install for every agent the repo already has files fo
 sj update           # regenerate installed adapters; hand-edited files are kept
 sj update --dry-run # print what update would write, keep or remove; change nothing
 sj completions zsh  # print a shell completion script (bash, zsh, fish, powershell, elvish)
-sj import speckit   # preview converting Spec Kit's specs/NNN-*/ features; --write converts, --specs <dir> reads another folder
+sj import speckit   # preview converting Spec Kit's specs/NNN-*/ features; --write converts, --specs <dir> reads another folder, --history imports all as finished
 sj migrate --from openspec --diff  # preview replacing OpenSpec, with each file's diff
 sj migrate --undo   # put back what the last sj migrate --write changed
 ```
@@ -3697,6 +3697,7 @@ sj import speckit           # print the plan: counts, gaps and a summary; writes
 sj import speckit --files   # also print where each feature's source files go
 sj import speckit --write   # convert (exits 2 if a target exists; --force overwrites)
 sj import speckit --specs docs/specs   # read the features from docs/specs/ instead of specs/
+sj import speckit --history # import every feature as finished
 ```
 
 The features are the `NNN-<name>/` folders in `specs/`. If yours are elsewhere,
@@ -3735,10 +3736,33 @@ the folder's whole name, number included (`<folder>` below, such as
 `193-some-feature`), so documents and commits that cite the number still find it:
 `sj spec show 193-some-feature`.
 
-- **A finished feature** (no unchecked task) becomes `specs/<folder>/spec.md` plus
-  an archived change, `changes/archive/<Created date>-<folder>/`.
-- **A feature with open tasks** becomes an open change, `changes/<folder>/`, whose
-  spec is an `## ADDED Requirements` delta.
+- **A finished feature** becomes `specs/<folder>/spec.md` plus an archived change,
+  `changes/archive/<Created date>-<folder>/`. The date comes from the header's
+  `**Created**:` or `**Created:**` line; without one it is today's.
+- **Any other feature** becomes an open change, `changes/<folder>/`, whose spec is
+  an `## ADDED Requirements` delta.
+
+A feature is finished when its `tasks.md` has no unchecked task, or when its
+`spec.md` says the work is done, since task boxes often lag shipped work:
+
+- **The status line** is the first line starting `**Status**:` or `**Status:**`
+  in the header (before the first `##` heading), outside code fences.
+- **Done** means the value is `Complete`, `Completed`, `Done`, `Implemented`,
+  `Shipped`, `Released` or `Merged`, in any casing. Marks such as `✅` or `**`
+  may come before the word. After it comes the end of the line, punctuation or a
+  `YYYY-MM-DD` date: `Shipped (v2)` and `Completed 2026-05-01` count, `Shipped in v2`
+  and `Complete pending review` don't. A value starting `[ ]` or `~~` doesn't
+  count.
+- **Any other status**, such as `Draft`, leaves the task boxes to decide.
+
+`--history` makes every feature finished, whatever its tasks and status say, for a
+project that wants the old folder as history only. `tasks.md` is copied unchanged,
+unchecked boxes included. The dry run lists each feature as `finished` or `open`,
+so check it first.
+
+If you already ran `--write`, remove that import before importing again. A feature
+that was open and is now finished can end up both an open change and a
+current spec, which `sj spec validate` reports.
 
 Scenario ID prefixes come from the letters only: `193-some-feature` gets
 `SOMEFEATURE-001`. To choose one, key the `[ids.prefixes]` entry by the whole name,
@@ -3844,6 +3868,11 @@ for the agent. `--from` is repeatable: `openspec`, `speckit` or `superpowers`.
   anything else in that folder. The run exits 2 and changes nothing when the
   folder doesn't exist, holds no feature or lies outside the project (with
   symlinks followed), or when `--specs` comes without `--from speckit`.
+
+  `--history` imports every feature as finished, as
+  [`sj import speckit --history`](#importing-spec-kit) does:
+  `sj migrate --from speckit --history --diff` previews it. Without
+  `--from speckit` it exits 2.
 - **superpowers** removes the plugin, its marketplace and any permission rule
   naming `superpowers:` or `docs/superpowers/` from `.claude/settings.json`.
   Every other key, hook and rule stays byte for byte. Files under
