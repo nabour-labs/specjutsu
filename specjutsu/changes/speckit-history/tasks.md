@@ -10,4 +10,4 @@ Files: crates/sj-core/src/import/**, crates/sj-core/src/migrate/**, crates/sj-cl
 
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 3.1 README "Importing Spec Kit" (with "remove an earlier import before importing again"), its command list and migrate section, `site/manual.html` (commands and the migration table), CHANGELOG (no-scenario: docs)
+- [x] 3.1 README "Importing Spec Kit" (with "remove an earlier import before importing again"), its command list and migrate section, `site/manual.html` (commands and the migration table), CHANGELOG (no-scenario: docs)
