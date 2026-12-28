@@ -2435,8 +2435,19 @@ of the working tree, the test, its scenario IDs and the result, and the test's t
 milliseconds as `ms` when the runner reports one (never for Cargo). The tree hash leaves
 out `.specjutsu/ledger/` and the coverage map even when git doesn't ignore them, so running the same code twice
 records the same hash. `sj ledger`
-reads it back. A scenario is **proven** when a failing run was recorded before
-a passing one, on different code. When a property test fails, `sj test` stores
+reads it back.
+
+A scenario's latest result is the worst of its tests' results (`failed`, then `build-failed`,
+`passed`, `ignored`), so one failing test keeps it red. A test's result stays until that test
+runs again, or until a run that was whole for the scenario replaces all of them, which drops a
+renamed or deleted test. A run is whole when it passed and lost no test result: an unscoped
+`sj test`, `sj test <ID>` or `sj verify`, and the proof `sj gate` records. A run with
+`--affected` or of one package or suite, and a run that failed, only update the tests they ran;
+a passing `sj test <ID>` clears a test that is gone. Each record's `whole` field lists the IDs
+its run was whole for, and is left out when it was whole for all of them.
+
+A scenario is **proven** when a failing run was recorded before one that recorded a pass and
+left the scenario passing, on different code. When a property test fails, `sj test` stores
 the counterexample it printed on the `failed` record. `sj ledger` shows the
 counterexample of a scenario's latest red record after the status, as
 `(counterexample: charge = 100, refund = 101)`, and `sj ledger --json` gives it as
@@ -2481,9 +2492,9 @@ takes `--json`, except `sj task done`.
     next 2.1 Refresh tokens (AUTH-005, AUTH-006)
   ```
 
-  **proven** means red-before-green in the ledger with a passing latest run.
-  **green-unproven** passed but was never seen failing. **red** means the latest
-  run failed. **untested** means nothing is recorded.
+  **proven** means red-before-green in the ledger with a passing latest result.
+  **green-unproven** passed but was never seen failing. **red** means one of its
+  tests failed or didn't build. **untested** means nothing is recorded.
 
   A change that needs [approval](#approving-a-change) and lacks it, or whose specs changed
   since, gets one more line, `  approval: unapproved` or `  approval: changed (modified
@@ -2657,7 +2668,8 @@ takes `--json`, except `sj task done`.
   lists them under `assumed` and `slow` (each slow entry with its `id`, `test` and `ms`;
   `slow` is left out when empty).
   On an unchanged work tree (spec Markdown edits, such as a ticked task, don't count) it
-  reuses a scenario's latest run when that run passed and ran every test linked to the scenario, prints `info    cached <IDs> (same tree as their
+  reuses a scenario's latest run when that run passed, ran every test linked to the scenario and the ledger
+  holds the scenario passed, prints `info    cached <IDs> (same tree as their
   last passing run; --fresh re-runs them)`, and records nothing new; `--fresh` runs
   everything, and `--json` lists them under `cached`. Every `untested`, `failing`,
   `build-failed`, `orphan`, `uncovered`, `unknown`, `clarify` and `archive` line is
@@ -2674,7 +2686,7 @@ takes `--json`, except `sj task done`.
   merge-base the way the gate does, and need a red run only for **added** and
   **modified** scenarios. An **unchanged** scenario, such as one copied without
   edits into a MODIFIED requirement, and an **implemented** one (an existing
-  scenario that gains its first test) need only a passing latest run: an
+  scenario that gains its first test) need only a passing latest result: an
   implemented scenario may be `green:linked`, which only the gate's base run can
   tell. Their tests still run, and a failing one is still reported. Since verify
   can't see the base run, an implemented scenario whose ledger shows no
@@ -2683,7 +2695,7 @@ takes `--json`, except `sj task done`.
   default branch itself (the merge-base is HEAD), with no merge-base, or when
   `sj task done` can't classify, every scenario needs a red run.
 
-  Under each `unproven` line whose scenario's latest run passed, both print how to fix it:
+  Under each `unproven` line whose scenario's latest result is passed, both print how to fix it:
 
   ```
   unproven AUTH-006 (no red run recorded)

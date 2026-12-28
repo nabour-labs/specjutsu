@@ -160,9 +160,10 @@ impl SameTree<'_> {
 }
 
 /// The records of `id`'s latest ledger run when that run can stand in for running its tests
-/// again: the ledger doesn't hold `id` red (LOOP-249), that run was on a tree that `same` matches (the current tree, or one differing only in
-/// spec Markdown: LOOP-122, LOOP-130), every test now linked to `id` has a passed record in
-/// it (LOOP-123..LOOP-125), and no record of `id` in that run failed or was skipped.
+/// again: the ledger doesn't hold `id` red (LOOP-249), that run was on a tree that `same` matches
+/// (the current tree, or one differing only in spec Markdown: LOOP-122, LOOP-130), every test now
+/// linked to `id` has a passed record in it (LOOP-123..LOOP-125), and no record of `id` in that
+/// run failed or was skipped.
 ///
 /// A JUnit-runner record names its test `<file>::<name>` and must match the linked test's
 /// file and name; a Cargo record carries only the libtest path, so it matches by name, and a
