@@ -183,3 +183,26 @@ fn run_078_a_lost_cargo_test_is_reported_in_a_project_with_another_runner() {
     assert!(shown.contains(ABORTS_LOST), "{shown}");
     assert_recorded_failed(repo.path(), "foo_001_aborts");
 }
+
+#[test]
+fn run_064_two_passing_tests_of_one_file_dont_stand_in_for_a_lost_one() {
+    let repo = fixture(&[
+        (
+            "tests/a.rs",
+            "mod x {\n    #[test]\n    fn foo_001_adds() {}\n}\n\
+             mod y {\n    #[test]\n    fn foo_001_adds() {}\n}\n",
+        ),
+        (
+            "tests/b.rs",
+            "#[test]\nfn foo_001_adds() { std::process::abort(); }\n",
+        ),
+    ]);
+
+    let out = sj(repo.path(), &["test", "FOO-001"]);
+    let shown = stdout(&out);
+    assert_eq!(out.status.code(), Some(1), "{shown}");
+    assert!(
+        shown.contains("lost    foo_001_adds (FOO-001): no result, a test binary stopped early\n"),
+        "{shown}"
+    );
+}

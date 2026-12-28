@@ -68,8 +68,9 @@ pub struct Selection {
     pub ids: BTreeMap<String, Vec<String>>,
     /// Names of the mapped tests that are property tests.
     pub property: BTreeSet<String>,
-    /// For a scenario scope: each mapped test name → the number of files with a test of it.
-    pub files: BTreeMap<String, usize>,
+    /// For a scenario scope: each mapped test name → the number of files with a test of it, and
+    /// the number of test functions of it.
+    pub copies: BTreeMap<String, (usize, usize)>,
 }
 
 /// The first lines of a failure's output.
@@ -255,12 +256,18 @@ pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection
                 }
                 None => sel.cargo_args.push("--workspace".into()),
             }
-            sel.files = names
+            sel.copies = names
                 .iter()
                 .map(|n| {
-                    let of_name = m.tests.iter().filter(|t| t.name == *n);
-                    let files: BTreeSet<&Path> = of_name.map(|t| t.file.as_path()).collect();
-                    (n.to_string(), files.len())
+                    // By file and line: a test naming the ID twice is mapped twice.
+                    let fns: BTreeSet<(&Path, usize)> = m
+                        .tests
+                        .iter()
+                        .filter(|t| t.name == *n)
+                        .map(|t| (t.file.as_path(), t.line))
+                        .collect();
+                    let files: BTreeSet<&Path> = fns.iter().map(|(file, _)| *file).collect();
+                    (n.to_string(), (files.len(), fns.len()))
                 })
                 .collect();
             sel.filters = names.iter().map(|n| n.to_string()).collect();
@@ -788,23 +795,32 @@ fn run_cargo(
             ms: None,
         });
     }
-    // The selected tests with no result, one per file with a test of that name (RUN-064).
-    let mut unreported = Vec::new();
-    for (name, ids) in sel.only.iter().flatten() {
-        let reported = run
-            .tests
-            .iter()
-            .filter(|t| t.path.rsplit("::").next() == Some(name))
-            .count();
-        unreported.extend((reported..sel.files[name]).map(|_| Lost {
-            name: name.clone(),
-            ids: ids.clone(),
-        }));
-    }
-    let complete = d.run.success || (sel.only.is_some() && unreported.is_empty());
-    // They are lost when a test binary stopped early (RUN-063).
+    // Each selected name with its reported results, files and test functions.
+    let counts: Vec<_> = sel
+        .only
+        .iter()
+        .flatten()
+        .map(|(name, ids)| {
+            let reported = run
+                .tests
+                .iter()
+                .filter(|t| t.path.rsplit("::").next() == Some(name))
+                .count();
+            (name, ids, reported, sel.copies[name])
+        })
+        .collect();
+    // By file, so `#[cfg]` alternatives of one test in one file don't need a result each.
+    let complete = d.run.success
+        || (sel.only.is_some() && counts.iter().all(|(_, _, n, (files, _))| n >= files));
+    // A test binary that stopped early loses the tests that didn't report (RUN-063), one per
+    // test function of the name (RUN-064).
     if d.stopped_early {
-        run.lost = unreported;
+        for (name, ids, reported, (_, fns)) in counts {
+            run.lost.extend((reported..fns).map(|_| Lost {
+                name: name.clone(),
+                ids: ids.clone(),
+            }));
+        }
     }
     // With a post-filter, a dropped unrelated failure must not fail the run.
     run.pass = run.failed == 0 && run.lost.is_empty() && (sel.only.is_some() || d.run.success);
