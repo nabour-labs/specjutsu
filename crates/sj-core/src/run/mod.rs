@@ -630,6 +630,10 @@ pub fn run_tests_limited(
                 suite::JoinedOutcome::Failed => Outcome::Failed,
                 suite::JoinedOutcome::Skipped => Outcome::Ignored,
                 suite::JoinedOutcome::BuildFailed => {
+                    // A file's own case that its hooked tests report is not listed twice.
+                    if j.test.is_none() && res.hook_failed.iter().any(|h| h.file == j.path) {
+                        continue;
+                    }
                     let first = j
                         .message
                         .as_deref()
@@ -672,11 +676,11 @@ pub fn run_tests_limited(
             });
         }
         // A test a throwing hook covers is a build failure, once, whatever it reported.
-        for (i, first) in res.hook_failed {
-            let t = &traced[i];
+        for h in res.hook_failed {
+            let t = &traced[h.test];
             let file = t.file.to_string_lossy().replace('\\', "/");
             let path = format!("{file}::{}", t.name);
-            let line = format!("{file}: {first}");
+            let line = format!("{file}: {}", h.message);
             if !sr.build_errors.contains(&line) {
                 sr.build_errors.push(line);
             }

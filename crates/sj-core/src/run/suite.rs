@@ -534,9 +534,10 @@ fn file_level_error(runner: Runner, c: &sj_runners::junit::Case) -> Option<Vec<S
 /// after the file or the block, jest-junit `Test execution failure: …` (RUN-073, RUN-075).
 fn hook_failures(
     runner: Runner,
+    package: &str,
     traced: &[TestFn],
     cases: &[sj_runners::junit::Case],
-) -> Vec<(usize, String)> {
+) -> Vec<HookFailed> {
     use sj_runners::junit::CaseOutcome;
 
     let mut out = Vec::new();
@@ -558,16 +559,38 @@ fn hook_failures(
             _ => continue,
         };
         let first = message.lines().next().unwrap_or("hook failed");
+        // A file the report names exactly wins over those that only end the same way.
+        let exact = traced.iter().any(|t| is_file(t, package, file));
         for (i, t) in traced.iter().enumerate() {
             let in_block = block.map_or(true, |b| {
-                t.name.rsplit(" > ").skip(1).any(|s| Seg::new(s).matches(b))
+                let groups = &t.titles[..t.titles.len().saturating_sub(1)];
+                // A placeholder stands for a value, not for further blocks of a path.
+                groups.iter().any(|s| {
+                    s.matches(" > ").count() == b.matches(" > ").count() && Seg::new(s).matches(b)
+                })
             });
-            if in_block && same_file(t, file) {
-                out.push((i, first.to_string()));
+            let in_file = if exact {
+                is_file(t, package, file)
+            } else {
+                same_file(t, file)
+            };
+            if in_block && in_file {
+                out.push(HookFailed {
+                    test: i,
+                    message: first.to_string(),
+                    file: file.to_string(),
+                });
             }
         }
     }
     out
+}
+
+/// Whether `file` is the traced test's file, relative to the repository or the package.
+fn is_file(t: &TestFn, package: &str, file: &str) -> bool {
+    let own = t.file.to_string_lossy().replace('\\', "/");
+    let inner = own.strip_prefix(package).and_then(|r| r.strip_prefix('/'));
+    own == file || inner == Some(file)
 }
 
 /// Whether a report's `file` names the traced test's file: either path may be the longer one.
@@ -657,9 +680,20 @@ pub struct SuiteResult {
     pub output_bytes: u64,
     /// The runner exited 0.
     pub exit_ok: bool,
-    /// Selected traced tests (by index) a throwing hook covers, with the failure's first line.
-    /// Kept beside `joined`, which `sj gate` reads as before.
-    pub hook_failed: Vec<(usize, String)>,
+    /// Selected traced tests a throwing hook covers. Kept beside `joined`, which `sj gate`
+    /// reads as before.
+    pub hook_failed: Vec<HookFailed>,
+}
+
+/// A traced test a throwing hook covers.
+#[derive(Debug, Clone)]
+pub struct HookFailed {
+    /// Index in the traced tests.
+    pub test: usize,
+    /// The failure's first line.
+    pub message: String,
+    /// The file the report's hook case names.
+    pub file: String,
 }
 
 /// Most output lines kept when a suite fails without a report.
@@ -736,12 +770,12 @@ pub fn run_suite(
         }
     }
     let mut joined = match_cases(suite.runner, traced, &cases);
-    let mut hooked = hook_failures(suite.runner, traced, &cases);
+    let mut hooked = hook_failures(suite.runner, &pkg.path, traced, &cases);
     // A file that failed to load has already made its tests with no result build failures.
-    hooked.retain(|(i, _)| {
+    hooked.retain(|h| {
         !joined
             .iter()
-            .any(|j| j.test == Some(*i) && j.outcome == JoinedOutcome::BuildFailed)
+            .any(|j| j.test == Some(h.test) && j.outcome == JoinedOutcome::BuildFailed)
     });
     if let Pick::Tests(picked) = pick {
         let keep: Vec<bool> = traced
@@ -749,16 +783,8 @@ pub fn run_suite(
             .map(|t| picked.iter().any(|p| p.file == t.file && p.name == t.name))
             .collect();
         joined.retain(|j| j.test.is_some_and(|i| keep[i]));
-        hooked.retain(|(i, _)| keep[*i]);
+        hooked.retain(|h| keep[h.test]);
     }
-    // A file's own case that its hooked tests report is not listed a second time.
-    joined.retain(|j| {
-        j.test.is_some()
-            || j.outcome != JoinedOutcome::BuildFailed
-            || !hooked
-                .iter()
-                .any(|(i, _)| same_file(&traced[*i], j.path.as_str()))
-    });
     result.joined = joined;
     result.hook_failed = hooked;
     Ok(result)
