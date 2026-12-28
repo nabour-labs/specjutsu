@@ -2787,7 +2787,7 @@ per scenario of each new test run, checked task and edited file:
 
 A test line shows the scenario's latest result after the run, the worst of its
 tests' current results as in `sj status`, so a run that skips a failing test still
-prints `failed`. `(was …)` is its latest result before that run. Scenarios that the
+prints `failed`. `(was …)` follows when its latest result before that run differs. Scenarios that the
 same tests of a run cover share a line while both results match. `sj watch` doesn't
 read the renumber lines `sj ids rebase` writes: a renumbered scenario's history
 starts again under its new ID.
