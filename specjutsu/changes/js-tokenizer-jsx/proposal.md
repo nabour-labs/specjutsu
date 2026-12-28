@@ -20,6 +20,7 @@ and an apostrophe or backtick in JSX text, do the same by opening a string that 
 ### Modified Capabilities
 
 - `trace`: how TypeScript and JavaScript files are read when finding tests.
+- `audit`: where a JS function with a JSX body ends, which decides what counts as an assertion helper.
 
 ## Impact
 

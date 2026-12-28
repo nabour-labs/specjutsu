@@ -19,6 +19,9 @@ comments and regexes that are read correctly today stay so.
 - **A `>` rules out a call only on its own line.** `it(` right after `>` is JSX text today. With
   closing tags read as tags, `const ui = <p>x</p>` then `it(` on the next line would end in `>`.
   Accepted: an `it("…")` alone on a line of JSX text counts as a test.
+- **A function body ends at a JSX tag's `>`** when the next line starts a new statement: a `>`
+  that follows `/`, or `</` and an optional name. Rejected: any `>` at a line end, which would cut a
+  comparison wrapped after `>`.
 - **A `/` that begins a closing tag closes no regex:** one right after `<` and followed by an
   optional name and `>`. So `<p>(/ month)</p>` stays balanced, and `/</g` is still a regex.
 - **Condition parentheses are remembered.** A stack notes whether each `(` follows `if`, `while`,
