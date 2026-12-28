@@ -152,6 +152,9 @@ pub struct TestRun {
     pub selected: Vec<(String, Vec<String>)>,
     /// Each suite that ran, in order.
     pub suites: Vec<SuiteRun>,
+    /// For a scenario scope: the suites that built but ran none of its mapped tests there.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_run: Vec<String>,
     /// Selected tests that could not build while other suites ran (recorded as build-failed).
     #[serde(skip)]
     pub partial_build_failed: Vec<(String, Vec<String>)>,
@@ -405,6 +408,10 @@ pub fn run_tests_limited(
             .find(|p| !p.suites.is_empty())
             .map(|p| format!("{}:cargo", p.path))
             .unwrap_or_default();
+        if ran_none(scope, run.build_failed, run.passed + run.failed) {
+            run.pass = false;
+            run.not_run.push(name.clone());
+        }
         run.suites.push(SuiteRun {
             name,
             pass: run.pass,
@@ -522,7 +529,7 @@ pub fn run_tests_limited(
         let s = &pkg.suites[si];
         let name = format!("{}:{}", pkg.path, s.runner.as_str());
         if s.runner == Runner::Cargo {
-            let (sub, sub_complete) = run_cargo(
+            let (mut sub, sub_complete) = run_cargo(
                 root,
                 spec_root,
                 cargo_scope.as_ref().unwrap_or(&Scope::All),
@@ -539,6 +546,10 @@ pub fn run_tests_limited(
             run.selected.extend(sub.selected.iter().cloned());
             if sub.build_failed {
                 run.partial_build_failed.extend(sub.selected);
+            }
+            if ran_none(scope, sub.build_failed, sub.passed + sub.failed) {
+                sub.pass = false;
+                run.not_run.push(name.clone());
             }
             run.suites.push(SuiteRun {
                 name,
@@ -611,6 +622,7 @@ pub fn run_tests_limited(
                 });
         }
         let mut failed = 0;
+        let ran_before = run.passed + run.failed;
         for j in res.joined {
             let tids = j.test.map(|i| ids_of(&traced[i])).unwrap_or_default();
             let result = match j.outcome {
@@ -660,6 +672,11 @@ pub fn run_tests_limited(
             });
         }
         sr.pass = failed == 0 && sr.build_errors.is_empty() && (scenario_scope || res.exit_ok);
+        let ran = run.passed + run.failed - ran_before;
+        if ran_none(scope, !sr.build_errors.is_empty(), ran) {
+            sr.pass = false;
+            run.not_run.push(sr.name.clone());
+        }
         run.suites.push(sr);
     }
 
@@ -682,6 +699,12 @@ pub fn run_tests_limited(
     run.pass = !run.suites.is_empty() && run.suites.iter().all(|s| s.pass);
     run.whole = ran_whole(scope, run.pass && complete);
     Ok(run)
+}
+
+/// Whether a suite of a scenario run built but reported none of the mapped tests there as
+/// passed or failed (RUN-067).
+fn ran_none(scope: &Scope, build_failed: bool, ran: usize) -> bool {
+    matches!(scope, Scope::Scenario(_)) && !build_failed && ran == 0
 }
 
 /// A record's `whole` for a run of `scope`: only an unscoped or a scenario run that `passed`
