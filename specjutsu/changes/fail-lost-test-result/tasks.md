@@ -4,5 +4,11 @@
 
 Files: crates/sj-runners/**, crates/sj-core/src/**, crates/sj-cli/**
 
-- [ ] 1.1 Fail a Cargo scenario run that loses a selected test's result, and print it (RUN-063..066)
-- [ ] 1.2 Report lost tests in sj verify and don't reuse a run that has one (LOOP-250, LOOP-251)
+- [ ] 1.1 Fail a Cargo scenario run that loses a selected test's result, print it and record it, in Cargo-only and mixed-runner projects (RUN-063..067, RUN-009)
+- [ ] 1.2 Report lost tests in sj verify, with a fix line, and don't reuse a run that has one (LOOP-250, LOOP-251, LOOP-127..129)
+
+## 2. Docs
+
+Files: README.md, CHANGELOG.md, site/**
+
+- [ ] 2.1 Describe lost results in the README, the manual and the changelog (no-scenario: docs)

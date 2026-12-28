@@ -12,8 +12,17 @@ Size: small
 - A scenario run fails when a selected test reported no result and a test binary stopped early. It
   prints a `lost` line for that test, and `--json` lists it under `lost`.
 - `sj verify` reports each lost test as a problem instead of counting the scenario as passing.
-- `sj verify` reuses an earlier run only when it holds a passed record for each linked test, also
-  when two linked tests have the same name.
+- The ledger records a lost test as `failed`, so the scenario stays red, `sj task done` refuses and
+  `sj verify` doesn't reuse the run.
+
+Known limits:
+
+- Only `sj test <ID>` and `sj verify` detect lost tests. A package, `--affected` or unscoped run
+  still fails on a crash through cargo's exit status, but not on `std::process::exit(0)`.
+- A selected test compiled out on this platform counts as lost when some other test binary of the
+  run stops early.
+- In a whole-workspace run, a same-named test in a file the scenario doesn't use can supply a
+  missing result.
 
 ## Capabilities
 
@@ -22,10 +31,11 @@ Size: small
 ### Modified Capabilities
 
 - `run`: a lost result fails a Cargo scenario run.
-- `loop`: `sj verify` reports lost results and doesn't reuse a run that has one.
+- `loop`: `sj verify` reports lost results and says how to fix them.
 
 ## Impact
 
 `crates/sj-runners/src/cargo.rs`, `crates/sj-core/src/run/mod.rs`,
 `crates/sj-core/src/agent_loop/verify.rs` and `crates/sj-cli/src/main.rs`. Cargo suites only. The
-ledger format doesn't change. PR 288 touches the same function and needs to be merged in.
+ledger format doesn't change. PR 288 touches the same function and adds a by-name
+check of its own for lost results; when merged in, this check replaces it.
