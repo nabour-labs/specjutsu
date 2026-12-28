@@ -69,7 +69,7 @@ pub struct Selection {
     /// Names of the mapped tests that are property tests.
     pub property: BTreeSet<String>,
     /// For a scenario scope: each mapped test name → the number of files with a test of it, and
-    /// the number of test functions of it.
+    /// the number of test functions of it, among the files the run builds for the scenario.
     pub copies: BTreeMap<String, (usize, usize)>,
 }
 
@@ -233,16 +233,17 @@ pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection
                 .iter()
                 .map(|n| (n.to_string(), sel.ids[*n].clone()))
                 .collect();
-            match test_targets(root, m.tests.iter().map(|t| t.file.as_path())) {
+            let files: BTreeSet<&Path> = m.tests.iter().map(|t| t.file.as_path()).collect();
+            let picked = test_targets(root, files.iter().copied());
+            match &picked {
                 Some((pkg, targets)) => {
-                    sel.cargo_args.extend(["-p".to_string(), pkg]);
+                    sel.cargo_args.extend(["-p".to_string(), pkg.clone()]);
                     for t in targets {
-                        sel.cargo_args.extend(["--test".to_string(), t]);
+                        sel.cargo_args.extend(["--test".to_string(), t.clone()]);
                     }
                     // Only this scenario's test files run, so a result carries the IDs of
                     // the tests of that name in those files, not of a same-named test in
                     // another binary (RUN-052).
-                    let files: BTreeSet<&Path> = m.tests.iter().map(|t| t.file.as_path()).collect();
                     for (name, ids) in only.iter_mut() {
                         ids.retain(|i| {
                             report.mapped.iter().any(|o| {
@@ -256,18 +257,25 @@ pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection
                 }
                 None => sel.cargo_args.push("--workspace".into()),
             }
+            // Every test of the name counts, mapped or not: the filter selects it, and its
+            // result has the same name. That takes in the other modules of a picked target.
+            let built = |file: &Path| {
+                files.contains(file)
+                    || picked.as_ref().is_some_and(|(pkg, targets)| {
+                        file_target(&root.join(file))
+                            .is_some_and(|f| &f.package == pkg && targets.contains(&f.name))
+                    })
+            };
             sel.copies = names
                 .iter()
                 .map(|n| {
-                    // By file and line: a test naming the ID twice is mapped twice.
-                    let fns: BTreeSet<(&Path, usize)> = m
-                        .tests
+                    let of_name: Vec<&Path> = tests
                         .iter()
-                        .filter(|t| t.name == *n)
-                        .map(|t| (t.file.as_path(), t.line))
+                        .filter(|t| t.name == *n && built(&t.file))
+                        .map(|t| t.file.as_path())
                         .collect();
-                    let files: BTreeSet<&Path> = fns.iter().map(|(file, _)| *file).collect();
-                    (n.to_string(), (files.len(), fns.len()))
+                    let in_files: BTreeSet<&Path> = of_name.iter().copied().collect();
+                    (n.to_string(), (in_files.len(), of_name.len()))
                 })
                 .collect();
             sel.filters = names.iter().map(|n| n.to_string()).collect();

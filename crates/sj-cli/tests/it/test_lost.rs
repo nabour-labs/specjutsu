@@ -206,3 +206,33 @@ fn run_064_two_passing_tests_of_one_file_dont_stand_in_for_a_lost_one() {
         "{shown}"
     );
 }
+
+const MAPPED_ABORTS: &str = "// spec: FOO-001\n#[test]\nfn adds() {\n    \
+     std::thread::sleep(std::time::Duration::from_millis(500));\n    \
+     std::process::abort();\n}\n";
+
+fn assert_adds_lost(files: &[(&str, &str)]) {
+    let repo = fixture(files);
+    let out = sj(repo.path(), &["test", "FOO-001"]);
+    let shown = stdout(&out);
+    assert_eq!(out.status.code(), Some(1), "{shown}");
+    assert!(
+        shown.contains("lost    adds (FOO-001): no result, a test binary stopped early\n"),
+        "{shown}"
+    );
+}
+
+#[test]
+fn run_064_an_unmapped_test_of_the_same_file_doesnt_stand_in_for_a_lost_one() {
+    let file = format!("mod x {{\n#[test]\nfn adds() {{}}\n}}\nmod y {{\n{MAPPED_ABORTS}}}\n");
+    assert_adds_lost(&[("tests/a.rs", &file)]);
+}
+
+#[test]
+fn run_064_an_unmapped_test_of_the_same_target_doesnt_stand_in_for_a_lost_one() {
+    assert_adds_lost(&[
+        ("tests/it/main.rs", "mod a;\nmod b;\n"),
+        ("tests/it/a.rs", MAPPED_ABORTS),
+        ("tests/it/b.rs", "#[test]\nfn adds() {}\n"),
+    ]);
+}
