@@ -24,6 +24,10 @@ Known limits:
 - In a whole-workspace run, a same-named test in a file the scenario doesn't use can supply a
   missing result.
 
+The new `run` requirement extends three existing ones, which stay as written: the output also has
+`lost` lines, `--json` also has `lost`, and the ledger also records a test that reported nothing
+when it is lost.
+
 ## Capabilities
 
 ### New Capabilities

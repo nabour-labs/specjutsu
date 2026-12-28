@@ -6,8 +6,8 @@ report a problem for each lost test, `lost <name>  <ID>`, and SHALL NOT count th
 passing.
 
 #### Scenario: LOOP-250 A lost test is a verify problem
-- **WHEN** FOO-001 has a passing test and a test that calls `std::process::abort`, and `sj verify` runs
-- **THEN** it is not `verify: ok` and reports the aborting test as `lost` for FOO-001
+- **WHEN** FOO-001 maps to passing test `foo_001_adds` in `tests/a.rs` and to `foo_001_aborts` in `tests/b.rs`, which calls `std::process::abort`, and `sj verify` runs
+- **THEN** it is not `verify: ok` and prints `lost foo_001_aborts  FOO-001` followed by `        fix: run sj test FOO-001; a test binary stopped early (a crash or std::process::exit), so fix that`
 
 #### Scenario: LOOP-251 A run with a lost same-named test isn't reused
 - **WHEN** FOO-001 maps to two tests named `foo_001_adds`, one of which calls `std::process::abort`, and `sj verify` runs twice on the same tree
