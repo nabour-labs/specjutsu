@@ -563,6 +563,26 @@ fn gate_225_the_audit_names_a_branchs_file_it_cant_read() {
 }
 
 #[test]
+fn gate_225_the_audit_with_no_config_names_a_test_file_it_cant_read() {
+    let repo = Repo::with_lib(LIB);
+    commit_unread(&repo, "tests/a.rs", ONE_ASSERTION);
+    repo.branch("feature");
+    commit_unread(&repo, "tests/a.rs", &format!("// edited\n{ONE_ASSERTION}"));
+    let denied = Denied::read(&repo.path().join("tests/a.rs"));
+
+    let out = sj(denied.sj(), &repo, &["audit", "--base", "main"]);
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("cannot read tests/a.rs"),
+        "{}",
+        text(&out)
+    );
+    assert!(!stdout.contains("removed-test"), "{}", text(&out));
+}
+
+#[test]
 fn gate_226_a_test_folder_replaced_by_a_file_is_still_reported() {
     let repo = Repo::with_lib(LIB);
     repo.write("tests/unit/a.rs", ONE_ASSERTION);
@@ -587,6 +607,24 @@ fn gate_227_an_unreadable_file_that_is_no_test_doesnt_stop_the_audit() {
     let denied = Denied::read(&repo.path().join("data.db"));
 
     let out = sj(denied.sj(), &repo, &["audit", "--base", "main"]);
+
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out));
+    assert!(has_line(&out, "audit: clean"), "{}", text(&out));
+}
+
+#[test]
+fn gate_227_an_unreadable_file_that_is_no_manifest_doesnt_stop_a_registry_audit() {
+    let repo = vitest_repo(ADDS_TS.as_bytes());
+    repo.write("notes.md", "Notes.\n");
+    repo.commit("add notes");
+    repo.write("data.db", "locked\n");
+    let denied = Denied::read(&repo.path().join("data.db"));
+
+    let out = sj(
+        denied.sj(),
+        &repo,
+        &["audit", "--base", "main", "--registry"],
+    );
 
     assert_eq!(out.status.code(), Some(0), "{}", text(&out));
     assert!(has_line(&out, "audit: clean"), "{}", text(&out));
