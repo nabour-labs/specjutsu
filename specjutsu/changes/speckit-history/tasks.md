@@ -2,7 +2,7 @@
 
 ## 1. Status line
 Files: crates/sj-core/src/import/**, crates/sj-core/tests/**, crates/sj-cli/tests/it/**
-- [ ] 1.1 Take a done status from the spec header (IMP-002, IMP-003, IMP-030..032, IMP-037)
+- [x] 1.1 Take a done status from the spec header (IMP-002, IMP-003, IMP-030..032, IMP-037)
 
 ## 2. --history
 Files: crates/sj-core/src/import/**, crates/sj-core/src/migrate/**, crates/sj-cli/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/it/**
