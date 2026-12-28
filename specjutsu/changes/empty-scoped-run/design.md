@@ -30,9 +30,8 @@ is not reported.
   `No tests found` as its only error. A spec file that fails to load prints the import error
   before that line, so it stays red. Rejected: counting every empty report with a non-zero exit as red, which would record
   red for an excluded file.
-- **A crashed Cargo binary makes its unreported mapped tests `build-failed`**, detected from
-  Cargo's `process didn't exit successfully`. Rejected: "no test result at all", which misses a
-  crash beside a passing test.
+- **Crashed Cargo tests belong to `fail-lost-test-result`** (the user's choice), which records
+  a lost result as `failed`. Rejected: a second rule here recording `build-failed`.
 - **Hook cases are read for Vitest and Jest.** Vitest names a case after the file or the
   block's own name; jest-junit adds a `Test execution failure:` case for a throwing `afterAll`.
   Two blocks with the same name in a file can't be told apart, so both go red. A failing test
@@ -44,7 +43,7 @@ is not reported.
   run shows the real cause, and rewording it changes LOOP requirements for one word.
 
 Report shapes were checked against Vitest 3.2 and 4.0, Jest 30 with jest-junit, Playwright
-1.63 and 1.66, pytest 9 and Cargo on macOS.
+1.63 and 1.66 and pytest 9.
 
 ## Risks / Trade-offs
 

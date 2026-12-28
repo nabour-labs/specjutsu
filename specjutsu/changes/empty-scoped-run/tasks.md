@@ -1,9 +1,9 @@
 # Tasks
 
 ## 1. Scenario runs
-Files: crates/sj-core/src/run/**, crates/sj-core/src/ledger.rs, crates/sj-runners/src/cargo.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/**
+Files: crates/sj-core/src/run/**, crates/sj-core/src/ledger.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/**
 - [ ] 1.1 A suite that ran none of its mapped tests fails the run (RUN-067, RUN-068, RUN-069, RUN-009)
-- [ ] 1.2 A runner that fails before any test is red (RUN-070, RUN-071, RUN-072, RUN-076)
+- [ ] 1.2 A runner that fails before any test is red (RUN-070, RUN-071, RUN-076)
 - [ ] 1.3 A Vitest hook that throws is red (RUN-073, RUN-074, RUN-075)
 
 ## 2. Verify and docs

@@ -4,8 +4,8 @@
 When `sj test <ID>` runs a suite for the scenario and that suite reports none of the
 scenario's mapped tests there as passed or failed, the run SHALL NOT pass. It SHALL exit 1 and
 print `no test of <ID> ran in <package>:<runner>`, and `sj test --json` SHALL list each such
-suite under `not_run`. A suite that failed to build, had a hook failure or lost a test to a
-crash is reported as that instead: it gets no `no test of` line and isn't in `not_run`. A mapped test the runner reports as skipped SHALL still be recorded as
+suite under `not_run`. A suite that failed to build or had a hook failure is reported as
+that instead: it gets no `no test of` line and isn't in `not_run`. A mapped test the runner reports as skipped SHALL still be recorded as
 `ignored`; a test it doesn't report SHALL get no ledger record.
 
 #### Scenario: RUN-067 A skipped test is not a pass
@@ -39,15 +39,6 @@ with no other line starting with an error's name (`Error:`, `SyntaxError:` and t
 #### Scenario: RUN-076 A Playwright file that fails to load is red
 - **WHEN** `sj test AUTH-001` runs a playwright suite whose runner prints `Error: Cannot find module './nope'`, then `Error: No tests found.`, writes a report with no test cases and exits 1
 - **THEN** it prints `test: fail — build failed` with the line naming `Cannot find module`, exits 1, and records `build-failed` with ID AUTH-001
-
-### Requirement: A Cargo test that crashes its binary is red
-When a test binary of a scenario run ends abnormally (Cargo reports `process didn't exit
-successfully`), `sj test` SHALL record each mapped test the run didn't report as `build-failed`,
-show the runner's last output lines and fail, whether or not other mapped tests passed.
-
-#### Scenario: RUN-072 A Cargo test that aborts is red beside a passing one
-- **WHEN** AUTH-001 maps to passing `auth_001_adds` in `tests/a.rs` and to `auth_001_aborts` in `tests/b.rs`, which calls `std::process::abort()`, and `sj test AUTH-001` runs
-- **THEN** it exits 1, prints `build failed (.:cargo)` with the line saying the process didn't exit successfully, and records `auth_001_adds` as `passed` and `auth_001_aborts` as `build-failed`
 
 ### Requirement: A JS hook that throws is red in any run
 A hook failure is a failed case that is no traced test's and either, from Vitest, is named after
