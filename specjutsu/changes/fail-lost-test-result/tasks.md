@@ -11,4 +11,4 @@ Files: crates/sj-runners/**, crates/sj-core/src/**, crates/sj-cli/**
 
 Files: README.md, CHANGELOG.md, site/**, crates/sj-adapters/assets/skills/sj-apply/**, skills/sj-apply/**, .claude/skills/sj-apply/**, .agents/skills/sj-apply/**
 
-- [ ] 2.1 Describe lost results in the README, the manual, the changelog and the sj-apply task reviewer prompt (no-scenario: docs)
+- [x] 2.1 Describe lost results in the README, the manual, the changelog and the sj-apply task reviewer prompt (no-scenario: docs)
