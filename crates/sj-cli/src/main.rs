@@ -267,6 +267,10 @@ enum Command {
         /// relative to --root, or absolute, and must be inside the project.
         #[arg(long, value_name = "DIR")]
         specs: Option<PathBuf>,
+        /// With --from speckit, import every feature as finished: current specs plus an archived
+        /// change, whatever its status and tasks say.
+        #[arg(long)]
+        history: bool,
         /// Apply the plan. Needs a clean git working tree.
         #[arg(long)]
         write: bool,
@@ -573,6 +577,10 @@ enum ImportCommand {
         /// Folder holding the `NNN-<name>/` features, relative to --root or absolute (default: specs).
         #[arg(long, value_name = "DIR")]
         specs: Option<PathBuf>,
+        /// Import every feature as finished: current specs plus an archived change, whatever its
+        /// status and tasks say.
+        #[arg(long)]
+        history: bool,
         /// Write the files (default: print the plan).
         #[arg(long)]
         write: bool,
@@ -1035,15 +1043,17 @@ fn run() -> Result<ExitCode> {
                 ImportCommand::Speckit {
                     args,
                     specs,
+                    history,
                     write,
                     force,
                     files,
                     json,
                 },
-        } => import_speckit_cmd(&args, specs.as_deref(), write, force, files, json),
+        } => import_speckit_cmd(&args, specs.as_deref(), history, write, force, files, json),
         Command::Migrate {
             from,
             specs,
+            history,
             write,
             diff,
             undo,
@@ -1053,10 +1063,15 @@ fn run() -> Result<ExitCode> {
             if specs.is_some() && !from.iter().any(|f| f == "speckit") {
                 anyhow::bail!("`--specs` needs `--from speckit`");
             }
+            if history && !from.iter().any(|f| f == "speckit") {
+                anyhow::bail!("`--history` needs `--from speckit`");
+            }
             if undo {
                 migrate_undo_cmd(&root)
             } else {
-                migrate_cmd(&root, &from, specs.as_deref(), write, diff)
+                let specs = specs.as_deref();
+                let speckit = sj_core::migrate::SpecKit { specs, history };
+                migrate_cmd(&root, &from, speckit, write, diff)
             }
         }
         Command::Status {
@@ -2717,6 +2732,7 @@ fn print_archived(a: &sj_core::authoring::archive::Archived, root: &Path) {
 fn import_speckit_cmd(
     args: &SpecArgs,
     specs: Option<&Path>,
+    history: bool,
     write: bool,
     force: bool,
     files: bool,
@@ -2727,13 +2743,11 @@ fn import_speckit_cmd(
     let (root, spec_root) = spec_paths(args)?;
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
     let prefixes = &config.id_prefixes;
-    let plan = match specs {
-        Some(dir) => {
-            let specs = speckit::specs_folder(&root, dir)?;
-            speckit::plan_from(&root, &specs, &spec_root, prefixes, &today)?
-        }
-        None => speckit::plan(&root, &spec_root, prefixes, &today)?,
+    let specs = match specs {
+        Some(dir) => speckit::specs_folder(&root, dir)?,
+        None => root.join("specs"),
     };
+    let plan = speckit::plan_from(&root, &specs, &spec_root, prefixes, &today, history)?;
     if write {
         speckit::write(&plan, force)?;
     }
@@ -2831,14 +2845,14 @@ fn migrate_undo_cmd(root: &Path) -> Result<ExitCode> {
 fn migrate_cmd(
     root: &Path,
     from: &[String],
-    specs: Option<&Path>,
+    speckit: sj_core::migrate::SpecKit,
     write: bool,
     diff: bool,
 ) -> Result<ExitCode> {
     use sj_core::migrate::{self, Tool};
     let tools: Vec<Tool> = from.iter().filter_map(|f| Tool::parse(f)).collect();
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-    let plan = migrate::plan_with(root, &tools, &today, specs)?;
+    let plan = migrate::plan_with(root, &tools, &today, speckit)?;
     let names: Vec<&str> = plan.tools.iter().map(|t| t.as_str()).collect();
     if write {
         migrate::apply(root, &plan)?;
@@ -2862,7 +2876,7 @@ fn migrate_cmd(
         println!("{l}");
     }
     if diff {
-        print!("{}", migrate::diff_with(root, &tools, &today, specs)?);
+        print!("{}", migrate::diff_with(root, &tools, &today, speckit)?);
     }
     if !write {
         return Ok(ExitCode::SUCCESS);
