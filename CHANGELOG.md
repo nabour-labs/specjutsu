@@ -54,6 +54,11 @@ All notable changes are recorded here. The format follows
   the plan review. A change that stops being small asks for approval after all (#274).
 
 ### Fixed
+- `sj test <ID>` on a Cargo suite no longer passes when a selected test's binary stops before the
+  test reports, as on `std::process::abort`, `std::process::exit(0)` or a segfault. The run fails
+  with a `lost` line per test (`lost` in `--json`), the ledger records each as `failed`, and
+  `sj verify` reports a `lost <name>  <ID>` problem with its `fix:` line. A package, `--affected`
+  or unscoped run still misses a `std::process::exit(0)`.
 - `sj status`, `sj ledger`, `sj spec show` and `sj task done` no longer report a scenario as passed
   when one of its tests failed. Its latest result was whatever record was written last; it is now
   the worst result across its tests, and a run with a failing test no longer counts as the green of

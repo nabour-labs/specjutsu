@@ -21,9 +21,9 @@ use crate::run::{self, Outcome, Scope};
 /// One line of `sj verify` output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Problem {
-    /// `untested`, `not-property`, `failing`, `lost`, `build-failed`, `unproven`, `orphan`, `baseline-added`,
-    /// `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `id-clash`, `audit`, `drift`,
-    /// `spec-changed`, `unapproved`, `unarchived` or `no-red-commit`.
+    /// `untested`, `not-property`, `failing`, `lost`, `build-failed`, `unproven`, `orphan`,
+    /// `baseline-added`, `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `id-clash`, `audit`,
+    /// `drift`, `spec-changed`, `unapproved`, `unarchived` or `no-red-commit`.
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,

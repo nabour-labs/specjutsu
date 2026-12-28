@@ -48,7 +48,7 @@ report it.
      not a finding when its MODIFIED scenario dropped or narrowed that THEN clause and the
      reason names where the clause went. Any other weaker assertion stays a finding.
 2. **Evidence.** `sj verify <change>` shows no problem line for these scenarios. Any
-   `untested`, `failing`, `unproven` or `orphan` line for them is a finding. With no scenario,
+   `untested`, `failing`, `lost`, `unproven` or `orphan` line for them is a finding. With no scenario,
    a problem line the diff causes, such as `unspecified change`, is a finding. An
    `awaiting-gate` line is not a finding: the gate proves it before the final review.
 3. **Scope.** Every changed line is needed by the scenario (with no scenario, by the
