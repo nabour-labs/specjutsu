@@ -33,8 +33,8 @@ pub struct Feature {
     pub name: String,
     /// The feature folder, `NNN-<name>/`.
     pub folder: PathBuf,
-    /// The header's status is a done word, or no task is unchecked: the feature becomes current
-    /// specs plus an archived change.
+    /// Imported as history, or the header's status is a done word, or no task is unchecked: the
+    /// feature becomes current specs plus an archived change.
     pub finished: bool,
     pub requirements: usize,
     pub scenarios: usize,
@@ -611,16 +611,18 @@ pub fn plan(
     prefixes: &BTreeMap<String, String>,
     today: &str,
 ) -> Result<Plan> {
-    plan_from(root, &root.join("specs"), spec_root, prefixes, today)
+    plan_from(root, &root.join("specs"), spec_root, prefixes, today, false)
 }
 
-/// [`plan`], reading the features from `specs` instead.
+/// [`plan`], reading the features from `specs` instead. With `history`, every feature is
+/// finished.
 pub fn plan_from(
     root: &Path,
     specs: &Path,
     spec_root: &Path,
     prefixes: &BTreeMap<String, String>,
     today: &str,
+    history: bool,
 ) -> Result<Plan> {
     let mut highest = ids::highest_numbers(spec_root)?;
     let mut plan = Plan::default();
@@ -640,7 +642,7 @@ pub fn plan_from(
         }
         let next = highest.entry(prefix.clone()).or_insert(0);
         let (blocks, scenarios, gaps) = requirements(&parsed, &prefix, next);
-        let finished = parsed.done || !has_open_task(&folder.join("tasks.md"))?;
+        let finished = history || parsed.done || !has_open_task(&folder.join("tasks.md"))?;
 
         let (spec_path, spec_text, change_dir) = if finished {
             let date = parsed.created.clone().unwrap_or_else(|| today.to_string());
