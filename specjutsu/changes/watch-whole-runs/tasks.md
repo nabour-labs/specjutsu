@@ -7,4 +7,4 @@ Files: crates/sj-core/src/agent_loop/watch.rs, crates/sj-core/src/config.rs, cra
 
 ## 2. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 2.1 README and manual describe test lines and stuck by run; CHANGELOG entry. Stale text: README "per new test result" and "last `stuck_after` records", and the same in `site/manual.html`; also "until a `passed` record starts a new streak" in both and the manual's "A test line names the scenario IDs and the result"; both say renumbers aren't read (no-scenario: docs)
+- [x] 2.1 README and manual describe test lines and stuck by run; CHANGELOG entry. Stale text: README "per new test result" and "last `stuck_after` records", and the same in `site/manual.html`; also "until a `passed` record starts a new streak" in both and the manual's "A test line names the scenario IDs and the result"; both say renumbers aren't read (no-scenario: docs)
