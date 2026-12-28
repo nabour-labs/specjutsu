@@ -134,6 +134,11 @@ pub fn records_for(run: &TestRun, run_id: &str, ts: u64, tree: &str) -> Vec<Reco
                     .iter()
                     .map(|(name, ids)| make(name, ids, LedgerResult::BuildFailed, None, None)),
             )
+            .chain(
+                run.lost
+                    .iter()
+                    .map(|l| make(&l.name, &l.ids, LedgerResult::Failed, None, None)),
+            )
             .collect()
     }
 }

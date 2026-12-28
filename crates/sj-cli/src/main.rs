@@ -2107,6 +2107,14 @@ fn test_cmd(
                 }
             }
         }
+        for t in &run.lost {
+            writeln!(
+                out,
+                "lost    {} ({}): no result, a test binary stopped early",
+                t.name,
+                t.ids.join(", ")
+            )?;
+        }
         for s in run.suites.iter().filter(|s| !s.build_errors.is_empty()) {
             writeln!(out, "build failed ({})", s.name)?;
             for l in &s.build_errors {
