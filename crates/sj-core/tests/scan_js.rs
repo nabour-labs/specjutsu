@@ -1,8 +1,11 @@
 //! vitest, Jest and Playwright tests: TRACE-009..012 from specjutsu/changes/polyglot-trace,
-//! TRACE-050..053 from specjutsu/changes/js-tokenizer-jsx.
+//! TRACE-050..053 and AUDIT-083 from specjutsu/changes/js-tokenizer-jsx.
+
+mod support;
 
 use std::path::Path;
 
+use sj_core::audit::{self, Options};
 use sj_core::spec::parse_scenarios;
 use sj_core::testscan::{scan_js, TestFn};
 use sj_core::trace::build_report;
@@ -311,5 +314,67 @@ fn trace_053_a_quote_backtick_or_slash_with_no_closer_is_a_plain_character() {
         "const t = `${x}\nit(\"AUTH-004 in a template\", () => {})\n`;\nit(\"AUTH-004 w\", () => {});\n",
     ] {
         assert_eq!(names(&scan(src)), ["AUTH-004 w"], "source: {src:?}");
+    }
+}
+
+/// The `sj audit` findings, as kind and target, for a change that adds the test file `src`.
+fn audit_new_test_file(src: &str) -> Vec<(String, String)> {
+    let repo = support::Repo::with_lib("");
+    repo.branch("feature");
+    repo.write("a.test.tsx", src);
+    repo.commit("add tests");
+    let report = audit::run(&Options {
+        root: repo.path().to_path_buf(),
+        base: "main".to_string(),
+        registry: false,
+    })
+    .unwrap();
+    report
+        .findings
+        .into_iter()
+        .map(|f| (f.kind, f.target))
+        .collect()
+}
+
+#[test]
+fn audit_083_a_jsx_helper_without_a_semicolon_takes_no_later_assertion() {
+    for body in [
+        "<p>x</p>",
+        "<>x</>",
+        "<App />",
+        // design.md: a closing tag's name may hold `.`, `-` or `:`.
+        "<Card.Price>x</Card.Price>",
+        "<my-card>x</my-card>",
+        "<svg:g>x</svg:g>",
+    ] {
+        let src = format!(
+            "const ui = () => {body}\n\
+             it('adds', () => {{ expect(1).toBe(1) }})\n\
+             it('A-1 renders', () => {{ render(ui()) }})\n"
+        );
+        assert_eq!(
+            audit_new_test_file(&src),
+            [(
+                "assertion-free-test".to_string(),
+                "a.test.tsx › A-1 renders".to_string()
+            )],
+            "source: {src:?}"
+        );
+    }
+    // design.md: a comparison wrapped after `>` goes on to the next line, so the helper keeps
+    // the assertion there. A `/` further back than the `>` makes no tag of it without a `<`.
+    for body in [
+        "n >",
+        "n.length >",
+        "n / max >",
+        "n / limits.max >",
+        "n < max || n >",
+    ] {
+        let src = format!(
+            "const check = (n) => {body}\n  \
+             0 && expect(n).toBe(1)\n\
+             it('A-2 compares', () => {{ check(1) }})\n"
+        );
+        assert_eq!(audit_new_test_file(&src), [], "source: {src:?}");
     }
 }
