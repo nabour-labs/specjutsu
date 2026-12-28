@@ -272,8 +272,8 @@ pub struct Config {
     pub drift_shared_permille: u32,
     /// `language`: the BCP-47 tag specs are written in (CONF-012); `None` means English.
     pub language: Option<String>,
-    /// `[watch] stuck_after` (default 5, at least 2): failing records in a row after which
-    /// `sj watch` reports a scenario as stuck (CONF-042).
+    /// `[watch] stuck_after` (default 5, at least 2): test runs in a row leaving a scenario
+    /// not passed after which `sj watch` reports it as stuck (CONF-042).
     pub watch_stuck_after: u32,
     /// `[test] slow_after` (default 5, at least 1): seconds at which a test counts as slow
     /// (CONF-043).

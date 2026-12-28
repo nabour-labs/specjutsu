@@ -48,9 +48,9 @@ pub enum Line {
         heading: String,
         globs: Vec<String>,
     },
-    /// A scenario whose last `runs` records all failed, after the test lines of the run with the
-    /// record that completed the streak: `⚠ stuck <ID> red <runs> runs in a row`. Printed once
-    /// per streak; a `passed` record starts a new one.
+    /// A scenario the last `runs` runs that recorded it left not passed, after the test lines of
+    /// the run that completed the streak: `⚠ stuck <ID> red <runs> runs in a row`. Printed once
+    /// per streak; a run that leaves it `passed` starts a new one.
     Stuck { id: String, runs: u32 },
     /// No change named and none open yet: `no open changes, waiting`, printed once.
     Waiting,
@@ -178,10 +178,8 @@ pub struct WatchState {
     ledger_offset: u64,
     /// Each ID's ledger records, in file order.
     history: BTreeMap<String, Vec<Record>>,
-    /// Not-passed records in a row after which an ID is stuck.
+    /// Runs in a row leaving an ID not passed after which it is stuck.
     stuck_after: u32,
-    /// Each ID's current run of not-passed records, and whether it was already reported.
-    streaks: BTreeMap<String, (u32, bool)>,
     /// Task number to checked, as of the last poll.
     tasks: BTreeMap<String, bool>,
     /// Each path in `git status` to its content fingerprint, as of the last poll.
@@ -225,14 +223,13 @@ impl WatchState {
             ledger_offset: 0,
             history: BTreeMap::new(),
             stuck_after: config::WATCH_STUCK_AFTER,
-            streaks: BTreeMap::new(),
             tasks: BTreeMap::new(),
             files: BTreeMap::new(),
             linked: None,
         }
     }
 
-    /// Report a scenario as stuck after `n` not-passed records in a row (default
+    /// Report a scenario as stuck after `n` runs in a row leave it not passed (default
     /// [`config::WATCH_STUCK_AFTER`]).
     pub fn with_stuck_after(mut self, n: u32) -> Self {
         self.stuck_after = n;
@@ -254,10 +251,8 @@ impl WatchState {
                     self.history.entry(id.clone()).or_default().push(r.clone());
                 }
             }
-            let stuck: Vec<Line> = run.iter().flat_map(|r| self.stuck_lines(r)).collect();
             if report {
-                out.extend(self.test_lines(run));
-                out.extend(stuck);
+                out.extend(self.run_lines(run));
             }
         }
         // tasks.md is parsed once per poll, for the task lines and the current group.
@@ -432,9 +427,11 @@ impl WatchState {
             .collect())
     }
 
-    /// The test lines of one run's records, already in the history, in the order the records
-    /// first name their scenarios.
-    fn test_lines(&self, run: &[Record]) -> Vec<Line> {
+    /// The lines of one run's records, already in the history: the test lines, then a stuck
+    /// line for each scenario whose streak of runs leaving it not passed reached exactly
+    /// `stuck_after` with this run, both in the order the records first name their scenarios.
+    /// A streak complete at the baseline is already past that count, so it never prints.
+    fn run_lines(&self, run: &[Record]) -> Vec<Line> {
         // Each ID in that order, with the records of the run that name it.
         let mut named: Vec<(&String, Vec<usize>)> = Vec::new();
         for (i, r) in run.iter().enumerate() {
@@ -446,6 +443,7 @@ impl WatchState {
             }
         }
         let mut lines: Vec<(Shared, Vec<String>)> = Vec::new();
+        let mut stuck = Vec::new();
         for (id, records) in named {
             let steps = ledger::steps(id, &self.history[id]);
             let mut latest = steps.iter().rev().map(|s| s.latest);
@@ -453,6 +451,17 @@ impl WatchState {
                 continue;
             };
             let prev = latest.next();
+            let streak = steps
+                .iter()
+                .rev()
+                .take_while(|s| s.latest != LedgerResult::Passed)
+                .count();
+            if streak == self.stuck_after as usize {
+                stuck.push(Line::Stuck {
+                    id: id.clone(),
+                    runs: self.stuck_after,
+                });
+            }
             let shared = (records, result, prev);
             match lines.iter_mut().find(|(s, _)| *s == shared) {
                 Some((_, ids)) => ids.push(id.clone()),
@@ -466,30 +475,8 @@ impl WatchState {
                 result,
                 was: prev.filter(|p| *p != result),
             })
+            .chain(stuck)
             .collect()
-    }
-
-    /// Count the record into each ID's streak; a stuck line for each ID whose streak reached
-    /// `stuck_after` with it. Baseline records count too, and a streak complete at the baseline
-    /// is marked reported, so it never prints.
-    fn stuck_lines(&mut self, r: &Record) -> Vec<Line> {
-        let mut out = Vec::new();
-        for id in &r.ids {
-            let (runs, reported) = self.streaks.entry(id.clone()).or_default();
-            if r.result == LedgerResult::Passed {
-                (*runs, *reported) = (0, false);
-                continue;
-            }
-            *runs += 1;
-            if *runs >= self.stuck_after && !*reported {
-                *reported = true;
-                out.push(Line::Stuck {
-                    id: id.clone(),
-                    runs: *runs,
-                });
-            }
-        }
-        out
     }
 
     /// A line for each task that was unchecked last poll and is checked now.
