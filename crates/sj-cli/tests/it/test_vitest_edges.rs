@@ -192,3 +192,105 @@ fn run_051_json_output_carries_the_runner_case_count() {
     assert_eq!(v["passed"], 2, "{text}");
     assert_eq!(v["cases"], 4, "{text}");
 }
+
+/// RUN-067 (specjutsu/changes/empty-scoped-run).
+#[test]
+fn run_067_a_skipped_test_is_not_a_pass() {
+    let repo = vitest_repo_exiting(
+        r#"<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="1" failures="0" errors="0" time="0">
+    <testsuite name="src/a.test.ts" tests="1" failures="0" errors="0" skipped="1" time="0">
+        <testcase classname="src/a.test.ts" name="AUTH-001 adds" time="0">
+            <skipped/>
+        </testcase>
+    </testsuite>
+</testsuites>
+"#,
+        "exit 0\n",
+    );
+    repo.write(
+        "app/src/a.test.ts",
+        "import { it, expect } from 'vitest'\n\n\
+         it.skip('AUTH-001 adds', () => {\n  expect(1 + 2).toBe(3)\n})\n",
+    );
+    repo.add_change("demo", &[("AUTH-001", "adds")]);
+
+    let out = sj(&repo, &["test", "AUTH-001"]);
+    let text = stdout(&out);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{text}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        text.lines()
+            .any(|l| l == "test: fail — 0 passed, 1 ignored"),
+        "{text}"
+    );
+    assert!(
+        text.lines()
+            .any(|l| l == "no test of AUTH-001 ran in app:vitest"),
+        "{text}"
+    );
+    let ledger = std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl")).unwrap();
+    let records: Vec<serde_json::Value> = ledger
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(records.len(), 1, "{ledger}");
+    assert_eq!(records[0]["ids"], serde_json::json!(["AUTH-001"]));
+    assert_eq!(records[0]["result"], "ignored", "{ledger}");
+}
+
+/// RUN-069 (specjutsu/changes/empty-scoped-run).
+#[test]
+fn run_069_a_passing_suite_does_not_cover_one_that_ran_nothing() {
+    let repo = vitest_repo_exiting(
+        r#"<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="1" failures="0" errors="0" time="0.01">
+    <testsuite name="src/a.test.ts" tests="1" failures="0" errors="0" skipped="0" time="0.01">
+        <testcase classname="src/a.test.ts" name="AUTH-001 adds" time="0.001">
+        </testcase>
+    </testsuite>
+</testsuites>
+"#,
+        "exit 0\n",
+    );
+    repo.write(
+        "specjutsu.toml",
+        &format!(
+            "schema = 1\n\n{VITEST_PACKAGE}\n{}",
+            VITEST_PACKAGE.replace("app", "web")
+        ),
+    );
+    repo.write(
+        "web/report.src.xml",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n\
+         <testsuites name=\"vitest tests\" tests=\"0\" failures=\"0\" errors=\"0\" time=\"0\">\n</testsuites>\n",
+    );
+    repo.write(
+        "app/src/a.test.ts",
+        "import { it, expect } from 'vitest'\n\n\
+         it('AUTH-001 adds', () => {\n  expect(1 + 2).toBe(3)\n})\n",
+    );
+    repo.write(
+        "web/src/b.test.ts",
+        "import { it, expect } from 'vitest'\n\n\
+         it('AUTH-001 shows the sum', () => {\n  expect(1 + 2).toBe(3)\n})\n",
+    );
+    repo.add_change("demo", &[("AUTH-001", "adds")]);
+
+    let out = sj(&repo, &["test", "AUTH-001", "--json"]);
+    let text = stdout(&out);
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|e| {
+        panic!(
+            "not JSON ({e}): {text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        )
+    });
+    assert_eq!(v["passed"], 1, "{text}");
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert_eq!(v["pass"], false, "{text}");
+    assert_eq!(v["not_run"], serde_json::json!(["web:vitest"]), "{text}");
+}
