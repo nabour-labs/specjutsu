@@ -559,3 +559,177 @@ fn run_075_a_jest_after_all_that_throws_is_red() {
         "app/src/a.test.ts::AUTH-001 adds",
     );
 }
+
+/// A report of one `src/a.test.ts` suite holding `cases`.
+fn vitest_report(cases: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<testsuites name=\"vitest tests\">\n\
+         <testsuite name=\"src/a.test.ts\">\n{cases}</testsuite>\n</testsuites>\n"
+    )
+}
+
+/// A passing case, or with `failure` a failed one, as Vitest writes them.
+fn vitest_case(file: &str, name: &str, failure: Option<&str>) -> String {
+    let body = failure.map_or(String::new(), |f| {
+        format!("<failure message=\"{f}\" type=\"Error\">{f}</failure>")
+    });
+    let name = name.replace('>', "&gt;");
+    format!("<testcase classname=\"{file}\" name=\"{name}\">{body}</testcase>\n")
+}
+
+/// A review finding of specjutsu/changes/empty-scoped-run: `sj gate` reads a hook that throws
+/// as it did before, as a failure of the file.
+#[test]
+fn gate_fails_when_a_file_level_hook_throws() {
+    let report = vitest_report(&format!(
+        "{}{}",
+        vitest_case("src/a.test.ts", "AUTH-001 adds", None),
+        vitest_case("src/a.test.ts", "src/a.test.ts", Some("boom")),
+    ));
+    let repo = vitest_repo_exiting(&report, "exit 1\n");
+    repo.write(".gitignore", ".specjutsu/\ncalls.log\n");
+    repo.write(
+        "openspec/specs/auth/spec.md",
+        &support::spec_md(&[("AUTH-001", "adds")]),
+    );
+    repo.write("app/src/a.ts", "export const a = 1\n");
+    repo.write(
+        "app/src/a.test.ts",
+        "afterAll(() => {\n  throw new Error('boom')\n})\n\n\
+         it('AUTH-001 adds', () => {})\n",
+    );
+    repo.commit("base");
+    repo.branch("work");
+    repo.write("app/src/a.ts", "export const a = 2\n");
+    repo.commit("refactor: a\n\nSpecjutsu-Exempt: refactor — tidy");
+
+    let out = sj(&repo, &["gate", "--base", "main"]);
+    let text = stdout(&out);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{text}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        text.lines().any(|l| l == "gate: fail — 1 problem"),
+        "{text}"
+    );
+    assert!(
+        text.lines().any(|l| l.ends_with("failing src/a.test.ts")),
+        "{text}"
+    );
+}
+
+/// A review finding of specjutsu/changes/empty-scoped-run: a failing test the scanner doesn't
+/// know is not a hook of a `describe.each` block beside it.
+#[test]
+fn an_unknown_failing_test_in_a_describe_each_block_is_not_a_hook() {
+    for each in [
+        "describe.each(['x'])('for %s'",
+        "describe.each([{ n: 'x' }])('for $n'",
+    ] {
+        let report = vitest_report(&format!(
+            "{}{}",
+            vitest_case("src/a.test.ts", "for x > AUTH-001 adds", None),
+            vitest_case("src/a.test.ts", "for x > dyn1", Some("boom")),
+        ));
+        let repo = vitest_repo_exiting(&report, "exit 1\n");
+        repo.write(
+            "app/src/a.test.ts",
+            &format!(
+                "{each}, () => {{\n  it('AUTH-001 adds', () => {{}})\n  registerDynamic()\n}})\n"
+            ),
+        );
+        repo.add_change("demo", &[("AUTH-001", "adds")]);
+
+        let out = sj(&repo, &["test", "AUTH-001"]);
+        let text = stdout(&out);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{each}: {text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let records = ledger_records(&repo);
+        let got: Vec<&str> = records
+            .iter()
+            .map(|r| r["result"].as_str().unwrap())
+            .collect();
+        assert_eq!(got, ["passed"], "{each}: {records:?}");
+    }
+}
+
+/// A review finding of specjutsu/changes/empty-scoped-run: a hook of `app/a.test.ts`, which
+/// Vitest names `a.test.ts`, says nothing about `app/src/sub/a.test.ts`.
+#[test]
+fn a_hook_is_not_recorded_against_a_file_that_only_ends_with_its_name() {
+    let report = vitest_report(&format!(
+        "{}{}{}",
+        vitest_case("src/sub/a.test.ts", "AUTH-001 adds", None),
+        vitest_case("a.test.ts", "other", None),
+        vitest_case("a.test.ts", "a.test.ts", Some("boom")),
+    ));
+    let repo = runner_repo(
+        &VITEST_PACKAGE.replace("app/src/**/*.test.ts", "app/**/*.test.ts"),
+        &report,
+        "exit 1\n",
+    );
+    repo.write("app/a.test.ts", "it('other', () => {})\n");
+    repo.write("app/src/sub/a.test.ts", "it('AUTH-001 adds', () => {})\n");
+    repo.add_change("demo", &[("AUTH-001", "adds")]);
+
+    let out = sj(&repo, &["test"]);
+    let text = stdout(&out);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{text}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        text.lines().any(|l| l.trim().ends_with("a.test.ts: boom")),
+        "{text}"
+    );
+    assert!(!text.contains("app/src/sub/a.test.ts: boom"), "{text}");
+    let records = ledger_records(&repo);
+    let got: Vec<&str> = records
+        .iter()
+        .filter(|r| r["ids"] == serde_json::json!(["AUTH-001"]))
+        .map(|r| r["result"].as_str().unwrap())
+        .collect();
+    assert_eq!(got, ["passed"], "{records:?}");
+}
+
+/// RUN-074 (specjutsu/changes/empty-scoped-run). The block's title holds Vitest's own
+/// separator.
+#[test]
+fn run_074_an_after_all_of_a_block_titled_with_a_separator_is_red() {
+    for (outer, name) in [
+        (None, "a > b > AUTH-001 adds"),
+        (Some("g"), "g > a > b > AUTH-001 adds"),
+    ] {
+        let report = vitest_report(&format!(
+            "{}{}",
+            vitest_case("src/a.test.ts", name, None),
+            vitest_case("src/a.test.ts", "a > b", Some("boom")),
+        ));
+        let repo = vitest_repo_exiting(&report, "exit 1\n");
+        let block = "describe('a > b', () => {\n  \
+                     afterAll(() => {\n    throw new Error('boom')\n  })\n  \
+                     it('AUTH-001 adds', () => {})\n})\n";
+        repo.write(
+            "app/src/a.test.ts",
+            &outer.map_or(block.to_string(), |o| {
+                format!("describe('{o}', () => {{\n{block}}})\n")
+            }),
+        );
+        repo.add_change("demo", &[("AUTH-001", "adds")]);
+
+        assert_hook_red(
+            &repo,
+            "app/src/a.test.ts: boom",
+            &format!("app/src/a.test.ts::{name}"),
+        );
+    }
+}
