@@ -258,10 +258,11 @@ fn trace_053_a_quote_backtick_or_slash_with_no_closer_is_a_plain_character() {
         r#"it("AUTH-004 w", () => { render(<Card.Price>(/ month)</Card.Price>) });"#,
         // design.md: a `/` after `<` that begins no closing tag still closes its regex.
         r#"it("AUTH-004 w", () => { s.replace(/\(</g, "&lt;") });"#,
-        // A string continued with `\` over an LF or CRLF line break has a closer.
-        "it(\"AUTH-004 w\", () => {\n  t('a (\\\nb');\n});\n",
-        "it(\"AUTH-004 w\", () => {\r\n  t('a (\\\r\nb');\r\n});\r\n",
-        "it(\"AUTH-004 w\", () => {\r\n  t(\"a (\\\r\nb\");\r\n});\r\n",
+        // A string continued with `\` over an LF or CRLF line break has a closer, and runs on
+        // to it: the `(` on either line is string text.
+        "it(\"AUTH-004 w\", () => {\n  t('a (\\\n(b');\n});\n",
+        "it(\"AUTH-004 w\", () => {\r\n  t('a (\\\r\n(b');\r\n});\r\n",
+        "it(\"AUTH-004 w\", () => {\r\n  t(\"a (\\\r\n(b\");\r\n});\r\n",
     ] {
         assert_links("AUTH-004", "AUTH-004 w", src);
     }
