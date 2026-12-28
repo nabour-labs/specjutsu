@@ -28,9 +28,9 @@ All notable changes are recorded here. The format follows
 
 ### Changed
 - `sj import speckit` and `sj migrate --from speckit` take a feature as finished, even with
-  unchecked tasks, when its header's `**Status**:` or `**Status:**` is Complete, Completed, Done, Implemented,
-  Shipped, Released or Merged. They also read the archive date from `**Created:**`, not only
-  `**Created**:` (#267).
+  unchecked tasks, when its header's `**Status**:` or `**Status:**` is Complete, Completed,
+  Done, Implemented, Shipped, Released or Merged. They also read the archive date from
+  `**Created:**`, not only `**Created**:` (#267).
 - **Breaking:** `sj import speckit` and `sj migrate --from speckit` name a feature by its whole
   folder name, `193-some-feature` rather than `some-feature`, so references by number still
   resolve: its capability, its change and the `name` in `--json`. An `[ids.prefixes]` entry for an
