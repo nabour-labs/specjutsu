@@ -401,6 +401,7 @@ fn match_named(
             continue;
         }
         let (file, titles) = case_key(runner, c);
+        let module = if pytest { names.module(&file) } else { None };
         let hit = candidates(&by_base, &file, pytest).into_iter().find(|&i| {
             let t = &index[i];
             if pytest {
@@ -415,7 +416,10 @@ fn match_named(
                     .map(String::as_str)
                     .chain(titles.iter().map(String::as_str))
                     .collect();
-                got.len() >= 2 && (ends_with(&want, &got) || ends_with(&got, &want))
+                let fa = &want[..t.file.len()];
+                module.as_ref().map_or(true, |m| names.means(fa, m))
+                    && got.len() >= 2
+                    && (ends_with(&want, &got) || ends_with(&got, &want))
             } else {
                 let fa: Vec<&str> = t.file.iter().map(String::as_str).collect();
                 let same_file = file.is_empty() || names.means(&fa, &file.join("/"));
@@ -621,66 +625,94 @@ fn jest_message(text: &str) -> String {
         .to_string()
 }
 
-/// The suite files each file name of a report stands for.
+/// The suite files each file name of a report stands for. Pytest names modules, so its names
+/// and files are paths without `.py`.
 #[derive(Default)]
 struct ReportFiles(BTreeMap<String, Vec<String>>);
 
 impl ReportFiles {
     /// Resolve the report's `names` against the suite's test `files`, all repository-relative.
-    /// A runner names every file from one root, so the names are judged together.
+    /// A runner names every file from one root, so the names are judged together. `other` says
+    /// whether a name longer than a suite file is that of another file on disk.
     fn resolve(
         names: &BTreeSet<&str>,
         files: &BTreeSet<String>,
         picked: &BTreeSet<String>,
+        other: impl Fn(&str, &str) -> bool,
     ) -> ReportFiles {
-        let split: Vec<Vec<&str>> = files.iter().map(|f| f.split('/').collect()).collect();
-        // How many of the report's names are files under `root`.
-        let explains = |root: &[&str]| {
-            let under = |n: &&&str| files.contains(&[root, &[**n]].concat().join("/"));
-            names.iter().filter(under).count()
-        };
+        let by_base = by_basename(files);
+        // How many of the report's names are files under each root, counted once.
+        let mut explained: BTreeMap<Vec<&str>, usize> = BTreeMap::new();
         let mut longest_first: Vec<&str> = names.iter().copied().collect();
         longest_first.sort_by_key(|n| std::cmp::Reverse(n.split('/').count()));
+        // What the longer names that end with a shorter one have to themselves.
+        let mut taken: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
 
         let mut out = ReportFiles::default();
         for name in longest_first {
             let want: Vec<&str> = name.split('/').collect();
-            let ending: Vec<&Vec<&str>> = split.iter().filter(|f| ends_with(f, &want)).collect();
-            // No suite file ends with it: `means` compares it as before.
-            if ending.is_empty() {
-                continue;
+            let near = want.last().and_then(|b| by_base.get(b));
+            let near = near.map_or(&[][..], Vec::as_slice);
+            let mut ending: Vec<&(Vec<&str>, &String)> =
+                near.iter().filter(|(f, _)| ends_with(f, &want)).collect();
+            let meant: Vec<String> = if ending.is_empty() {
+                // A longer name: the longest suite file it ends with, unless it is another.
+                let longest = near
+                    .iter()
+                    .filter(|(f, _)| ends_with(&want, f))
+                    .max_by_key(|(f, _)| f.len());
+                // No suite file at all: `means` compares it as before.
+                let Some((_, path)) = longest else {
+                    continue;
+                };
+                (!other(name, path))
+                    .then(|| (*path).clone())
+                    .into_iter()
+                    .collect()
+            } else {
+                if let Some(taken) = taken.get(name) {
+                    ending.retain(|(_, path)| !taken.contains(*path));
+                }
+                if ending.len() > 1 {
+                    // Best first: the root that explains most, a picked file, the fewest folders.
+                    let ranked: Vec<_> = ending
+                        .iter()
+                        .map(|(f, path)| {
+                            let root = &f[..f.len() - want.len()];
+                            let count = *explained.entry(root.to_vec()).or_insert_with(|| {
+                                let under =
+                                    |n: &&&str| files.contains(&[root, &[**n]].concat().join("/"));
+                                names.iter().filter(under).count()
+                            });
+                            let picked = picked.contains(*path);
+                            ((count, picked, std::cmp::Reverse(f.len())), *path)
+                        })
+                        .collect();
+                    let best = ranked.iter().map(|(rank, _)| *rank).max();
+                    ranked
+                        .into_iter()
+                        .filter(|(rank, _)| Some(*rank) == best)
+                        .map(|(_, path)| path.clone())
+                        .collect()
+                } else {
+                    ending.iter().map(|(_, path)| (*path).clone()).collect()
+                }
+            };
+            for (at, _) in name.match_indices('/') {
+                let shorter = taken.entry(&name[at + 1..]).or_default();
+                shorter.extend(meant.iter().cloned());
             }
-            // A longer name of the report that ends with this one has its files to itself.
-            let taken: BTreeSet<&String> = out
-                .0
-                .iter()
-                .filter(|(long, _)| long.ends_with(&format!("/{name}")))
-                .flat_map(|(_, f)| f)
-                .collect();
-            // Best first: the root that explains most, a picked file, the fewest folders.
-            let ranked: Vec<_> = ending
-                .into_iter()
-                .map(|f| (f, f.join("/")))
-                .filter(|(_, path)| !taken.contains(path))
-                .map(|(f, path)| {
-                    let root = &f[..f.len() - want.len()];
-                    let rank = (
-                        explains(root),
-                        picked.contains(&path),
-                        std::cmp::Reverse(f.len()),
-                    );
-                    (rank, path)
-                })
-                .collect();
-            let best = ranked.iter().map(|(rank, _)| *rank).max();
-            let meant = ranked
-                .into_iter()
-                .filter(|(rank, _)| Some(*rank) == best)
-                .map(|(_, path)| path)
-                .collect();
             out.0.insert(name.to_string(), meant);
         }
         out
+    }
+
+    /// The module a pytest classname starts with, as resolved: the longest such name.
+    fn module(&self, classname: &[String]) -> Option<String> {
+        (1..=classname.len())
+            .rev()
+            .map(|n| classname[..n].join("/"))
+            .find(|m| self.0.contains_key(m))
     }
 
     /// Whether the report's file `name` stands for the traced file of components `own`. A name
@@ -694,6 +726,35 @@ impl ReportFiles {
             }
         }
     }
+}
+
+/// Paths as their components, by the last one.
+fn by_basename(files: &BTreeSet<String>) -> BTreeMap<&str, Vec<(Vec<&str>, &String)>> {
+    let mut out: BTreeMap<&str, Vec<(Vec<&str>, &String)>> = BTreeMap::new();
+    for path in files {
+        let parts: Vec<&str> = path.split('/').collect();
+        if let Some(&base) = parts.last() {
+            out.entry(base).or_default().push((parts, path));
+        }
+    }
+    out
+}
+
+/// The module a pytest classname (or collection error name) starts with: the longest of its
+/// prefixes that ends a suite file or ends with one. What follows it names classes.
+fn pytest_module<'a>(
+    dotted: &'a str,
+    by_base: &BTreeMap<&str, Vec<(Vec<&str>, &String)>>,
+) -> Option<&'a str> {
+    let parts: Vec<&str> = dotted.split('/').collect();
+    let n = (1..=parts.len()).rev().find(|&n| {
+        let p = &parts[..n];
+        by_base
+            .get(p[n - 1])
+            .is_some_and(|near| near.iter().any(|(f, _)| ends_with(f, p) || ends_with(p, f)))
+    })?;
+    let len = parts[..n].iter().map(|p| p.len() + 1).sum::<usize>() - 1;
+    Some(&dotted[..len])
 }
 
 /// The file a case names, for the runners that name files by path. Pytest names modules.
@@ -715,18 +776,51 @@ fn report_files(
     pick: &Pick,
     cases: &[sj_runners::junit::Case],
 ) -> Result<ReportFiles> {
-    let names: BTreeSet<&str> = cases.iter().filter_map(|c| named_file(runner, c)).collect();
-    if names.is_empty() {
+    let pytest = runner == Runner::Pytest;
+    // Pytest's dotted classnames as paths, to be cut down to their modules below.
+    let dotted: Vec<String> = cases
+        .iter()
+        .filter(|_| pytest)
+        .map(|c| {
+            let collection_error = c.classname.is_empty();
+            let dotted = if collection_error {
+                &c.name
+            } else {
+                &c.classname
+            };
+            dotted.replace('.', "/")
+        })
+        .collect();
+    let mut names: BTreeSet<&str> = cases.iter().filter_map(|c| named_file(runner, c)).collect();
+    if names.is_empty() && dotted.is_empty() {
         return Ok(ReportFiles::default());
     }
-    let path = |t: &TestFn| t.file.to_string_lossy().replace('\\', "/");
-    let mut files = crate::testscan::suite_files(root, config, &pkg.path, runner)?;
+    let ext = if pytest { ".py" } else { "" };
+    let stem = |path: String| match path.strip_suffix(ext) {
+        Some(stem) => stem.to_string(),
+        None => path,
+    };
+    let path = |t: &TestFn| stem(t.file.to_string_lossy().replace('\\', "/"));
+    let suite = crate::testscan::suite_files(root, config, &pkg.path, runner)?;
+    let mut files: BTreeSet<String> = suite.into_iter().map(stem).collect();
     files.extend(traced.iter().map(path));
+    let by_base = by_basename(&files);
+    names.extend(dotted.iter().filter_map(|d| pytest_module(d, &by_base)));
     let picked = match pick {
         Pick::All => BTreeSet::new(),
         Pick::Tests(tests) => tests.iter().map(path).collect(),
     };
-    Ok(ReportFiles::resolve(&names, &files, &picked))
+    // The name itself when absolute, as joining it keeps it.
+    let other = |name: &str, file: &str| {
+        let own = root.join(format!("{file}{ext}")).canonicalize().ok();
+        [root.to_path_buf(), root.join(&pkg.path)]
+            .iter()
+            .any(|dir| {
+                let found = dir.join(format!("{name}{ext}"));
+                found.is_file() && found.canonicalize().ok() != own
+            })
+    };
+    Ok(ReportFiles::resolve(&names, &files, &picked, other))
 }
 
 /// A case's file components and title segments.
