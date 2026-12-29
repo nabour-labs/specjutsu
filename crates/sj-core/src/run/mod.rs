@@ -444,7 +444,8 @@ pub fn run_tests_limited(
             .find(|p| !p.suites.is_empty())
             .map(|p| format!("{}:cargo", p.path))
             .unwrap_or_default();
-        if ran_none(scope, run.build_failed, run.passed + run.failed) {
+        let ran = run.passed + run.failed + run.lost.len();
+        if ran_none(scope, run.build_failed, ran) {
             run.pass = false;
             run.not_run.push(name.clone());
         }
@@ -579,12 +580,13 @@ pub fn run_tests_limited(
             run.cases += sub.cases;
             run.raw_bytes += sub.raw_bytes;
             run.tests.extend(sub.tests);
-            run.lost.extend(sub.lost);
             run.selected.extend(sub.selected.iter().cloned());
             if sub.build_failed {
                 run.partial_build_failed.extend(sub.selected);
             }
-            if ran_none(scope, sub.build_failed, sub.passed + sub.failed) {
+            let ran = sub.passed + sub.failed + sub.lost.len();
+            run.lost.extend(sub.lost);
+            if ran_none(scope, sub.build_failed, ran) {
                 sub.pass = false;
                 run.not_run.push(name.clone());
             }
@@ -756,7 +758,7 @@ pub fn run_tests_limited(
 }
 
 /// Whether a suite of a scenario run built but reported none of the mapped tests there as
-/// passed or failed (RUN-067).
+/// passed or failed (RUN-067) and lost none of them (RUN-079): `ran` counts all three.
 fn ran_none(scope: &Scope, build_failed: bool, ran: usize) -> bool {
     matches!(scope, Scope::Scenario(_)) && !build_failed && ran == 0
 }
