@@ -22,6 +22,15 @@ before the code exists, and the pull request is refused until both hold. One bin
 
 ---
 
+<p align="center">
+  <img src=".github/assets/terminal.svg" alt="Terminal session: sj status shows two untested scenarios, sj test fails both, sj test then passes, sj task done closes the task, sj verify prints verify: ok and sj gate prints gate: pass with 2 scenarios proven (2 red:assert)" width="820">
+</p>
+
+<p align="center">
+  One change, end to end, as the agent sees it. Every line is real <code>sj</code> output from a
+  two-scenario change in a fresh Rust crate.
+</p>
+
 ## At a glance
 
 | | |
@@ -64,14 +73,8 @@ OpenSpec or Spec Kit with Superpowers in a public benchmark.
   <img src=".github/assets/how-it-works.svg" alt="Spec, red, green, proof, gate: each scenario gets an ID, its test fails first, the code makes it pass, the ledger proves red before green, and CI re-runs the new tests on the old code" width="100%">
 </p>
 
-One change, end to end, as the agent sees it. Every line below is real `sj` output from a
-two-scenario change in a fresh Rust crate:
-
-<p align="center">
-  <img src=".github/assets/terminal.svg" alt="Terminal session: sj status shows two untested scenarios, sj test fails both, sj test then passes, sj task done closes the task, sj verify prints verify: ok and sj gate prints gate: pass with 2 scenarios proven (2 red:assert)" width="820">
-</p>
-
-And the comment the GitHub Action keeps up to date on that pull request:
+For the change in the demo at the top of this page, this is the comment the GitHub Action
+keeps up to date on its pull request:
 
 > ### ✅ gate: pass — 2 scenarios proven (2 red:assert)
 >
