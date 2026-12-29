@@ -118,8 +118,15 @@ pub fn records_for(run: &TestRun, run_id: &str, ts: u64, tree: &str) -> Vec<Reco
             .map(|(name, ids)| make(name, ids, LedgerResult::BuildFailed, None, None))
             .collect()
     } else {
+        // A test also held as a build failure, by a throwing hook, is recorded only as that.
+        let unbuilt: BTreeSet<&str> = run
+            .partial_build_failed
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect();
         run.tests
             .iter()
+            .filter(|t| !unbuilt.contains(t.path.as_str()))
             .map(|t| {
                 make(
                     &t.path,

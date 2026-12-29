@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use anyhow::{bail, Result};
 
@@ -529,6 +530,108 @@ fn file_level_error(runner: Runner, c: &sj_runners::junit::Case) -> Option<Vec<S
     }
 }
 
+/// The traced tests in the file or `describe` block of each failed hook case: Vitest names one
+/// after the file or the block, jest-junit `Test execution failure: …` (RUN-073, RUN-075). A
+/// name is the block of a traced test only if the report has a case of that test inside it.
+fn hook_failures(
+    runner: Runner,
+    package: &str,
+    traced: &[TestFn],
+    cases: &[sj_runners::junit::Case],
+) -> Vec<HookFailed> {
+    use sj_runners::junit::CaseOutcome;
+
+    let mut out = Vec::new();
+    for c in cases.iter().filter(|c| c.outcome == CaseOutcome::Failed) {
+        let file = c.file.as_deref().unwrap_or(&c.classname);
+        let (message, block) = match runner {
+            Runner::Vitest if c.name == file => (c.message.clone(), None),
+            // A case that is a traced test's stays a test failure.
+            Runner::Vitest
+                if match_cases(runner, traced, std::slice::from_ref(c))
+                    .iter()
+                    .all(|j| j.test.is_none()) =>
+            {
+                (c.message.clone(), Some(c.name.as_str()))
+            }
+            Runner::Jest if c.name.starts_with("Test execution failure:") => {
+                (jest_message(&c.message), None)
+            }
+            _ => continue,
+        };
+        let first = message.lines().next().unwrap_or("hook failed");
+        // A file the report names exactly wins over those that only end the same way.
+        let exact = traced.iter().any(|t| is_file(t, package, file));
+        for (i, t) in traced.iter().enumerate() {
+            let in_block = block.map_or(true, |b| runs_in_block(traced, t, file, b, cases));
+            let in_file = if exact {
+                is_file(t, package, file)
+            } else {
+                same_file(t, file)
+            };
+            if in_block && in_file {
+                out.push(HookFailed {
+                    test: i,
+                    message: first.to_string(),
+                    file: file.to_string(),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Whether a case of `t` in the report's `file` lies in the block called `block`: one named
+/// with all of `t`'s titles, and not exactly as another traced test of the file, that has
+/// `block` as whole segments before `t`'s own title.
+fn runs_in_block(
+    traced: &[TestFn],
+    t: &TestFn,
+    file: &str,
+    block: &str,
+    cases: &[sj_runners::junit::Case],
+) -> bool {
+    let segs: Vec<Seg> = t.name.split(" > ").map(Seg::new).collect();
+    let own = t.titles.last().map_or(1, |s| s.split(" > ").count());
+    let inside = format!(" > {block} > ");
+    cases.iter().any(|o| {
+        let titles: Vec<&str> = o.name.split(" > ").collect();
+        o.file.as_deref().unwrap_or(&o.classname) == file
+            && titles.len() == segs.len()
+            && segs.iter().zip(&titles).all(|(s, x)| s.matches(x))
+            && !traced
+                .iter()
+                .any(|u| u.name != t.name && u.file == t.file && u.name == o.name)
+            && format!(" > {} > ", titles[..titles.len() - own].join(" > ")).contains(&inside)
+    })
+}
+
+/// Whether `file` is the traced test's file, relative to the repository or the package.
+fn is_file(t: &TestFn, package: &str, file: &str) -> bool {
+    let own = t.file.to_string_lossy().replace('\\', "/");
+    let inner = own.strip_prefix(package).and_then(|r| r.strip_prefix('/'));
+    own == file || inner == Some(file)
+}
+
+/// Whether a report's `file` names the traced test's file: either path may be the longer one.
+fn same_file(t: &TestFn, file: &str) -> bool {
+    let own = t.file.to_string_lossy().replace('\\', "/");
+    let own: Vec<&str> = own.split('/').collect();
+    let file: Vec<&str> = file.split('/').collect();
+    ends_with(&own, &file) || ends_with(&file, &own)
+}
+
+/// The text of jest-junit's `{"message":…,"stack":…}` failure: `message`, or `stack` when that
+/// is empty. Any other text is kept.
+fn jest_message(text: &str) -> String {
+    let json: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+    ["message", "stack"]
+        .iter()
+        .find_map(|k| json[*k].as_str().filter(|s| !s.is_empty()))
+        .unwrap_or(text)
+        .to_string()
+}
+
 /// A case's file components and title segments.
 fn case_key(runner: Runner, c: &sj_runners::junit::Case) -> (Vec<String>, Vec<String>) {
     let split = |s: &str, sep: &str| -> Vec<String> {
@@ -587,12 +690,30 @@ pub struct SuiteResult {
     pub joined: Vec<Joined>,
     /// No parsable report: the suite failed before running (RUN-013).
     pub no_report: bool,
-    /// The last lines of the runner's output, when there is no report.
+    /// The runner exited non-zero with a report that has no test case, and did not just find
+    /// no test (RUN-070). Only scenario runs read it.
+    pub failed_before_tests: bool,
+    /// The last lines of the runner's output, when there is no report or it failed before any
+    /// test.
     pub build_errors: Vec<String>,
     /// Combined stdout and stderr bytes of the runner process.
     pub output_bytes: u64,
     /// The runner exited 0.
     pub exit_ok: bool,
+    /// Selected traced tests a throwing hook covers. Kept beside `joined`, which `sj gate`
+    /// reads as before.
+    pub hook_failed: Vec<HookFailed>,
+}
+
+/// A traced test a throwing hook covers.
+#[derive(Debug, Clone)]
+pub struct HookFailed {
+    /// Index in the traced tests.
+    pub test: usize,
+    /// The failure's first line.
+    pub message: String,
+    /// The file the report's hook case names.
+    pub file: String,
 }
 
 /// Most output lines kept when a suite fails without a report.
@@ -649,18 +770,7 @@ pub fn run_suite(
         .and_then(|xml| sj_runners::junit::parse(&xml).ok());
     let Some(cases) = cases else {
         result.no_report = true;
-        let text = format!(
-            "{}\n{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        let lines: Vec<&str> = text
-            .lines()
-            .map(str::trim_end)
-            .filter(|l| !l.trim().is_empty())
-            .collect();
-        let from = lines.len().saturating_sub(BUILD_ERROR_LINES);
-        result.build_errors = lines[from..].iter().map(|l| l.to_string()).collect();
+        result.build_errors = last_lines(&out);
         if result.build_errors.is_empty() {
             result.build_errors.push(format!(
                 "{} exited with {} and wrote no report",
@@ -669,16 +779,78 @@ pub fn run_suite(
         }
         return Ok(result);
     };
+    if cases.is_empty() && !result.exit_ok && !found_no_test(suite.runner, &out) {
+        result.failed_before_tests = true;
+        result.build_errors = last_lines(&out);
+        if result.build_errors.is_empty() {
+            result.build_errors.push(format!(
+                "{} exited with {} before any test",
+                inv.program, out.status
+            ));
+        }
+    }
     let mut joined = match_cases(suite.runner, traced, &cases);
+    let mut hooked = hook_failures(suite.runner, &pkg.path, traced, &cases);
+    // A file that failed to load has already made its tests with no result build failures.
+    hooked.retain(|h| {
+        !joined
+            .iter()
+            .any(|j| j.test == Some(h.test) && j.outcome == JoinedOutcome::BuildFailed)
+    });
     if let Pick::Tests(picked) = pick {
         let keep: Vec<bool> = traced
             .iter()
             .map(|t| picked.iter().any(|p| p.file == t.file && p.name == t.name))
             .collect();
         joined.retain(|j| j.test.is_some_and(|i| keep[i]));
+        hooked.retain(|h| keep[h.test]);
     }
     result.joined = joined;
+    result.hook_failed = hooked;
     Ok(result)
+}
+
+/// The runner's stdout, then its stderr.
+fn output_text(out: &std::process::Output) -> String {
+    format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+}
+
+/// The last [`BUILD_ERROR_LINES`] non-blank lines of the runner's output.
+fn last_lines(out: &std::process::Output) -> Vec<String> {
+    let text = output_text(out);
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim_end)
+        .filter(|l| !l.trim().is_empty())
+        .collect();
+    let from = lines.len().saturating_sub(BUILD_ERROR_LINES);
+    lines[from..].iter().map(|l| l.to_string()).collect()
+}
+
+/// Whether the runner only says it found no test: pytest exits 4 or 5, and Playwright prints
+/// `Error: No tests found` with no other error (RUN-071, RUN-076).
+fn found_no_test(runner: Runner, out: &std::process::Output) -> bool {
+    match runner {
+        Runner::Pytest => matches!(out.status.code(), Some(4 | 5)),
+        Runner::Playwright => {
+            static ANSI: OnceLock<regex::Regex> = OnceLock::new();
+            static ERROR: OnceLock<regex::Regex> = OnceLock::new();
+            let ansi = ANSI.get_or_init(|| regex::Regex::new(r"\x1b\[[0-9;]*m").unwrap());
+            // `Error:`, `SyntaxError:`, Node's `Error [ERR_…]:`.
+            let error =
+                ERROR.get_or_init(|| regex::Regex::new(r"^\s*\w*Error( \[\w+\])?:").unwrap());
+            let text = output_text(out);
+            let text = ansi.replace_all(&text, "");
+            let mut errors = text.lines().filter(|l| error.is_match(l)).peekable();
+            errors.peek().is_some()
+                && errors.all(|l| l.trim_start().starts_with("Error: No tests found"))
+        }
+        _ => false,
+    }
 }
 
 /// Adds the invocation's arguments. On Windows a `junit` command goes to

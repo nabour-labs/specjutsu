@@ -208,6 +208,29 @@ fn run_064_two_passing_tests_of_one_file_dont_stand_in_for_a_lost_one() {
     );
 }
 
+/// RUN-079 (specjutsu/changes/empty-scoped-run).
+#[test]
+fn run_079_a_lost_test_is_reported_as_lost_not_as_not_run() {
+    let repo = Repo::with_lib("");
+    repo.add_change("demo", &[("AUTH-001", "adds")]);
+    repo.write(
+        "tests/auth.rs",
+        "#[test]\nfn auth_001_aborts() { std::process::abort(); }\n",
+    );
+
+    let out = sj(repo.path(), &["test", "AUTH-001"]);
+    let shown = stdout(&out);
+    assert_eq!(out.status.code(), Some(1), "{shown}");
+    assert!(
+        shown
+            .lines()
+            .any(|l| l
+                == "lost    auth_001_aborts (AUTH-001): no result, a test binary stopped early"),
+        "{shown}"
+    );
+    assert!(!shown.contains("no test of"), "{shown}");
+}
+
 const MAPPED_ABORTS: &str = "// spec: FOO-001\n#[test]\nfn adds() {\n    \
      std::thread::sleep(std::time::Duration::from_millis(500));\n    \
      std::process::abort();\n}\n";
@@ -319,4 +342,53 @@ fn loop_251_a_run_with_a_lost_same_named_test_isnt_reused() {
     assert!(ran.is_file(), "tests/b.rs didn't run again: {out:?}");
     assert!(!stdout(&out).contains("cached FOO-001"), "{out:?}");
     assert_verify_lost(&out, "foo_001_adds");
+}
+
+/// LOOP-252 (specjutsu/changes/empty-scoped-run).
+#[test]
+fn loop_252_a_test_that_stopped_being_built_isnt_proven_by_its_old_runs() {
+    let repo = verify_fixture(&[(
+        "tests/a.rs",
+        "#[test]\nfn foo_001_adds() { assert_eq!(1 + 1, 3); }\n",
+    )]);
+    let red = sj(repo.path(), &["test", "FOO-001"]);
+    assert_eq!(red.status.code(), Some(1), "{red:?}");
+    assert_recorded_failed(repo.path(), "foo_001_adds");
+    repo.write("tests/a.rs", CHECKS);
+    let green = sj(repo.path(), &["test", "FOO-001"]);
+    assert_eq!(green.status.code(), Some(0), "{green:?}");
+    assert_eq!(stdout(&green), "test: pass — 1 passed\n");
+    repo.write("tests/a.rs", &format!("#[cfg(any())]\n{CHECKS}"));
+
+    let out = sj(repo.path(), &["verify"]);
+    let shown = stdout(&out);
+    assert_eq!(out.status.code(), Some(1), "{shown}");
+    assert!(!shown.contains("verify: ok"), "{shown}");
+    let mut lines = shown.lines().skip_while(|l| *l != "not-run FOO-001");
+    assert!(
+        lines.next().is_some(),
+        "no `not-run FOO-001` line:\n{shown}"
+    );
+    assert_eq!(
+        lines.next(),
+        Some(
+            "        fix: no linked test ran: un-skip it, check the runner's config or run on a \
+             platform that builds it, then run sj test FOO-001"
+        ),
+        "{shown}"
+    );
+}
+
+/// LOOP-260 (specjutsu/changes/empty-scoped-run).
+#[test]
+fn loop_260_a_lost_test_gets_no_not_run_line() {
+    let repo = verify_fixture(&[("tests/a.rs", CHECKS_THEN_ABORTS)]);
+
+    let out = sj(repo.path(), &["verify"]);
+    let shown = stdout(&out);
+    assert!(
+        shown.lines().any(|l| l == "lost foo_001_aborts  FOO-001"),
+        "{shown}"
+    );
+    assert!(!shown.lines().any(|l| l.starts_with("not-run")), "{shown}");
 }

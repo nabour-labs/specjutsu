@@ -195,3 +195,31 @@ fn run_023_verbose_prints_the_whole_failure_output() {
     );
     assert_eq!(lines.len(), 25, "{out}");
 }
+
+/// RUN-068 (specjutsu/changes/empty-scoped-run).
+#[test]
+fn run_068_a_cargo_test_left_out_of_the_build_is_not_a_pass() {
+    let repo = Repo::with_lib("");
+    repo.add_change("demo", &[("AUTH-001", "adds")]);
+    repo.write(
+        "tests/auth.rs",
+        "#[cfg(any())]\n#[test]\nfn auth_001_adds() {}\n",
+    );
+    let out = sj(repo.path()).arg("AUTH-001").output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{text}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(text.lines().any(|l| l == "test: fail — 0 passed"), "{text}");
+    assert!(
+        text.lines()
+            .any(|l| l == "no test of AUTH-001 ran in .:cargo"),
+        "{text}"
+    );
+    let ledger = std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl"))
+        .unwrap_or_default();
+    assert_eq!(ledger, "", "no record expected");
+}

@@ -158,6 +158,10 @@ pub struct TestRun {
     pub selected: Vec<(String, Vec<String>)>,
     /// Each suite that ran, in order.
     pub suites: Vec<SuiteRun>,
+    /// For a scenario scope: the suites that built but ran none of its mapped tests there. A
+    /// suite with a lost test is left out (RUN-079).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub not_run: Vec<String>,
     /// Selected tests that could not build while other suites ran (recorded as build-failed).
     #[serde(skip)]
     pub partial_build_failed: Vec<(String, Vec<String>)>,
@@ -441,6 +445,11 @@ pub fn run_tests_limited(
             .find(|p| !p.suites.is_empty())
             .map(|p| format!("{}:cargo", p.path))
             .unwrap_or_default();
+        let ran = run.passed + run.failed + run.lost.len();
+        if ran_none(scope, run.build_failed, ran) {
+            run.pass = false;
+            run.not_run.push(name.clone());
+        }
         run.suites.push(SuiteRun {
             name,
             pass: run.pass,
@@ -558,7 +567,7 @@ pub fn run_tests_limited(
         let s = &pkg.suites[si];
         let name = format!("{}:{}", pkg.path, s.runner.as_str());
         if s.runner == Runner::Cargo {
-            let (sub, sub_complete) = run_cargo(
+            let (mut sub, sub_complete) = run_cargo(
                 root,
                 spec_root,
                 cargo_scope.as_ref().unwrap_or(&Scope::All),
@@ -572,10 +581,15 @@ pub fn run_tests_limited(
             run.cases += sub.cases;
             run.raw_bytes += sub.raw_bytes;
             run.tests.extend(sub.tests);
-            run.lost.extend(sub.lost);
             run.selected.extend(sub.selected.iter().cloned());
             if sub.build_failed {
                 run.partial_build_failed.extend(sub.selected);
+            }
+            let ran = sub.passed + sub.failed + sub.lost.len();
+            run.lost.extend(sub.lost);
+            if ran_none(scope, sub.build_failed, ran) {
+                sub.pass = false;
+                run.not_run.push(name.clone());
             }
             run.suites.push(SuiteRun {
                 name,
@@ -618,7 +632,7 @@ pub fn run_tests_limited(
             name,
             ..SuiteRun::default()
         };
-        if res.no_report {
+        if res.no_report || (scenario_scope && res.failed_before_tests) {
             sr.build_failed = true;
             sr.build_errors = res.build_errors;
             if let suite::Pick::Tests(picked) = &pick {
@@ -648,6 +662,7 @@ pub fn run_tests_limited(
                 });
         }
         let mut failed = 0;
+        let ran_before = run.passed + run.failed;
         for j in res.joined {
             let tids = j.test.map(|i| ids_of(&traced[i])).unwrap_or_default();
             let result = match j.outcome {
@@ -655,6 +670,10 @@ pub fn run_tests_limited(
                 suite::JoinedOutcome::Failed => Outcome::Failed,
                 suite::JoinedOutcome::Skipped => Outcome::Ignored,
                 suite::JoinedOutcome::BuildFailed => {
+                    // A file's own case that its hooked tests report is not listed twice.
+                    if j.test.is_none() && res.hook_failed.iter().any(|h| h.file == j.path) {
+                        continue;
+                    }
                     let first = j
                         .message
                         .as_deref()
@@ -696,7 +715,25 @@ pub fn run_tests_limited(
                 ms: j.ms,
             });
         }
+        // A test a throwing hook covers is a build failure, once, whatever it reported.
+        for h in res.hook_failed {
+            let t = &traced[h.test];
+            let file = t.file.to_string_lossy().replace('\\', "/");
+            let path = format!("{file}::{}", t.name);
+            let line = format!("{file}: {}", h.message);
+            if !sr.build_errors.contains(&line) {
+                sr.build_errors.push(line);
+            }
+            if !run.partial_build_failed.iter().any(|(p, _)| *p == path) {
+                run.partial_build_failed.push((path, ids_of(t)));
+            }
+        }
         sr.pass = failed == 0 && sr.build_errors.is_empty() && (scenario_scope || res.exit_ok);
+        let ran = run.passed + run.failed - ran_before;
+        if ran_none(scope, !sr.build_errors.is_empty(), ran) {
+            sr.pass = false;
+            run.not_run.push(sr.name.clone());
+        }
         run.suites.push(sr);
     }
 
@@ -719,6 +756,12 @@ pub fn run_tests_limited(
     run.pass = !run.suites.is_empty() && run.suites.iter().all(|s| s.pass);
     run.whole = ran_whole(scope, run.pass && complete);
     Ok(run)
+}
+
+/// Whether a suite of a scenario run built but reported none of the mapped tests there as
+/// passed or failed (RUN-067) and lost none of them (RUN-079): `ran` counts all three.
+fn ran_none(scope: &Scope, build_failed: bool, ran: usize) -> bool {
+    matches!(scope, Scope::Scenario(_)) && !build_failed && ran == 0
 }
 
 /// A record's `whole` for a run of `scope`: only an unscoped or a scenario run that `passed`

@@ -2121,6 +2121,11 @@ fn test_cmd(
                 writeln!(out, "        {l}")?;
             }
         }
+        if let Scope::Scenario(id) = &scope {
+            for name in &run.not_run {
+                writeln!(out, "no test of {id} ran in {name}")?;
+            }
+        }
     }
     print_and_record_gain(&root, record_gain, "test", &out, run.raw_bytes);
     Ok(if run.pass {

@@ -2352,6 +2352,27 @@ and Jest run with `--passWithNoTests`, so a package with no test files yet is an
 pass rather than a failed suite. Exit codes match the gate: 0 pass, 1 fail, 2 error.
 Pass `--json` for tools.
 
+`sj test <ID>` also exits 1 when a suite it ran for the scenario reports none of the
+scenario's tests there as passed or failed: a skipped test, a test built on another platform
+only (`#[cfg(unix)]`), or a file the runner's config excludes. It prints one line per such
+suite, and `--json` lists them under `not_run` (left out when empty):
+
+```
+no test of AUTH-001 ran in app:vitest
+```
+
+A skipped test the runner reports is still recorded as `ignored`; a test it doesn't report
+gets no ledger record. A suite that failed to build, had a hook failure or lost a test's
+result is reported as that instead.
+
+A JUnit runner that exits non-zero without reporting any test in a scenario run, as when a
+setup or global setup throws, is a failed build: the mapped tests are recorded as
+`build-failed` and the runner's last lines are shown. A runner that only says it found no test
+(pytest exiting 4 or 5, or Playwright's `Error: No tests found` with no other error) records
+nothing, and the run fails with the `no test of` line. In any run, a hook that throws (Vitest
+`beforeAll` or `afterAll`, Jest `afterAll`) records `build-failed` for the traced tests in its
+file or block, and it fails a scenario run that holds one of them.
+
 In a Cargo suite, `sj test <ID>` also fails when a selected test reported no result and a
 test binary stopped early, for example on `std::process::abort`, `std::process::exit(0)` or
 a segfault, even when cargo itself succeeds. Each such test gets its own line, `--json`
@@ -2671,7 +2692,9 @@ takes `--json`, except `sj task done`.
 - **`sj verify [<change>]`** is the local check before a PR. It runs the
   change's scenario tests (recording them), and reports untested and failing
   scenarios, [lost test results](#test-runs-and-the-evidence-ledger) (`lost <name>  <ID>`),
-  unproven ones, FOR ALL scenarios with only example tests
+  scenarios whose tests didn't run (`not-run <ID>`, when a suite ran
+  [none of the mapped tests](#test-runs-and-the-evidence-ledger); older ledger records don't
+  count as proof then), unproven ones, FOR ALL scenarios with only example tests
   (`not-property <ID> <test>`, as in the gate; a red-then-green example test
   doesn't prove them), orphans, `sj spec check` problems, deltas `sj spec archive`
   would refuse (`archive <change>: <reason> (<file>)`, kind `archive` in `--json`, each
@@ -2697,7 +2720,7 @@ takes `--json`, except `sj task done`.
   holds the scenario passed, prints `info    cached <IDs> (same tree as their
   last passing run; --fresh re-runs them)`, and records nothing new; `--fresh` runs
   everything, and `--json` lists them under `cached`. Every `untested`, `failing`,
-  `build-failed`, `orphan`, `uncovered`, `unknown`, `clarify`, `archive` and `lost` line is
+  `build-failed`, `orphan`, `uncovered`, `unknown`, `clarify`, `archive`, `lost` and `not-run` line is
   followed by a `fix:` line saying what to do.
 
   A finished change that is still under `changes/` gets the warning
