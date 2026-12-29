@@ -343,3 +343,34 @@ fn loop_251_a_run_with_a_lost_same_named_test_isnt_reused() {
     assert!(!stdout(&out).contains("cached FOO-001"), "{out:?}");
     assert_verify_lost(&out, "foo_001_adds");
 }
+
+/// LOOP-252 (specjutsu/changes/empty-scoped-run).
+#[test]
+fn loop_252_a_test_that_stopped_being_built_isnt_proven_by_its_old_runs() {
+    let repo = verify_fixture(&[(
+        "tests/a.rs",
+        "#[test]\nfn foo_001_adds() { assert_eq!(1 + 1, 3); }\n",
+    )]);
+    let red = sj(repo.path(), &["test", "FOO-001"]);
+    assert_eq!(red.status.code(), Some(1), "{red:?}");
+    assert_recorded_failed(repo.path(), "foo_001_adds");
+    repo.write("tests/a.rs", CHECKS);
+    let green = sj(repo.path(), &["test", "FOO-001"]);
+    assert_eq!(green.status.code(), Some(0), "{green:?}");
+    assert_eq!(stdout(&green), "test: pass — 1 passed\n");
+    repo.write("tests/a.rs", &format!("#[cfg(any())]\n{CHECKS}"));
+
+    let out = sj(repo.path(), &["verify"]);
+    let shown = stdout(&out);
+    assert_eq!(out.status.code(), Some(1), "{shown}");
+    assert!(!shown.contains("verify: ok"), "{shown}");
+    let mut lines = shown.lines().skip_while(|l| *l != "not-run FOO-001");
+    assert!(
+        lines.next().is_some(),
+        "no `not-run FOO-001` line:\n{shown}"
+    );
+    assert!(
+        lines.next().is_some_and(|l| l.starts_with("        fix: ")),
+        "no fix line under `not-run FOO-001`:\n{shown}"
+    );
+}
