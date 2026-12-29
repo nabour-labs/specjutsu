@@ -9,5 +9,5 @@ Files: crates/sj-core/src/run/**, crates/sj-core/src/ledger.rs, crates/sj-cli/sr
 
 ## 2. Verify and docs
 Files: crates/sj-core/src/agent_loop/verify.rs, crates/sj-cli/tests/it/**, CHANGELOG.md, README.md, site/**, crates/sj-adapters/assets/skills/sj-apply/**, skills/sj-apply/**, .claude/skills/sj-apply/**, .agents/skills/sj-apply/**
-- [ ] 2.1 verify reports not-run (LOOP-252, LOOP-260)
+- [x] 2.1 verify reports not-run (LOOP-252, LOOP-260)
 - [ ] 2.2 CHANGELOG, manual, and `not-run` in sj-apply's task-reviewer prompt (no-scenario: docs)
