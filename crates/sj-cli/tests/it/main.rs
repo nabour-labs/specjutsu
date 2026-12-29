@@ -23,6 +23,7 @@ mod cli;
 mod completions;
 mod config_cmd;
 mod coverage_map;
+mod demo_cmd;
 mod doctor_agents;
 mod doctor_cmd;
 mod drift_cmd;
