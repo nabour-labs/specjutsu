@@ -773,6 +773,130 @@ fn a_hook_is_not_recorded_against_a_file_that_only_ends_with_its_name() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// A review finding of specjutsu/changes/empty-scoped-run: a failing test of `app/a.test.ts`
+/// that the scanner doesn't know is not the same-titled test of `app/src/sub/a.test.ts`.
+#[test]
+fn a_failing_test_is_not_joined_to_a_file_that_only_ends_with_its_name() {
+    let vitest = vitest_report(&format!(
+        "{}{}",
+        vitest_case("src/sub/a.test.ts", "AUTH-001 adds", None),
+        vitest_case("a.test.ts", "AUTH-001 adds", Some("boom")),
+    ));
+    let jest = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"jest tests\">\n\
+                <testsuite name=\"a\">\n\
+                <testcase classname=\"\" name=\"AUTH-001 adds\" file=\"src/sub/a.test.ts\">\
+                </testcase>\n\
+                <testcase classname=\"\" name=\"AUTH-001 adds\" file=\"a.test.ts\">\
+                <failure>boom</failure></testcase>\n\
+                </testsuite>\n</testsuites>\n";
+
+    let mut wrong = Vec::new();
+    for (case, package, report) in [
+        ("vitest", VITEST_PACKAGE, vitest.as_str()),
+        ("jest", JEST_PACKAGE, jest),
+    ] {
+        let repo = runner_repo(
+            &package.replace("app/src/**/*.test.ts", "app/**/*.test.ts"),
+            report,
+            "exit 1\n",
+        );
+        repo.write("app/a.test.ts", "registerDynamic()\n");
+        repo.write("app/src/sub/a.test.ts", "it('AUTH-001 adds', () => {})\n");
+        repo.add_change("demo", &[("AUTH-001", "adds")]);
+
+        let out = sj(&repo, &["test"]);
+        let records = ledger_records(&repo);
+        let got: Vec<&str> = records
+            .iter()
+            .filter(|r| r["test"] == "app/src/sub/a.test.ts::AUTH-001 adds")
+            .map(|r| r["result"].as_str().unwrap())
+            .collect();
+        if out.status.code() != Some(1) || got != ["passed"] {
+            wrong.push(format!(
+                "{case}: exit {:?}, recorded {got:?}\n{}",
+                out.status.code(),
+                stdout(&out)
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A guard for the findings above: a `describe.each` block's own hook is still recorded.
+#[test]
+fn a_hook_of_a_describe_each_block_is_still_recorded() {
+    // What opens and closes around the hook and the test, the hook's block as the runner
+    // names it, and the test as the runner and the scanner name it.
+    for (open, close, block, ran, traced) in [
+        (
+            "describe.each(['x'])('for %s', () => {\n",
+            "})\n",
+            "for x",
+            "for x > AUTH-001 adds",
+            "for %s > AUTH-001 adds",
+        ),
+        (
+            "describe.each(['x'])('%s', () => {\n",
+            "})\n",
+            "x",
+            "x > AUTH-001 adds",
+            "%s > AUTH-001 adds",
+        ),
+        (
+            "describe.each([{ n: 'x' }])('$n', () => {\n",
+            "})\n",
+            "x",
+            "x > AUTH-001 adds",
+            "$n > AUTH-001 adds",
+        ),
+        (
+            "describe('g', () => {\ndescribe.each(['x'])('%s', () => {\n",
+            "})\n})\n",
+            "x",
+            "g > x > AUTH-001 adds",
+            "g > %s > AUTH-001 adds",
+        ),
+        (
+            "describe.each(['x'])('%s', () => {\ndescribe('h', () => {\n",
+            "})\n})\n",
+            "x",
+            "x > h > AUTH-001 adds",
+            "%s > h > AUTH-001 adds",
+        ),
+    ] {
+        for hook in ["beforeAll", "afterAll"] {
+            // A `beforeAll` that throws skips the block's tests; an `afterAll` runs after them.
+            let test_case = if hook == "beforeAll" {
+                format!(
+                    "<testcase classname=\"src/a.test.ts\" name=\"{}\"><skipped/></testcase>\n",
+                    ran.replace('>', "&gt;")
+                )
+            } else {
+                vitest_case("src/a.test.ts", ran, None)
+            };
+            let report = vitest_report(&format!(
+                "{test_case}{}",
+                vitest_case("src/a.test.ts", block, Some("boom")),
+            ));
+            let repo = vitest_repo_exiting(&report, "exit 1\n");
+            repo.write(
+                "app/src/a.test.ts",
+                &format!(
+                    "{open}{hook}(() => {{\n  throw new Error('boom')\n}})\n\
+                     it('AUTH-001 adds', () => {{}})\n{close}"
+                ),
+            );
+            repo.add_change("demo", &[("AUTH-001", "adds")]);
+
+            assert_hook_red(
+                &repo,
+                "app/src/a.test.ts: boom",
+                &format!("app/src/a.test.ts::{traced}"),
+            );
+        }
+    }
+}
+
 /// RUN-074 (specjutsu/changes/empty-scoped-run). The block's title holds Vitest's own
 /// separator.
 #[test]
