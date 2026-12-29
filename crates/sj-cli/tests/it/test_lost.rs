@@ -208,6 +208,29 @@ fn run_064_two_passing_tests_of_one_file_dont_stand_in_for_a_lost_one() {
     );
 }
 
+/// RUN-079 (specjutsu/changes/empty-scoped-run).
+#[test]
+fn run_079_a_lost_test_is_reported_as_lost_not_as_not_run() {
+    let repo = Repo::with_lib("");
+    repo.add_change("demo", &[("AUTH-001", "adds")]);
+    repo.write(
+        "tests/auth.rs",
+        "#[test]\nfn auth_001_aborts() { std::process::abort(); }\n",
+    );
+
+    let out = sj(repo.path(), &["test", "AUTH-001"]);
+    let shown = stdout(&out);
+    assert_eq!(out.status.code(), Some(1), "{shown}");
+    assert!(
+        shown
+            .lines()
+            .any(|l| l
+                == "lost    auth_001_aborts (AUTH-001): no result, a test binary stopped early"),
+        "{shown}"
+    );
+    assert!(!shown.contains("no test of"), "{shown}");
+}
+
 const MAPPED_ABORTS: &str = "// spec: FOO-001\n#[test]\nfn adds() {\n    \
      std::thread::sleep(std::time::Duration::from_millis(500));\n    \
      std::process::abort();\n}\n";
