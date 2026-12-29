@@ -6,6 +6,14 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A file name in a Vitest, Jest, Playwright or `junit` report, or the module a pytest classname
+  starts with, is now read against all the test files of its suite, so a result, hook failure or
+  load error of another file with the same name is no longer recorded for a traced test, by
+  `sj test`, `sj verify` or `sj gate`. A name longer than a suite file no longer joins it when it
+  is another file on disk. Files equally near the package folder that nothing else tells apart
+  still each take the name, so a runner rooted lower down may need narrower `tests` globs.
+
 ## [0.10.0] - 2026-12-29
 
 ### Added
@@ -67,12 +75,6 @@ All notable changes are recorded here. The format follows
   on older ledger records.
 
 ### Fixed
-- A file name in a Vitest, Jest, Playwright or `junit` report, or the module a pytest classname
-  starts with, is now read against all the test files of its suite, so a result, hook failure or
-  load error of another file with the same name is no longer recorded for a traced test, by
-  `sj test`, `sj verify` or `sj gate`. A name longer than a suite file no longer joins it when it
-  is another file on disk. Files equally near the package folder that nothing else tells apart
-  still each take the name, so a runner rooted lower down may need narrower `tests` globs.
 - A scenario run no longer passes, or records nothing, when a JUnit runner fails before any test,
   as when a setup or global setup throws: the mapped tests are recorded as `build-failed` and the
   runner's last lines are shown. A runner that only says it found no test records nothing, and
