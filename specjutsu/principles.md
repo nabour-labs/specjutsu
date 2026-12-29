@@ -113,6 +113,21 @@ field the claim depends on, such as whether a repository is private.
 **Why:** on #261 a search run with a maintainer's login was read as three public repositories.
 Two were private, and the plan review caught it.
 
+### P12. A test with no red run is shown to be able to fail
+A `[keep]` scenario's test runs the scenario's WHEN exactly, and its review checks that the test
+would fail if the rule it names were broken.
+
+**Why:** on join-report-files the RUN-092 test ran `sj test AUTH-001` where the scenario said
+unscoped `sj test`, so the picked file won and the tie rule was never reached. The task review
+caught it (ec271a1e).
+
+### P13. A branch's changelog entry stays under Unreleased
+After merging the default branch into a change's branch, check that the branch's `CHANGELOG.md`
+entry is still under `## [Unreleased]`.
+
+**Why:** on #298, 0.10.0 was released while the change was open, and the merge put the entry under
+`## [0.10.0]` without a conflict (ab32e8bb).
+
 ## Amendments
 
 - 2026-12-20: added P1, P2 and P3 (from the orchestrator work's retro).
@@ -127,3 +142,4 @@ Two were private, and the plan review caught it.
 - 2026-12-23: added P9 (from the plan-review-before-approval and retro-skill-rules retros).
 - 2026-12-24: added P10 and P11 (from the public-repo-census retro).
 - 2026-12-28: amended P6 to name and test removed behaviour (from the watch-whole-runs retro).
+- 2026-12-29: added P12 and P13 (from the join-report-files retro).
