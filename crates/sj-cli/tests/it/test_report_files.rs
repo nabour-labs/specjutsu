@@ -408,7 +408,7 @@ fn run_092_files_equally_near_both_take_the_name() {
         0,
     );
 
-    let out = sj(&repo, &["test", "AUTH-001"]);
+    let out = sj(&repo, &["test"]);
     assert_eq!(out.status.code(), Some(0), "{}", said(&out));
     assert_eq!(
         results_of(&repo, 0, "app/x/a.test.ts::AUTH-001 adds"),
