@@ -460,7 +460,7 @@ sj ids              # list scenarios without IDs and the IDs they would get
 sj ids --write      # assign them in place
 sj ids --write staff  # only one capability (a name, or a path to a spec file or folder)
 sj ids prefixes     # suggest a short ID prefix per capability; --write adds them to specjutsu.toml
-sj ids reserve add-login AUTH 3  # hold the next 3 AUTH numbers for a change, across worktrees
+sj ids reserve add-login AUTH 3  # hold 3 unused AUTH numbers for a change, across worktrees
 sj ids release add-login     # give back what a change still holds
 sj ids rebase --base origin/main  # renumber IDs this branch took that main took too; --dry-run lists them
 sj spec new add-oauth-login  # scaffold a change; prints the next free ID per prefix
@@ -1632,15 +1632,20 @@ read it.
 
 Changes worked on in parallel, each in its own worktree, would otherwise pick the same next
 ID. The next free ID that `sj spec new`, `sj instructions` and `sj ids reserve` print is one
-more than the highest number any worktree's specs or open changes use (from `git worktree
-list`, skipping a worktree whose folder is gone) or any reservation holds. Outside git, only
-the current spec root counts. With [shared specs](#shared-specs), their IDs count too.
+more than the highest number that any worktree's specs or open changes use (from `git worktree
+list`, skipping a worktree whose folder is gone), that a task line in an open change's
+`tasks.md` names, or that any reservation holds. A task line alone doesn't add a prefix to the
+printed list. Outside git, only the current spec root counts. With [shared specs](#shared-specs),
+their IDs count too. Branches that no worktree has checked out aren't read.
 
-`sj ids reserve <change> <PREFIX> <n>` holds the next `n` numbers (1 to 100) for a change and
-prints `reserved AUTH-005..007 for add-login`. Reservations live in `.specjutsu/ids.json` in
+`sj ids reserve <change> <PREFIX> <n>` gives a change `n` numbers (1 to 100) that no scenario
+uses yet and prints `reserved AUTH-005..007 for add-login`, one line for each run of consecutive
+numbers. It prints the unused numbers the change already holds first and reserves only the
+shortfall, so running it again before the scenarios are written prints the same range and holds
+nothing more. Reservations live in `.specjutsu/ids.json` in
 the main worktree, a local folder that ignores itself (its `.gitignore` holds `*`), so every
 worktree of the repository shares them and none is committed. A lock file (`ids.lock`) makes
-reservations taken at the same moment never overlap; one left by a crashed run is taken over
+reservations for different changes taken at the same moment never overlap; one left by a crashed run is taken over
 after 60 seconds. For a change that holds a reservation, `sj spec new` and `sj instructions`
 offer its lowest reserved number no worktree uses yet, as `next AUTH-006 (reserved)`; other
 changes get the number after every reservation. `sj ids release <change>` drops what a change
@@ -1847,7 +1852,8 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   prints the next free ID for every prefix in use. `--capability <name>` (repeatable)
   also prints the first ID of a capability with no scenarios yet, so you know its prefix
   before writing any: `--capability crm-auth` prints `next CRMAUTH-001`, or the
-  `[ids.prefixes]` entry when there is one. A prefix another capability already uses is
+  `[ids.prefixes]` entry when there is one (a higher number when an open change's task line
+  already names one). A prefix another capability already uses is
   refused, naming both, and nothing is created. `--bug` scaffolds a bug fix
   instead (see [Bug fixes and kept behaviour](#bug-fixes-and-kept-behaviour)).
   `--small` scaffolds a small change: no `design.md`, and a `Size: small` line in
