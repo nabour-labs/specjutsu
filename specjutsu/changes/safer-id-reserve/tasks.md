@@ -1,6 +1,6 @@
 ## 1. Task lines
 Files: crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
-- [ ] 1.1 Open changes' task lines raise the highest number (IDS-047, IDS-053, IDS-054, IDS-071..074)
+- [x] 1.1 Open changes' task lines raise the highest number (IDS-047, IDS-053, IDS-054, IDS-071..074)
 
 ## 2. Repeat reserve
 Files: crates/sj-core/src/ids.rs, crates/sj-core/src/ids/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**
