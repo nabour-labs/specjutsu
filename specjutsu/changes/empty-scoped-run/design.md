@@ -53,3 +53,9 @@ Report shapes were checked against Vitest 3.2 and 4.0, Jest 30 with jest-junit, 
 - A `build-failed` record from a broken setup counts as red, so it unblocks source edits
   although no test body ran. A test file that fails to load already does.
 - A future runner version may word "no tests" differently; the run still fails, but records red.
+- A report's file is joined to a test by the end of its path, so same-named files can be
+  confused. A hook or case in `app/a.test.ts` that no traced test there claims can be recorded
+  against `app/src/sub/a.test.ts`. Accepted: matching by the file on disk kept breaking
+  reports that name files from the runner's own root, so it is left for a separate change.
+- A throwing hook of a block whose `describe.each` value contains ` > ` is not tied to its
+  tests; the run then says no test ran.
