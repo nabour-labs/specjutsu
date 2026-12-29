@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 
-use crate::authoring::blocks;
+use crate::authoring::{self, blocks};
 use crate::spec;
 
 pub mod reserve;
@@ -543,22 +543,53 @@ fn highest_with_reservations(
     Ok(out)
 }
 
+/// The highest number per ID prefix named by a task line of an open change, under `spec_root`
+/// or any other git worktree's spec root.
+fn highest_in_task_lines(project_root: &Path, spec_root: &Path) -> Result<BTreeMap<String, u64>> {
+    let mut roots = other_worktree_spec_roots(project_root)?;
+    roots.push(spec_root.to_path_buf());
+    let mut out = BTreeMap::new();
+    for root in roots {
+        for change in authoring::open_changes(&root)? {
+            for task in authoring::tasks(&change.dir.join("tasks.md"))? {
+                for id in blocks::task_ids(&task.text) {
+                    note_highest(&mut out, &id);
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// The highest number per ID prefix used under `spec_root` or any other git worktree's spec
-/// root, or held by any reservation, so the next ID skips numbers open in a parallel change
-/// (IDS-033) or reserved (IDS-034).
+/// root, held by any reservation or named by an open change's task line, so the next ID skips
+/// numbers open in a parallel change (IDS-033), reserved (IDS-034) or planned (IDS-071).
 pub fn highest_numbers_across_worktrees(
     project_root: &Path,
     spec_root: &Path,
 ) -> Result<BTreeMap<String, u64>> {
-    highest_with_reservations(
-        project_root,
-        &used_ids_across_worktrees(project_root, spec_root)?,
-    )
+    Ok(used_and_highest(project_root, spec_root)?.1)
+}
+
+/// [`used_ids_across_worktrees`] and [`highest_numbers_across_worktrees`], from one reading of
+/// the specs.
+fn used_and_highest(
+    project_root: &Path,
+    spec_root: &Path,
+) -> Result<(BTreeSet<String>, BTreeMap<String, u64>)> {
+    let used = used_ids_across_worktrees(project_root, spec_root)?;
+    let mut out = highest_with_reservations(project_root, &used)?;
+    for (prefix, n) in highest_in_task_lines(project_root, spec_root)? {
+        let e = out.entry(prefix).or_insert(0);
+        *e = (*e).max(n);
+    }
+    Ok((used, out))
 }
 
 /// The next free ID per prefix, as `(id, reserved)`: for a prefix `change` holds a reservation
 /// of, its lowest reserved number no worktree uses yet, marked reserved; otherwise one more
-/// than [`highest_numbers_across_worktrees`] (IDS-034).
+/// than [`highest_numbers_across_worktrees`] (IDS-034). A prefix only task lines name is not
+/// listed (IDS-073).
 pub fn next_ids_for(
     project_root: &Path,
     spec_root: &Path,
@@ -570,8 +601,10 @@ pub fn next_ids_for(
         .filter(|r| r.change == change)
         .collect();
     own.sort_by_key(|r| r.from);
+    let planned = highest_in_task_lines(project_root, spec_root)?;
     let mut out = Vec::new();
     for (prefix, n) in highest_with_reservations(project_root, &used)? {
+        let n = n.max(planned.get(&prefix).copied().unwrap_or(0));
         let reserved = own
             .iter()
             .filter(|r| r.prefix == prefix)
