@@ -374,3 +374,17 @@ fn loop_252_a_test_that_stopped_being_built_isnt_proven_by_its_old_runs() {
         "no fix line under `not-run FOO-001`:\n{shown}"
     );
 }
+
+/// LOOP-260 (specjutsu/changes/empty-scoped-run).
+#[test]
+fn loop_260_a_lost_test_gets_no_not_run_line() {
+    let repo = verify_fixture(&[("tests/a.rs", CHECKS_THEN_ABORTS)]);
+
+    let out = sj(repo.path(), &["verify"]);
+    let shown = stdout(&out);
+    assert!(
+        shown.lines().any(|l| l == "lost foo_001_aborts  FOO-001"),
+        "{shown}"
+    );
+    assert!(!shown.lines().any(|l| l.starts_with("not-run")), "{shown}");
+}
