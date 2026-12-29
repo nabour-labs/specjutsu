@@ -60,14 +60,18 @@ When a change adds or alters a rule, a setting or a failure, the plan review sea
 skills, agent files, docs, specs and tests for text that makes wrong or incomplete, before the
 scenarios go to the user. Each hit is in a task, or the design says why it stays. For a change to a
 skill or agent file, the search reads the existing scenarios for that file and compares their exact
-phrases with the new wording. When a finding changes the plan's rule, the search runs again.
+phrases with the new wording. When a finding changes the plan's rule, the search runs again. When a
+change stops printing or doing something, the proposal's What Changes says so, and a scenario
+asserts that it is gone.
 
 **Why:** on #242 `sj-finish` still described archiving after the merge without the new setting,
 so SKILL-145 was added after the docs task had closed, and two LOOP-130 fixtures had to change
 (d4cce259). On #246 the agent files (f0431d4d) and an older requirement (6255acff) came into the
 plan only after the first approval. On #254 SKILL-160's approved wording clashed with SKILL-092,
 which needed a second approval (34704081). On #255 the second plan review found another rule that
-contradicted the change, of the same kind as the first review's (afc0f6b8, 7046f509).
+contradicted the change, of the same kind as the first review's (afc0f6b8, 7046f509). On #289
+`sj watch` stopped printing lines for tests with no scenario ID, and only `CHANGELOG.md` said so,
+not the proposal or scenarios the user approved.
 
 ### P7. CI's lint runs before the PR opens
 Before opening a PR, run every command of CI's `lint` job on current stable Rust. If this
@@ -122,3 +126,4 @@ Two were private, and the plan review caught it.
   (from the red-history-before-push and retro-skill-rules retros).
 - 2026-12-23: added P9 (from the plan-review-before-approval and retro-skill-rules retros).
 - 2026-12-24: added P10 and P11 (from the public-repo-census retro).
+- 2026-12-28: amended P6 to name and test removed behaviour (from the watch-whole-runs retro).
