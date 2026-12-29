@@ -1,4 +1,4 @@
-//! The edit hooks judge an edit by the branch's own change
+//! The edit hooks, `sj next` and session-start take the branch's own change
 //! (specjutsu/changes/hook-picks-branch-change).
 
 use assert_cmd::cargo::CommandCargoExt;
@@ -224,4 +224,70 @@ fn adapt_137_with_nothing_to_tell_changes_apart_the_first_by_name_gates() {
 
     repo.write("openspec/changes/new-idea/proposal.md", "## Why\n\nIdea.\n");
     assert_eq!(check_edit(&repo, AUTH_RS), says(0, NO_ACTIVE_TASK));
+}
+
+/// Stdout of a run of `sj` with `args` that exits 0.
+fn stdout_of(repo: &Repo, args: &[&str]) -> String {
+    let (code, stdout, stderr) = run(repo, args);
+    assert_eq!(code, Some(0), "sj {args:?}: {stderr}");
+    stdout
+}
+
+#[test]
+fn loop_261_next_and_session_start_show_the_branchs_change() {
+    let repo = repo("guided");
+    change(
+        &repo,
+        "add-api",
+        &["AUTH-005"],
+        "- [ ] 1.1 [P] Add the API (AUTH-005)\n",
+    );
+    repo.commit("spec: add-api");
+    repo.branch("feature");
+    change(
+        &repo,
+        "fix-token",
+        &["AUTH-006"],
+        "- [ ] 1.1 [P] Fix the token (AUTH-006)\n",
+    );
+    repo.commit("spec: fix-token");
+    let fix_token = "change fix-token\ntask 1.1 [P] Fix the token (AUTH-006)\n";
+
+    let next = stdout_of(&repo, &["next"]);
+    assert!(next.starts_with(fix_token), "sj next: {next}");
+
+    assert_eq!(
+        stdout_of(&repo, &["next", "--parallel"]),
+        "batch 1\n  1.1 [P] Fix the token (AUTH-006)\n"
+    );
+
+    let brief = stdout_of(&repo, &["next", "--brief", "tests"]);
+    assert!(brief.contains(fix_token), "sj next --brief tests: {brief}");
+
+    let start = stdout_of(&repo, &["hook", "claude", "session-start"]);
+    assert!(
+        start
+            .lines()
+            .any(|l| l == "active fix-token: next 1.1 [P] Fix the token (AUTH-006)"),
+        "session-start: {start}"
+    );
+
+    // A branch with a commit and no change of its own still finds the one on `main`.
+    repo.git(&["checkout", "-q", "main"]);
+    repo.branch("notes");
+    repo.write("README.md", "Notes.\n");
+    repo.commit("docs: notes");
+
+    let next = stdout_of(&repo, &["next"]);
+    assert!(
+        next.starts_with("change add-api\ntask 1.1 [P] Add the API (AUTH-005)\n"),
+        "sj next: {next}"
+    );
+    let start = stdout_of(&repo, &["hook", "claude", "session-start"]);
+    assert!(
+        start
+            .lines()
+            .any(|l| l == "active add-api: next 1.1 [P] Add the API (AUTH-005)"),
+        "session-start: {start}"
+    );
 }
