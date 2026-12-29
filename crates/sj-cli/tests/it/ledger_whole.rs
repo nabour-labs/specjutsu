@@ -285,3 +285,24 @@ fn ledger_042_a_passing_run_stays_whole_when_its_filter_matched_another_failing_
         assert_eq!(r.get("whole"), Some(&json!(["AUTH-007"])), "{r}");
     }
 }
+
+#[test]
+fn ledger_041_a_run_where_cargo_failed_and_a_selected_test_didnt_report_is_not_whole() {
+    let repo = repo_with(&["AUTH-007"]);
+    // `auth_007_gone` is compiled out. The filter `auth_007_works` also matches
+    // `xauth_007_works`, so cargo fails while `sj` passes.
+    repo.write(
+        "tests/auth.rs",
+        "#[test]\nfn auth_007_works() {}\n\n\
+         #[cfg(any())]\n#[test]\nfn auth_007_gone() {}\n\n\
+         #[test]\nfn xauth_007_works() { panic!(\"bad\"); }\n",
+    );
+
+    sj(repo.path(), &["test", "AUTH-007"]).assert().success();
+
+    let recs = records(repo.path());
+    assert!(!recs.is_empty());
+    for r in &recs {
+        assert_eq!(r.get("whole"), Some(&json!([])), "{r}");
+    }
+}

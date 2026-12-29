@@ -2352,6 +2352,28 @@ and Jest run with `--passWithNoTests`, so a package with no test files yet is an
 pass rather than a failed suite. Exit codes match the gate: 0 pass, 1 fail, 2 error.
 Pass `--json` for tools.
 
+In a Cargo suite, `sj test <ID>` also fails when a selected test reported no result and a
+test binary stopped early, for example on `std::process::abort`, `std::process::exit(0)` or
+a segfault, even when cargo itself succeeds. Each such test gets its own line, `--json`
+lists them under `lost` (`name` and `ids`, left out when empty), and the ledger records it
+as `failed`, under its function name:
+
+```
+lost    foo_001_aborts (FOO-001): no result, a test binary stopped early
+```
+
+Same-named tests in different files each need a result of their own, and a crash that loses
+no selected result doesn't fail the run. Only `sj test <ID>` and `sj verify` detect lost
+tests: a package, `--affected` or unscoped run still fails on a crash through cargo's exit
+status, but not on `std::process::exit(0)`. The check can miss a lost test when a same-named
+test supplies its result: one in a file the scenario doesn't use (in a whole-workspace run),
+in a source file built into two targets, or in a shared module such as `tests/common/mod.rs`.
+A selected test compiled out on this platform counts as lost when another test binary of
+the run stops early. A lost test is recorded under its function name, but a later pass under
+its libtest path (`a::foo_001_adds` for a test in a module), so for a test in a module only
+a [whole run](#test-runs-and-the-evidence-ledger) of the scenario, such as `sj test <ID>` or
+`sj verify`, clears it.
+
 The summary counts tests, not runner cases, so its total can be lower than your runner's.
 Every case of an `it.each`, `test.each` or pytest `parametrize` test joins the one test
 in your source it comes from and counts once: a failing case fails it, else a passing one
@@ -2443,8 +2465,10 @@ runs again, or until a run that was whole for the scenario replaces all of them,
 renamed or deleted test. A run is whole when it passed and lost no test result: an unscoped
 `sj test`, `sj test <ID>` or `sj verify`, and the proof `sj gate` records. A run with
 `--affected` or of one package or suite, and a run that failed, only update the tests they ran;
-a passing `sj test <ID>` clears a test that is gone. Each record's `whole` field lists the IDs
-its run was whole for, and is left out when it was whole for all of them.
+a passing `sj test <ID>` clears a test that is gone. A [lost test](#test-runs-and-the-evidence-ledger) in a
+module is the exception: running it again in a run that isn't whole doesn't clear its result.
+Each record's `whole` field lists the IDs its run was whole for, and is left out when it was
+whole for all of them.
 
 A scenario is **proven** when a failing run was recorded before one that recorded a pass and
 left the scenario passing, on different code. When a property test fails, `sj test` stores
@@ -2646,7 +2670,8 @@ takes `--json`, except `sj task done`.
   runs tests.
 - **`sj verify [<change>]`** is the local check before a PR. It runs the
   change's scenario tests (recording them), and reports untested and failing
-  scenarios, unproven ones, FOR ALL scenarios with only example tests
+  scenarios, [lost test results](#test-runs-and-the-evidence-ledger) (`lost <name>  <ID>`),
+  unproven ones, FOR ALL scenarios with only example tests
   (`not-property <ID> <test>`, as in the gate; a red-then-green example test
   doesn't prove them), orphans, `sj spec check` problems, deltas `sj spec archive`
   would refuse (`archive <change>: <reason> (<file>)`, kind `archive` in `--json`, each
@@ -2672,7 +2697,7 @@ takes `--json`, except `sj task done`.
   holds the scenario passed, prints `info    cached <IDs> (same tree as their
   last passing run; --fresh re-runs them)`, and records nothing new; `--fresh` runs
   everything, and `--json` lists them under `cached`. Every `untested`, `failing`,
-  `build-failed`, `orphan`, `uncovered`, `unknown`, `clarify` and `archive` line is
+  `build-failed`, `orphan`, `uncovered`, `unknown`, `clarify`, `archive` and `lost` line is
   followed by a `fix:` line saying what to do.
 
   A finished change that is still under `changes/` gets the warning
@@ -2775,7 +2800,7 @@ one the change doesn't use, then runs each scenario the narrow way.
 `sj watch [<change>] [--interval <seconds>]` is a live feed for steering an agent
 while it runs. Every `--interval` seconds (default 2, at least 1) it reads the
 ledger, the change's `tasks.md` and `git status`, and prints one timestamped line
-per new test result, checked task and edited file:
+per scenario of each new test run, checked task and edited file:
 
 ```
 14:02:11 edit src/auth/refresh.rs
@@ -2784,6 +2809,13 @@ per new test result, checked task and edited file:
 14:03:05 ⚠ out of scope src/billing/invoice.rs (2. Tokens: src/auth/**)
 14:09:30 ⚠ stuck AUTH-006 red 5 runs in a row
 ```
+
+A test line shows the scenario's latest result after the run, the worst of its
+tests' current results as in `sj status`, so a run that skips a failing test still
+prints `failed`. `(was …)` follows when its latest result before that run differs. Scenarios that the
+same tests of a run cover share a line while both results match. `sj watch` doesn't
+read the renumber lines `sj ids rebase` writes: a renumbered scenario's history
+starts again under its new ID.
 
 The first poll is a quiet baseline: files already changed when watch starts are
 printed only when they change again. A task group in `tasks.md` may have a
@@ -2799,10 +2831,10 @@ Files: src/auth/**, tests/auth/**
 An edit outside the current group's globs (the group of the first unchecked task)
 prints `⚠ out of scope`, naming the group and its globs. The change's own folder
 and the files of the tests linked to the group's scenarios are always in scope, and
-a group without a `Files:` line never flags. `⚠ stuck` prints once when a
-scenario's last `stuck_after` records all failed, and again only after a pass and
-another such streak. A scenario already stuck when watch starts is not reported
-until a `passed` record starts a new streak. `[watch] stuck_after` in
+a group without a `Files:` line never flags. `⚠ stuck` prints once when each of
+the last `stuck_after` runs that recorded a scenario left it not passed, and again
+only after a run that leaves it passed and another such streak. A scenario already
+stuck when watch starts is not reported until then. `[watch] stuck_after` in
 `specjutsu.toml` sets the count, a whole number of at least 2 (default 5).
 
 With no change named it watches the only open one; with none it prints `no open

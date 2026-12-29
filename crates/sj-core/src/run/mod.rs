@@ -68,6 +68,9 @@ pub struct Selection {
     pub ids: BTreeMap<String, Vec<String>>,
     /// Names of the mapped tests that are property tests.
     pub property: BTreeSet<String>,
+    /// For a scenario scope: each mapped test name → the number of files with a test of it, and
+    /// the number of test functions of it, among the files the run builds for the scenario.
+    pub copies: BTreeMap<String, (usize, usize)>,
 }
 
 /// The first lines of a failure's output.
@@ -147,6 +150,9 @@ pub struct TestRun {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub build_errors: Vec<String>,
     pub tests: Vec<TestCase>,
+    /// Selected Cargo tests that reported no result because a test binary stopped early.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lost: Vec<Lost>,
     /// For a scenario scope: the selected test names and IDs (used to record build failures).
     #[serde(skip)]
     pub selected: Vec<(String, Vec<String>)>,
@@ -164,6 +170,14 @@ pub struct TestRun {
     /// The scenarios the run ran whole, as its records carry it (LEDGER-037).
     #[serde(skip)]
     pub whole: Option<Vec<String>>,
+}
+
+/// A selected test that reported no result because a test binary stopped early (RUN-063).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Lost {
+    /// The test's function name.
+    pub name: String,
+    pub ids: Vec<String>,
 }
 
 /// One suite's part of a run.
@@ -222,16 +236,17 @@ pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection
                 .iter()
                 .map(|n| (n.to_string(), sel.ids[*n].clone()))
                 .collect();
-            match test_targets(root, m.tests.iter().map(|t| t.file.as_path())) {
+            let files: BTreeSet<&Path> = m.tests.iter().map(|t| t.file.as_path()).collect();
+            let picked = test_targets(root, files.iter().copied());
+            match &picked {
                 Some((pkg, targets)) => {
-                    sel.cargo_args.extend(["-p".to_string(), pkg]);
+                    sel.cargo_args.extend(["-p".to_string(), pkg.clone()]);
                     for t in targets {
-                        sel.cargo_args.extend(["--test".to_string(), t]);
+                        sel.cargo_args.extend(["--test".to_string(), t.clone()]);
                     }
                     // Only this scenario's test files run, so a result carries the IDs of
                     // the tests of that name in those files, not of a same-named test in
                     // another binary (RUN-052).
-                    let files: BTreeSet<&Path> = m.tests.iter().map(|t| t.file.as_path()).collect();
                     for (name, ids) in only.iter_mut() {
                         ids.retain(|i| {
                             report.mapped.iter().any(|o| {
@@ -245,6 +260,27 @@ pub fn resolve(root: &Path, spec_root: &Path, scope: &Scope) -> Result<Selection
                 }
                 None => sel.cargo_args.push("--workspace".into()),
             }
+            // Every test of the name counts, mapped or not: the filter selects it, and its
+            // result has the same name. That takes in the other modules of a picked target.
+            let built = |file: &Path| {
+                files.contains(file)
+                    || picked.as_ref().is_some_and(|(pkg, targets)| {
+                        file_target(&root.join(file))
+                            .is_some_and(|f| &f.package == pkg && targets.contains(&f.name))
+                    })
+            };
+            sel.copies = names
+                .iter()
+                .map(|n| {
+                    let of_name: Vec<&Path> = tests
+                        .iter()
+                        .filter(|t| t.name == *n && built(&t.file))
+                        .map(|t| t.file.as_path())
+                        .collect();
+                    let in_files: BTreeSet<&Path> = of_name.iter().copied().collect();
+                    (n.to_string(), (in_files.len(), of_name.len()))
+                })
+                .collect();
             sel.filters = names.iter().map(|n| n.to_string()).collect();
             sel.only = Some(only);
         }
@@ -543,6 +579,7 @@ pub fn run_tests_limited(
             run.cases += sub.cases;
             run.raw_bytes += sub.raw_bytes;
             run.tests.extend(sub.tests);
+            run.lost.extend(sub.lost);
             run.selected.extend(sub.selected.iter().cloned());
             if sub.build_failed {
                 run.partial_build_failed.extend(sub.selected);
@@ -806,15 +843,34 @@ fn run_cargo(
             ms: None,
         });
     }
-    // With a post-filter, a dropped unrelated failure must not fail the run.
-    run.pass = run.failed == 0 && (sel.only.is_some() || d.run.success);
+    // Each selected name with its reported results, files and test functions.
+    let counts: Vec<_> = sel
+        .only
+        .iter()
+        .flatten()
+        .map(|(name, ids)| {
+            let reported = run
+                .tests
+                .iter()
+                .filter(|t| t.path.rsplit("::").next() == Some(name))
+                .count();
+            (name, ids, reported, sel.copies[name])
+        })
+        .collect();
+    // By file, so `#[cfg]` alternatives of one test in one file don't need a result each.
     let complete = d.run.success
-        || sel.only.as_ref().is_some_and(|only| {
-            only.keys().all(|name| {
-                run.tests
-                    .iter()
-                    .any(|t| t.path.rsplit("::").next() == Some(name))
-            })
-        });
+        || (sel.only.is_some() && counts.iter().all(|(_, _, n, (files, _))| n >= files));
+    // A test binary that stopped early loses the tests that didn't report (RUN-063), one per
+    // test function of the name (RUN-064).
+    if d.stopped_early {
+        for (name, ids, reported, (_, fns)) in counts {
+            run.lost.extend((reported..fns).map(|_| Lost {
+                name: name.clone(),
+                ids: ids.clone(),
+            }));
+        }
+    }
+    // With a post-filter, a dropped unrelated failure must not fail the run.
+    run.pass = run.failed == 0 && run.lost.is_empty() && (sel.only.is_some() || d.run.success);
     Ok((run, complete))
 }

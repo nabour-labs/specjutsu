@@ -43,6 +43,11 @@ All notable changes are recorded here. The format follows
   only with `--files`. With or without `--write`, its text output now ends with a summary of the
   features, requirements and scenarios, the `FR-`/`AC-` lines it didn't use and the IDs a feature
   defines more than once, and `--json` carries `unrecognised` and `duplicates` per feature (#270).
+- **Breaking:** `sj watch` judges each test run as a whole. It prints one test line per scenario
+  of a run, not one per ledger record, with the scenario's latest result as `sj status` gives it,
+  and `[watch] stuck_after` counts runs that leave a scenario not passed, not records. A run with a
+  failing and a passing test of one scenario no longer prints `passed (was failed)` or ends its red
+  streak. Tests with no scenario ID print no line, and renumbers from `sj ids rebase` still aren't read.
 - **Breaking:** `specjutsu.toml` is refused (exit 2) when two `cargo` suites give one `env`
   variable different values.
 - The `test-weakened` fix line names `CI` and `GITHUB_ACTIONS` when the run has them set to
@@ -54,6 +59,12 @@ All notable changes are recorded here. The format follows
   the plan review. A change that stops being small asks for approval after all (#274).
 
 ### Fixed
+- `sj test <ID>` on a Cargo suite no longer passes when a selected test's binary stops before the
+  test reports, as on `std::process::abort`, `std::process::exit(0)` or a segfault. The run fails
+  with a `lost` line per test (`lost` in `--json`), the ledger records each as `failed`, and
+  `sj verify` reports a `lost <name>  <ID>` problem with its `fix:` line. A package, `--affected`
+  or unscoped run still misses a `std::process::exit(0)`. A lost test in a module is recorded by
+  its function name, so only a whole run of the scenario, such as `sj test <ID>`, clears it.
 - `sj status`, `sj ledger`, `sj spec show` and `sj task done` no longer report a scenario as passed
   when one of its tests failed. Its latest result was whatever record was written last; it is now
   the worst result across its tests, and a run with a failing test no longer counts as the green of
