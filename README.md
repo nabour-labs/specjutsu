@@ -3476,12 +3476,15 @@ valid. The hooks call `sj` from `PATH`:
   the default branch, committed or not. The active task is the first open task of
   such a change. When several belong, one with an open task whose group's `Files:`
   line matches the edited file comes first, then the first by name. An edit is
-  allowed in every mode, with the warning `no active task gates this edit: no
-  change of this branch has an open task; run `sj next <change>` for another's`,
-  when the branch's changes have no open task, or when the branch has commits of
-  its own and no open change belongs to it. On a branch with no commits of its own
-  (such as `main`) where no change folder differs, and without git, the first open
-  change by name gates. With two or more open changes, a refusal ends
+  allowed in every mode, with a warning, when the branch's changes have no open
+  task, or when the branch has commits of its own and no open change belongs to
+  it. While another open change still has an open task, the warning is ``no
+  active task gates this edit: no change of this branch has an open task; run
+  `sj next <change>` for another's``; with no open task in any open change it is
+  ``no active task gates this edit; run `sj next` to see the task``. On a branch
+  with no commits of its own (such as `main`) where no change folder differs, and
+  without git, the first open change by name gates. With two or more open
+  changes, a refusal asking for a red run of the active task's scenarios ends
   `, for change <name>`. `sj next` and the session-start line take the branch's
   change too, and otherwise the first open change by name.
 

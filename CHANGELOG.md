@@ -12,7 +12,7 @@ All notable changes are recorded here. The format follows
   line decides. When the branch's changes have no open task, or it has commits and no open change
   is its own, the edit is allowed with a `no active task` warning. `sj next` and the
   session-start line take the branch's change first. With two or more open changes, a refusal
-  ends `, for change <name>`.
+  asking for a red run of the active task ends `, for change <name>`.
 
 ### Fixed
 - Another open change on the default branch no longer makes the edit hook ask for its test, nor
