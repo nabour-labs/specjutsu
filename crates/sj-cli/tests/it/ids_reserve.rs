@@ -601,3 +601,131 @@ fn ids_048_a_failed_release_doesnt_fail_the_archive() {
         "stderr lacks `sj ids release add-login`: {err:?}"
     );
 }
+
+/// The lines `sj spec new <args>` prints in `dir`.
+fn spec_new_lines(dir: &Path, args: &[&str]) -> Vec<String> {
+    let args: Vec<&str> = ["spec", "new"].iter().chain(args).copied().collect();
+    let out = sj_run(dir, &args);
+    assert_ok(&out, &format!("sj {}", args.join(" ")));
+    stdout(&out).lines().map(str::to_string).collect()
+}
+
+// spec: IDS-071
+#[test]
+fn ids_071_reserve_skips_numbers_that_only_a_task_line_names() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = repo(&tmp);
+
+    // Specs hold UI-001..UI-004.
+    put(
+        &main,
+        "openspec/specs/ui/spec.md",
+        &AUTH_SPEC.replace("AUTH-", "UI-"),
+    );
+    // The open change `redesign` plans UI-238..246; no scenario uses them.
+    put(
+        &main,
+        "openspec/changes/redesign/tasks.md",
+        "# Tasks\n\n- [ ] 1.1 Header (UI-238..246)\n",
+    );
+
+    let out = reserve(&main, "add-menu", "UI", "5");
+    assert_ok(&out, "sj ids reserve add-menu UI 5");
+    assert_eq!(stdout(&out), "reserved UI-247..251 for add-menu\n");
+}
+
+// spec: IDS-072
+#[test]
+fn ids_072_another_worktrees_task_line_moves_the_next_id() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = repo(&tmp);
+
+    // An archived change's task line names AUTH-020, committed before the worktree is added,
+    // so both worktrees hold it.
+    put(
+        &main,
+        "openspec/changes/archive/2026-01-01-old-login/tasks.md",
+        "# Tasks\n\n- [x] 1.1 Old login (AUTH-020)\n",
+    );
+    git(&main, &["add", "-A"]);
+    git(&main, &["commit", "-q", "-m", "archive old-login"]);
+    git(
+        &main,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "../app-login",
+            "-b",
+            "spec/add-login",
+        ],
+    );
+    let linked = tmp.join("app-login");
+    // The linked worktree's open change `add-login` names AUTH-009 in a task line only.
+    put(
+        &linked,
+        "openspec/changes/add-login/tasks.md",
+        "# Tasks\n\n- [ ] 1.1 Remember (AUTH-009)\n",
+    );
+    git(&linked, &["add", "-A"]);
+    git(&linked, &["commit", "-q", "-m", "add-login"]);
+    assert!(!main.join("openspec/changes/add-login").exists());
+
+    let lines = spec_new_lines(&main, &["add-logout"]);
+    assert!(
+        lines.iter().any(|l| l == "next AUTH-010"),
+        "expected `next AUTH-010`: {lines:?}"
+    );
+}
+
+// spec: IDS-073
+#[test]
+fn ids_073_a_task_line_adds_no_prefix_to_the_list() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = repo(&tmp);
+
+    // Specs hold only AUTH-001.
+    put(
+        &main,
+        "openspec/specs/auth/spec.md",
+        "## Requirements\n\n### Requirement: Login\nThe system SHALL log users in.\n\n\
+#### Scenario: AUTH-001 One\n- **WHEN** one\n- **THEN** one holds\n",
+    );
+    put(
+        &main,
+        "openspec/changes/read-names/tasks.md",
+        "# Tasks\n\n- [ ] 1.1 Read UTF-8 names (AUTH-009)\n",
+    );
+
+    let lines = spec_new_lines(&main, &["add-logout"]);
+    assert!(
+        lines.iter().any(|l| l == "next AUTH-010"),
+        "expected `next AUTH-010`: {lines:?}"
+    );
+    assert!(
+        !lines.iter().any(|l| l.starts_with("next UTF-")),
+        "expected no `next UTF-` line: {lines:?}"
+    );
+}
+
+// spec: IDS-074
+#[test]
+fn ids_074_a_new_capabilitys_prefix_is_numbered_after_task_lines() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = repo(&tmp);
+
+    // No scenario has a UI ID; an open change's task line names UI-246.
+    put(
+        &main,
+        "openspec/changes/redesign/tasks.md",
+        "# Tasks\n\n- [ ] 1.1 Header (UI-246)\n",
+    );
+
+    let lines = spec_new_lines(&main, &["add-menu", "--capability", "ui"]);
+    let ui: Vec<&String> = lines.iter().filter(|l| l.starts_with("next UI-")).collect();
+    assert_eq!(ui, ["next UI-247"], "printed: {lines:?}");
+}
