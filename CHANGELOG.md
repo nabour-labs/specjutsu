@@ -6,7 +6,17 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **Breaking:** the edit hooks judge an edit by the branch's own open change, the one whose folder
+  differs from the merge-base, instead of the first by name. Among several, a matching `Files:`
+  line decides. When the branch's changes have no open task, or it has commits and no open change
+  is its own, the edit is allowed with a `no active task` warning. `sj next` and the
+  session-start line take the branch's change first. With two or more open changes, a refusal
+  ends `, for change <name>`.
+
 ### Fixed
+- Another open change on the default branch no longer makes the edit hook ask for its test, nor
+  lets a branch with commits edit source with no red run.
 - A file name in a Vitest, Jest, Playwright or `junit` report, or the module a pytest classname
   starts with, is now read against all the test files of its suite, so a result or load error of
   another file with the same name is no longer recorded for a traced test, by `sj test`,

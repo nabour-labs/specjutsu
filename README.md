@@ -2586,7 +2586,8 @@ takes `--json`, except `sj task done`.
   - `shared`: `[{changes, paths}]`.
   - `no_files`: the changes with no `Files:` line.
   - `not_compared`: `[{path, reason}]`, with `path` null when there is no base.
-- **`sj next [<change>]`** prints the first open task, the full WHEN/THEN text
+- **`sj next [<change>]`** prints the first open task, of
+  [the branch's own change](#which-change-gates-an-edit) when none is named, the full WHEN/THEN text
   of each scenario it names, the files changed since the merge-base,
   `<spec_root>/principles.md` when there is one, and a `sj test <ID>` command
   per scenario. Apart from the scenario texts it stays under 1,600 bytes.
@@ -2804,6 +2805,9 @@ Files: src/auth/**, tests/auth/**
 
 - [ ] 2.1 Refresh tokens (AUTH-005, AUTH-006)
 ```
+
+The edit hooks use the same lines to
+[choose between changes](#which-change-gates-an-edit) that both belong to a branch.
 
 An edit outside the current group's globs (the group of the first unchecked task)
 prints `⚠ out of scope`, naming the group and its globs. The change's own folder
@@ -3467,6 +3471,20 @@ valid. The hooks call `sj` from `PATH`:
   so it never blocks work. CI's gate is the backstop for edits it can't see,
   such as shell redirects.
 
+  <a id="which-change-gates-an-edit"></a>**Which change gates an edit.** An open
+  change belongs to the branch when its folder differs from the merge-base with
+  the default branch, committed or not. The active task is the first open task of
+  such a change. When several belong, one with an open task whose group's `Files:`
+  line matches the edited file comes first, then the first by name. An edit is
+  allowed in every mode, with the warning `no active task gates this edit: no
+  change of this branch has an open task; run `sj next <change>` for another's`,
+  when the branch's changes have no open task, or when the branch has commits of
+  its own and no open change belongs to it. On a branch with no commits of its own
+  (such as `main`) where no change folder differs, and without git, the first open
+  change by name gates. With two or more open changes, a refusal ends
+  `, for change <name>`. `sj next` and the session-start line take the branch's
+  change too, and otherwise the first open change by name.
+
   Every pre-edit hook, and `sj hook check-edit`, judges a file by the git work
   tree that holds it. An edit in a linked worktree, under `.claude/worktrees/`
   or beside the main checkout, uses that worktree's `specjutsu.toml`, active
@@ -3686,6 +3704,10 @@ unpushed. The CI gate stays the hard line. In `advisory` mode it prints the same
 lets the commit through. Unstaged files are not judged, merges, rebases, cherry-picks and
 reverts are skipped, and a broken setup (an invalid `specjutsu.toml`, an `sj` that fails or isn't on
 `PATH`) lets the commit through with a warning.
+
+Which change holds the active task is decided as for
+[the agents' hooks](#which-change-gates-an-edit). The warning that no change of the branch
+has an open task is printed here only in `advisory` mode.
 
 `sj doctor` prints `git: hook` when the block is installed, and when an agent's edit hook is
 installed without it, `hint    back the agent hooks with a git pre-commit: sj init --agents git`
