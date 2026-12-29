@@ -51,7 +51,7 @@ pub(crate) fn runner_repo(package: &str, report: &str, exit: &str) -> Repo {
     let bin = repo.path().join("fakebin");
     std::fs::create_dir_all(&bin).unwrap();
     let script = format!(
-        "#!/bin/sh\necho \"$*\" >> ../calls.log\nout=\"${{PLAYWRIGHT_JUNIT_OUTPUT_NAME:-$JEST_JUNIT_OUTPUT_FILE}}\"\n\
+        "#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/../calls.log\"\nout=\"${{PLAYWRIGHT_JUNIT_OUTPUT_NAME:-$JEST_JUNIT_OUTPUT_FILE}}\"\n\
          for a in \"$@\"; do\n  case \"$a\" in\n    \
          --outputFile.junit=*) out=\"${{a#--outputFile.junit=}}\" ;;\n    \
          --junitxml=*) out=\"${{a#--junitxml=}}\" ;;\n  esac\ndone\n\

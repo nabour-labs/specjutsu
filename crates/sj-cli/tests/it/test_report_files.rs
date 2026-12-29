@@ -1,6 +1,5 @@
-//! RUN-080..083, RUN-085, RUN-086, RUN-088 and RUN-090..092 from
-//! specjutsu/changes/join-report-files: which suite file a name in a Vitest or Jest report
-//! stands for, when several files end with it.
+//! RUN-080..092 from specjutsu/changes/join-report-files: which suite file a name in a test
+//! report stands for, when several files end with it or it is longer than them.
 //!
 //! The fake runners are those of `test_vitest_edges` (Unix only).
 
@@ -79,9 +78,14 @@ fn files_repo(package: &str, globs: &str, files: &[(&str, &str)], report: &str, 
 
 /// The `(test, result)` of each ledger record of AUTH-001.
 fn auth_001_records(repo: &Repo) -> Vec<(String, String)> {
+    records_of(repo, "AUTH-001")
+}
+
+/// The `(test, result)` of each ledger record of the scenario `id`.
+fn records_of(repo: &Repo, id: &str) -> Vec<(String, String)> {
     ledger_records(repo)
         .iter()
-        .filter(|r| r["ids"] == serde_json::json!(["AUTH-001"]))
+        .filter(|r| r["ids"] == serde_json::json!([id]))
         .map(|r| {
             (
                 r["test"].as_str().unwrap().to_string(),
@@ -413,6 +417,137 @@ fn run_092_files_equally_near_both_take_the_name() {
     assert_eq!(
         results_of(&repo, 0, "app/x/a.test.ts::AUTH-001 adds"),
         ["passed"],
+        "{}",
+        said(&out)
+    );
+}
+
+#[test]
+fn run_084_a_pytest_module_of_another_file_is_not_a_traced_tests() {
+    const PACKAGE: &str = "[[package]]\npath = \"app\"\nsources = [\"app/src/**\"]\n\n\
+        [[package.suite]]\nrunner = \"pytest\"\ntests = [\"app/**/test_*.py\"]\n";
+    const TEST: &str = "app/tests/test_a.py::test_auth_001_adds";
+    let both = "<testsuites><testsuite name=\"pytest\">\
+        <testcase classname=\"tests.test_a\" name=\"test_auth_001_adds\"/>\
+        <testcase classname=\"test_a\" name=\"test_auth_001_adds\">\
+        <failure message=\"boom\">boom</failure></testcase>\
+        </testsuite></testsuites>\n";
+    let collection_error = "<testsuites><testsuite name=\"pytest\">\
+        <testcase classname=\"\" name=\"test_a\">\
+        <error message=\"collection failure\">ImportError: boom</error></testcase>\
+        </testsuite></testsuites>\n";
+    let passed = vec![(TEST.to_string(), "passed".to_string())];
+
+    let mut wrong = Vec::new();
+    for (case, report, code, want) in [
+        ("same name in both modules", both, 1, passed),
+        (
+            "collection error of test_a",
+            collection_error,
+            2,
+            Vec::new(),
+        ),
+    ] {
+        let repo = runner_repo(PACKAGE, report, &format!("exit {code}\n"));
+        repo.write(
+            "app/tests/test_a.py",
+            "def test_auth_001_adds():\n    assert 1 + 2 == 3\n",
+        );
+        repo.write("app/test_a.py", "globals().update(make_tests())\n");
+        repo.add_change("demo", &[("AUTH-001", "adds")]);
+
+        let out = sj(&repo, &["test"]);
+        let got = auth_001_records(&repo);
+        if out.status.code() != Some(1) || got != want {
+            wrong.push(format!("{case}: recorded {got:?}, {}", said(&out)));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A test file whose file-level hook throws, after `tests`.
+fn throwing_after_all(tests: &str) -> String {
+    format!("{tests}afterAll(() => {{\n  throw new Error('boom')\n}})\n")
+}
+
+/// A repo whose only package is the repository itself, with a Vitest suite of `globs` holding
+/// `files`, a runner that exits 1 after writing the report the caller puts in `report.src.xml`,
+/// and a change adding `scenarios`.
+fn root_repo(globs: &str, files: &[(&str, &str)], scenarios: &[(&str, &str)]) -> Repo {
+    let package = format!(
+        "[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
+         [[package.suite]]\nrunner = \"vitest\"\ntests = [{globs}]\n"
+    );
+    let repo = runner_repo(&package, "", "exit 1\n");
+    for (path, source) in files {
+        repo.write(path, source);
+    }
+    repo.add_change("demo", scenarios);
+    repo
+}
+
+#[test]
+fn run_087_a_longer_name_of_another_file_does_not_join_a_suite_file() {
+    let repo = root_repo(
+        "\"a.test.ts\"",
+        &[
+            ("a.test.ts", AUTH_001),
+            ("sub/a.test.ts", &throwing_after_all("")),
+        ],
+        &[("AUTH-001", "adds")],
+    );
+    repo.write(
+        "report.src.xml",
+        &vitest_files(&[
+            ("a.test.ts", &[("AUTH-001 adds", None)]),
+            ("sub/a.test.ts", &[("sub/a.test.ts", Some("boom"))]),
+        ]),
+    );
+
+    let out = sj(&repo, &["test"]);
+    assert_eq!(out.status.code(), Some(1), "{}", said(&out));
+    assert_eq!(
+        auth_001_records(&repo),
+        [("a.test.ts::AUTH-001 adds".to_string(), "passed".to_string())],
+        "{}",
+        said(&out)
+    );
+}
+
+#[test]
+fn run_089_a_longer_name_stands_for_the_longest_suite_file_it_ends_with() {
+    let repo = root_repo(
+        "\"a.test.ts\", \"sub/a.test.ts\"",
+        &[
+            ("a.test.ts", AUTH_001),
+            (
+                "sub/a.test.ts",
+                &throwing_after_all("it('AUTH-002 subtracts', () => {})\n"),
+            ),
+        ],
+        &[("AUTH-001", "adds"), ("AUTH-002", "subtracts")],
+    );
+    let absolute = |file: &str| repo.path().join(file).to_str().unwrap().to_string();
+    let (top, sub) = (absolute("a.test.ts"), absolute("sub/a.test.ts"));
+    repo.write(
+        "report.src.xml",
+        &vitest_files(&[
+            (&top, &[("AUTH-001 adds", None)]),
+            (&sub, &[("AUTH-002 subtracts", None), (&sub, Some("boom"))]),
+        ]),
+    );
+
+    let out = sj(&repo, &["test"]);
+    assert_eq!(out.status.code(), Some(1), "{}", said(&out));
+    assert_eq!(
+        (records_of(&repo, "AUTH-001"), records_of(&repo, "AUTH-002")),
+        (
+            vec![("a.test.ts::AUTH-001 adds".to_string(), "passed".to_string())],
+            vec![(
+                "sub/a.test.ts::AUTH-002 subtracts".to_string(),
+                "build-failed".to_string()
+            )]
+        ),
         "{}",
         said(&out)
     );
