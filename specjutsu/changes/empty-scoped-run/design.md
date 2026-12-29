@@ -57,5 +57,7 @@ Report shapes were checked against Vitest 3.2 and 4.0, Jest 30 with jest-junit, 
   confused. A hook or case in `app/a.test.ts` that no traced test there claims can be recorded
   against `app/src/sub/a.test.ts`. Accepted: matching by the file on disk kept breaking
   reports that name files from the runner's own root, so it is left for a separate change.
-- A throwing hook of a block whose `describe.each` value contains ` > ` is not tied to its
-  tests; the run then says no test ran.
+- A throwing hook is not tied to a test whose `describe.each` or `it.each` value contains
+  ` > `. When no other row of that test is in the report, the run says no test ran and records
+  nothing. When other `describe.each` rows passed, the scenario passes although that block's
+  hook threw.
