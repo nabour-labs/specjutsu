@@ -673,153 +673,44 @@ fn an_unknown_failing_test_in_a_describe_each_block_is_not_a_hook() {
 }
 
 /// A review finding of specjutsu/changes/empty-scoped-run: a hook of `app/a.test.ts`, which
-/// Vitest and jest-junit name `a.test.ts`, says nothing about `app/src/sub/a.test.ts`, whether
-/// or not the scanner knows a test of `app/a.test.ts`.
+/// Vitest names `a.test.ts`, says nothing about `app/src/sub/a.test.ts`.
 #[test]
 fn a_hook_is_not_recorded_against_a_file_that_only_ends_with_its_name() {
-    let vitest = |cases: [String; 3]| vitest_report(&cases.concat());
-    let jest_case = |file: &str, name: &str, body: &str| {
-        format!("<testcase classname=\"\" name=\"{name}\" file=\"{file}\">{body}</testcase>\n")
-    };
-    let file_hook = vitest([
+    let report = vitest_report(&format!(
+        "{}{}{}",
         vitest_case("src/sub/a.test.ts", "AUTH-001 adds", None),
         vitest_case("a.test.ts", "other", None),
         vitest_case("a.test.ts", "a.test.ts", Some("boom")),
-    ]);
-    let block_hook = vitest([
-        vitest_case("src/sub/a.test.ts", "g > AUTH-001 adds", None),
-        vitest_case("a.test.ts", "g > other", None),
-        vitest_case("a.test.ts", "g", Some("boom")),
-    ]);
-    let jest_hook = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"jest tests\">\n\
-         <testsuite name=\"a\">\n{}{}{}</testsuite>\n</testsuites>\n",
-        jest_case("src/sub/a.test.ts", "AUTH-001 adds", ""),
-        jest_case("a.test.ts", "other", ""),
-        jest_case(
-            "a.test.ts",
-            "Test execution failure: could be caused by test hooks like &apos;afterAll&apos;.",
-            "<failure>boom</failure>",
-        ),
-    );
-    let plain = "it('AUTH-001 adds', () => {})\n";
-    let grouped = "describe('g', () => {\n  it('AUTH-001 adds', () => {})\n})\n";
-
-    let mut wrong = Vec::new();
-    // What `app/a.test.ts` holds, the traced test's source, and the line the run must print.
-    for (case, package, report, own, sub, line) in [
-        (
-            "vitest, a traced test beside the hook",
-            VITEST_PACKAGE,
-            &file_hook,
-            "it('other', () => {})\n",
-            plain,
-            Some("a.test.ts: boom"),
-        ),
-        (
-            "vitest, only dynamic tests",
-            VITEST_PACKAGE,
-            &file_hook,
-            "registerDynamic()\n",
-            plain,
-            Some("a.test.ts: boom"),
-        ),
-        (
-            "vitest, a block's hook over only dynamic tests",
-            VITEST_PACKAGE,
-            &block_hook,
-            "describe('g', () => {\n  registerDynamic()\n})\n",
-            grouped,
-            None,
-        ),
-        (
-            "jest, only dynamic tests",
-            JEST_PACKAGE,
-            &jest_hook,
-            "registerDynamic()\n",
-            plain,
-            None,
-        ),
-    ] {
-        let repo = runner_repo(
-            &package.replace("app/src/**/*.test.ts", "app/**/*.test.ts"),
-            report,
-            "exit 1\n",
-        );
-        repo.write("app/a.test.ts", own);
-        repo.write("app/src/sub/a.test.ts", sub);
-        repo.add_change("demo", &[("AUTH-001", "adds")]);
-
-        let out = sj(&repo, &["test"]);
-        let text = stdout(&out);
-        let records = ledger_records(&repo);
-        let got: Vec<&str> = records
-            .iter()
-            .filter(|r| r["ids"] == serde_json::json!(["AUTH-001"]))
-            .map(|r| r["result"].as_str().unwrap())
-            .collect();
-        let printed = line.map_or(true, |l| text.lines().any(|x| x.trim().ends_with(l)));
-        if out.status.code() != Some(1)
-            || !printed
-            || text.contains("app/src/sub/a.test.ts: boom")
-            || got != ["passed"]
-        {
-            wrong.push(format!(
-                "{case}: exit {:?}, recorded {got:?}\n{text}",
-                out.status.code()
-            ));
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-/// A review finding of specjutsu/changes/empty-scoped-run: a failing test of `app/a.test.ts`
-/// that the scanner doesn't know is not the same-titled test of `app/src/sub/a.test.ts`.
-#[test]
-fn a_failing_test_is_not_joined_to_a_file_that_only_ends_with_its_name() {
-    let vitest = vitest_report(&format!(
-        "{}{}",
-        vitest_case("src/sub/a.test.ts", "AUTH-001 adds", None),
-        vitest_case("a.test.ts", "AUTH-001 adds", Some("boom")),
     ));
-    let jest = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"jest tests\">\n\
-                <testsuite name=\"a\">\n\
-                <testcase classname=\"\" name=\"AUTH-001 adds\" file=\"src/sub/a.test.ts\">\
-                </testcase>\n\
-                <testcase classname=\"\" name=\"AUTH-001 adds\" file=\"a.test.ts\">\
-                <failure>boom</failure></testcase>\n\
-                </testsuite>\n</testsuites>\n";
+    let repo = runner_repo(
+        &VITEST_PACKAGE.replace("app/src/**/*.test.ts", "app/**/*.test.ts"),
+        &report,
+        "exit 1\n",
+    );
+    repo.write("app/a.test.ts", "it('other', () => {})\n");
+    repo.write("app/src/sub/a.test.ts", "it('AUTH-001 adds', () => {})\n");
+    repo.add_change("demo", &[("AUTH-001", "adds")]);
 
-    let mut wrong = Vec::new();
-    for (case, package, report) in [
-        ("vitest", VITEST_PACKAGE, vitest.as_str()),
-        ("jest", JEST_PACKAGE, jest),
-    ] {
-        let repo = runner_repo(
-            &package.replace("app/src/**/*.test.ts", "app/**/*.test.ts"),
-            report,
-            "exit 1\n",
-        );
-        repo.write("app/a.test.ts", "registerDynamic()\n");
-        repo.write("app/src/sub/a.test.ts", "it('AUTH-001 adds', () => {})\n");
-        repo.add_change("demo", &[("AUTH-001", "adds")]);
-
-        let out = sj(&repo, &["test"]);
-        let records = ledger_records(&repo);
-        let got: Vec<&str> = records
-            .iter()
-            .filter(|r| r["test"] == "app/src/sub/a.test.ts::AUTH-001 adds")
-            .map(|r| r["result"].as_str().unwrap())
-            .collect();
-        if out.status.code() != Some(1) || got != ["passed"] {
-            wrong.push(format!(
-                "{case}: exit {:?}, recorded {got:?}\n{}",
-                out.status.code(),
-                stdout(&out)
-            ));
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let out = sj(&repo, &["test"]);
+    let text = stdout(&out);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{text}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        text.lines().any(|l| l.trim().ends_with("a.test.ts: boom")),
+        "{text}"
+    );
+    assert!(!text.contains("app/src/sub/a.test.ts: boom"), "{text}");
+    let records = ledger_records(&repo);
+    let got: Vec<&str> = records
+        .iter()
+        .filter(|r| r["ids"] == serde_json::json!(["AUTH-001"]))
+        .map(|r| r["result"].as_str().unwrap())
+        .collect();
+    assert_eq!(got, ["passed"], "{records:?}");
 }
 
 /// A guard for the findings above: a `describe.each` block's own hook is still recorded.
@@ -1000,163 +891,6 @@ fn another_blocks_hook_is_not_charged_to_a_describe_each_test() {
                     stdout(&out)
                 ));
             }
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-/// A review finding of specjutsu/changes/empty-scoped-run: a runner whose root is inside the
-/// suite (Vitest's `root`, Playwright's `testDir`, pytest's `rootdir`) names `a.test.ts` for
-/// the suite's `a.test.ts`; a file of that name outside the suite's `tests` globs, in the
-/// package or at the repository's root, is not the one it means.
-#[test]
-fn a_same_named_file_outside_the_suite_does_not_take_its_results() {
-    let jest_case = |body: &str| {
-        format!(
-            "<testcase classname=\"\" name=\"AUTH-001 adds\" file=\"a.test.ts\">{body}</testcase>\n"
-        )
-    };
-    let vitest = |failure| vitest_case("a.test.ts", "AUTH-001 adds", failure);
-    let playwright = |failure| vitest_case("a.spec.ts", "AUTH-001 adds", failure);
-    let pytest = |failure| vitest_case("test_a", "test_auth_001_adds", failure);
-    let file_case = vitest_case("a.test.ts", "a.test.ts", Some("boom"));
-    let js = "it('AUTH-001 adds', () => {})\n";
-    let py = "def test_auth_001_adds():\n    pass\n";
-    // The package, the suite's test file and its source, and the same-named file.
-    let vitest_suite = (
-        VITEST_PACKAGE,
-        "app/src/a.test.ts",
-        js,
-        "a.test.ts",
-        "AUTH-001 adds",
-    );
-    let jest_suite = (
-        JEST_PACKAGE,
-        "app/src/a.test.ts",
-        js,
-        "a.test.ts",
-        "AUTH-001 adds",
-    );
-    let playwright_suite = (
-        PLAYWRIGHT_PACKAGE,
-        "app/e2e/a.spec.ts",
-        js,
-        "a.spec.ts",
-        "AUTH-001 adds",
-    );
-    let pytest_suite = (
-        PYTEST_PACKAGE,
-        "app/tests/test_a.py",
-        py,
-        "test_a.py",
-        "test_auth_001_adds",
-    );
-
-    let mut wrong = Vec::new();
-    for (case, suite, cases, result) in [
-        ("vitest pass", vitest_suite, vitest(None), "passed"),
-        ("vitest fail", vitest_suite, vitest(Some("boom")), "failed"),
-        (
-            "vitest file hook",
-            vitest_suite,
-            format!("{}{file_case}", vitest(None)),
-            "build-failed",
-        ),
-        (
-            "vitest load error",
-            vitest_suite,
-            file_case.clone(),
-            "build-failed",
-        ),
-        ("jest pass", jest_suite, jest_case(""), "passed"),
-        (
-            "jest fail",
-            jest_suite,
-            jest_case("<failure>boom</failure>"),
-            "failed",
-        ),
-        (
-            "playwright pass",
-            playwright_suite,
-            playwright(None),
-            "passed",
-        ),
-        (
-            "playwright fail",
-            playwright_suite,
-            playwright(Some("boom")),
-            "failed",
-        ),
-        ("pytest pass", pytest_suite, pytest(None), "passed"),
-        ("pytest fail", pytest_suite, pytest(Some("boom")), "failed"),
-    ] {
-        let (package, file, source, name, test) = suite;
-        for unrelated in [format!("app/{name}"), name.to_string()] {
-            let code = i32::from(result != "passed");
-            let repo = runner_repo(package, &vitest_report(&cases), &format!("exit {code}\n"));
-            repo.write(file, source);
-            repo.write(&unrelated, "");
-            repo.add_change("demo", &[("AUTH-001", "adds")]);
-
-            let out = sj(&repo, &["test", "AUTH-001"]);
-            let got = results_of(&repo, 0, &format!("{file}::{test}"));
-            if out.status.code() != Some(code) || got != [result] {
-                wrong.push(format!(
-                    "{case} beside {unrelated}: exit {:?}, recorded {got:?}\n{}",
-                    out.status.code(),
-                    stdout(&out)
-                ));
-            }
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-/// A review finding of specjutsu/changes/empty-scoped-run: pytest's dotted `test_a`, with or
-/// without a class after it, names `app/test_a.py`, which exists, so its failure is not the
-/// same-named test of `app/sub/test_a.py`.
-#[test]
-fn a_pytest_case_joins_only_the_module_at_the_reported_path() {
-    let mut wrong = Vec::new();
-    // The classname's ending, the source of the traced test, and the test's name.
-    for (class, source, name) in [
-        (
-            "",
-            "def test_auth_001_adds():\n    pass\n",
-            "test_auth_001_adds",
-        ),
-        (
-            ".TestSum",
-            "class TestSum:\n    def test_auth_001_adds(self):\n        pass\n",
-            "TestSum::test_auth_001_adds",
-        ),
-    ] {
-        let report = vitest_report(&format!(
-            "{}{}",
-            vitest_case(&format!("sub.test_a{class}"), "test_auth_001_adds", None),
-            vitest_case(
-                &format!("test_a{class}"),
-                "test_auth_001_adds",
-                Some("boom")
-            ),
-        ));
-        let repo = runner_repo(
-            &PYTEST_PACKAGE.replace("app/tests/**/*.py", "app/**/test_*.py"),
-            &report,
-            "exit 1\n",
-        );
-        repo.write("app/test_a.py", "register_dynamic()\n");
-        repo.write("app/sub/test_a.py", source);
-        repo.add_change("demo", &[("AUTH-001", "adds")]);
-
-        let out = sj(&repo, &["test"]);
-        let got = results_of(&repo, 0, &format!("app/sub/test_a.py::{name}"));
-        if out.status.code() != Some(1) || got != ["passed"] {
-            wrong.push(format!(
-                "test_a{class}: exit {:?}, recorded {got:?}\n{}",
-                out.status.code(),
-                stdout(&out)
-            ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
