@@ -9,4 +9,4 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/hook.rs, crates/sj-c
 ## 2. Docs
 Files: README.md, CHANGELOG.md, site/**
 
-- [ ] 2.1 README (hook, git hook and `sj next` text, and "Watching the agent" for `Files:`), `site/manual.html` and `site/index.html` wherever they say which task gates an edit or what a `Files:` line does, and the changelog entry (no-scenario: docs)
+- [x] 2.1 README (hook, git hook and `sj next` text, and "Watching the agent" for `Files:`), `site/manual.html` and `site/index.html` wherever they say which task gates an edit or what a `Files:` line does, and the changelog entry (no-scenario: docs)
