@@ -369,9 +369,13 @@ fn loop_252_a_test_that_stopped_being_built_isnt_proven_by_its_old_runs() {
         lines.next().is_some(),
         "no `not-run FOO-001` line:\n{shown}"
     );
-    assert!(
-        lines.next().is_some_and(|l| l.starts_with("        fix: ")),
-        "no fix line under `not-run FOO-001`:\n{shown}"
+    assert_eq!(
+        lines.next(),
+        Some(
+            "        fix: no linked test ran: un-skip it, check the runner's config or run on a \
+             platform that builds it, then run sj test FOO-001"
+        ),
+        "{shown}"
     );
 }
 
