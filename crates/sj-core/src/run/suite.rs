@@ -348,6 +348,17 @@ pub fn match_cases(
     traced: &[TestFn],
     cases: &[sj_runners::junit::Case],
 ) -> Vec<Joined> {
+    match_cases_in(runner, traced, cases, None)
+}
+
+/// [`match_cases`] for a run in `package` of the repository at `root` (`place`): a case whose
+/// file exists there joins only the tests of that file, and any other by the end of its path.
+fn match_cases_in(
+    runner: Runner,
+    traced: &[TestFn],
+    cases: &[sj_runners::junit::Case],
+    place: Option<(&Path, &str)>,
+) -> Vec<Joined> {
     use sj_runners::junit::CaseOutcome;
 
     let pytest = runner == Runner::Pytest;
@@ -378,7 +389,15 @@ pub fn match_cases(
     let mut results: BTreeMap<usize, (JoinedOutcome, Option<String>, Option<u64>, usize)> =
         BTreeMap::new();
     let mut loose: Vec<Joined> = Vec::new();
-    let mut file_errors: Vec<(Vec<String>, String)> = Vec::new();
+    let mut file_errors: Vec<(Vec<String>, Option<String>, String)> = Vec::new();
+    let found = |file: &[String]| {
+        place.and_then(|(root, package)| reported_file(root, package, file, pytest))
+    };
+    let in_file = |t: &TestFn, exact: &Option<String>| {
+        exact
+            .as_ref()
+            .map_or(true, |x| t.file.to_string_lossy().replace('\\', "/") == *x)
+    };
 
     for c in cases {
         let outcome = match c.outcome {
@@ -387,13 +406,17 @@ pub fn match_cases(
             CaseOutcome::Skipped => JoinedOutcome::Skipped,
         };
         if let Some(file) = file_level_error(runner, c) {
-            file_errors.push((file, c.message.clone()));
+            let exact = found(&file);
+            file_errors.push((file, exact, c.message.clone()));
             continue;
         }
         let (file, titles) = case_key(runner, c);
+        let exact = found(&file);
         let hit = candidates(&by_base, &file, pytest).into_iter().find(|&i| {
             let t = &index[i];
-            if pytest {
+            if !in_file(&traced[i], &exact) {
+                false
+            } else if pytest {
                 // [module…, classes…, func] as a component suffix either way.
                 let mut want: Vec<&str> = t.file.iter().map(String::as_str).collect();
                 want.extend(t.segs.iter().map(|s| match s {
@@ -468,23 +491,23 @@ pub fn match_cases(
             continue;
         }
         let fa: Vec<&str> = index[i].file.iter().map(String::as_str).collect();
-        if let Some(k) = file_errors.iter().position(|(f, _)| {
+        if let Some(k) = file_errors.iter().position(|(f, exact, _)| {
             let fb: Vec<&str> = f.iter().map(String::as_str).collect();
-            ends_with(&fa, &fb) || ends_with(&fb, &fa)
+            in_file(t, exact) && (ends_with(&fa, &fb) || ends_with(&fb, &fa))
         }) {
             claimed[k] = true;
             out.push(Joined {
                 test: Some(i),
                 path,
                 outcome: JoinedOutcome::BuildFailed,
-                message: Some(file_errors[k].1.clone()),
+                message: Some(file_errors[k].2.clone()),
                 ms: None,
                 cases: 0,
             });
         }
     }
     out.extend(loose);
-    for ((file, message), used) in file_errors.into_iter().zip(claimed) {
+    for ((file, _, message), used) in file_errors.into_iter().zip(claimed) {
         if !used {
             out.push(Joined {
                 test: None,
@@ -531,9 +554,11 @@ fn file_level_error(runner: Runner, c: &sj_runners::junit::Case) -> Option<Vec<S
 }
 
 /// The traced tests in the file or `describe` block of each failed hook case: Vitest names one
-/// after the file or the block, jest-junit `Test execution failure: …` (RUN-073, RUN-075).
+/// after the file or the block, jest-junit `Test execution failure: …` (RUN-073, RUN-075). A
+/// name is a block's only if the report has a case of that file inside it.
 fn hook_failures(
     runner: Runner,
+    root: &Path,
     package: &str,
     traced: &[TestFn],
     cases: &[sj_runners::junit::Case],
@@ -547,9 +572,14 @@ fn hook_failures(
             Runner::Vitest if c.name == file => (c.message.clone(), None),
             // A case that is a traced test's stays a test failure.
             Runner::Vitest
-                if match_cases(runner, traced, std::slice::from_ref(c))
-                    .iter()
-                    .all(|j| j.test.is_none()) =>
+                if match_cases_in(
+                    runner,
+                    traced,
+                    std::slice::from_ref(c),
+                    Some((root, package)),
+                )
+                .iter()
+                .all(|j| j.test.is_none()) =>
             {
                 (c.message.clone(), Some(c.name.as_str()))
             }
@@ -559,20 +589,25 @@ fn hook_failures(
             _ => continue,
         };
         let first = message.lines().next().unwrap_or("hook failed");
-        // A file the report names exactly wins over those that only end the same way.
-        let exact = traced.iter().any(|t| is_file(t, package, file));
+        if let Some(b) = block {
+            let inside = format!(" > {b} > ");
+            if !cases.iter().any(|o| {
+                o.file.as_deref().unwrap_or(&o.classname) == file
+                    && format!(" > {}", o.name).contains(&inside)
+            }) {
+                continue;
+            }
+        }
+        let parts: Vec<String> = file.split('/').map(String::from).collect();
+        let exact = reported_file(root, package, &parts, false);
         for (i, t) in traced.iter().enumerate() {
             let in_block = block.map_or(true, |b| {
                 let groups = &t.titles[..t.titles.len().saturating_sub(1)];
-                // A placeholder stands for a value, not for further blocks of a path.
-                groups.iter().any(|s| {
-                    s.matches(" > ").count() == b.matches(" > ").count() && Seg::new(s).matches(b)
-                })
+                groups.iter().any(|s| Seg::new(s).matches(b))
             });
-            let in_file = if exact {
-                is_file(t, package, file)
-            } else {
-                same_file(t, file)
+            let in_file = match &exact {
+                Some(x) => t.file.to_string_lossy().replace('\\', "/") == *x,
+                None => same_file(t, file),
             };
             if in_block && in_file {
                 out.push(HookFailed {
@@ -586,11 +621,46 @@ fn hook_failures(
     out
 }
 
-/// Whether `file` is the traced test's file, relative to the repository or the package.
-fn is_file(t: &TestFn, package: &str, file: &str) -> bool {
-    let own = t.file.to_string_lossy().replace('\\', "/");
-    let inner = own.strip_prefix(package).and_then(|r| r.strip_prefix('/'));
-    own == file || inner == Some(file)
+/// The file a report names, relative to the repository root, if it exists in the package (the
+/// runner's working directory) or the repository. Pytest names a dotted module, possibly with
+/// classes after it.
+fn reported_file(root: &Path, package: &str, parts: &[String], pytest: bool) -> Option<String> {
+    if pytest {
+        return (1..=parts.len())
+            .rev()
+            .find_map(|n| existing_file(root, package, &format!("{}.py", parts[..n].join("/"))));
+    }
+    existing_file(root, package, &parts.join("/"))
+}
+
+fn existing_file(root: &Path, package: &str, file: &str) -> Option<String> {
+    if file.is_empty() {
+        return None;
+    }
+    let path = Path::new(file);
+    if path.is_absolute() {
+        if !path.is_file() {
+            return None;
+        }
+        let real = path.canonicalize().ok()?;
+        let base = root.canonicalize().ok()?;
+        let rel = real.strip_prefix(&base).unwrap_or(&real);
+        return Some(rel.to_string_lossy().replace('\\', "/"));
+    }
+    [package, "."].into_iter().find_map(|base| {
+        let mut rel: Vec<&str> = Vec::new();
+        for part in base.split('/').chain(file.split('/')) {
+            match part {
+                "" | "." => {}
+                ".." if rel.last().is_some_and(|p| *p != "..") => {
+                    rel.pop();
+                }
+                _ => rel.push(part),
+            }
+        }
+        let rel = rel.join("/");
+        root.join(&rel).is_file().then_some(rel)
+    })
 }
 
 /// Whether a report's `file` names the traced test's file: either path may be the longer one.
@@ -769,8 +839,8 @@ pub fn run_suite(
             ));
         }
     }
-    let mut joined = match_cases(suite.runner, traced, &cases);
-    let mut hooked = hook_failures(suite.runner, &pkg.path, traced, &cases);
+    let mut joined = match_cases_in(suite.runner, traced, &cases, Some((root, &pkg.path)));
+    let mut hooked = hook_failures(suite.runner, root, &pkg.path, traced, &cases);
     // A file that failed to load has already made its tests with no result build failures.
     hooked.retain(|h| {
         !joined
