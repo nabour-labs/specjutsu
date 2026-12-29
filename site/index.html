@@ -444,15 +444,17 @@ cargo binstall specjutsu
 sj --version</pre>
       </div>
       <div class="qs-card qs-run">
-        <h3><span class="num">2</span>Adopt and trace</h3>
-        <p>Detect your runners, give every scenario an ID, see what has tests.</p>
-<pre class="code">sj adopt          <span class="c-m"># write specjutsu.toml</span>
-sj ids --write    <span class="c-m"># add scenario IDs</span>
-sj trace          <span class="c-m"># list gaps and orphans</span>
-sj spec infer tests/  <span class="c-m"># draft specs from untraced tests</span>
-sj init --agents claude  <span class="c-m"># skills + hooks</span>
+        <h3><span class="num">2</span>Set up and try it</h3>
+        <p>One command writes the config and installs your agent's skills and hooks. Then watch one toy change go through the loop.</p>
+<pre class="code">sj init --agents claude  <span class="c-m"># or codex, cursor, copilot, …</span>
+sj doctor                <span class="c-m"># must print doctor: ok</span>
 
-<span class="c-m"># or replace your old tool in one go</span>
+<span class="c-m"># commit, then tell your agent:</span>
+Run the sj-onboard skill.
+
+<span class="c-m"># existing specs or tests?</span>
+sj ids --write           <span class="c-m"># add scenario IDs</span>
+sj trace                 <span class="c-m"># list gaps and orphans</span>
 sj migrate --from openspec --write</pre>
       </div>
       <div class="qs-card qs-gate">
