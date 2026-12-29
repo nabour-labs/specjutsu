@@ -15,7 +15,8 @@ use crate::support;
 use assert_cmd::Command;
 use support::Repo;
 
-const VITEST_PACKAGE: &str = "[[package]]\npath = \"app\"\nsources = [\"app/src/**\"]\n\n\
+pub(crate) const VITEST_PACKAGE: &str =
+    "[[package]]\npath = \"app\"\nsources = [\"app/src/**\"]\n\n\
     [[package.suite]]\nrunner = \"vitest\"\ntests = [\"app/src/**/*.test.ts\"]\n";
 
 /// A repo with one vitest package whose fake runner writes `report`. With `no_tests`, it
@@ -37,7 +38,7 @@ fn vitest_repo_exiting(report: &str, exit: &str) -> Repo {
 
 /// A repo configured with `package` at `app` whose fake runner writes `report`, then runs
 /// `exit`.
-fn runner_repo(package: &str, report: &str, exit: &str) -> Repo {
+pub(crate) fn runner_repo(package: &str, report: &str, exit: &str) -> Repo {
     use std::os::unix::fs::PermissionsExt;
 
     let repo = Repo {
@@ -64,7 +65,7 @@ fn runner_repo(package: &str, report: &str, exit: &str) -> Repo {
     repo
 }
 
-fn sj(repo: &Repo, args: &[&str]) -> std::process::Output {
+pub(crate) fn sj(repo: &Repo, args: &[&str]) -> std::process::Output {
     Command::cargo_bin("sj")
         .unwrap()
         .args(args)
@@ -82,7 +83,7 @@ fn sj(repo: &Repo, args: &[&str]) -> std::process::Output {
         .unwrap()
 }
 
-fn stdout(o: &std::process::Output) -> String {
+pub(crate) fn stdout(o: &std::process::Output) -> String {
     String::from_utf8_lossy(&o.stdout).into_owned()
 }
 
@@ -329,7 +330,7 @@ fn empty_playwright_repo(exit: &str) -> Repo {
     repo
 }
 
-fn ledger_records(repo: &Repo) -> Vec<serde_json::Value> {
+pub(crate) fn ledger_records(repo: &Repo) -> Vec<serde_json::Value> {
     std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl"))
         .unwrap_or_default()
         .lines()
@@ -524,7 +525,7 @@ fn run_074_an_after_all_of_a_nested_block_that_throws_is_red() {
     );
 }
 
-const JEST_PACKAGE: &str = "[[package]]\npath = \"app\"\nsources = [\"app/src/**\"]\n\n\
+pub(crate) const JEST_PACKAGE: &str = "[[package]]\npath = \"app\"\nsources = [\"app/src/**\"]\n\n\
     [[package.suite]]\nrunner = \"jest\"\ntests = [\"app/src/**/*.test.ts\"]\n";
 
 /// RUN-075 (specjutsu/changes/empty-scoped-run). The failure text is jest-junit's JSON, whose
@@ -569,7 +570,7 @@ fn vitest_report(cases: &str) -> String {
 }
 
 /// A passing case, or with `failure` a failed one, as Vitest writes them.
-fn vitest_case(file: &str, name: &str, failure: Option<&str>) -> String {
+pub(crate) fn vitest_case(file: &str, name: &str, failure: Option<&str>) -> String {
     let body = failure.map_or(String::new(), |f| {
         format!("<failure message=\"{f}\" type=\"Error\">{f}</failure>")
     });
@@ -822,7 +823,7 @@ fn run_074_an_after_all_of_a_block_titled_with_a_separator_is_red() {
 }
 
 /// The results recorded for `test` after the first `from` ledger records.
-fn results_of(repo: &Repo, from: usize, test: &str) -> Vec<String> {
+pub(crate) fn results_of(repo: &Repo, from: usize, test: &str) -> Vec<String> {
     ledger_records(repo)[from..]
         .iter()
         .filter(|r| r["test"] == test)
