@@ -7,63 +7,12 @@
 **The quality gate for AI-generated code.** Every spec scenario gets a test, every test must fail<br/>
 before the code exists, and the pull request is refused until both hold. One binary, one Action, no LLM in the loop.
 
-<!-- Status -->
 [![Release](https://img.shields.io/github/v/release/nabour-labs/specjutsu?logo=github&logoColor=white&color=8b5cf6)](https://github.com/nabour-labs/specjutsu/releases)
 [![crates.io](https://img.shields.io/crates/v/specjutsu?logo=rust&logoColor=white&color=e43717)](https://crates.io/crates/specjutsu)
-[![Downloads](https://img.shields.io/crates/d/specjutsu?logo=rust&logoColor=white&label=downloads&color=e43717)](https://crates.io/crates/specjutsu)
 [![CI](https://img.shields.io/github/actions/workflow/status/nabour-labs/specjutsu/ci.yml?branch=main&logo=githubactions&logoColor=white&label=CI)](https://github.com/nabour-labs/specjutsu/actions/workflows/ci.yml)
-[![Release build](https://img.shields.io/github/actions/workflow/status/nabour-labs/specjutsu/release.yml?logo=githubactions&logoColor=white&label=release%20build)](https://github.com/nabour-labs/specjutsu/actions/workflows/release.yml)
-[![Site](https://img.shields.io/github/actions/workflow/status/nabour-labs/specjutsu/pages.yml?logo=github&logoColor=white&label=site)](https://nabour-labs.github.io/specjutsu/)
 [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-specjutsu%20gate-2ea44f?logo=github&logoColor=white)](https://github.com/marketplace/actions/specjutsu-gate)
 [![License: MIT](https://img.shields.io/github/license/nabour-labs/specjutsu?color=34d399)](LICENSE)
-[![Status](https://img.shields.io/badge/status-pre--alpha-fbbf24)](#status)
-
-<!-- Built with -->
-![Rust 1.80+](https://img.shields.io/crates/msrv/specjutsu?logo=rust&logoColor=white&label=rust&color=000000)
-![Single binary](https://img.shields.io/badge/runtime-none%2C%20single%20binary-22d3ee)
-![macOS](https://img.shields.io/badge/macOS-arm64%20%7C%20x64-000000?logo=apple&logoColor=white)
-![Linux](https://img.shields.io/badge/Linux-x64%20%7C%20arm64-FCC624?logo=linux&logoColor=black)
-![Windows](https://img.shields.io/badge/Windows-x64%20%7C%20arm64-0078D4)
-[![Homebrew](https://img.shields.io/badge/Homebrew-nabour--labs%2Ftap-FBB040?logo=homebrew&logoColor=black)](#install)
-[![cargo binstall](https://img.shields.io/badge/cargo-binstall-e43717?logo=rust&logoColor=white)](#install)
-![Shell completions](https://img.shields.io/badge/completions-bash%20%7C%20zsh%20%7C%20fish%20%7C%20pwsh%20%7C%20elvish-4EAA25?logo=gnubash&logoColor=white)
-
-<!-- Proof -->
-![specjutsu](https://img.shields.io/badge/specjutsu-1305%20scenarios-8044f6)
-![Trace](https://img.shields.io/badge/trace-0%20gaps%20%C2%B7%200%20orphans-34d399)
-![Red first](https://img.shields.io/badge/tests-red%20before%20green-fb7185)
-![No LLM](https://img.shields.io/badge/checks-deterministic%2C%20no%20LLM-d946ef)
-![Skills](https://img.shields.io/badge/agent%20skills-10-a78bfa)
-![Commit activity](https://img.shields.io/github/commit-activity/m/nabour-labs/specjutsu?logo=git&logoColor=white&color=f05033)
-![Last commit](https://img.shields.io/github/last-commit/nabour-labs/specjutsu?logo=git&logoColor=white)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-34d399?logo=github&logoColor=white)](CONTRIBUTING.md)
-
-<!-- Works with -->
-![Claude Code](https://img.shields.io/badge/Claude%20Code-adapter-D97757?logo=claude&logoColor=white)
-![Codex](https://img.shields.io/badge/Codex-adapter-412991)
-![Cursor](https://img.shields.io/badge/Cursor-adapter-000000?logo=cursor&logoColor=white)
-![Copilot](https://img.shields.io/badge/Copilot-adapter-000000?logo=githubcopilot&logoColor=white)
-![Gemini CLI](https://img.shields.io/badge/Gemini%20CLI-adapter-8E75B2?logo=googlegemini&logoColor=white)
-![Windsurf](https://img.shields.io/badge/Windsurf-adapter-0B100F?logo=windsurf&logoColor=white)
-![Cline](https://img.shields.io/badge/Cline-adapter-000000?logo=cline&logoColor=white)
-![Kiro](https://img.shields.io/badge/Kiro-adapter-7B42F6)
-![Antigravity](https://img.shields.io/badge/Antigravity-adapter-4285F4?logo=google&logoColor=white)
-![AGENTS.md](https://img.shields.io/badge/AGENTS.md-any%20agent-555555?logo=markdown&logoColor=white)
-
-<!-- Test runners -->
-![cargo test](https://img.shields.io/badge/cargo%20test-native-000000?logo=rust&logoColor=white)
-![vitest](https://img.shields.io/badge/vitest-supported-6E9F18?logo=vitest&logoColor=white)
-![Jest](https://img.shields.io/badge/Jest-supported-C21325?logo=jest&logoColor=white)
-![Playwright](https://img.shields.io/badge/Playwright-supported-2EAD33)
-![pytest](https://img.shields.io/badge/pytest-supported-0A9EDC?logo=pytest&logoColor=white)
-![JUnit XML](https://img.shields.io/badge/JUnit%20XML-any%20runner-25A162?logo=junit5&logoColor=white)
-![Go](https://img.shields.io/badge/Go-tests%20found-00ADD8?logo=go&logoColor=white)
-![Ruby](https://img.shields.io/badge/Ruby-tests%20found-CC342D?logo=ruby&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-tests%20found-7F52FF?logo=kotlin&logoColor=white)
-![Java](https://img.shields.io/badge/Java-tests%20found-ED8B00?logo=openjdk&logoColor=white)
-![C#](https://img.shields.io/badge/C%23-tests%20found-512BD4?logo=dotnet&logoColor=white)
-![Swift](https://img.shields.io/badge/Swift-tests%20found-F05138?logo=swift&logoColor=white)
-![Lua](https://img.shields.io/badge/Lua-tests%20found-2C2D72?logo=lua&logoColor=white)
+[![Status](https://img.shields.io/badge/status-beta-34d399)](#status)
 
 **[Website](https://nabour-labs.github.io/specjutsu/)** · **[User manual](https://nabour-labs.github.io/specjutsu/manual.html)** · **[Benchmarks](https://nabour-labs.github.io/specjutsu-bench/)** · **[GitHub Marketplace](https://github.com/marketplace/actions/specjutsu-gate)** · **[Changelog](CHANGELOG.md)**
 
@@ -393,6 +342,11 @@ Gemini CLI, Windsurf, Kiro, Antigravity and any agent that reads `AGENTS.md`. Se
 for install, your first change, CI setup, agent setup and the command reference, and
 the [design doc](docs/specjutsu%20%E2%80%94%20Project%20Kickoff%20%26%20Design.md)
 and [analysis](docs/analysis.md) for the thinking behind it.
+
+specjutsu is built with specjutsu, and its own gate runs on every pull request:
+
+![specjutsu](https://img.shields.io/badge/specjutsu-1305%20scenarios-8044f6)
+![Trace](https://img.shields.io/badge/trace-0%20gaps%20%C2%B7%200%20orphans-34d399)
 
 ## Install
 
