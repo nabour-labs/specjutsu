@@ -729,3 +729,185 @@ fn ids_074_a_new_capabilitys_prefix_is_numbered_after_task_lines() {
     let ui: Vec<&String> = lines.iter().filter(|l| l.starts_with("next UI-")).collect();
     assert_eq!(ui, ["next UI-247"], "printed: {lines:?}");
 }
+
+/// Every number `.specjutsu/ids.json` in `dir` holds for `change` and `prefix`, however its
+/// reservations split them, in order and with repeats kept.
+fn held_numbers(dir: &Path, change: &str, prefix: &str) -> Vec<u64> {
+    let mut numbers: Vec<u64> = held(dir, change, prefix)
+        .into_iter()
+        .flat_map(|(from, to)| from..=to)
+        .collect();
+    numbers.sort_unstable();
+    numbers
+}
+
+// spec: IDS-075
+#[test]
+fn ids_075_a_repeated_reserve_prints_the_numbers_already_held() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = repo(&tmp);
+
+    let first = reserve(&main, "add-login", "AUTH", "3");
+    assert_eq!(stdout(&first), "reserved AUTH-005..007 for add-login\n");
+    // add-login's task line names its reserved numbers; no scenario uses them.
+    put(
+        &main,
+        "openspec/changes/add-login/tasks.md",
+        "# Tasks\n\n- [ ] 1.1 Remember (AUTH-005..007)\n",
+    );
+
+    let again = reserve(&main, "add-login", "AUTH", "3");
+    assert_ok(&again, "sj ids reserve add-login AUTH 3");
+    assert_eq!(stdout(&again), "reserved AUTH-005..007 for add-login\n");
+    assert_eq!(held(&main, "add-login", "AUTH"), vec![(5, 7)]);
+
+    let fewer = reserve(&main, "add-login", "AUTH", "2");
+    assert_ok(&fewer, "sj ids reserve add-login AUTH 2");
+    assert_eq!(stdout(&fewer), "reserved AUTH-005..006 for add-login\n");
+    assert_eq!(held(&main, "add-login", "AUTH"), vec![(5, 7)]);
+}
+
+// spec: IDS-076
+#[test]
+fn ids_076_only_the_shortfall_is_newly_reserved() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = repo(&tmp);
+
+    let login = reserve(&main, "add-login", "AUTH", "3");
+    assert_eq!(stdout(&login), "reserved AUTH-005..007 for add-login\n");
+    let logout = reserve(&main, "add-logout", "AUTH", "2");
+    assert_eq!(stdout(&logout), "reserved AUTH-008..009 for add-logout\n");
+
+    git(
+        &main,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "../app-login",
+            "-b",
+            "spec/add-login",
+        ],
+    );
+    let linked = tmp.join("app-login");
+    // add-login's delta spec, in the linked worktree only, uses AUTH-005 and AUTH-006.
+    put(
+        &linked,
+        "openspec/changes/add-login/specs/auth/spec.md",
+        "## ADDED Requirements\n\n### Requirement: Remember\nThe system SHALL remember users.\n\n\
+#### Scenario: AUTH-005 Five\n- **WHEN** five\n- **THEN** five holds\n\n\
+#### Scenario: AUTH-006 Six\n- **WHEN** six\n- **THEN** six holds\n",
+    );
+    git(&linked, &["add", "-A"]);
+    git(&linked, &["commit", "-q", "-m", "add-login"]);
+    assert!(!main.join("openspec/changes/add-login").exists());
+
+    let out = reserve(&main, "add-login", "AUTH", "3");
+    assert_ok(&out, "sj ids reserve add-login AUTH 3");
+    assert_eq!(
+        stdout(&out),
+        "reserved AUTH-007..007 for add-login\nreserved AUTH-010..011 for add-login\n"
+    );
+    assert_eq!(
+        held_numbers(&main, "add-login", "AUTH"),
+        vec![5, 6, 7, 10, 11]
+    );
+}
+
+// spec: IDS-078
+#[test]
+fn ids_078_numbers_from_two_reservations_print_as_one_range() {
+    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tmp.path().canonicalize().unwrap();
+    let main = repo(&tmp);
+
+    let first = reserve(&main, "add-login", "AUTH", "3");
+    assert_eq!(stdout(&first), "reserved AUTH-005..007 for add-login\n");
+
+    let out = reserve(&main, "add-login", "AUTH", "5");
+    assert_ok(&out, "sj ids reserve add-login AUTH 5");
+    assert_eq!(stdout(&out), "reserved AUTH-005..009 for add-login\n");
+    assert_eq!(
+        held_numbers(&main, "add-login", "AUTH"),
+        vec![5, 6, 7, 8, 9]
+    );
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig { cases: 12, ..Default::default() })]
+
+    // spec: IDS-077
+    #[test]
+    fn ids_077_parallel_reservations_for_one_change_share_its_numbers(
+        count in 2usize..=8,
+        stale_lock in proptest::bool::ANY,
+    ) {
+        let tmp = tempfile::tempdir().unwrap();
+        let tmp = tmp.path().canonicalize().unwrap();
+        let main = repo(&tmp);
+        if stale_lock {
+            // A lock left by a crashed run, older than the 60 s after which it is stale.
+            put(&main, ".specjutsu/.gitignore", "*\n");
+            put(&main, ".specjutsu/ids.lock", "");
+            let lock = std::fs::File::options()
+                .write(true)
+                .open(main.join(".specjutsu/ids.lock"))
+                .unwrap();
+            lock.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(600))
+                .unwrap();
+        }
+        let bin = assert_cmd::cargo::cargo_bin("sj");
+
+        // Start every run before waiting on any of them.
+        let runs: Vec<std::process::Child> = (0..count)
+            .map(|_| {
+                Std::new(&bin)
+                    .args(["ids", "reserve", "add-login", "AUTH", "3"])
+                    .current_dir(&main)
+                    .stdout(std::process::Stdio::piped())
+                    .stderr(std::process::Stdio::piped())
+                    .spawn()
+                    .unwrap()
+            })
+            .collect();
+        let outs: Vec<std::process::Output> = runs
+            .into_iter()
+            .map(|child| child.wait_with_output().unwrap())
+            .collect();
+
+        let failed: Vec<String> = outs
+            .iter()
+            .filter(|out| out.status.code() != Some(0))
+            .map(|out| String::from_utf8_lossy(&out.stderr).into_owned())
+            .collect();
+        proptest::prop_assert!(
+            failed.len() < outs.len(),
+            "no run exited 0 (stale lock: {stale_lock}): {failed:?}"
+        );
+        if !stale_lock {
+            proptest::prop_assert!(failed.is_empty(), "runs failed: {failed:?}");
+        }
+
+        let printed: Vec<String> = outs
+            .iter()
+            .filter(|out| out.status.code() == Some(0))
+            .map(stdout)
+            .collect();
+        proptest::prop_assert!(
+            printed.iter().all(|text| text == &printed[0]),
+            "{count} runs printed different ranges (stale lock: {stale_lock}): {printed:?}"
+        );
+        let range = printed_range(printed[0].trim_end(), "add-login");
+        proptest::prop_assert!(range.is_some(), "printed {:?}", printed[0]);
+        let (from, to) = range.unwrap();
+        let numbers = held_numbers(&main, "add-login", "AUTH");
+        proptest::prop_assert_eq!(numbers.len(), 3, "ids.json holds {:?} for add-login", &numbers);
+        proptest::prop_assert_eq!(
+            numbers,
+            (from..=to).collect::<Vec<u64>>(),
+            "the runs printed {:?} but ids.json holds otherwise", &printed[0]
+        );
+    }
+}
