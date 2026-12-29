@@ -257,22 +257,29 @@ pub fn gate<'a>(
     })
 }
 
-/// The change to work on: the one named, or the first open change with an unchecked task.
-pub fn pick(spec_root: &Path, change: Option<&str>) -> Result<Option<(Change, authoring::Task)>> {
-    pick_task(spec_root, change, None)
+/// The change to work on: the one named, or the first open change with an unchecked task,
+/// taking the branch's own changes (see [`Branch`]) before the others.
+pub fn pick(
+    root: &Path,
+    spec_root: &Path,
+    change: Option<&str>,
+) -> Result<Option<(Change, authoring::Task)>> {
+    pick_task(root, spec_root, change, None)
 }
 
 /// Like [`pick`], but with `task` the open task numbered `task`; an error when there is none.
 pub fn pick_task(
+    root: &Path,
     spec_root: &Path,
     change: Option<&str>,
     task: Option<&str>,
 ) -> Result<Option<(Change, authoring::Task)>> {
-    pick_task_in(spec_root, change, task, false)
+    pick_task_in(root, spec_root, change, task, false)
 }
 
 /// Like [`pick_task`]; with `include_done` a named `task` may also be a done one.
 fn pick_task_in(
+    root: &Path,
     spec_root: &Path,
     change: Option<&str>,
     task: Option<&str>,
@@ -280,7 +287,14 @@ fn pick_task_in(
 ) -> Result<Option<(Change, authoring::Task)>> {
     let candidates = match change {
         Some(name) => vec![authoring::find_change(spec_root, name)?],
-        None => authoring::open_changes(spec_root)?,
+        None => {
+            let mut all = authoring::open_changes(spec_root)?;
+            if let Some(branch) = Branch::of(root, spec_root) {
+                // Stable, so each half stays in name order.
+                all.sort_by_key(|c| !branch.changes.contains(&c.name));
+            }
+            all
+        }
     };
     for c in candidates {
         let tasks = authoring::tasks(&c.dir.join("tasks.md"))?;
@@ -329,7 +343,7 @@ pub fn next_task_in(
     base: Option<&str>,
     include_done: bool,
 ) -> Result<Option<Next>> {
-    let Some((c, task)) = pick_task_in(spec_root, change, task, include_done)? else {
+    let Some((c, task)) = pick_task_in(root, spec_root, change, task, include_done)? else {
         return Ok(None);
     };
     let mut ids: Vec<String> = Vec::new();
@@ -514,11 +528,14 @@ pub fn parallel(root: &Path, spec_root: &Path, change: &str) -> Result<Vec<Vec<S
     Ok(batches.into_iter().map(|(t, _)| t).collect())
 }
 
-/// The change `sj next --parallel` looks at: the one named, else the first open change with an
-/// unchecked task.
-pub fn parallel_change(spec_root: &Path, change: Option<&str>) -> Result<Option<String>> {
+/// The change `sj next --parallel` looks at: the one named, else the one [`pick`] takes.
+pub fn parallel_change(
+    root: &Path,
+    spec_root: &Path,
+    change: Option<&str>,
+) -> Result<Option<String>> {
     if let Some(name) = change {
         return Ok(Some(authoring::find_change(spec_root, name)?.name));
     }
-    Ok(pick(spec_root, None)?.map(|(c, _)| c.name))
+    Ok(pick(root, spec_root, None)?.map(|(c, _)| c.name))
 }

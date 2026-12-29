@@ -77,7 +77,7 @@ pub fn session_start(root: &Path) -> Result<String> {
             lines.push((l, droppable));
         }
     }
-    if let Some((c, t)) = next::pick(&spec_root, None)? {
+    if let Some((c, t)) = next::pick(root, &spec_root, None)? {
         lines.push((format!("active {}: next {}", c.name, t.text), false));
         lines.push((
             "run `sj next` for its scenarios, files and test commands".to_string(),

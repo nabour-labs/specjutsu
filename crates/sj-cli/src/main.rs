@@ -313,7 +313,8 @@ enum Command {
     },
     /// The next task's context: its scenarios, changed files and test commands.
     Next {
-        /// Only this change (default: the first open change with an open task).
+        /// Only this change (default: the first open change with an open task, the branch's own
+        /// changes first).
         change: Option<String>,
         #[command(flatten)]
         args: SpecArgs,
@@ -3208,7 +3209,7 @@ fn next_cmd(
     // Built in full first so the bytes printed can be counted against the change folder read.
     let mut out = String::new();
     let name = if parallel {
-        match next::parallel_change(&spec_root, change.as_deref())? {
+        match next::parallel_change(&root, &spec_root, change.as_deref())? {
             None => {
                 writeln!(out, "next: no open tasks")?;
                 None
