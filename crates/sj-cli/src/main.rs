@@ -1617,6 +1617,7 @@ fn git_pre_commit(root: &Path, named: Option<&[String]>) -> ExitCode {
     // reported once.
     let mut modes: std::collections::BTreeMap<PathBuf, Option<sj_core::config::Mode>> =
         std::collections::BTreeMap::new();
+    let mut branches = hook::Branches::default();
     let mut blocked = false;
     for path in staged {
         // The project whose `specjutsu.toml` is the path's nearest ancestor; none, not judged.
@@ -1647,8 +1648,8 @@ fn git_pre_commit(root: &Path, named: Option<&[String]>) -> ExitCode {
             .expect("dir is an ancestor of path");
         let rel = rel.to_string_lossy();
         let decided = match named {
-            Some(ids) => hook::decide_named(&project, &rel, ids),
-            None => hook::decide_untraced(&project, &rel),
+            Some(ids) => hook::decide_named(&project, &rel, ids, &mut branches),
+            None => hook::decide_untraced(&project, &rel, &mut branches),
         };
         let (reasons, block) = match decided {
             Ok(Decision::Allow) => continue,
