@@ -4,7 +4,7 @@
 When `sj test <ID>` runs a suite for the scenario and that suite reports none of the
 scenario's mapped tests there as passed or failed, the run SHALL NOT pass. It SHALL exit 1 and
 print `no test of <ID> ran in <package>:<runner>`, and `sj test --json` SHALL list each such
-suite under `not_run`. A suite that failed to build or had a hook failure is reported as
+suite under `not_run`. A suite that failed to build, had a hook failure or lost a test's result is reported as
 that instead: it gets no `no test of` line and isn't in `not_run`. A mapped test the runner reports as skipped SHALL still be recorded as
 `ignored`; a test it doesn't report SHALL get no ledger record.
 
@@ -19,6 +19,10 @@ that instead: it gets no `no test of` line and isn't in `not_run`. A mapped test
 #### Scenario: RUN-069 A passing suite doesn't cover one that ran nothing
 - **WHEN** AUTH-001 has a test in package `app` that passes and one in package `web` whose vitest runner writes a report with no test cases and exits 0, and `sj test AUTH-001 --json` runs
 - **THEN** it exits 1, `pass` is false and `not_run` is `["web:vitest"]`
+
+#### Scenario: RUN-079 A lost test is reported as lost, not as not run
+- **WHEN** the only test mapped to AUTH-001, `auth_001_aborts`, calls `std::process::abort`, and `sj test AUTH-001` runs
+- **THEN** it exits 1 and prints `lost    auth_001_aborts (AUTH-001): no result, a test binary stopped early`, and no `no test of` line
 
 ### Requirement: A runner that fails before any test is red
 When a scenario run's JUnit runner exits non-zero and writes a report with no test case,
@@ -64,8 +68,8 @@ empty. `sj gate` reads these reports as before.
 ## MODIFIED Requirements
 
 ### Requirement: Exit codes are stable
-`sj test` SHALL exit 0 when every test that ran passed, 1 when any test failed, the build failed
-or a scenario run ran none of a suite's mapped tests, and 2 when sj itself could not run (bad
+`sj test` SHALL exit 0 when every test that ran passed, 1 when any test failed, a selected test was
+lost, the build failed or a scenario run ran none of a suite's mapped tests, and 2 when sj itself could not run (bad
 arguments, no Cargo project, unknown scenario).
 
 #### Scenario: RUN-009 Exit codes distinguish pass, fail and error
