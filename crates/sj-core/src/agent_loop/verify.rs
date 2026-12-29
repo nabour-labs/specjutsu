@@ -21,9 +21,9 @@ use crate::run::{self, Outcome, Scope};
 /// One line of `sj verify` output.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Problem {
-    /// `untested`, `not-property`, `failing`, `lost`, `build-failed`, `unproven`, `orphan`,
-    /// `baseline-added`, `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `id-clash`, `audit`,
-    /// `drift`, `spec-changed`, `unapproved`, `unarchived` or `no-red-commit`.
+    /// `untested`, `not-property`, `failing`, `lost`, `not-run`, `build-failed`, `unproven`,
+    /// `orphan`, `baseline-added`, `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `id-clash`,
+    /// `audit`, `drift`, `spec-changed`, `unapproved`, `unarchived` or `no-red-commit`.
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -475,10 +475,23 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                 ),
             ));
         }
-        if failing.is_empty() && run.lost.is_empty() && run.partial_build_failed.is_empty() {
-            passing.push(id.clone());
-        } else if !run.partial_build_failed.is_empty() {
+        if !run.partial_build_failed.is_empty() {
             r.problems.push(build_failed(id));
+        } else if failing.is_empty() && run.lost.is_empty() {
+            // LOOP-252: a run that ran none of a suite's tests leaves older records unproven.
+            if run.not_run.is_empty() {
+                passing.push(id.clone());
+            } else {
+                r.problems.push(fixable(
+                    "not-run",
+                    Some(id),
+                    format!("not-run {id}"),
+                    format!(
+                        "no linked test ran: un-skip it, check the runner's config or run on a \
+                         platform that builds it, then run sj test {id}"
+                    ),
+                ));
+            }
         }
     }
 

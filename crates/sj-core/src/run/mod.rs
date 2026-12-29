@@ -158,7 +158,8 @@ pub struct TestRun {
     pub selected: Vec<(String, Vec<String>)>,
     /// Each suite that ran, in order.
     pub suites: Vec<SuiteRun>,
-    /// For a scenario scope: the suites that built but ran none of its mapped tests there.
+    /// For a scenario scope: the suites that built but ran none of its mapped tests there. A
+    /// suite with a lost test is left out (RUN-079).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub not_run: Vec<String>,
     /// Selected tests that could not build while other suites ran (recorded as build-failed).
