@@ -15,8 +15,8 @@ way.
 - Kind: `<feature, or fix>`. A fix takes the fix path below.
 - Depends on (already merged): `<dependencies, or none>`
 - Branch to reuse: `<a leftover spec/<feature> branch, or none>`
-- Reserved IDs: `<the range sj ids reserve printed>`. Before using an ID outside it, send a
-  `QUESTION`.
+- Reserved IDs: `<every range sj ids reserve printed>`. Before using an ID outside them, send
+  a `QUESTION`.
 - Expected files: `<the paths it should touch>`. Stay inside them; tell the orchestrator before
   touching anything else.
 - Start: `<now, unless model.md says on go>`. If it says `on go`, send
@@ -144,4 +144,4 @@ or deploy.
 Stop the servers and background processes you started, by their id. Then send `DONE` with the
 PR and every branch you used, helper branches included. Don't archive your own session: the
 orchestrator records your usage first and archives it.
-<!-- specjutsu:generated c2f98f1535084648 -->
+<!-- specjutsu:generated cfdb9b8f4356c825 -->
