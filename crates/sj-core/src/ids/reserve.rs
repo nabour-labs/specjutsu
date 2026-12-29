@@ -1,6 +1,7 @@
 //! `sj ids reserve`: scenario numbers held for a change in `.specjutsu/ids.json` of the main
 //! worktree, under a lock so concurrent runs never hand out the same number.
 
+use std::collections::BTreeSet;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -29,50 +30,73 @@ pub struct Reservations {
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 const LOCK_STALE: Duration = Duration::from_secs(60);
 
-/// Reserve the next `n` (1..=100) free numbers of `prefix` for `change`: one more than the
-/// highest number used under `spec_root` or another worktree's spec root, or held by any
-/// reservation (IDS-029..031, IDS-033).
+/// Give `change` `n` (1..=100) numbers of `prefix` that no scenario uses, and return them as
+/// runs of consecutive numbers, `(first, last)`. The lowest ones `change` already holds come
+/// first; only the shortfall is newly reserved, above every number used under `spec_root` or
+/// another worktree's spec root, named by an open change's task line, or held by any reservation
+/// (IDS-049..052, IDS-071, IDS-075..078).
 pub fn reserve(
     project_root: &Path,
     spec_root: &Path,
     change: &str,
     prefix: &str,
     n: u64,
-) -> Result<Reservation> {
+) -> Result<Vec<(u64, u64)>> {
     if !(1..=100).contains(&n) {
         bail!("n must be between 1 and 100, got {n}");
     }
     if !super::is_prefix(prefix) {
         bail!("`{prefix}` is not an ID prefix: a capital letter, then capitals or digits");
     }
-    let used = super::highest_numbers_across_worktrees(project_root, spec_root)?
-        .get(prefix)
-        .copied()
-        .unwrap_or(0);
+    let (used, highest) = super::used_and_highest(project_root, spec_root)?;
+    let used: BTreeSet<u64> = used
+        .iter()
+        .filter_map(|id| id.strip_prefix(prefix)?.strip_prefix('-')?.parse().ok())
+        .collect();
     let dir = crate::local::dir(project_root)?;
     let lock = Lock::take(&dir)?;
     let path = dir.join("ids.json");
     let mut all = read(&path)?;
-    let held = all
+    // Read under the lock, so two runs for one change can't both top up.
+    let mut numbers: BTreeSet<u64> = all
         .reservations
         .iter()
-        .filter(|r| r.prefix == prefix)
-        .map(|r| r.to)
-        .max()
-        .unwrap_or(0);
-    let from = used.max(held) + 1;
-    let r = Reservation {
-        change: change.to_string(),
-        prefix: prefix.to_string(),
-        from,
-        to: from + n - 1,
-        at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-    };
-    all.v = 1;
-    all.reservations.push(r.clone());
-    lock.check()?;
-    write(&dir, &path, &all)?;
-    Ok(r)
+        .filter(|r| r.change == change && r.prefix == prefix)
+        .flat_map(|r| r.from..=r.to)
+        .filter(|k| !used.contains(k))
+        .collect();
+    numbers = numbers.into_iter().take(n as usize).collect();
+    let short = n - numbers.len() as u64;
+    if short > 0 {
+        let top = all
+            .reservations
+            .iter()
+            .filter(|r| r.prefix == prefix)
+            .map(|r| r.to)
+            .max()
+            .unwrap_or(0);
+        let from = highest.get(prefix).copied().unwrap_or(0).max(top) + 1;
+        let to = from + short - 1;
+        all.v = 1;
+        all.reservations.push(Reservation {
+            change: change.to_string(),
+            prefix: prefix.to_string(),
+            from,
+            to,
+            at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        });
+        lock.check()?;
+        write(&dir, &path, &all)?;
+        numbers.extend(from..=to);
+    }
+    let mut runs: Vec<(u64, u64)> = Vec::new();
+    for k in numbers {
+        match runs.last_mut() {
+            Some((_, last)) if *last + 1 == k => *last = k,
+            _ => runs.push((k, k)),
+        }
+    }
+    Ok(runs)
 }
 
 /// Drop every reservation `change` holds and return how many numbers they held (IDS-035).

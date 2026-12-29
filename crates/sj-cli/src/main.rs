@@ -549,7 +549,8 @@ enum IdsCommand {
         #[arg(long)]
         write: bool,
     },
-    /// Reserve the next <n> free numbers of <PREFIX> for <change>, shared by every worktree.
+    /// Give <change> <n> unused numbers of <PREFIX>, reserving only those it doesn't already
+    /// hold, shared by every worktree.
     Reserve {
         change: String,
         prefix: String,
@@ -1007,12 +1008,11 @@ fn run() -> Result<ExitCode> {
             ..
         } => {
             let (_, spec_root) = config_and_spec_root(&root, spec_root)?;
-            let r =
+            let runs =
                 sj_core::ids::reserve::reserve(&root, &root.join(spec_root), &change, &prefix, n)?;
-            println!(
-                "reserved {}-{:03}..{:03} for {}",
-                r.prefix, r.from, r.to, r.change
-            );
+            for (from, to) in runs {
+                println!("reserved {prefix}-{from:03}..{to:03} for {change}");
+            }
             Ok(ExitCode::SUCCESS)
         }
         Command::Ids {
@@ -2485,14 +2485,15 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
                     println!("next {id}");
                 }
             }
-            for prefix in new_prefixes {
-                let known = next
+            new_prefixes.retain(|prefix| {
+                !next
                     .iter()
-                    .any(|(id, _)| id.rsplit_once('-').is_some_and(|(p, _)| p == prefix));
-                if !known {
-                    // A task line may already name the new prefix (IDS-074).
-                    let highest =
-                        sj_core::ids::highest_numbers_across_worktrees(&root, &spec_root)?;
+                    .any(|(id, _)| id.rsplit_once('-').is_some_and(|(p, _)| p == prefix))
+            });
+            if !new_prefixes.is_empty() {
+                // A task line may already name a new prefix (IDS-074).
+                let highest = sj_core::ids::highest_numbers_across_worktrees(&root, &spec_root)?;
+                for prefix in new_prefixes {
                     let n = highest.get(&prefix).map_or(1, |n| n + 1);
                     println!("next {prefix}-{n:03}");
                 }

@@ -568,15 +568,22 @@ pub fn highest_numbers_across_worktrees(
     project_root: &Path,
     spec_root: &Path,
 ) -> Result<BTreeMap<String, u64>> {
-    let mut out = highest_with_reservations(
-        project_root,
-        &used_ids_across_worktrees(project_root, spec_root)?,
-    )?;
+    Ok(used_and_highest(project_root, spec_root)?.1)
+}
+
+/// [`used_ids_across_worktrees`] and [`highest_numbers_across_worktrees`], from one reading of
+/// the specs.
+fn used_and_highest(
+    project_root: &Path,
+    spec_root: &Path,
+) -> Result<(BTreeSet<String>, BTreeMap<String, u64>)> {
+    let used = used_ids_across_worktrees(project_root, spec_root)?;
+    let mut out = highest_with_reservations(project_root, &used)?;
     for (prefix, n) in highest_in_task_lines(project_root, spec_root)? {
         let e = out.entry(prefix).or_insert(0);
         *e = (*e).max(n);
     }
-    Ok(out)
+    Ok((used, out))
 }
 
 /// The next free ID per prefix, as `(id, reserved)`: for a prefix `change` holds a reservation
