@@ -57,8 +57,20 @@ All notable changes are recorded here. The format follows
   task, so both can go red together (#263).
 - In an `sj-orchestrate` batch, a small change, feature or fix, skips the spec approval but not
   the plan review. A change that stops being small asks for approval after all (#274).
+- **Breaking:** `sj test <ID>` exits 1 when a suite it ran for the scenario reports none of the
+  mapped tests there as passed or failed, such as a scenario whose only test is skipped or is
+  built on another platform only (`#[cfg(unix)]`), or a test file the runner's config excludes.
+  It prints `no test of <ID> ran in <suite>`, and `--json` lists the suites under `not_run`.
+  `sj verify` prints `not-run <ID>` with its `fix:` line for such a scenario, instead of relying
+  on older ledger records.
 
 ### Fixed
+- A scenario run no longer passes, or records nothing, when a JUnit runner fails before any test,
+  as when a setup or global setup throws: the mapped tests are recorded as `build-failed` and the
+  runner's last lines are shown. A runner that only says it found no test records nothing, and
+  the run fails as one that ran none of its tests.
+- A hook that throws, in Vitest a `beforeAll` or `afterAll` and in Jest an `afterAll`, now records
+  `build-failed` for the traced tests in its file or block, in any run, and fails a scenario run.
 - `sj test <ID>` on a Cargo suite no longer passes when a selected test's binary stops before the
   test reports, as on `std::process::abort`, `std::process::exit(0)` or a segfault. The run fails
   with a `lost` line per test (`lost` in `--json`), the ledger records each as `failed`, and
