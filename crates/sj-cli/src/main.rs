@@ -313,7 +313,8 @@ enum Command {
     },
     /// The next task's context: its scenarios, changed files and test commands.
     Next {
-        /// Only this change (default: the first open change with an open task).
+        /// Only this change (default: the first open change with an open task, the branch's own
+        /// changes first).
         change: Option<String>,
         #[command(flatten)]
         args: SpecArgs,
@@ -1617,6 +1618,7 @@ fn git_pre_commit(root: &Path, named: Option<&[String]>) -> ExitCode {
     // reported once.
     let mut modes: std::collections::BTreeMap<PathBuf, Option<sj_core::config::Mode>> =
         std::collections::BTreeMap::new();
+    let mut branches = hook::Branches::default();
     let mut blocked = false;
     for path in staged {
         // The project whose `specjutsu.toml` is the path's nearest ancestor; none, not judged.
@@ -1647,8 +1649,8 @@ fn git_pre_commit(root: &Path, named: Option<&[String]>) -> ExitCode {
             .expect("dir is an ancestor of path");
         let rel = rel.to_string_lossy();
         let decided = match named {
-            Some(ids) => hook::decide_named(&project, &rel, ids),
-            None => hook::decide_untraced(&project, &rel),
+            Some(ids) => hook::decide_named(&project, &rel, ids, &mut branches),
+            None => hook::decide_untraced(&project, &rel, &mut branches),
         };
         let (reasons, block) = match decided {
             Ok(Decision::Allow) => continue,
@@ -3212,7 +3214,7 @@ fn next_cmd(
     // Built in full first so the bytes printed can be counted against the change folder read.
     let mut out = String::new();
     let name = if parallel {
-        match next::parallel_change(&spec_root, change.as_deref())? {
+        match next::parallel_change(&root, &spec_root, change.as_deref())? {
             None => {
                 writeln!(out, "next: no open tasks")?;
                 None

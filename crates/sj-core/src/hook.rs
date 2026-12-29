@@ -1,6 +1,6 @@
 //! What the agent hooks decide: the session-start bootstrap and the pre-edit check.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -77,7 +77,7 @@ pub fn session_start(root: &Path) -> Result<String> {
             lines.push((l, droppable));
         }
     }
-    if let Some((c, t)) = next::pick(&spec_root, None)? {
+    if let Some((c, t)) = next::pick(root, &spec_root, None)? {
         lines.push((format!("active {}: next {}", c.name, t.text), false));
         lines.push((
             "run `sj next` for its scenarios, files and test commands".to_string(),
@@ -317,14 +317,18 @@ pub fn pre_edit(root: &Path, payload: &str) -> Result<Decision> {
 /// relative to `root`. A target in no work tree, or in the work tree that holds `root`, is
 /// judged by `root`.
 pub fn decide(root: &Path, target: &str) -> Result<Decision> {
-    decide_with(root, target, true, None)
+    decide_with(root, target, true, None, &mut Branches::default())
 }
+
+/// Each project's own changes, worked out once for the checks that share it.
+#[derive(Debug, Default)]
+pub struct Branches(BTreeMap<PathBuf, Option<next::Branch>>);
 
 /// [`decide`] without appending `target` to the edit trace (ADAPT-062): for checks that are
 /// not an agent's edit, such as the git pre-commit hook, so the "changed without the edit
 /// hook" notice still counts the file.
-pub fn decide_untraced(root: &Path, target: &str) -> Result<Decision> {
-    decide_with(root, target, false, None)
+pub fn decide_untraced(root: &Path, target: &str, branches: &mut Branches) -> Result<Decision> {
+    decide_with(root, target, false, None, branches)
 }
 
 /// [`decide_untraced`] for a commit that names its scenarios: `ids` need the red run, in
@@ -332,8 +336,13 @@ pub fn decide_untraced(root: &Path, target: &str) -> Result<Decision> {
 /// IDs with a prefix no scenario uses, such as `UTF-8`, name no scenarios: the active task's
 /// are judged (ADAPT-093). When the shared specs can't be read, such IDs may be shared ones, so
 /// they need a red run too, beside the active task's (LOOP-241).
-pub fn decide_named(root: &Path, target: &str, ids: &[String]) -> Result<Decision> {
-    decide_with(root, target, false, Some(ids))
+pub fn decide_named(
+    root: &Path,
+    target: &str,
+    ids: &[String],
+    branches: &mut Branches,
+) -> Result<Decision> {
+    decide_with(root, target, false, Some(ids), branches)
 }
 
 /// The scenario IDs a `feat(…):` or `fix(…):` commit message names, when its whole scope is a
@@ -400,6 +409,7 @@ fn decide_with(
     target: &str,
     trace: bool,
     named: Option<&[String]>,
+    branches: &mut Branches,
 ) -> Result<Decision> {
     let given = resolve(&std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf()));
     let target = Path::new(target);
@@ -477,14 +487,35 @@ fn decide_with(
     };
     named.into_iter().flatten().cloned().for_each(&mut add);
     let mut active = None;
+    // The active task's IDs and its change's name, when a refusal for one of them names it.
+    let mut wanted_by: Option<(Vec<String>, String)> = None;
     if named.is_none() || with_active {
-        if let Some((change, task)) = next::pick(&spec_root, None)? {
-            active = Some(change);
-            blocks::task_ids(&task.text).into_iter().for_each(&mut add);
-        } else if named.is_none() {
-            return Ok(Decision::Warn(vec![
-                "no active task gates this edit; run `sj next` to see the task".to_string(),
-            ]));
+        let not_gated = match next::gate(&spec_root, &rel, || {
+            branches
+                .0
+                .entry(root.to_path_buf())
+                .or_insert_with(|| next::Branch::of(root, &spec_root))
+                .as_ref()
+        })? {
+            next::Gate::Change(change, task, several) => {
+                let task_ids = blocks::task_ids(&task.text);
+                if several {
+                    wanted_by = Some((task_ids.clone(), change.name.clone()));
+                }
+                active = Some(change);
+                task_ids.into_iter().for_each(&mut add);
+                None
+            }
+            next::Gate::NotOfBranch => Some(
+                "no active task gates this edit: no change of this branch has an open task; \
+                 run `sj next <change>` for another's",
+            ),
+            next::Gate::NoTask => {
+                Some("no active task gates this edit; run `sj next` to see the task")
+            }
+        };
+        if let Some(warning) = not_gated.filter(|_| named.is_none()) {
+            return Ok(Decision::Warn(vec![warning.to_string()]));
         }
     }
     if ids.is_empty() && unknown.is_empty() {
@@ -527,11 +558,13 @@ fn decide_with(
         .iter()
         .map(|id| format!("no scenario {id}"))
         .chain(unreadable)
-        .chain(
-            missing
-                .iter()
-                .map(|id| format!("write a failing test for {id} first (sj test {id})")),
-        )
+        .chain(missing.iter().map(|id| {
+            let change = match &wanted_by {
+                Some((ids, name)) if ids.contains(id) => format!(", for change {name}"),
+                _ => String::new(),
+            };
+            format!("write a failing test for {id} first (sj test {id}){change}")
+        }))
         .collect();
     if !reasons.is_empty() {
         reasons.extend(unloaded);

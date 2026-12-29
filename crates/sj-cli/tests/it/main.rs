@@ -58,6 +58,7 @@ mod gate_unarchived;
 mod git_hook;
 mod hook_antigravity;
 mod hook_approval;
+mod hook_branch_change;
 mod hook_check_edit;
 mod hook_cmd;
 mod hook_codex;
