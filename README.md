@@ -16,7 +16,7 @@ before the code exists, and the pull request is refused until both hold. One bin
 
 **[Website](https://nabour-labs.github.io/specjutsu/)** · **[User manual](https://nabour-labs.github.io/specjutsu/manual.html)** · **[Benchmarks](https://nabour-labs.github.io/specjutsu-bench/)** · **[GitHub Marketplace](https://github.com/marketplace/actions/specjutsu-gate)** · **[Changelog](CHANGELOG.md)**
 
-[Why](#verification-not-vibes) · [How it works](#how-it-works) · [Architecture](#architecture) · [Compare](#how-specjutsu-compares) · [Install](#install) · [Quickstart](#quickstart) · [The gate](#how-the-gate-works) · [Action](#the-github-action) · [Skills](#skills) · [Contributing](#contributing)
+[Why](#verification-not-vibes) · [How it works](#how-it-works) · [Architecture](#architecture) · [Compare](#how-specjutsu-compares) · [Install](#install) · [Quickstart](#quickstart) · [Commands](#command-reference) · [The gate](#how-the-gate-works) · [Action](#the-github-action) · [Skills](#skills) · [Contributing](#contributing)
 
 </div>
 
@@ -447,6 +447,46 @@ In PowerShell, add `sj completions powershell | Out-String | Invoke-Expression` 
 your `$PROFILE`.
 
 ## Quickstart
+
+Three steps take a project from nothing to one proven change.
+
+**1. Install `sj`.** On macOS and Linux (see [Install](#install) for Windows, Homebrew
+and Cargo):
+
+```bash
+curl -fsSL https://nabour-labs.github.io/specjutsu/install.sh | sh
+```
+
+**2. Set up your project.** One command, run in the project's folder, writes
+`specjutsu.toml`, creates the spec folders and installs the skills and hooks for your
+agent:
+
+```bash
+sj init --agents claude
+```
+
+Use your agent's name in place of `claude`: `codex`, `cursor`, `cline`, `copilot`,
+`gemini`, `windsurf`, `kiro` or `antigravity`. `sj init` detects your packages and test
+runners; `sj adopt --dry-run` prints what it would detect and writes nothing. Check the
+result with `sj doctor`, which must print `doctor: ok`.
+
+**3. Watch one change go through.** Commit what step 2 wrote, then tell your agent:
+
+```text
+Run the sj-onboard skill.
+```
+
+It takes one toy scenario through the whole loop in your project (a spec, a test that
+fails, the code that passes it, `sj task done`, `sj verify`) and then removes it, so your
+specs are unchanged.
+
+From here, `sj-explore` thinks an idea through, `sj-propose` turns an agreed one into a
+change and `sj-apply` builds it. To refuse pull requests that can't prove their work, add
+[the GitHub Action](#the-github-action). The
+[user manual](https://nabour-labs.github.io/specjutsu/manual.html) covers each step in
+full.
+
+## Command reference
 
 ```bash
 sj trace            # map scenario IDs in specjutsu/ to tests; list gaps
