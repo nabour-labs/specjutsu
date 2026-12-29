@@ -51,9 +51,12 @@ specjutsu does in the binary and in CI what other spec-driven tools hand to the 
   specjutsu, Spec Kit, OpenSpec and Superpowers and counts every byte each puts into
   the agent's context.
 
-**The power tool for spec-driven development with AI.** Think OpenSpec or Spec Kit on
-steroids: the same durable Markdown specs, plus a deterministic engine that proves your
-coding agent actually built them, at a fraction of the token cost.
+**Spec-driven development your AI agent can't shortcut.** Every behaviour is a scenario
+with a test that must fail before the code exists: the same durable Markdown specs as
+OpenSpec or Spec Kit, plus a deterministic engine that proves your coding agent actually
+built them.
+[Less than half the token cost](https://nabour-labs.github.io/specjutsu/#benchmark) of
+OpenSpec or Spec Kit with Superpowers in a public benchmark.
 
 ## How it works
 
