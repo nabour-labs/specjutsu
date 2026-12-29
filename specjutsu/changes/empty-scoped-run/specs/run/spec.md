@@ -20,7 +20,7 @@ that instead: it gets no `no test of` line and isn't in `not_run`. A mapped test
 - **WHEN** AUTH-001 has a test in package `app` that passes and one in package `web` whose vitest runner writes a report with no test cases and exits 0, and `sj test AUTH-001 --json` runs
 - **THEN** it exits 1, `pass` is false and `not_run` is `["web:vitest"]`
 
-#### Scenario: RUN-079 A lost test is reported as lost, not as not run
+#### Scenario: RUN-079 [keep] A lost test is reported as lost, not as not run
 - **WHEN** the only test mapped to AUTH-001, `auth_001_aborts`, calls `std::process::abort`, and `sj test AUTH-001` runs
 - **THEN** it exits 1 and prints `lost    auth_001_aborts (AUTH-001): no result, a test binary stopped early`, and no `no test of` line
 

@@ -10,6 +10,6 @@ run on a platform that builds it, then run sj test <ID>`, and SHALL NOT count ol
 - **WHEN** an open change adds FOO-001, its test `foo_001_adds` has a red run and a passing run, the test then gets `#[cfg(any())]`, and `sj verify` runs
 - **THEN** it prints a problem line `not-run FOO-001` with its fix line, does not print `verify: ok`, and exits 1
 
-#### Scenario: LOOP-260 A lost test gets no not-run line
+#### Scenario: LOOP-260 [keep] A lost test gets no not-run line
 - **WHEN** an open change adds FOO-001, its only test `foo_001_aborts` calls `std::process::abort`, and `sj verify` runs
 - **THEN** it prints a problem line `lost foo_001_aborts  FOO-001` and no `not-run` line
