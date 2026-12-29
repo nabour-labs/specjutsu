@@ -41,6 +41,9 @@ is not reported.
   one record per test per run.
 - **The `build-failed <ID>` fix text stays** (`run sj test <ID> to see the compile error`): that
   run shows the real cause, and rewording it changes LOOP requirements for one word.
+- The requirement listing verify's fix lines for the common kinds stays as is: `not-run`, its
+  fix text included, is specified in its own requirement, and `--json` carries that fix as `hint`
+  like any other.
 
 Report shapes were checked against Vitest 3.2 and 4.0, Jest 30 with jest-junit, Playwright
 1.63 and 1.66 and pytest 9.
