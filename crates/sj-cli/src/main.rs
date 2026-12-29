@@ -2490,7 +2490,11 @@ fn spec_cmd(command: SpecCommand) -> Result<ExitCode> {
                     .iter()
                     .any(|(id, _)| id.rsplit_once('-').is_some_and(|(p, _)| p == prefix));
                 if !known {
-                    println!("next {prefix}-001");
+                    // A task line may already name the new prefix (IDS-074).
+                    let highest =
+                        sj_core::ids::highest_numbers_across_worktrees(&root, &spec_root)?;
+                    let n = highest.get(&prefix).map_or(1, |n| n + 1);
+                    println!("next {prefix}-{n:03}");
                 }
             }
             Ok(ExitCode::SUCCESS)
