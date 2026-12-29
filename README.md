@@ -2800,7 +2800,7 @@ one the change doesn't use, then runs each scenario the narrow way.
 `sj watch [<change>] [--interval <seconds>]` is a live feed for steering an agent
 while it runs. Every `--interval` seconds (default 2, at least 1) it reads the
 ledger, the change's `tasks.md` and `git status`, and prints one timestamped line
-per new test result, checked task and edited file:
+per scenario of each new test run, checked task and edited file:
 
 ```
 14:02:11 edit src/auth/refresh.rs
@@ -2809,6 +2809,13 @@ per new test result, checked task and edited file:
 14:03:05 ⚠ out of scope src/billing/invoice.rs (2. Tokens: src/auth/**)
 14:09:30 ⚠ stuck AUTH-006 red 5 runs in a row
 ```
+
+A test line shows the scenario's latest result after the run, the worst of its
+tests' current results as in `sj status`, so a run that skips a failing test still
+prints `failed`. `(was …)` follows when its latest result before that run differs. Scenarios that the
+same tests of a run cover share a line while both results match. `sj watch` doesn't
+read the renumber lines `sj ids rebase` writes: a renumbered scenario's history
+starts again under its new ID.
 
 The first poll is a quiet baseline: files already changed when watch starts are
 printed only when they change again. A task group in `tasks.md` may have a
@@ -2824,10 +2831,10 @@ Files: src/auth/**, tests/auth/**
 An edit outside the current group's globs (the group of the first unchecked task)
 prints `⚠ out of scope`, naming the group and its globs. The change's own folder
 and the files of the tests linked to the group's scenarios are always in scope, and
-a group without a `Files:` line never flags. `⚠ stuck` prints once when a
-scenario's last `stuck_after` records all failed, and again only after a pass and
-another such streak. A scenario already stuck when watch starts is not reported
-until a `passed` record starts a new streak. `[watch] stuck_after` in
+a group without a `Files:` line never flags. `⚠ stuck` prints once when each of
+the last `stuck_after` runs that recorded a scenario left it not passed, and again
+only after a run that leaves it passed and another such streak. A scenario already
+stuck when watch starts is not reported until then. `[watch] stuck_after` in
 `specjutsu.toml` sets the count, a whole number of at least 2 (default 5).
 
 With no change named it watches the only open one; with none it prints `no open

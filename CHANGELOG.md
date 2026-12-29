@@ -43,6 +43,11 @@ All notable changes are recorded here. The format follows
   only with `--files`. With or without `--write`, its text output now ends with a summary of the
   features, requirements and scenarios, the `FR-`/`AC-` lines it didn't use and the IDs a feature
   defines more than once, and `--json` carries `unrecognised` and `duplicates` per feature (#270).
+- **Breaking:** `sj watch` judges each test run as a whole. It prints one test line per scenario
+  of a run, not one per ledger record, with the scenario's latest result as `sj status` gives it,
+  and `[watch] stuck_after` counts runs that leave a scenario not passed, not records. A run with a
+  failing and a passing test of one scenario no longer prints `passed (was failed)` or ends its red
+  streak. Tests with no scenario ID print no line, and renumbers from `sj ids rebase` still aren't read.
 - **Breaking:** `specjutsu.toml` is refused (exit 2) when two `cargo` suites give one `env`
   variable different values.
 - The `test-weakened` fix line names `CI` and `GITHUB_ACTIONS` when the run has them set to
