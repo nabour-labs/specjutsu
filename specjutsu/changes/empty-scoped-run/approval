@@ -1,7 +1,7 @@
 # specjutsu approval: written by sj spec approve, do not edit
 approved 2026-12-29
 LOOP-252 39ce7896893ea899
-LOOP-260 e99dd87e56dfe0b3
+LOOP-260 e229fbe23718c64e
 RUN-009 eb25a7c4745931c3
 RUN-067 1d82a7c7b8ad6fa3
 RUN-068 02d18c082d1a8e4e
@@ -12,4 +12,4 @@ RUN-073 09b513ebd794b503
 RUN-074 c477193b2981b9a8
 RUN-075 97e64c8e2462b623
 RUN-076 ad191b94b07eaa8c
-RUN-079 519bb19489ee9ade
+RUN-079 a2370cfdb2b57e27
