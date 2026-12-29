@@ -22,7 +22,7 @@ use serde::Serialize;
 
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 
-use crate::config::{Config, Package, Runner};
+use crate::config::{Config, Package, Runner, Suite};
 
 /// A test found in source.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -631,6 +631,26 @@ pub fn is_test_file(root: &Path, config: &Config, rel: &str) -> Result<bool> {
     Ok(!in_skipped_dir(rel) && matches!(Placer::new(root, config)?.place(rel), Place::Test(..)))
 }
 
+/// Whether the root-relative, `/`-separated path is a test file of `suite`: in its `tests`
+/// globs (or its runner's defaults) and no skipped directory.
+pub(crate) fn suite_files(
+    root: &Path,
+    pkg: &Package,
+    suite: &Suite,
+) -> Result<impl Fn(&str) -> bool> {
+    let (set, _) = compile(&suite_globs(root, pkg, suite))?;
+    Ok(move |rel: &str| !in_skipped_dir(rel) && set.is_match(rel))
+}
+
+/// A suite's `tests` globs, or its runner's defaults when it lists none.
+fn suite_globs(root: &Path, pkg: &Package, suite: &Suite) -> Vec<String> {
+    if suite.tests.is_empty() {
+        default_globs(root, pkg, suite.runner)
+    } else {
+        suite.tests.clone()
+    }
+}
+
 /// Walk `root` once and scan every file that a suite of its owning package matches.
 ///
 /// A file belongs to the package with the longest matching path. Within that package, the suite
@@ -741,12 +761,7 @@ impl<'a> Placer<'a> {
         for p in &config.packages {
             let mut v = Vec::new();
             for s in &p.suites {
-                let globs = if s.tests.is_empty() {
-                    default_globs(root, p, s.runner)
-                } else {
-                    s.tests.clone()
-                };
-                let (set, prefixes) = compile(&globs)?;
+                let (set, prefixes) = compile(&suite_globs(root, p, s))?;
                 // Validated when the config loads.
                 let pattern = s.test_pattern.as_deref().map(Regex::new).transpose()?;
                 v.push(SuiteGlobs {
