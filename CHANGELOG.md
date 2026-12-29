@@ -65,6 +65,9 @@ All notable changes are recorded here. The format follows
   on older ledger records.
 
 ### Fixed
+- A file name in a Vitest, Jest, Playwright or `junit` report now stands for one test file of
+  its suite, so a result, hook failure or load error of another file with the same name is no
+  longer recorded for a traced test, by `sj test`, `sj verify` or `sj gate`.
 - A scenario run no longer passes, or records nothing, when a JUnit runner fails before any test,
   as when a setup or global setup throws: the mapped tests are recorded as `build-failed` and the
   runner's last lines are shown. A runner that only says it found no test records nothing, and

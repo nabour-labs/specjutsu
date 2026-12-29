@@ -1,12 +1,12 @@
 //! Non-Cargo suites: the command each runner gets, and joining its JUnit report to traced tests.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use anyhow::{bail, Result};
 
-use crate::config::{Package, Runner, Suite};
+use crate::config::{Config, Package, Runner, Suite};
 use crate::testscan::TestFn;
 
 /// What to run in a suite.
@@ -348,6 +348,16 @@ pub fn match_cases(
     traced: &[TestFn],
     cases: &[sj_runners::junit::Case],
 ) -> Vec<Joined> {
+    match_named(runner, traced, cases, &ReportFiles::default())
+}
+
+/// [`match_cases`], with the suite files the report's names stand for.
+fn match_named(
+    runner: Runner,
+    traced: &[TestFn],
+    cases: &[sj_runners::junit::Case],
+    names: &ReportFiles,
+) -> Vec<Joined> {
     use sj_runners::junit::CaseOutcome;
 
     let pytest = runner == Runner::Pytest;
@@ -408,8 +418,7 @@ pub fn match_cases(
                 got.len() >= 2 && (ends_with(&want, &got) || ends_with(&got, &want))
             } else {
                 let fa: Vec<&str> = t.file.iter().map(String::as_str).collect();
-                let fb: Vec<&str> = file.iter().map(String::as_str).collect();
-                let same_file = file.is_empty() || ends_with(&fa, &fb) || ends_with(&fb, &fa);
+                let same_file = file.is_empty() || names.means(&fa, &file.join("/"));
                 let full = t.segs.len() == titles.len()
                     && t.segs.iter().zip(&titles).all(|(s, x)| s.matches(x));
                 // A generic report may only carry the leaf title.
@@ -468,10 +477,10 @@ pub fn match_cases(
             continue;
         }
         let fa: Vec<&str> = index[i].file.iter().map(String::as_str).collect();
-        if let Some(k) = file_errors.iter().position(|(f, _)| {
-            let fb: Vec<&str> = f.iter().map(String::as_str).collect();
-            ends_with(&fa, &fb) || ends_with(&fb, &fa)
-        }) {
+        if let Some(k) = file_errors
+            .iter()
+            .position(|(f, _)| names.means(&fa, &f.join("/")))
+        {
             claimed[k] = true;
             out.push(Joined {
                 test: Some(i),
@@ -535,9 +544,9 @@ fn file_level_error(runner: Runner, c: &sj_runners::junit::Case) -> Option<Vec<S
 /// name is the block of a traced test only if the report has a case of that test inside it.
 fn hook_failures(
     runner: Runner,
-    package: &str,
     traced: &[TestFn],
     cases: &[sj_runners::junit::Case],
+    names: &ReportFiles,
 ) -> Vec<HookFailed> {
     use sj_runners::junit::CaseOutcome;
 
@@ -548,7 +557,7 @@ fn hook_failures(
             Runner::Vitest if c.name == file => (c.message.clone(), None),
             // A case that is a traced test's stays a test failure.
             Runner::Vitest
-                if match_cases(runner, traced, std::slice::from_ref(c))
+                if match_named(runner, traced, std::slice::from_ref(c), names)
                     .iter()
                     .all(|j| j.test.is_none()) =>
             {
@@ -560,16 +569,11 @@ fn hook_failures(
             _ => continue,
         };
         let first = message.lines().next().unwrap_or("hook failed");
-        // A file the report names exactly wins over those that only end the same way.
-        let exact = traced.iter().any(|t| is_file(t, package, file));
         for (i, t) in traced.iter().enumerate() {
             let in_block = block.map_or(true, |b| runs_in_block(traced, t, file, b, cases));
-            let in_file = if exact {
-                is_file(t, package, file)
-            } else {
-                same_file(t, file)
-            };
-            if in_block && in_file {
+            let own = t.file.to_string_lossy().replace('\\', "/");
+            let own: Vec<&str> = own.split('/').collect();
+            if in_block && names.means(&own, file) {
                 out.push(HookFailed {
                     test: i,
                     message: first.to_string(),
@@ -606,21 +610,6 @@ fn runs_in_block(
     })
 }
 
-/// Whether `file` is the traced test's file, relative to the repository or the package.
-fn is_file(t: &TestFn, package: &str, file: &str) -> bool {
-    let own = t.file.to_string_lossy().replace('\\', "/");
-    let inner = own.strip_prefix(package).and_then(|r| r.strip_prefix('/'));
-    own == file || inner == Some(file)
-}
-
-/// Whether a report's `file` names the traced test's file: either path may be the longer one.
-fn same_file(t: &TestFn, file: &str) -> bool {
-    let own = t.file.to_string_lossy().replace('\\', "/");
-    let own: Vec<&str> = own.split('/').collect();
-    let file: Vec<&str> = file.split('/').collect();
-    ends_with(&own, &file) || ends_with(&file, &own)
-}
-
 /// The text of jest-junit's `{"message":…,"stack":…}` failure: `message`, or `stack` when that
 /// is empty. Any other text is kept.
 fn jest_message(text: &str) -> String {
@@ -630,6 +619,114 @@ fn jest_message(text: &str) -> String {
         .find_map(|k| json[*k].as_str().filter(|s| !s.is_empty()))
         .unwrap_or(text)
         .to_string()
+}
+
+/// The suite files each file name of a report stands for.
+#[derive(Default)]
+struct ReportFiles(BTreeMap<String, Vec<String>>);
+
+impl ReportFiles {
+    /// Resolve the report's `names` against the suite's test `files`, all repository-relative.
+    /// A runner names every file from one root, so the names are judged together.
+    fn resolve(
+        names: &BTreeSet<&str>,
+        files: &BTreeSet<String>,
+        picked: &BTreeSet<String>,
+    ) -> ReportFiles {
+        let split: Vec<Vec<&str>> = files.iter().map(|f| f.split('/').collect()).collect();
+        // How many of the report's names are files under `root`.
+        let explains = |root: &[&str]| {
+            let under = |n: &&&str| files.contains(&[root, &[**n]].concat().join("/"));
+            names.iter().filter(under).count()
+        };
+        let mut longest_first: Vec<&str> = names.iter().copied().collect();
+        longest_first.sort_by_key(|n| std::cmp::Reverse(n.split('/').count()));
+
+        let mut out = ReportFiles::default();
+        for name in longest_first {
+            let want: Vec<&str> = name.split('/').collect();
+            let ending: Vec<&Vec<&str>> = split.iter().filter(|f| ends_with(f, &want)).collect();
+            // No suite file ends with it: `means` compares it as before.
+            if ending.is_empty() {
+                continue;
+            }
+            // A longer name of the report that ends with this one has its files to itself.
+            let taken: BTreeSet<&String> = out
+                .0
+                .iter()
+                .filter(|(long, _)| long.ends_with(&format!("/{name}")))
+                .flat_map(|(_, f)| f)
+                .collect();
+            // Best first: the root that explains most, a picked file, the fewest folders.
+            let ranked: Vec<_> = ending
+                .into_iter()
+                .map(|f| (f, f.join("/")))
+                .filter(|(_, path)| !taken.contains(path))
+                .map(|(f, path)| {
+                    let root = &f[..f.len() - want.len()];
+                    let rank = (
+                        explains(root),
+                        picked.contains(&path),
+                        std::cmp::Reverse(f.len()),
+                    );
+                    (rank, path)
+                })
+                .collect();
+            let best = ranked.iter().map(|(rank, _)| *rank).max();
+            let meant = ranked
+                .into_iter()
+                .filter(|(rank, _)| Some(*rank) == best)
+                .map(|(_, path)| path)
+                .collect();
+            out.0.insert(name.to_string(), meant);
+        }
+        out
+    }
+
+    /// Whether the report's file `name` stands for the traced file of components `own`. A name
+    /// that was not resolved means any file that either path ends.
+    fn means(&self, own: &[&str], name: &str) -> bool {
+        match self.0.get(name) {
+            Some(files) => files.contains(&own.join("/")),
+            None => {
+                let name: Vec<&str> = name.split('/').collect();
+                ends_with(own, &name) || ends_with(&name, own)
+            }
+        }
+    }
+}
+
+/// The file a case names, for the runners that name files by path. Pytest names modules.
+fn named_file(runner: Runner, c: &sj_runners::junit::Case) -> Option<&str> {
+    match runner {
+        Runner::Vitest | Runner::Playwright => Some(c.file.as_deref().unwrap_or(&c.classname)),
+        Runner::Jest | Runner::Junit => c.file.as_deref(),
+        Runner::Pytest | Runner::Cargo => None,
+    }
+}
+
+/// What the names in a suite's report stand for.
+fn report_files(
+    root: &Path,
+    config: &Config,
+    pkg: &Package,
+    runner: Runner,
+    traced: &[TestFn],
+    pick: &Pick,
+    cases: &[sj_runners::junit::Case],
+) -> Result<ReportFiles> {
+    let names: BTreeSet<&str> = cases.iter().filter_map(|c| named_file(runner, c)).collect();
+    if names.is_empty() {
+        return Ok(ReportFiles::default());
+    }
+    let path = |t: &TestFn| t.file.to_string_lossy().replace('\\', "/");
+    let mut files = crate::testscan::suite_files(root, config, &pkg.path, runner)?;
+    files.extend(traced.iter().map(path));
+    let picked = match pick {
+        Pick::All => BTreeSet::new(),
+        Pick::Tests(tests) => tests.iter().map(path).collect(),
+    };
+    Ok(ReportFiles::resolve(&names, &files, &picked))
 }
 
 /// A case's file components and title segments.
@@ -723,6 +820,7 @@ pub const BUILD_ERROR_LINES: usize = 20;
 /// `Pick::Tests`, results are post-filtered to the picked tests.
 pub fn run_suite(
     root: &Path,
+    config: &Config,
     pkg: &Package,
     suite: &Suite,
     traced: &[TestFn],
@@ -789,8 +887,9 @@ pub fn run_suite(
             ));
         }
     }
-    let mut joined = match_cases(suite.runner, traced, &cases);
-    let mut hooked = hook_failures(suite.runner, &pkg.path, traced, &cases);
+    let names = report_files(root, config, pkg, suite.runner, traced, pick, &cases)?;
+    let mut joined = match_named(suite.runner, traced, &cases, &names);
+    let mut hooked = hook_failures(suite.runner, traced, &cases, &names);
     // A file that failed to load has already made its tests with no result build failures.
     hooked.retain(|h| {
         !joined
