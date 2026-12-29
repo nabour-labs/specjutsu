@@ -117,6 +117,7 @@ mod test_lost;
 mod test_module_targets;
 mod test_pattern_config;
 mod test_polyglot;
+mod test_report_files;
 mod test_slow;
 mod test_vitest_edges;
 mod trace_baseline;

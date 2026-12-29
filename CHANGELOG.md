@@ -6,6 +6,17 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A file name in a Vitest, Jest, Playwright or `junit` report, or the module a pytest classname
+  starts with, is now read against all the test files of its suite, so a result or load error of
+  another file with the same name is no longer recorded for a traced test, by `sj test`,
+  `sj verify` or `sj gate`; nor is another file's hook failure by `sj test` or `sj verify`. A
+  name longer than a suite file no longer joins it when it is another file on disk. When nothing
+  else in the report or the run tells several files apart, the one nearest the package folder
+  takes the name, and files equally near each take it. So if a runner is rooted below the package
+  and the suite's `tests` globs also take a same-named file it never runs, an unscoped run may
+  record no result for the test it did run: narrow the globs.
+
 ## [0.10.0] - 2026-12-29
 
 ### Added

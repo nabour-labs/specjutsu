@@ -1705,7 +1705,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
                     continue;
                 };
                 let traced = traced_in((pi, si));
-                let res = suite::run_suite(root, pkg, s, &traced, &pick)?;
+                let res = suite::run_suite(root, &config, pkg, s, &traced, &pick)?;
                 if res.no_report {
                     head_build_failed.push(format!("{}:{}", pkg.path, s.runner.as_str()));
                     continue;
@@ -2565,7 +2565,7 @@ fn run_in_checkout(
                 }
             }
             let picked: Vec<testscan::TestFn> = job.jobs.iter().map(|(_, t)| t.clone()).collect();
-            let res = suite::run_suite(&wt, pkg, s, &job.traced, &Pick::Tests(picked))?;
+            let res = suite::run_suite(&wt, config, pkg, s, &job.traced, &Pick::Tests(picked))?;
             // No report means the runner never ran the tests (missing dependencies, executable
             // or config), so it cannot show they fail on the old code (GATE-046). A test that
             // fails to load still gets a report entry for its file (GATE-033, GATE-047).

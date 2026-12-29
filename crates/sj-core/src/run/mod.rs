@@ -626,7 +626,7 @@ pub fn run_tests_limited(
                 ));
             }
         }
-        let res = suite::run_suite(root, pkg, s, &traced, &pick)?;
+        let res = suite::run_suite(root, &config, pkg, s, &traced, &pick)?;
         run.raw_bytes += res.output_bytes;
         let mut sr = SuiteRun {
             name,

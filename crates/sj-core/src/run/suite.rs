@@ -1,12 +1,12 @@
 //! Non-Cargo suites: the command each runner gets, and joining its JUnit report to traced tests.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use anyhow::{bail, Result};
 
-use crate::config::{Package, Runner, Suite};
+use crate::config::{Config, Package, Runner, Suite};
 use crate::testscan::TestFn;
 
 /// What to run in a suite.
@@ -348,6 +348,16 @@ pub fn match_cases(
     traced: &[TestFn],
     cases: &[sj_runners::junit::Case],
 ) -> Vec<Joined> {
+    match_named(runner, traced, cases, &ReportFiles::default())
+}
+
+/// [`match_cases`], with the suite files the report's names stand for.
+fn match_named(
+    runner: Runner,
+    traced: &[TestFn],
+    cases: &[sj_runners::junit::Case],
+    names: &ReportFiles,
+) -> Vec<Joined> {
     use sj_runners::junit::CaseOutcome;
 
     let pytest = runner == Runner::Pytest;
@@ -391,6 +401,7 @@ pub fn match_cases(
             continue;
         }
         let (file, titles) = case_key(runner, c);
+        let module = if pytest { names.module(&file) } else { None };
         let hit = candidates(&by_base, &file, pytest).into_iter().find(|&i| {
             let t = &index[i];
             if pytest {
@@ -405,11 +416,13 @@ pub fn match_cases(
                     .map(String::as_str)
                     .chain(titles.iter().map(String::as_str))
                     .collect();
-                got.len() >= 2 && (ends_with(&want, &got) || ends_with(&got, &want))
+                let fa = &want[..t.file.len()];
+                module.as_ref().map_or(true, |m| names.means(fa, m))
+                    && got.len() >= 2
+                    && (ends_with(&want, &got) || ends_with(&got, &want))
             } else {
                 let fa: Vec<&str> = t.file.iter().map(String::as_str).collect();
-                let fb: Vec<&str> = file.iter().map(String::as_str).collect();
-                let same_file = file.is_empty() || ends_with(&fa, &fb) || ends_with(&fb, &fa);
+                let same_file = file.is_empty() || names.means(&fa, &file.join("/"));
                 let full = t.segs.len() == titles.len()
                     && t.segs.iter().zip(&titles).all(|(s, x)| s.matches(x));
                 // A generic report may only carry the leaf title.
@@ -468,10 +481,10 @@ pub fn match_cases(
             continue;
         }
         let fa: Vec<&str> = index[i].file.iter().map(String::as_str).collect();
-        if let Some(k) = file_errors.iter().position(|(f, _)| {
-            let fb: Vec<&str> = f.iter().map(String::as_str).collect();
-            ends_with(&fa, &fb) || ends_with(&fb, &fa)
-        }) {
+        if let Some(k) = file_errors
+            .iter()
+            .position(|(f, _)| names.means(&fa, &f.join("/")))
+        {
             claimed[k] = true;
             out.push(Joined {
                 test: Some(i),
@@ -535,9 +548,9 @@ fn file_level_error(runner: Runner, c: &sj_runners::junit::Case) -> Option<Vec<S
 /// name is the block of a traced test only if the report has a case of that test inside it.
 fn hook_failures(
     runner: Runner,
-    package: &str,
     traced: &[TestFn],
     cases: &[sj_runners::junit::Case],
+    names: &ReportFiles,
 ) -> Vec<HookFailed> {
     use sj_runners::junit::CaseOutcome;
 
@@ -548,7 +561,7 @@ fn hook_failures(
             Runner::Vitest if c.name == file => (c.message.clone(), None),
             // A case that is a traced test's stays a test failure.
             Runner::Vitest
-                if match_cases(runner, traced, std::slice::from_ref(c))
+                if match_named(runner, traced, std::slice::from_ref(c), names)
                     .iter()
                     .all(|j| j.test.is_none()) =>
             {
@@ -560,16 +573,11 @@ fn hook_failures(
             _ => continue,
         };
         let first = message.lines().next().unwrap_or("hook failed");
-        // A file the report names exactly wins over those that only end the same way.
-        let exact = traced.iter().any(|t| is_file(t, package, file));
         for (i, t) in traced.iter().enumerate() {
             let in_block = block.map_or(true, |b| runs_in_block(traced, t, file, b, cases));
-            let in_file = if exact {
-                is_file(t, package, file)
-            } else {
-                same_file(t, file)
-            };
-            if in_block && in_file {
+            let own = t.file.to_string_lossy().replace('\\', "/");
+            let own: Vec<&str> = own.split('/').collect();
+            if in_block && names.means(&own, file) {
                 out.push(HookFailed {
                     test: i,
                     message: first.to_string(),
@@ -606,21 +614,6 @@ fn runs_in_block(
     })
 }
 
-/// Whether `file` is the traced test's file, relative to the repository or the package.
-fn is_file(t: &TestFn, package: &str, file: &str) -> bool {
-    let own = t.file.to_string_lossy().replace('\\', "/");
-    let inner = own.strip_prefix(package).and_then(|r| r.strip_prefix('/'));
-    own == file || inner == Some(file)
-}
-
-/// Whether a report's `file` names the traced test's file: either path may be the longer one.
-fn same_file(t: &TestFn, file: &str) -> bool {
-    let own = t.file.to_string_lossy().replace('\\', "/");
-    let own: Vec<&str> = own.split('/').collect();
-    let file: Vec<&str> = file.split('/').collect();
-    ends_with(&own, &file) || ends_with(&file, &own)
-}
-
 /// The text of jest-junit's `{"message":…,"stack":…}` failure: `message`, or `stack` when that
 /// is empty. Any other text is kept.
 fn jest_message(text: &str) -> String {
@@ -630,6 +623,204 @@ fn jest_message(text: &str) -> String {
         .find_map(|k| json[*k].as_str().filter(|s| !s.is_empty()))
         .unwrap_or(text)
         .to_string()
+}
+
+/// The suite files each file name of a report stands for. Pytest names modules, so its names
+/// and files are paths without `.py`.
+#[derive(Default)]
+struct ReportFiles(BTreeMap<String, Vec<String>>);
+
+impl ReportFiles {
+    /// Resolve the report's `names` against the suite's test `files`, all repository-relative.
+    /// A runner names every file from one root, so the names are judged together. `other` says
+    /// whether a name longer than a suite file is that of another file on disk.
+    fn resolve(
+        names: &BTreeSet<&str>,
+        files: &BTreeSet<String>,
+        picked: &BTreeSet<String>,
+        other: impl Fn(&str, &str) -> bool,
+    ) -> ReportFiles {
+        let by_base = by_basename(files);
+        // How many of the report's names are files under each root, counted once.
+        let mut explained: BTreeMap<Vec<&str>, usize> = BTreeMap::new();
+        let mut longest_first: Vec<&str> = names.iter().copied().collect();
+        longest_first.sort_by_key(|n| std::cmp::Reverse(n.split('/').count()));
+        // What the longer names that end with a shorter one have to themselves.
+        let mut taken: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+
+        let mut out = ReportFiles::default();
+        for name in longest_first {
+            let want: Vec<&str> = name.split('/').collect();
+            let near = want.last().and_then(|b| by_base.get(b));
+            let near = near.map_or(&[][..], Vec::as_slice);
+            let mut ending: Vec<&(Vec<&str>, &String)> =
+                near.iter().filter(|(f, _)| ends_with(f, &want)).collect();
+            let meant: Vec<String> = if ending.is_empty() {
+                // A longer name: the longest suite file it ends with, unless it is another.
+                let longest = near
+                    .iter()
+                    .filter(|(f, _)| ends_with(&want, f))
+                    .max_by_key(|(f, _)| f.len());
+                // No suite file at all: `means` compares it as before.
+                let Some((_, path)) = longest else {
+                    continue;
+                };
+                (!other(name, path))
+                    .then(|| (*path).clone())
+                    .into_iter()
+                    .collect()
+            } else {
+                if let Some(taken) = taken.get(name) {
+                    ending.retain(|(_, path)| !taken.contains(*path));
+                }
+                if ending.len() > 1 {
+                    // Best first: the root that explains most, a picked file, the fewest folders.
+                    let ranked: Vec<_> = ending
+                        .iter()
+                        .map(|(f, path)| {
+                            let root = &f[..f.len() - want.len()];
+                            let count = *explained.entry(root.to_vec()).or_insert_with(|| {
+                                let under =
+                                    |n: &&&str| files.contains(&[root, &[**n]].concat().join("/"));
+                                names.iter().filter(under).count()
+                            });
+                            let picked = picked.contains(*path);
+                            ((count, picked, std::cmp::Reverse(f.len())), *path)
+                        })
+                        .collect();
+                    let best = ranked.iter().map(|(rank, _)| *rank).max();
+                    ranked
+                        .into_iter()
+                        .filter(|(rank, _)| Some(*rank) == best)
+                        .map(|(_, path)| path.clone())
+                        .collect()
+                } else {
+                    ending.iter().map(|(_, path)| (*path).clone()).collect()
+                }
+            };
+            for (at, _) in name.match_indices('/') {
+                let shorter = taken.entry(&name[at + 1..]).or_default();
+                shorter.extend(meant.iter().cloned());
+            }
+            out.0.insert(name.to_string(), meant);
+        }
+        out
+    }
+
+    /// The module a pytest classname starts with, as resolved: the longest such name.
+    fn module(&self, classname: &[String]) -> Option<String> {
+        (1..=classname.len())
+            .rev()
+            .map(|n| classname[..n].join("/"))
+            .find(|m| self.0.contains_key(m))
+    }
+
+    /// Whether the report's file `name` stands for the traced file of components `own`. A name
+    /// that was not resolved means any file that either path ends.
+    fn means(&self, own: &[&str], name: &str) -> bool {
+        match self.0.get(name) {
+            Some(files) => files.contains(&own.join("/")),
+            None => {
+                let name: Vec<&str> = name.split('/').collect();
+                ends_with(own, &name) || ends_with(&name, own)
+            }
+        }
+    }
+}
+
+/// Paths as their components, by the last one.
+fn by_basename(files: &BTreeSet<String>) -> BTreeMap<&str, Vec<(Vec<&str>, &String)>> {
+    let mut out: BTreeMap<&str, Vec<(Vec<&str>, &String)>> = BTreeMap::new();
+    for path in files {
+        let parts: Vec<&str> = path.split('/').collect();
+        if let Some(&base) = parts.last() {
+            out.entry(base).or_default().push((parts, path));
+        }
+    }
+    out
+}
+
+/// The module a pytest classname (or collection error name) starts with: the longest of its
+/// prefixes that ends a suite file or ends with one. What follows it names classes.
+fn pytest_module<'a>(
+    dotted: &'a str,
+    by_base: &BTreeMap<&str, Vec<(Vec<&str>, &String)>>,
+) -> Option<&'a str> {
+    let parts: Vec<&str> = dotted.split('/').collect();
+    let n = (1..=parts.len()).rev().find(|&n| {
+        let p = &parts[..n];
+        by_base
+            .get(p[n - 1])
+            .is_some_and(|near| near.iter().any(|(f, _)| ends_with(f, p) || ends_with(p, f)))
+    })?;
+    let len = parts[..n].iter().map(|p| p.len() + 1).sum::<usize>() - 1;
+    Some(&dotted[..len])
+}
+
+/// The file a case names, for the runners that name files by path. Pytest names modules.
+fn named_file(runner: Runner, c: &sj_runners::junit::Case) -> Option<&str> {
+    match runner {
+        Runner::Vitest | Runner::Playwright => Some(c.file.as_deref().unwrap_or(&c.classname)),
+        Runner::Jest | Runner::Junit => c.file.as_deref(),
+        Runner::Pytest | Runner::Cargo => None,
+    }
+}
+
+/// What the names in a suite's report stand for.
+fn report_files(
+    root: &Path,
+    config: &Config,
+    pkg: &Package,
+    runner: Runner,
+    traced: &[TestFn],
+    pick: &Pick,
+    cases: &[sj_runners::junit::Case],
+) -> Result<ReportFiles> {
+    let pytest = runner == Runner::Pytest;
+    // Pytest's dotted classnames as paths, to be cut down to their modules below.
+    let dotted: Vec<String> = cases
+        .iter()
+        .filter(|_| pytest)
+        .map(|c| {
+            let collection_error = c.classname.is_empty();
+            let dotted = if collection_error {
+                &c.name
+            } else {
+                &c.classname
+            };
+            dotted.replace('.', "/")
+        })
+        .collect();
+    let mut names: BTreeSet<&str> = cases.iter().filter_map(|c| named_file(runner, c)).collect();
+    if names.is_empty() && dotted.is_empty() {
+        return Ok(ReportFiles::default());
+    }
+    let ext = if pytest { ".py" } else { "" };
+    let stem = |path: String| match path.strip_suffix(ext) {
+        Some(stem) => stem.to_string(),
+        None => path,
+    };
+    let path = |t: &TestFn| stem(t.file.to_string_lossy().replace('\\', "/"));
+    let suite = crate::testscan::suite_files(root, config, &pkg.path, runner)?;
+    let mut files: BTreeSet<String> = suite.into_iter().map(stem).collect();
+    files.extend(traced.iter().map(path));
+    let by_base = by_basename(&files);
+    names.extend(dotted.iter().filter_map(|d| pytest_module(d, &by_base)));
+    let picked = match pick {
+        Pick::All => BTreeSet::new(),
+        Pick::Tests(tests) => tests.iter().map(path).collect(),
+    };
+    // The name itself when absolute, as joining it keeps it.
+    let other = |name: &str, file: &str| {
+        let own = root.join(format!("{file}{ext}")).canonicalize().ok();
+        [root.to_path_buf(), root.join(&pkg.path)]
+            .iter()
+            .any(|dir| {
+                let found = dir.join(format!("{name}{ext}"));
+                found.is_file() && found.canonicalize().ok() != own
+            })
+    };
+    Ok(ReportFiles::resolve(&names, &files, &picked, other))
 }
 
 /// A case's file components and title segments.
@@ -723,6 +914,7 @@ pub const BUILD_ERROR_LINES: usize = 20;
 /// `Pick::Tests`, results are post-filtered to the picked tests.
 pub fn run_suite(
     root: &Path,
+    config: &Config,
     pkg: &Package,
     suite: &Suite,
     traced: &[TestFn],
@@ -789,8 +981,9 @@ pub fn run_suite(
             ));
         }
     }
-    let mut joined = match_cases(suite.runner, traced, &cases);
-    let mut hooked = hook_failures(suite.runner, &pkg.path, traced, &cases);
+    let names = report_files(root, config, pkg, suite.runner, traced, pick, &cases)?;
+    let mut joined = match_named(suite.runner, traced, &cases, &names);
+    let mut hooked = hook_failures(suite.runner, traced, &cases, &names);
     // A file that failed to load has already made its tests with no result build failures.
     hooked.retain(|h| {
         !joined

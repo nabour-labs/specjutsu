@@ -11,6 +11,7 @@ use generic::{default_pattern, scan_generic};
 pub use js::scan_js;
 pub use python::scan_python;
 
+use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -639,17 +640,7 @@ pub fn scan_project(root: &Path, config: &Config) -> Result<Scan> {
     let placer = Placer::new(root, config)?;
     let mut scan = Scan::default();
     let mut has_source = vec![false; config.packages.len()];
-    let walker = ignore::WalkBuilder::new(root)
-        .sort_by_file_path(|a, b| a.cmp(b))
-        .filter_entry(|e| {
-            e.depth() == 0
-                || !(e.file_type().is_some_and(|t| t.is_dir())
-                    && e.file_name()
-                        .to_str()
-                        .is_some_and(|n| SKIP_DIRS.contains(&n)))
-        })
-        .build();
-    for entry in walker {
+    for entry in walk(root) {
         let entry = entry?;
         if !entry.file_type().is_some_and(|t| t.is_file()) {
             continue;
@@ -674,6 +665,45 @@ pub fn scan_project(root: &Path, config: &Config) -> Result<Scan> {
         .map(|(p, _)| p.path.clone())
         .collect();
     Ok(scan)
+}
+
+/// The test files, repository-relative, of the `runner` suite of the package at `package`,
+/// with or without a test in them.
+pub fn suite_files(
+    root: &Path,
+    config: &Config,
+    package: &str,
+    runner: Runner,
+) -> Result<BTreeSet<String>> {
+    let placer = Placer::new(root, config)?;
+    let mut files = BTreeSet::new();
+    for entry in walk(root) {
+        let entry = entry?;
+        if !entry.file_type().is_some_and(|t| t.is_file()) {
+            continue;
+        }
+        let rel = relative(root, entry.path());
+        if matches!(placer.place(&rel), Place::Test(i, r, _)
+            if r == runner && config.packages[i].path == package)
+        {
+            files.insert(rel);
+        }
+    }
+    Ok(files)
+}
+
+/// Every file under `root` that the scan reads, in path order.
+fn walk(root: &Path) -> ignore::Walk {
+    ignore::WalkBuilder::new(root)
+        .sort_by_file_path(|a, b| a.cmp(b))
+        .filter_entry(|e| {
+            e.depth() == 0
+                || !(e.file_type().is_some_and(|t| t.is_dir())
+                    && e.file_name()
+                        .to_str()
+                        .is_some_and(|n| SKIP_DIRS.contains(&n)))
+        })
+        .build()
 }
 
 /// Scan listed repository-relative files (for example from a git tree) as [`scan_project`]
