@@ -8,7 +8,8 @@ the main worktree (the first entry of `git worktree list`). A new number MUST be
 that a scenario in any worktree's specs or open changes uses, that a task line of an open change in
 any worktree names, or that a reservation holds. It SHALL print
 `reserved <PREFIX>-<first>..<last> for <change>` for each run of consecutive numbers. Concurrent
-runs MUST NOT hand out the same number. `n` MUST be between 1 and 100.
+runs for different changes MUST NOT hand out the same number, and concurrent runs for one change
+MUST NOT each reserve their own numbers. `n` MUST be between 1 and 100.
 
 #### Scenario: IDS-049 Reserve the next numbers
 - **WHEN** specs hold AUTH-001..AUTH-004, no reservation exists, and `sj ids reserve add-login AUTH 3` runs
@@ -40,6 +41,17 @@ runs MUST NOT hand out the same number. `n` MUST be between 1 and 100.
 - **THEN** it prints `reserved AUTH-007..007 for add-login` then
   `reserved AUTH-010..011 for add-login`
 
+#### Scenario: IDS-077 Parallel reservations for one change share its numbers
+- **FOR ALL** sets of 2 to 8 `sj ids reserve add-login AUTH 3` runs started at the same time
+- **WHEN** they all finish
+- **THEN** every run that exits 0 printed the same range, and `.specjutsu/ids.json` holds 3 numbers
+  for `add-login`
+
+#### Scenario: IDS-078 Numbers from two reservations print as one range
+- **WHEN** `add-login` holds AUTH-005..007, no scenario uses them, nothing holds a higher number,
+  and `sj ids reserve add-login AUTH 5` runs
+- **THEN** it prints only `reserved AUTH-005..009 for add-login`
+
 ### Requirement: Next IDs count every worktree and every reservation
 The next free ID that `sj spec new` and `sj instructions` print for a prefix SHALL be one more than
 the highest number used by a scenario in any worktree's specs or open changes, named by a task line
@@ -68,12 +80,13 @@ prefix to the printed list. For a change that holds a reservation, `sj spec new`
 - **WHEN** the main worktree's specs hold AUTH-001..004 and a linked worktree's open change
   `add-login` has a `tasks.md` line naming AUTH-009, with no scenario for it
 - **THEN** `sj spec new add-logout` in the main worktree prints `next AUTH-010`
+- **AND** an archived change's `tasks.md` line naming AUTH-020 doesn't change that
 
 #### Scenario: IDS-073 A task line adds no prefix to the list
 - **WHEN** specs hold AUTH-001, an open change's `tasks.md` holds
-  `- [ ] 1.1 Read UTF-8 names (AUTH-001)` and no scenario or reservation has a UTF ID, and
+  `- [ ] 1.1 Read UTF-8 names (AUTH-009)` and no scenario or reservation has a UTF ID, and
   `sj spec new add-logout` runs
-- **THEN** it prints no `next UTF-` line
+- **THEN** it prints `next AUTH-010` and no `next UTF-` line
 
 #### Scenario: IDS-074 A new capability's prefix is numbered after task lines
 - **WHEN** no scenario has a UI ID, an open change's `tasks.md` names UI-246, and

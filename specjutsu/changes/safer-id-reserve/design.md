@@ -23,9 +23,15 @@ Non-goals: reading other git refs that no worktree has checked out; changing `sj
   repeat before the scenarios are written prints the same range; after they are written it
   reserves new ones. Rejected: reusing any held range and adding a `--more` flag, which an agent
   has to know about.
+- **A change's own task lines count like any other.** With no reservation, `reserve` numbers after
+  them; reserve before naming IDs in tasks. Rejected: handing a change the numbers its own tasks
+  name, which needs a second way of picking numbers.
+- **Held numbers are read under the lock**, so two runs for one change can't both top up.
 
 ## Risks / Trade-offs
 
-- A script that called `reserve` twice to hold two blocks now gets one. It can ask for the total.
+- A script that called `reserve` twice to hold two blocks now gets one. It can ask for the total,
+  up to 100; a change can no longer hold more than 100 unused numbers of a prefix.
+- IDS-055 stays as it is: its setup has no task lines, so its "free again" still holds.
 - A task line that mentions an ID-like word with a configured prefix skips numbers. Skipped
   numbers cost nothing.
