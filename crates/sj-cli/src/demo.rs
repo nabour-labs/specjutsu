@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Output};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use sj_core::git::{OBJECT_VARS, PLACE_VARS};
 
 /// The test runners `sj demo` has a project for.
@@ -114,14 +114,24 @@ struct Failed {
     expected: String,
 }
 
-pub fn run(_runner: Option<Runner>) -> Result<ExitCode> {
+pub fn run(_runner: Option<Runner>, dir: Option<&Path>) -> Result<ExitCode> {
+    if let Some(dir) = dir {
+        check_folder(dir)?;
+    }
     let git = tool("git")?;
     tool("cargo")?;
     let demo = Demo {
-        project: new_folder()?,
+        project: match dir {
+            Some(dir) => make_folder(dir)?,
+            None => new_folder()?,
+        },
         git,
     };
-    let code = match demo.steps()? {
+    // An error leaves the folder behind too, so it says where.
+    let steps = demo
+        .steps()
+        .inspect_err(|_| println!("project {}", demo.project.display()))?;
+    let code = match steps {
         Ok(()) => {
             println!("demo: ok — the gate passed the proven change and refused the deleted test");
             ExitCode::SUCCESS
@@ -159,6 +169,32 @@ fn child(program: &Path) -> Command {
     }
     cmd.env_remove("GIT_CONFIG_PARAMETERS");
     cmd
+}
+
+/// Refuses a `--dir` that is there and isn't an empty folder.
+fn check_folder(dir: &Path) -> Result<()> {
+    let reading = || format!("demo: reading {}", dir.display());
+    match std::fs::metadata(dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e).with_context(reading),
+        Ok(found) if !found.is_dir() => bail!("demo: {} is not a folder", dir.display()),
+        Ok(_)
+            if std::fs::read_dir(dir)
+                .with_context(reading)?
+                .next()
+                .is_some() =>
+        {
+            bail!("demo: {} is not empty", dir.display())
+        }
+        Ok(_) => Ok(()),
+    }
+}
+
+/// The `--dir` folder as an absolute path, created when absent.
+fn make_folder(dir: &Path) -> Result<PathBuf> {
+    let folder = std::path::absolute(dir)?;
+    std::fs::create_dir_all(&folder).with_context(|| format!("creating {}", folder.display()))?;
+    Ok(folder)
 }
 
 /// A new `sj-demo-` folder in the system's temporary folder.
