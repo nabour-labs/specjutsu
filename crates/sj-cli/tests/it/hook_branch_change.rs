@@ -1,5 +1,6 @@
 //! The edit hooks, `sj next` and session-start take the branch's own change
-//! (specjutsu/changes/hook-picks-branch-change).
+//! (specjutsu/changes/hook-picks-branch-change), and a waiting change's `Files:` line gates an
+//! edit on a branch with none (specjutsu/changes/hook-gates-waiting-change).
 
 use assert_cmd::cargo::CommandCargoExt;
 use assert_cmd::Command;
@@ -173,7 +174,7 @@ fn adapt_136_a_branch_with_no_open_change_of_its_own_is_warned_not_gated() {
         &repo,
         "add-api",
         &["AUTH-005"],
-        "## 1. API\nFiles: src/**\n\n- [ ] 1.1 Add the API (AUTH-005)\n",
+        "## 1. API\nFiles: src/api/**\n\n- [ ] 1.1 Add the API (AUTH-005)\n",
     );
     repo.commit("spec: add-api");
     repo.branch("feature");
@@ -290,4 +291,124 @@ fn loop_261_next_and_session_start_show_the_branchs_change() {
             .any(|l| l == "active add-api: next 1.1 [P] Add the API (AUTH-005)"),
         "session-start: {start}"
     );
+}
+
+/// The refusal when `change`'s `Files:` line makes it gate an edit on a branch that never
+/// touched it, asking for `id`'s red run.
+fn claimed(id: &str, change: &str) -> String {
+    format!(
+        "write a failing test for {id} first (sj test {id}), for change {change}, whose Files: \
+         line covers this file; other work needs its own change (sj spec new)\n"
+    )
+}
+
+/// A branch `feature` off `main` with one commit that touches no change folder.
+fn branch_without_a_change(repo: &Repo) {
+    repo.branch("feature");
+    repo.write("README.md", "Notes.\n");
+    repo.commit("docs: notes");
+}
+
+const API_RS: &str = "src/api/auth.rs";
+const API_TASKS: &str = "## 1. API\nFiles: src/api/**\n\n- [ ] 1.1 Add the API (AUTH-005)\n";
+
+/// `main` holds the open change `add-api`, which adds AUTH-005; `feature` touches no change.
+fn waiting_add_api() -> Repo {
+    let repo = repo("guided");
+    change(&repo, "add-api", &["AUTH-005"], API_TASKS);
+    repo.commit("spec: add-api");
+    branch_without_a_change(&repo);
+    repo
+}
+
+#[test]
+fn adapt_140_a_waiting_changes_files_line_gates_another_branchs_edit() {
+    let repo = waiting_add_api();
+    let reason = claimed("AUTH-005", "add-api");
+
+    assert_eq!(check_edit(&repo, API_RS), says(2, &reason));
+
+    repo.write(API_RS, "pub fn api() {}\n");
+    repo.git(&["add", API_RS]);
+    assert_eq!(
+        run(&repo, &["hook", "git", "pre-commit"]),
+        says(1, &format!("specjutsu: {API_RS}: {reason}{BYPASS}"))
+    );
+
+    let ledger = ".specjutsu/ledger/runs.jsonl";
+    repo.write(
+        ledger,
+        "{\"v\":1,\"run\":\"r\",\"ts\":1,\"tree\":\"t\",\"test\":\"auth.rs::auth_005\",\"ids\":[\"AUTH-005\"],\"result\":\"failed\"}\n",
+    );
+    assert_eq!(check_edit(&repo, API_RS), says(0, ""));
+    std::fs::remove_file(repo.path().join(ledger)).unwrap();
+
+    // The branch has its own change, with every task done.
+    change(
+        &repo,
+        "fix-token",
+        &["AUTH-006"],
+        "- [x] 1.1 Fix the token (AUTH-006)\n",
+    );
+    repo.commit("spec: fix-token, done");
+    assert_eq!(check_edit(&repo, API_RS), says(0, NO_ACTIVE_TASK));
+
+    // The branch's only difference under `changes/` is a new folder in `archive/`.
+    let repo = waiting_add_api();
+    repo.write(
+        "openspec/changes/archive/2026-12-29-fix-token/proposal.md",
+        "## Why\n\nTest.\n",
+    );
+    repo.commit("chore: archive fix-token");
+    assert_eq!(check_edit(&repo, API_RS), says(0, NO_ACTIVE_TASK));
+
+    // AUTH-005 is a `[keep]` rewording of a scenario already in `specs/`.
+    let repo = self::repo("guided");
+    let requirement = "### Requirement: Math\nThe system SHALL do math.\n\n";
+    repo.write(
+        "openspec/specs/math/spec.md",
+        &format!(
+            "# math Specification\n\n## Purpose\nDo math.\n\n## Requirements\n\n{requirement}\
+             #### Scenario: AUTH-005 Works\n- **WHEN** called\n- **THEN** it works\n"
+        ),
+    );
+    repo.write("openspec/changes/add-api/proposal.md", "## Why\n\nTest.\n");
+    repo.write(
+        "openspec/changes/add-api/specs/math/spec.md",
+        &format!(
+            "## MODIFIED Requirements\n\n{requirement}\
+             #### Scenario: AUTH-005 [keep] Works\n- **WHEN** called\n- **THEN** it still works\n"
+        ),
+    );
+    repo.write("openspec/changes/add-api/tasks.md", API_TASKS);
+    repo.commit("spec: add-api rewords AUTH-005");
+    branch_without_a_change(&repo);
+    assert_eq!(check_edit(&repo, API_RS), says(0, NO_ACTIVE_TASK));
+}
+
+#[test]
+fn adapt_141_the_first_task_waiting_in_that_file_gates_not_the_changes_first() {
+    let repo = repo("guided");
+    change(
+        &repo,
+        "add-api",
+        &["AUTH-005", "AUTH-006"],
+        "## 1. Parser\nFiles: src/**\n\n- [ ] 1.1 move the parser (no-scenario: refactor)\n\n\
+         ## 2. API\nFiles: src/api/**\n\n- [ ] 2.1 Add the API (AUTH-005)\n\n\
+         ## 3. Token\nFiles: src/token/**\n\n- [ ] 3.1 Refresh the token (AUTH-006)\n",
+    );
+    change(
+        &repo,
+        "fix-token",
+        &["AUTH-007"],
+        "## 1. Token\nFiles: src/token/**\n\n- [ ] 1.1 Fix the token (AUTH-007)\n",
+    );
+    repo.commit("spec: add-api and fix-token");
+    branch_without_a_change(&repo);
+
+    assert_eq!(
+        check_edit(&repo, "src/token/refresh.rs"),
+        says(2, &claimed("AUTH-006", "add-api"))
+    );
+    assert_eq!(check_edit(&repo, "src/lib.rs"), says(0, NO_ACTIVE_TASK));
 }

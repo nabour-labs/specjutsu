@@ -2969,7 +2969,10 @@ Files: src/auth/**, tests/auth/**
 ```
 
 The edit hooks use the same lines to
-[choose between changes](#which-change-gates-an-edit) that both belong to a branch.
+[choose between changes](#which-change-gates-an-edit) that both belong to a branch,
+and, on a branch that changed no change folder, to find a change
+[waiting for its code](#scenarios-merged-ahead-of-their-code) that covers the
+edited file.
 
 An edit outside the current group's globs (the group of the first unchecked task)
 prints `⚠ out of scope`, naming the group and its globs. The change's own folder
@@ -3639,16 +3642,27 @@ valid. The hooks call `sj` from `PATH`:
   change belongs to the branch when its folder differs from the merge-base with
   the default branch, committed or not. The active task is the first open task of
   such a change. When several belong, one with an open task whose group's `Files:`
-  line matches the edited file comes first, then the first by name. An edit is
-  allowed in every mode, with a warning, when the branch's changes have no open
-  task, or when the branch has commits of its own and no open change belongs to
-  it. While another open change still has an open task, the warning is ``no
-  active task gates this edit: no change of this branch has an open task; run
-  `sj next <change>` for another's``; with no open task in any open change it is
-  ``no active task gates this edit; run `sj next` to see the task``. On a branch
-  with no commits of its own (such as `main`) where no change folder differs, and
-  without git, the first open change by name gates. With two or more open
-  changes, a refusal asking for a red run of the active task's scenarios ends
+  line matches the edited file comes first, then the first by name.
+
+  A branch with commits of its own where no folder under `changes/` differs can
+  still be implementing a change that reached the default branch first. There an
+  open change gates the edit when one of its open tasks names a scenario
+  [waiting for its code](#scenarios-merged-ahead-of-their-code), not `[keep]`,
+  and is in a group whose `Files:` line matches the edited file: the first such
+  change by name, judged by its first such task. A refusal asking for a red run
+  then ends `, for change <name>, whose Files: line covers this file; other work
+  needs its own change (sj spec new)`.
+
+  Otherwise an edit is allowed in every mode, with a warning, when the branch's
+  changes have no open task, or when the branch has commits of its own and no
+  open change belongs to it. While another open change still has an open task,
+  the warning is ``no active task gates this edit: no change of this branch has
+  an open task; run `sj next <change>` for another's``; with no open task in any
+  open change it is ``no active task gates this edit; run `sj next` to see the
+  task``. On a branch with no commits of its own (such as `main`) where no change
+  folder differs, and without git, the first open change by name gates. In every
+  other case but the `Files:` claim above, with two or more open changes a
+  refusal asking for a red run of the active task's scenarios ends
   `, for change <name>`. `sj next` and the session-start line take the branch's
   change too, and otherwise the first open change by name.
 
@@ -3873,7 +3887,8 @@ reverts are skipped, and a broken setup (an invalid `specjutsu.toml`, an `sj` th
 `PATH`) lets the commit through with a warning.
 
 Which change holds the active task is decided as for
-[the agents' hooks](#which-change-gates-an-edit). The warning that no change of the branch
+[the agents' hooks](#which-change-gates-an-edit), including a change waiting for its code
+whose `Files:` line covers a staged file. The warning that no change of the branch
 has an open task is printed here only in `advisory` mode.
 
 `sj doctor` prints `git: hook` when the block is installed, and when an agent's edit hook is

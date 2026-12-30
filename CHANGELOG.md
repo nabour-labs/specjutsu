@@ -24,6 +24,11 @@ All notable changes are recorded here. The format follows
   is its own, the edit is allowed with a `no active task` warning. `sj next` and the
   session-start line take the branch's change first. With two or more open changes, a refusal
   asking for a red run of the active task ends `, for change <name>`.
+- **Breaking:** on a branch with commits of its own where no folder under `changes/` differs, an
+  open change holds the files of each group whose `Files:` line names them while an open task of
+  that group names a scenario waiting for its code, not `[keep]`. The edit hooks then refuse the
+  edit without a red run, where the rule above would warn. The refusal ends `, for change <name>,
+  whose Files: line covers this file; other work needs its own change (sj spec new)`.
 - **Breaking:** a scenario merged to the default branch ahead of its code, in an open change whose
   task for it is unchecked, is now waiting for that code. The edit hooks and `sj task done` require
   a red run for it, so an edit or a task that passed before can be refused.
@@ -40,8 +45,9 @@ All notable changes are recorded here. The format follows
 ### Fixed
 - A change whose specs were merged before its code no longer lets source be edited with no failing
   test, or a task close on a test written after the code.
-- Another open change on the default branch no longer makes the edit hook ask for its test, nor
-  lets a branch with commits edit source with no red run.
+- Another open change on the default branch no longer makes the edit hook ask for its test,
+  unless it is waiting for its code and its `Files:` line covers the edited file. Nor
+  does it let a branch with commits edit source with no red run of its own change.
 - `sj ids reserve`, `sj spec new` and `sj instructions` now number after the IDs that task lines
   in open changes' `tasks.md` name, so numbers planned for scenarios that haven't reached this
   checkout aren't handed to another change.
