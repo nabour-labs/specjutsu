@@ -6,7 +6,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/agent_loop/**, crates/sj-c
 
 ## 2. Local checks
 Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/hook.rs, crates/sj-core/src/gate.rs, crates/sj-cli/tests/**
-- [ ] 2.1 `sj task done` and the pre-edit hook require red for every waiting scenario (LOOP-034..037, LOOP-060..063, LOOP-263, ADAPT-048, ADAPT-049, ADAPT-138, ADAPT-139)
+- [x] 2.1 `sj task done` and the pre-edit hook require red for every waiting scenario (LOOP-034..037, LOOP-060..063, LOOP-263, ADAPT-048, ADAPT-049, ADAPT-138, ADAPT-139)
 
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
