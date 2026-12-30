@@ -55,7 +55,7 @@ struct Batch {
 }
 
 /// What a hook's environment says of its repository, work tree and index.
-const PLACE_VARS: [&str; 6] = [
+pub const PLACE_VARS: [&str; 6] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_IMPLICIT_WORK_TREE",
@@ -65,7 +65,7 @@ const PLACE_VARS: [&str; 6] = [
 ];
 
 /// What it says of its objects and history, as a `pre-receive` hook's does of the pushed ones.
-const OBJECT_VARS: [&str; 6] = [
+pub const OBJECT_VARS: [&str; 6] = [
     "GIT_OBJECT_DIRECTORY",
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
     "GIT_GRAFT_FILE",
