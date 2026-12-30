@@ -2,7 +2,7 @@
 
 ## 1. Gate classification
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/agent_loop/**, crates/sj-cli/tests/**
-- [ ] 1.1 Waiting scenarios, classified once the branch takes them on (GATE-023, GATE-246..255, LOOP-262, LOOP-264); mark the merged scenario `[keep]` in the GATE-196 test fixture (design.md, Risks)
+- [x] 1.1 Waiting scenarios, classified once the branch takes them on (GATE-023, GATE-246..255, LOOP-262, LOOP-264); mark the merged scenario `[keep]` in the GATE-196 test fixture (design.md, Risks)
 
 ## 2. Local checks
 Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/hook.rs, crates/sj-core/src/gate.rs, crates/sj-cli/tests/**
