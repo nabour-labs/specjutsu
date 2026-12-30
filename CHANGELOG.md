@@ -7,6 +7,10 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- In a linked worktree, a git hook that runs `sj` at the top of the work tree no longer judges
+  the wrong files with `--root` for a subfolder, or in the installed block for a project in a
+  subfolder, and reads that project's shared specs without `unset GIT_DIR`. A hook that changes
+  folder before it runs `sj` still needs `unset GIT_DIR`.
 - `sj spec validate` no longer fails with `task names no scenario` on every task of an unfinished
   feature right after a Spec Kit import. `sj import speckit` and `sj migrate --from speckit` list
   those tasks in the change's `legacy-tasks.txt`, and validate skips a task whose text is a line of

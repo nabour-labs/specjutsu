@@ -74,6 +74,37 @@ pub const OBJECT_VARS: [&str; 6] = [
     "GIT_REPLACE_REF_BASE",
 ];
 
+/// Whether `GIT_DIR` only repeats what git finds by itself in the current folder, the top of its
+/// work tree, as in a hook of a linked worktree. Left set, it makes git take whichever folder it
+/// runs in for that top. `false` whenever `GIT_WORK_TREE` is set: the hook then named its own
+/// work tree.
+pub fn git_dir_is_discoverable() -> bool {
+    let Some(set) = std::env::var_os("GIT_DIR") else {
+        return false;
+    };
+    if std::env::var_os("GIT_WORK_TREE").is_some() {
+        return false;
+    }
+    let Ok(out) = Command::new("git")
+        .args([
+            "rev-parse",
+            "--is-inside-work-tree",
+            "--absolute-git-dir",
+            "--show-prefix",
+        ])
+        .env_remove("GIT_DIR")
+        .output()
+    else {
+        return false;
+    };
+    // A bare repository has no work tree to be the top of. At the top, the prefix's line is empty.
+    String::from_utf8_lossy(&out.stdout)
+        .strip_prefix("true\n")
+        .and_then(|rest| rest.strip_suffix("\n\n"))
+        .and_then(|found| Path::new(found).canonicalize().ok())
+        .is_some_and(|found| Path::new(&set).canonicalize().is_ok_and(|set| set == found))
+}
+
 impl Git {
     /// The project's own repository.
     pub fn new(root: &Path) -> Self {
