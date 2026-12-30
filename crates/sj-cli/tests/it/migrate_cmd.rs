@@ -324,7 +324,7 @@ fn mig_005_a_failed_import_removes_nothing() {
         .assert()
         .code(2)
         .stderr(predicate::str::contains(
-            "openspec/specs/001-chrome-ai-agent/spec.md",
+            "already imported: 001-chrome-ai-agent",
         ));
     assert_eq!(status(&repo), "");
 }
