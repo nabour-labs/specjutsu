@@ -1,0 +1,25 @@
+## Why
+
+`git --work-tree=<dir> commit`, or a commit with `GIT_WORK_TREE` set, gives a hook a relative
+`GIT_WORK_TREE=.`, and in a main checkout a relative `GIT_DIR=.git` too. Both are relative to the
+top of the work tree, where git starts the hook, but `sj` runs git in the project's folder. In a
+hook that runs `sj hook git commit-msg --root app`, git then can't find `app/.git`: `sj` warns
+`hook error` and lets the commit through, source with no red run included. When `--git-dir` is also
+given, `GIT_DIR` is absolute, git takes `app` for the top of the work tree, and files outside the
+project are judged as its own.
+
+## What Changes
+
+- `sj` reads a relative `GIT_DIR` and `GIT_WORK_TREE` against the folder it starts in, so every git
+  it runs, in any folder, reads the repository and work tree the hook named.
+
+## Capabilities
+
+### Modified Capabilities
+
+- `adapters`: a new requirement for relative `GIT_DIR` and `GIT_WORK_TREE`.
+
+## Impact
+
+`crates/sj-core/src/git.rs` and `crates/sj-cli/src/main.rs`. Test commands `sj` runs inherit the
+absolute values. README, the manual and the changelog.
