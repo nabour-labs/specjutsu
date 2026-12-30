@@ -64,8 +64,8 @@ All notable changes are recorded here. The format follows
   feature right after a Spec Kit import. `sj import speckit` and `sj migrate --from speckit` list
   those tasks in the change's `legacy-tasks.txt`, and validate skips a task whose text is a line of
   it, so they no longer stop `sj spec approve` or `sj spec archive`. New or reworded tasks are still
-  reported. An unfinished feature that holds its own `legacy-tasks.txt` stops the import with exit
-  2. A project imported earlier gets no list unless it is imported again (#268).
+  reported. An unfinished feature that holds its own `legacy-tasks.txt` stops the import with
+  exit 2. A project imported earlier gets no list unless it is imported again (#268).
 
 ## [0.10.0] - 2026-12-29
 
