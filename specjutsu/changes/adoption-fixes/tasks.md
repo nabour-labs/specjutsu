@@ -14,7 +14,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/config.rs, crates/sj-core/
 Files: crates/sj-core/src/import/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**, crates/sj-core/tests/**
 - [x] 3.1 Skip features that are already imported, and rewrite the old refusal test and the `--force` help text (IMP-001, IMP-040..042, IMP-045)
 - [x] 3.2 Keep scenario IDs with --force (IMP-043)
-- [ ] 3.3 Closing hint after a write that leaves an open change (IMP-044)
+- [x] 3.3 Closing hint after a write that leaves an open change (IMP-044)
 
 ## 4. Migrating after an import
 Files: crates/sj-core/src/migrate/**, crates/sj-core/src/import/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**, crates/sj-core/tests/**
