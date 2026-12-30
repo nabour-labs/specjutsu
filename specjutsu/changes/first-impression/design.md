@@ -70,7 +70,10 @@ more: 45 lines on a cargo run, ending with a gate that fails on a deleted test.
 3. **An excerpt, with `...` for left-out lines.** A full run is 45 lines; the image holds
    about 22. Every line shown is copied from one captured run of the built binary, in the
    run's order, and a dim `...` line stands wherever lines are left out. The README Quickstart
-   already shows its `sj demo` excerpt this way. Rejected: showing all 45 lines (twice the
+   already shows its `sj demo` excerpt this way. One cut is unmarked: the image stops at
+   `demo: ok`, and the two lines the run prints after it (`project` with a temporary path, and
+   the `hint` line) are left out with no `...`, as the Quickstart excerpt also ends. A `...`
+   as the last line would end the image on a gap instead of the result. Rejected: showing all 45 lines (twice the
    height of the header above it); cutting lines without a mark (a reader comparing with their
    own run would see lines the image skipped).
 
@@ -86,31 +89,44 @@ more: 45 lines on a cargo run, ending with a gate that fails on a deleted test.
    as the old image did; each sits between lines that must be cut, so each costs a `...` line
    as well as its own, and the refusal, which is the point, would fall below 22 lines.
 
-5. **Hand-written SVG, same structure as today.** Same size class, colours, window chrome,
-   one CSS class per step and the same reduced-motion rule. Colours are presentation: the
+5. **Hand-written SVG, same structure as today.** Same size class, colours, window frame,
+   one CSS class per step and the same reduced-motion rule. Two pieces of text inside it
+   describe the old session and change: the window title `~/auth — specjutsu` becomes
+   `sj demo — specjutsu`, and the root `aria-label` becomes "sj demo: a failing sj test, a
+   passing sj test, sj task done, a passing sj gate, then sj gate failing on a deleted test". Colours are presentation: the
    binary prints plain text when piped, and the image colours it as the old one did (red for
    `fail`, green for `pass` and `ok`, magenta for scenario IDs). Rejected: a recorded GIF or
    asciinema cast (large, not text, no reduced-motion still); committing a generator script (a
    new tool to maintain for one image, outside this change's files).
 
 6. **Checked by comparison, not by eye.** The apply step extracts the text of every `<text>`
-   line from the SVG and checks that each one, other than `$ sj demo` and `...`, is a whole
-   line of the captured run and that they appear in the run's order. The same check covers
-   every place a `...` is missing between non-adjacent lines.
+   line from the SVG, other than the window title, and checks that each one, other than
+   `$ sj demo` and `...`, is a whole line of the captured run and that they appear in the
+   run's order. It also checks that a `...` stands between two shown lines exactly when the
+   run has lines between them, and that the last shown line is `demo: ok`.
+
+7. **The `h1` is checked at two widths.** The new heading's lines are longer than the motto's
+   (20 and 18 characters against 14), and `site/assets/site.css` gives the `h1` a 40px
+   minimum. Task 1.1 renders the hero at desktop width and at 375px. If the two-line form
+   wraps to four lines on the phone, the `<br>` comes out and the heading flows as one
+   sentence, with "AI-generated code." still in the gradient. `site.css` is not edited.
+   Rejected: a smaller phone size in `site.css` (outside this change's files, and it would
+   shrink every page's `h1`).
 
 ## Principles
 
 No deviation. P3 applies to both tasks: `sj demo` is run on the built binary and the image is
 compared with its output; each link in the edited README lines and the site hero is checked;
 and `README.md` and `site/` are searched for the old pitch's phrases ("Master the art of the
-spec", "prove their work", "can't shortcut", and the old image's alt text and caption). Hits
+spec", "prove their work", "can't shortcut", "One tool from spec to proof", the SVG's old
+`aria-label`, and the old image's alt text and caption). Hits
 outside this change's lines are listed for the orchestrator, not edited.
 
 ## Risks / Trade-offs
 
 - [The image goes stale when `sj demo`'s output changes] -> The Quickstart excerpt has the same
   exposure; P3's search for old phrases on any change to `sj demo` finds both.
-- [The longest line, the gate's `fix:` line, is 100 characters] -> It fits a 900 wide image at
+- [The longest line, the gate's `fix:` line, is 98 characters] -> It fits a 900 wide image at
   14px; the render is checked at the README's 820 width before the task closes.
 - [Other open changes edit `README.md`] -> This change touches only the header and the demo
   block above "At a glance".

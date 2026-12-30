@@ -23,7 +23,8 @@ what they get when they type it.
   the tagline under the install box.
 - The `description` in `crates/sj-cli/Cargo.toml` leads with the same claim.
 - `.github/assets/terminal.svg` shows an excerpt of a real `sj demo` run, ending with the gate
-  refusing the deleted test and the `demo: ok` line. Left-out lines are marked `...`. It keeps
+  refusing the deleted test and the `demo: ok` line. Lines left out before that line are
+  marked `...`. Its window title and `aria-label` name `sj demo`. It keeps
   the line-by-line animation and the `prefers-reduced-motion` still.
 - The image's alt text and caption in `README.md` describe the `sj demo` run.
 - The old session (`sj status`, `sj test`, `sj task done`, `sj verify`, `sj gate` typed by hand
