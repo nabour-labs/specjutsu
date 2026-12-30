@@ -324,6 +324,58 @@ fn imp_045_a_skipped_feature_whose_source_changed_is_named_as_such() {
     assert!(has_line(&out, line), "{out}");
 }
 
+/// Each scenario of a converted spec as its ID and the text of its WHEN step, ordered by ID.
+fn ids_and_whens(spec: &str) -> Vec<(&str, &str)> {
+    let mut found: Vec<(&str, &str)> = spec
+        .split("#### Scenario: ")
+        .skip(1)
+        .map(|block| {
+            let id = block.split_whitespace().next().unwrap_or_default();
+            let when = block.lines().find_map(|l| l.strip_prefix("- **WHEN** "));
+            (id, when.unwrap_or_else(|| panic!("no WHEN step:\n{spec}")))
+        })
+        .collect();
+    found.sort_unstable();
+    found
+}
+
+#[test]
+fn imp_043_importing_again_with_force_keeps_the_ids_when_an_item_is_inserted() {
+    let repo = imported_token_repo();
+    let root = repo.path();
+    let delta = root
+        .join(TOKEN_CHANGE)
+        .join("specs/001-token-expiry/spec.md");
+    let before = std::fs::read_to_string(&delta).unwrap();
+    assert_eq!(
+        ids_and_whens(&before),
+        [
+            ("TOKENEXPIRY-001", "it is checked at 200"),
+            ("TOKENEXPIRY-002", "it is checked at 100"),
+        ]
+    );
+    // The new item goes between the two.
+    let inserted = TOKEN_SPEC.replace(
+        "2. **Given**",
+        "2. **Given** a token, **When** it is checked at 150, **Then** it is valid\n3. **Given**",
+    );
+    repo.write("specs/001-token-expiry/spec.md", &inserted);
+    repo.commit("an acceptance item");
+
+    output(root, &["--write", "--force"]);
+
+    let after = std::fs::read_to_string(&delta).unwrap();
+    assert_eq!(
+        ids_and_whens(&after),
+        [
+            ("TOKENEXPIRY-001", "it is checked at 200"),
+            ("TOKENEXPIRY-002", "it is checked at 100"),
+            ("TOKENEXPIRY-003", "it is checked at 150"),
+        ],
+        "{after}"
+    );
+}
+
 #[test]
 fn imp_001_json_lists_the_plan() {
     let repo = repo();
