@@ -9,14 +9,13 @@ use serde::Serialize;
 use super::speckit::Plan;
 use crate::config::Config;
 use crate::spec;
-use crate::testscan::{self, TestFn};
+use crate::testscan;
 use crate::trace::{self, Baseline, BASELINE_FILE};
 
 /// What has to be read before the import writes anything, so a failure leaves no file behind.
 pub struct Before {
     file: PathBuf,
     baseline: Baseline,
-    tests: Vec<TestFn>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -52,12 +51,9 @@ pub fn before(root: &Path, spec_root: &Path, config: &Config, plan: &Plan) -> Re
         Baseline::default()
     };
     spec::load_with_shared(root, spec_root, config)?;
-    let tests = testscan::scan_project(root, config)?.tests;
-    Ok(Before {
-        file,
-        baseline,
-        tests,
-    })
+    // Only to fail now on an unreadable test file; `add` scans again.
+    testscan::scan_project(root, config)?;
+    Ok(Before { file, baseline })
 }
 
 /// After the import has written its files, merge the new entries into the baseline. With none to
@@ -70,8 +66,9 @@ pub fn add(
     before: Before,
 ) -> Result<Counts> {
     let loaded = spec::load_with_shared(root, spec_root, config)?;
-    let mut report =
-        trace::build_report_knowing(&loaded.scenarios(), &loaded.unowned, &before.tests);
+    // Scanned after the write: the source files the import copied can hold tests too.
+    let tests = testscan::scan_project(root, config)?.tests;
+    let mut report = trace::build_report_knowing(&loaded.scenarios(), &loaded.unowned, &tests);
     let finished: Vec<PathBuf> = plan
         .features
         .iter()
