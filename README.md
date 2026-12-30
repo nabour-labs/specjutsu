@@ -547,12 +547,12 @@ git config and repositories are left alone.
 |---|---|
 | 0 | Every step ended as expected, the refusal in step 5 included. |
 | 1 | A step ended with another result. The demo stops there, prints a `demo: failed at` line that names the step and what it expected, then the project's path. |
-| 2 | git or the test runner is missing, or `--dir` is a file or a folder that isn't empty. The demo writes nothing. |
+| 2 | git or the test runner is missing, or `--dir` is a file or a folder that isn't empty: the demo writes nothing. Or the folder can't be written: the demo stops with the error and may leave part of the project. |
 
 ## Command reference
 
 ```bash
-sj demo             # run the loop on a throwaway project; no setup needed
+sj demo             # run the loop on a small sample project; no setup needed
 sj trace            # map scenario IDs in specjutsu/ to tests; list gaps
 sj trace --json     # machine-readable
 sj trace --write-baseline  # record today's gaps and orphans; later runs list only new ones
@@ -1625,16 +1625,15 @@ note    non_source: CDK app code in infra stays source; add its folders to non_s
 Remove a glob if your project keeps behaviour in those files, for example logic in
 `sst.config.ts` you want specified.
 
-Every command that works on your project reads the file first. An unknown key or runner exits 2 and names
-the problem. `--spec-root` still overrides `spec_root`, though not with one that overlaps a
-[shared folder](#shared-specs). `sj doctor` lists config
-errors, packages without a runner, runners that are not installed, `junit` suites that
-still hold adopt's placeholder `command` or `report`
-(`placeholder junit suite: <path> (set command and report)`), and missing
-spec folders, one per line, and exits 1 when it finds any. It never installs anything and runs none
-of these tools: it looks for pytest on `PATH` or, when `uv` is on `PATH`, in the `.venv` (or the
-folder `UV_PROJECT_ENVIRONMENT` names) of the package or a parent folder, and for Node runners in
-`node_modules/.bin`.
+Every command that works on your project reads the file first. An unknown key or runner exits 2
+and names the problem. `--spec-root` still overrides `spec_root`, though not with one that
+overlaps a [shared folder](#shared-specs). `sj doctor` lists config errors, packages without a
+runner, runners that are not installed, `junit` suites that still hold adopt's placeholder
+`command` or `report` (`placeholder junit suite: <path> (set command and report)`), and missing
+spec folders, one per line, and exits 1 when it finds any. It never installs anything and runs
+none of these tools: it looks for pytest on `PATH` or, when `uv` is on `PATH`, in the `.venv`
+(or the folder `UV_PROJECT_ENVIRONMENT` names) of the package or a parent folder, and for Node
+runners in `node_modules/.bin`.
 
 In a fresh clone, every runner can be missing only because nothing is installed yet. When a missing
 runner's suite has a `setup`, and neither its package nor a parent up to the project root has a

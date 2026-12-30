@@ -910,7 +910,7 @@ total         3     35     350         3500       17500  21385</pre>
           <dt>--runner cargo|node</dt><dd>The test runner the project uses. Without it, cargo when it is installed, otherwise Node.</dd>
           <dt>--dir &lt;path&gt;</dt><dd>The folder for the project: absent or empty. Without it, a new <code>sj-demo-</code> folder under the system's temporary folder.</dd>
         </dl>
-        <p>Exit codes: <strong>0</strong> every step ended as expected, the refusal included. <strong>1</strong> a step ended with another result: the demo stops there and prints a <code>demo: failed at</code> line that names the step and what it expected, then the project's path. <strong>2</strong> git or the test runner is missing, or <code>--dir</code> is a file or a folder that isn't empty; nothing is written.</p>
+        <p>Exit codes: <strong>0</strong> every step ended as expected, the refusal included. <strong>1</strong> a step ended with another result: the demo stops there and prints a <code>demo: failed at</code> line that names the step and what it expected, then the project's path. <strong>2</strong> git or the test runner is missing, or <code>--dir</code> is a file or a folder that isn't empty, and nothing is written; or the folder can't be written, and the demo stops with the error and may leave part of the project.</p>
 <pre class="code">sj demo
 sj demo --runner node
 sj demo --dir try-sj</pre>
