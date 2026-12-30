@@ -5,6 +5,10 @@
 //! with another repository's `.git` at or above its top, where `.git` is a symlink, and where the
 //! git directory names the work tree with `core.worktree`, as a submodule's does.
 //!
+//! A relative `GIT_DIR` or `GIT_WORK_TREE`, as `git --work-tree=. commit` gives a hook, names its
+//! folder from where git started the hook. specjutsu/changes/relative-git-work-tree has `sj` make
+//! both absolute at startup, so that the git it runs in a subfolder project reads the same ones.
+//!
 //! In a linked worktree git gives a hook `GIT_DIR` alone, and then takes the folder git runs in
 //! for the top of the work tree. specjutsu/changes/hook-linked-worktree-git-dir has `sj` ignore
 //! that `GIT_DIR` where it starts at the top, so a project in a subfolder is judged there too.
@@ -458,14 +462,17 @@ fn loop_241_a_git_dir_inside_another_repository_still_holds_the_commit() {
         let repo_vars: &[(&str, &Path)] = &[("GIT_DIR", git_dir), ("GIT_WORK_TREE", top)];
         git_with(top, &["add", &lib], repo_vars);
 
-        let mut states: Vec<(&str, Vec<(&str, &Path)>)> =
-            vec![("an absolute `GIT_WORK_TREE`", repo_vars.to_vec())];
-        // Both of these take the folder git runs in for the top of the work tree.
-        if dir.is_empty() {
-            states.push((
+        let mut states: Vec<(&str, Vec<(&str, &Path)>)> = vec![
+            ("an absolute `GIT_WORK_TREE`", repo_vars.to_vec()),
+            // `.` names the folder `sj` starts in, here the top of the work tree.
+            (
                 "`GIT_WORK_TREE=.`",
                 vec![("GIT_DIR", git_dir), ("GIT_WORK_TREE", Path::new("."))],
-            ));
+            ),
+        ];
+        // With `GIT_DIR` alone git takes the folder it runs in for the top of the work tree, which
+        // for a project in a subfolder is not the top.
+        if dir.is_empty() {
             states.push(("`GIT_DIR` alone", vec![("GIT_DIR", git_dir)]));
         }
         let message = "feat(AUTH-002): green";
@@ -825,8 +832,8 @@ fn gate_228_a_git_dir_under_or_over_another_dot_git_passes_existing_shared_scena
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-// `git --git-dir=.git --work-tree=. push` gives its hook both as relative paths, which would name
-// nothing from the shared submodule.
+// `git --git-dir=.git --work-tree=. push` gives its hook both as relative paths. The git `sj` runs
+// in the shared submodule gets neither.
 #[test]
 fn gate_228_a_relative_git_dir_passes_existing_shared_scenarios() {
     let (repo, _specs) = with_math("");
@@ -2010,4 +2017,91 @@ fn adapt_145_a_git_dir_is_kept_in_a_bare_repository_and_inside_a_git_directory()
     ));
 
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// [`in_app`] with [`stage_locking_app`] in its main checkout, and a `commit-msg` hook that runs
+/// `sj hook git commit-msg --root app "$1"` once `given`, a shell test of the variables git gave
+/// it, holds, and else exits 3. Before it runs `sj` it leaves [`HOOK_RAN`] in `GIT_DIR`. Returns
+/// the repo and its hooks folder.
+fn hooked_app(given: &str) -> (Repo, PathBuf) {
+    let repo = in_app();
+    stage_locking_app(&repo, repo.path(), "AUTH-002");
+    let hooks = repo.path().join(".git/hooks");
+    install(
+        &hooks,
+        "commit-msg",
+        &format!(
+            "{given} || exit 3\n: > \"$GIT_DIR/{HOOK_RAN}\"\n\
+             exec \"$sj\" hook git commit-msg --root app \"$1\""
+        ),
+    );
+    (repo, hooks)
+}
+
+/// The file [`hooked_app`]'s hook leaves.
+const HOOK_RAN: &str = "hook-ran";
+
+/// A shell test that git gave a hook an absolute `GIT_DIR` and `GIT_WORK_TREE=.`.
+const ABSOLUTE_GIT_DIR: &str =
+    "case $GIT_DIR in /*|?:*) true ;; *) false ;; esac && [ \"$GIT_WORK_TREE\" = . ]";
+
+/// `git --git-dir=<top>/.git --work-tree=<top> commit -m "chore: lock"` at the top of `repo`, with
+/// the hooks in `hooks`.
+fn commit_naming_both(repo: &Repo, hooks: &Path) -> Output {
+    let top = repo.path();
+    let git_dir = format!("--git-dir={}", top.join(".git").to_str().unwrap());
+    let work_tree = format!("--work-tree={}", top.to_str().unwrap());
+    let args = [&git_dir, &work_tree, "commit", "-m", "chore: lock"];
+    git_hooked(top, hooks, &args)
+}
+
+#[test]
+fn adapt_146_the_commit_hook_holds_a_commit_made_with_a_relative_git_dir_and_work_tree() {
+    let (repo, hooks) = hooked_app("[ \"$GIT_DIR\" = .git ] && [ \"$GIT_WORK_TREE\" = . ]");
+    let head = || git_with(repo.path(), &["rev-parse", "HEAD"], &[]);
+    let before = head();
+
+    let args = ["--work-tree=.", "commit", "-m", "chore: lock"];
+    let out = git_hooked(repo.path(), &hooks, &args);
+
+    assert_eq!(not_app_held("`--work-tree=.`", &out), None);
+    assert_eq!(head(), before);
+}
+
+#[test]
+fn adapt_147_the_commit_hook_holds_a_commit_made_with_a_relative_git_work_tree_alone() {
+    let (repo, hooks) = hooked_app(ABSOLUTE_GIT_DIR);
+    let head = || git_with(repo.path(), &["rev-parse", "HEAD"], &[]);
+    let before = head();
+
+    let out = commit_naming_both(&repo, &hooks);
+
+    assert_eq!(not_app_held("`--git-dir` and `--work-tree`", &out), None);
+    assert_eq!(head(), before);
+}
+
+#[test]
+fn adapt_148_a_file_outside_the_project_is_not_judged_under_a_relative_git_work_tree() {
+    let (repo, hooks) = hooked_app(ABSOLUTE_GIT_DIR);
+    repo.git(&["restore", "--staged", "--worktree", "app/src/auth.rs"]);
+    repo.write("src/build.rs", "fn main() {}\n");
+    repo.git(&["add", "src/build.rs"]);
+    let staged = repo.git(&["diff", "--cached", "--name-only"]);
+    assert_eq!(staged, "src/build.rs\n");
+    let head = || git_with(repo.path(), &["rev-parse", "HEAD"], &[]);
+    let before = head();
+
+    let out = commit_naming_both(&repo, &hooks);
+
+    assert!(
+        out.status.success(),
+        "{:?}\n{}",
+        out.status.code(),
+        text(&out)
+    );
+    let ran = repo.path().join(".git").join(HOOK_RAN);
+    assert!(ran.is_file(), "the hook did not run `sj`");
+    assert_ne!(head(), before);
+    let committed = repo.git(&["show", "--name-only", "--format=", "HEAD"]);
+    assert_eq!(committed, "src/build.rs\n");
 }
