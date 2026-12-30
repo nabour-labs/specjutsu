@@ -610,7 +610,7 @@ sj init --agents auto    # install for every agent the repo already has files fo
 sj update           # regenerate installed adapters; hand-edited files are kept
 sj update --dry-run # print what update would write, keep or remove; change nothing
 sj completions zsh  # print a shell completion script (bash, zsh, fish, powershell, elvish)
-sj import speckit   # preview converting Spec Kit's specs/NNN-*/ features; --write converts, --specs <dir> reads another folder, --history imports all as finished
+sj import speckit   # preview converting Spec Kit's specs/NNN-*/ features; --write converts, --specs <dir> reads another folder, --history imports new ones as finished
 sj migrate --from openspec --diff  # preview replacing OpenSpec, with each file's diff
 sj migrate --undo   # put back what the last sj migrate --write changed
 ```
@@ -884,8 +884,8 @@ skipped anyway (built-in rules, suite test and support globs, or outside a packa
 `sources`) aren't listed. A new
 or edited scenario without an ID fails as `unidentified`, followed by
 `fix: give the scenario an ID in its heading; sj ids --write does it for this project's own specs`.
-Existing scenarios without IDs are counted in one warning. A scenario of an open change that no task
-names fails as `uncovered`; see [Scenarios no task names](#scenarios-no-task-names). A scenario ID the branch adds that the base branch's tip
+Existing scenarios without IDs are counted in one warning. A scenario with an ID, of an open change,
+that no task names fails as `uncovered`; see [Scenarios no task names](#scenarios-no-task-names). A scenario ID the branch adds that the base branch's tip
 already uses for another scenario fails as
 `id-taken MATH-002 (main: openspec/specs/math/spec.md:15 Subtracts)`, and an ID the head tree has
 twice (after merging base into such a branch) as `duplicate-id`. Both come with
@@ -1091,10 +1091,12 @@ was approved.
 
 ### Scenarios no task names
 
-The gate proves a scenario already on the base branch only once a ticked task names it. So for
-each change open in your spec root whose `tasks.md` has at least one task, the gate fails every
-scenario that no task names, the list [`sj spec check`](#writing-and-archiving-changes) gives.
-This includes changes already on the base branch:
+The gate proves a scenario already on the base branch, and left unchanged by your branch, only if
+it is [waiting for its code](#scenarios-merged-ahead-of-their-code) there and your branch takes it
+on, for example by ticking its task. So for each change open in your spec root whose `tasks.md`
+has at least one task, the gate fails every scenario with an ID that no task names, the list
+[`sj spec check`](#writing-and-archiving-changes) gives. This includes changes already on the base
+branch:
 
 ```text
 gate: fail — 1 problem
@@ -1103,6 +1105,10 @@ fail    uncovered AUTH-002 (add-login)
 warn    gap AUTH-001 Sign in
 warn    gap AUTH-002 Wrong password
 ```
+
+Waiting needs an unchecked task on the base branch that names the ID. So name the IDs on the base
+branch before the branch that ticks them, for example in a commit or pull request of their own.
+Named and ticked in one branch, an untested scenario stays a `gap` warning.
 
 - A scenario copied unchanged into a `## MODIFIED Requirements` block counts too: name it in a
   task, or mark it `[keep]`.
@@ -3971,7 +3977,7 @@ sj import speckit --files   # also print where each feature's source files go
 sj import speckit --write   # convert the features not imported yet
 sj import speckit --write --force   # convert imported features again, overwriting
 sj import speckit --specs docs/specs   # read the features from docs/specs/ instead of specs/
-sj import speckit --history # import every feature as finished
+sj import speckit --history # as finished, those not imported yet; add --force for the others
 ```
 
 The features are the `NNN-<name>/` folders in `specs/`. If yours are elsewhere,
@@ -4029,7 +4035,7 @@ A feature is finished when its `tasks.md` has no unchecked task, or when its
   count.
 - **Any other status**, such as `Draft`, leaves the task boxes to decide.
 
-`--history` makes every feature finished, whatever its tasks and status say, for a
+`--history` makes every feature it converts finished, whatever its tasks and status say, for a
 project that wants the old folder as history only. `tasks.md` is copied unchanged,
 unchecked boxes included. The dry run lists each feature as `finished` or `open`,
 so check it first.
@@ -4144,8 +4150,9 @@ hint    in each open change, name every scenario's ID in a task of tasks.md, and
 ```
 
 The import never modifies or deletes anything under `specs/`, the `--specs`
-folder or `.specify/`. To remove them once the import is in, use
-`sj migrate --from speckit`.
+folder or `.specify/`. Once the import is in, remove `.specify/` and the feature
+folders by hand. To do both in one step, run `sj migrate --from speckit` instead
+of `sj import speckit`.
 
 ## Migrating from OpenSpec, Spec Kit or Superpowers
 
@@ -4344,7 +4351,8 @@ two in step:
 
 - **Name scenario IDs in the tasks.** The gate fails
   [`uncovered`](#scenarios-no-task-names) for each scenario of an open change with a
-  task that no task names, changes opened before you adopted specjutsu included.
+  task that no task names, changes opened before you adopted specjutsu included. A scenario
+  without an ID is only a warning, so run `sj ids --write` first.
   Add the IDs to `tasks.md`, or mark a scenario `[keep]` if its behaviour already exists.
 
 - **Give a capability IDs before modifying it.** Run `sj ids --write <capability>`

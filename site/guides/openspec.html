@@ -79,7 +79,7 @@ The system SHALL reject a token whose expiry time has passed.
     <div class="callout">
       <p><b>Note, added Dec 30, 2026: the next release changes some of this.</b> The output on this page is from v0.11.0. In releases after it:</p>
       <ul>
-        <li>The gate fails <a href="../manual.html#uncovered"><code>uncovered</code></a> for a scenario of an open change that no task in its <code>tasks.md</code> names. Name the IDs for every open change, including one you propose on its own branch (step 10), which "What is still rough" says needs no such edit. <code>uncovered = "warn"</code> under <code>[gate]</code> in <code>specjutsu.toml</code> makes it a warning.</li>
+        <li>The gate fails <a href="../manual.html#uncovered"><code>uncovered</code></a> for a scenario of an open change that no task in its <code>tasks.md</code> names. Name the IDs for every open change, including one you propose on its own branch (step 10), which "What is still rough" says needs no such edit. <code>uncovered = "warn"</code> under <code>[gate]</code> in <code>specjutsu.toml</code> makes it a warning. For a change already on <code>main</code>, name the IDs in an unchecked task on <code>main</code> before the branch that ticks it, or an untested scenario is only a warning.</li>
         <li>With <code>spec_root = "openspec"</code> in <code>specjutsu.toml</code> and an <code>openspec/config.yaml</code>, the <a href="../manual.html#unarchived"><code>unarchived</code></a> fix line says to run <code>openspec archive &lt;change&gt; (or sj spec archive &lt;change&gt;)</code>.</li>
         <li>The <code>unidentified</code> failure of step 10 has a fix line that names <code>sj ids --write</code>.</li>
       </ul>
@@ -289,7 +289,7 @@ jobs:
     <h2>What is still rough</h2>
     <p>These came up in the run. Read them before you start.</p>
     <h3>A change that is already on <code>main</code> needs its IDs in its tasks</h3>
-    <p>That is the extra edit in step 3. The gate proves every scenario a branch adds or changes. A scenario that was already on <code>main</code> when the branch started is different: the gate fails it as <code>untested</code> only when a ticked task names it, and otherwise warns. A change you propose on its own branch, as in step 10, is added by that branch, so it needs no such edit. <code>sj verify</code>, the stricter local check that specjutsu's own agent loop runs, asks for the task IDs in every change; in this run it passed after step 5:</p>
+    <p>That is the extra edit in step 3. The gate proves every scenario a branch adds or changes. A scenario that was already on <code>main</code> when the branch started is different: the gate fails it as <code>untested</code> only when an unchecked task on <code>main</code> already names it and the branch takes it on, for example by ticking that task, and otherwise warns. A change you propose on its own branch, as in step 10, is added by that branch, so it needs no such edit. <code>sj verify</code>, the stricter local check that specjutsu's own agent loop runs, asks for the task IDs in every change; in this run it passed after step 5:</p>
 <pre class="code"><span class="c-m">$</span> sj verify
 verify: ok</pre>
     <h3>The fix line names <code>sj spec archive</code></h3>
