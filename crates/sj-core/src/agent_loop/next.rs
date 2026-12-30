@@ -10,6 +10,7 @@ use serde::Serialize;
 use sj_adapters::stages::Pairing;
 
 use super::default_base;
+use super::watch::files_matcher;
 use crate::authoring::{self, approval, blocks, Change};
 use crate::git::Git;
 use crate::{spec, testscan, trace};
@@ -162,22 +163,123 @@ fn changed_files(root: &Path, base: Option<&str>) -> Option<Vec<String>> {
     git.changed_files(&mb).ok()
 }
 
-/// The change to work on: the one named, or the first open change with an unchecked task.
-pub fn pick(spec_root: &Path, change: Option<&str>) -> Result<Option<(Change, authoring::Task)>> {
-    pick_task(spec_root, change, None)
+/// What the branch has of its own under `<spec_root>/changes`.
+#[derive(Debug)]
+pub struct Branch {
+    /// The change folders that differ from the merge-base of the default branch and `HEAD`.
+    changes: BTreeSet<String>,
+    /// Whether `HEAD` is that merge-base.
+    at_base: bool,
+}
+
+impl Branch {
+    /// `None` without git or a merge-base.
+    pub fn of(root: &Path, spec_root: &Path) -> Option<Branch> {
+        let base = default_base(root, None)?;
+        let git = Git::new(root);
+        let mb = git.merge_base(&base, "HEAD").ok()?;
+        // Without a git hook's `GIT_DIR`, which alone makes git take the folder it runs in for
+        // the top of the work tree.
+        let files = Git::checkout(&spec_root.join("changes"))
+            .changed_files(&mb)
+            .ok()?;
+        Some(Branch {
+            changes: files
+                .iter()
+                .filter_map(|f| f.split_once('/'))
+                .map(|(name, _)| name.to_string())
+                .collect(),
+            at_base: git.resolve("HEAD").ok()? == mb,
+        })
+    }
+}
+
+/// Which open change's task gates an edit.
+pub enum Gate {
+    /// The change, its first open task, and whether other changes are open too.
+    Change(Change, authoring::Task, bool),
+    /// Open changes have open tasks, but none of them may gate on this branch.
+    NotOfBranch,
+    /// No open change has an open task.
+    NoTask,
+}
+
+/// The open change that gates an edit to `file`, relative to the project root. `branch` is asked
+/// only when a change has an open task.
+pub fn gate<'a>(
+    spec_root: &Path,
+    file: &str,
+    branch: impl FnOnce() -> Option<&'a Branch>,
+) -> Result<Gate> {
+    let changes = authoring::open_changes(spec_root)?;
+    let several = changes.len() > 1;
+    let names: Vec<String> = changes.iter().map(|c| c.name.clone()).collect();
+    // Each change with an open task, and its open tasks.
+    let mut open = Vec::new();
+    for change in changes {
+        let mut tasks = authoring::tasks(&change.dir.join("tasks.md"))?;
+        tasks.retain(|t| !t.done);
+        if !tasks.is_empty() {
+            open.push((change, tasks));
+        }
+    }
+    if open.is_empty() {
+        return Ok(Gate::NoTask);
+    }
+    let mut chosen = 0;
+    if let Some(branch) = branch() {
+        let own = |c: &Change| branch.changes.contains(&c.name);
+        // With no change folder of its own that differs, `HEAD` at the merge-base leaves every
+        // open change a candidate.
+        let any_own = names.iter().any(|n| branch.changes.contains(n));
+        if any_own || !branch.at_base {
+            open.retain(|(c, _)| own(c));
+        }
+        if any_own {
+            for (i, (change, tasks)) in open.iter().enumerate() {
+                let groups = authoring::task_groups(&change.dir.join("tasks.md"))?;
+                let mut globs = Vec::new();
+                for task in tasks {
+                    if let Some(group) = authoring::group_of(&groups, task) {
+                        globs.extend(group.files.iter().cloned());
+                    }
+                }
+                if files_matcher(&globs)?.is_match(file) {
+                    chosen = i;
+                    break;
+                }
+            }
+        }
+    }
+    Ok(match open.into_iter().nth(chosen) {
+        Some((change, mut tasks)) => Gate::Change(change, tasks.remove(0), several),
+        None => Gate::NotOfBranch,
+    })
+}
+
+/// The change to work on: the one named, or the first open change with an unchecked task,
+/// taking the branch's own changes (see [`Branch`]) before the others.
+pub fn pick(
+    root: &Path,
+    spec_root: &Path,
+    change: Option<&str>,
+) -> Result<Option<(Change, authoring::Task)>> {
+    pick_task(root, spec_root, change, None)
 }
 
 /// Like [`pick`], but with `task` the open task numbered `task`; an error when there is none.
 pub fn pick_task(
+    root: &Path,
     spec_root: &Path,
     change: Option<&str>,
     task: Option<&str>,
 ) -> Result<Option<(Change, authoring::Task)>> {
-    pick_task_in(spec_root, change, task, false)
+    pick_task_in(root, spec_root, change, task, false)
 }
 
 /// Like [`pick_task`]; with `include_done` a named `task` may also be a done one.
 fn pick_task_in(
+    root: &Path,
     spec_root: &Path,
     change: Option<&str>,
     task: Option<&str>,
@@ -185,7 +287,14 @@ fn pick_task_in(
 ) -> Result<Option<(Change, authoring::Task)>> {
     let candidates = match change {
         Some(name) => vec![authoring::find_change(spec_root, name)?],
-        None => authoring::open_changes(spec_root)?,
+        None => {
+            let mut all = authoring::open_changes(spec_root)?;
+            if let Some(branch) = Branch::of(root, spec_root) {
+                // Stable, so each half stays in name order.
+                all.sort_by_key(|c| !branch.changes.contains(&c.name));
+            }
+            all
+        }
     };
     for c in candidates {
         let tasks = authoring::tasks(&c.dir.join("tasks.md"))?;
@@ -234,7 +343,7 @@ pub fn next_task_in(
     base: Option<&str>,
     include_done: bool,
 ) -> Result<Option<Next>> {
-    let Some((c, task)) = pick_task_in(spec_root, change, task, include_done)? else {
+    let Some((c, task)) = pick_task_in(root, spec_root, change, task, include_done)? else {
         return Ok(None);
     };
     let mut ids: Vec<String> = Vec::new();
@@ -419,11 +528,14 @@ pub fn parallel(root: &Path, spec_root: &Path, change: &str) -> Result<Vec<Vec<S
     Ok(batches.into_iter().map(|(t, _)| t).collect())
 }
 
-/// The change `sj next --parallel` looks at: the one named, else the first open change with an
-/// unchecked task.
-pub fn parallel_change(spec_root: &Path, change: Option<&str>) -> Result<Option<String>> {
+/// The change `sj next --parallel` looks at: the one named, else the one [`pick`] takes.
+pub fn parallel_change(
+    root: &Path,
+    spec_root: &Path,
+    change: Option<&str>,
+) -> Result<Option<String>> {
     if let Some(name) = change {
         return Ok(Some(authoring::find_change(spec_root, name)?.name));
     }
-    Ok(pick(spec_root, None)?.map(|(c, _)| c.name))
+    Ok(pick(root, spec_root, None)?.map(|(c, _)| c.name))
 }

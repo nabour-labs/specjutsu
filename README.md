@@ -16,7 +16,7 @@ before the code exists, and the pull request is refused until both hold. One bin
 
 **[Website](https://nabour-labs.github.io/specjutsu/)** · **[User manual](https://nabour-labs.github.io/specjutsu/manual.html)** · **[Benchmarks](https://nabour-labs.github.io/specjutsu-bench/)** · **[GitHub Marketplace](https://github.com/marketplace/actions/specjutsu-gate)** · **[Changelog](CHANGELOG.md)**
 
-[Why](#verification-not-vibes) · [How it works](#how-it-works) · [Architecture](#architecture) · [Compare](#how-specjutsu-compares) · [Install](#install) · [Quickstart](#quickstart) · [The gate](#how-the-gate-works) · [Action](#the-github-action) · [Skills](#skills) · [Contributing](#contributing)
+[Why](#verification-not-vibes) · [How it works](#how-it-works) · [Architecture](#architecture) · [Compare](#how-specjutsu-compares) · [Install](#install) · [Quickstart](#quickstart) · [Commands](#command-reference) · [The gate](#how-the-gate-works) · [Action](#the-github-action) · [Skills](#skills) · [Contributing](#contributing)
 
 </div>
 
@@ -447,6 +447,46 @@ In PowerShell, add `sj completions powershell | Out-String | Invoke-Expression` 
 your `$PROFILE`.
 
 ## Quickstart
+
+Three steps take a project from nothing to one proven change.
+
+**1. Install `sj`.** On macOS and Linux (see [Install](#install) for Windows, Homebrew
+and Cargo):
+
+```bash
+curl -fsSL https://nabour-labs.github.io/specjutsu/install.sh | sh
+```
+
+**2. Set up your project.** One command, run in the project's folder, writes
+`specjutsu.toml`, creates the spec folders and installs the skills and hooks for your
+agent:
+
+```bash
+sj init --agents claude
+```
+
+Use your agent's name in place of `claude`: `codex`, `cursor`, `cline`, `copilot`,
+`gemini`, `windsurf`, `kiro` or `antigravity`. `sj init` detects your packages and test
+runners; `sj adopt --dry-run` prints what it would detect and writes nothing. Check the
+result with `sj doctor`, which must print `doctor: ok`.
+
+**3. Watch one change go through.** Commit what step 2 wrote, then tell your agent:
+
+```text
+Run the sj-onboard skill.
+```
+
+It takes one toy scenario through the whole loop in your project (a spec, a test that
+fails, the code that passes it, `sj task done`, `sj verify`) and then removes it, so your
+specs are unchanged.
+
+From here, `sj-explore` thinks an idea through, `sj-propose` turns an agreed one into a
+change and `sj-apply` builds it. To refuse pull requests that can't prove their work, add
+[the GitHub Action](#the-github-action). The
+[user manual](https://nabour-labs.github.io/specjutsu/manual.html) covers each step in
+full.
+
+## Command reference
 
 ```bash
 sj trace            # map scenario IDs in specjutsu/ to tests; list gaps
@@ -2598,7 +2638,8 @@ takes `--json`, except `sj task done`.
   - `shared`: `[{changes, paths}]`.
   - `no_files`: the changes with no `Files:` line.
   - `not_compared`: `[{path, reason}]`, with `path` null when there is no base.
-- **`sj next [<change>]`** prints the first open task, the full WHEN/THEN text
+- **`sj next [<change>]`** prints the first open task, of
+  [the branch's own change](#which-change-gates-an-edit) when none is named, the full WHEN/THEN text
   of each scenario it names, the files changed since the merge-base,
   `<spec_root>/principles.md` when there is one, and a `sj test <ID>` command
   per scenario. Apart from the scenario texts it stays under 1,600 bytes.
@@ -2816,6 +2857,9 @@ Files: src/auth/**, tests/auth/**
 
 - [ ] 2.1 Refresh tokens (AUTH-005, AUTH-006)
 ```
+
+The edit hooks use the same lines to
+[choose between changes](#which-change-gates-an-edit) that both belong to a branch.
 
 An edit outside the current group's globs (the group of the first unchecked task)
 prints `⚠ out of scope`, naming the group and its globs. The change's own folder
@@ -3479,6 +3523,23 @@ valid. The hooks call `sj` from `PATH`:
   so it never blocks work. CI's gate is the backstop for edits it can't see,
   such as shell redirects.
 
+  <a id="which-change-gates-an-edit"></a>**Which change gates an edit.** An open
+  change belongs to the branch when its folder differs from the merge-base with
+  the default branch, committed or not. The active task is the first open task of
+  such a change. When several belong, one with an open task whose group's `Files:`
+  line matches the edited file comes first, then the first by name. An edit is
+  allowed in every mode, with a warning, when the branch's changes have no open
+  task, or when the branch has commits of its own and no open change belongs to
+  it. While another open change still has an open task, the warning is ``no
+  active task gates this edit: no change of this branch has an open task; run
+  `sj next <change>` for another's``; with no open task in any open change it is
+  ``no active task gates this edit; run `sj next` to see the task``. On a branch
+  with no commits of its own (such as `main`) where no change folder differs, and
+  without git, the first open change by name gates. With two or more open
+  changes, a refusal asking for a red run of the active task's scenarios ends
+  `, for change <name>`. `sj next` and the session-start line take the branch's
+  change too, and otherwise the first open change by name.
+
   Every pre-edit hook, and `sj hook check-edit`, judges a file by the git work
   tree that holds it. An edit in a linked worktree, under `.claude/worktrees/`
   or beside the main checkout, uses that worktree's `specjutsu.toml`, active
@@ -3698,6 +3759,10 @@ unpushed. The CI gate stays the hard line. In `advisory` mode it prints the same
 lets the commit through. Unstaged files are not judged, merges, rebases, cherry-picks and
 reverts are skipped, and a broken setup (an invalid `specjutsu.toml`, an `sj` that fails or isn't on
 `PATH`) lets the commit through with a warning.
+
+Which change holds the active task is decided as for
+[the agents' hooks](#which-change-gates-an-edit). The warning that no change of the branch
+has an open task is printed here only in `advisory` mode.
 
 `sj doctor` prints `git: hook` when the block is installed, and when an agent's edit hook is
 installed without it, `hint    back the agent hooks with a git pre-commit: sj init --agents git`

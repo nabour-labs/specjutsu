@@ -11,8 +11,16 @@ All notable changes are recorded here. The format follows
   scenario uses yet. It prints the unused numbers the change already holds and reserves only the
   shortfall, so a second run, for example from another session, no longer holds `n` more. It can
   print several `reserved` lines.
+- **Breaking:** the edit hooks judge an edit by the branch's own open change, the one whose folder
+  differs from the merge-base, instead of the first by name. Among several, a matching `Files:`
+  line decides. When the branch's changes have no open task, or it has commits and no open change
+  is its own, the edit is allowed with a `no active task` warning. `sj next` and the
+  session-start line take the branch's change first. With two or more open changes, a refusal
+  asking for a red run of the active task ends `, for change <name>`.
 
 ### Fixed
+- Another open change on the default branch no longer makes the edit hook ask for its test, nor
+  lets a branch with commits edit source with no red run.
 - `sj ids reserve`, `sj spec new` and `sj instructions` now number after the IDs that task lines
   in open changes' `tasks.md` name, so numbers planned for scenarios that haven't reached this
   checkout aren't handed to another change.
