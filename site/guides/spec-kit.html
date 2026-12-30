@@ -78,6 +78,15 @@ export function accepts(_expiresAt, _now) {
 
   <section id="steps">
     <h2>From a Spec Kit feature to a passing gate</h2>
+    <div class="callout">
+      <p><b>Note, added Dec 30, 2026: the next release changes some of this.</b> The output on this page is from v0.11.0. In releases after it:</p>
+      <ul>
+        <li>In step 3, <code>sj import speckit --write</code> ends with a <code>hint</code> line: in each open change, name every scenario's ID in a task and settle each gap.</li>
+        <li>The gate fails <a href="../manual.html#uncovered"><code>uncovered</code></a> for a scenario of an open change that no task names, where "What is still rough" says it only warns. So the task IDs of step 4 are needed for the gate to pass. <code>uncovered = "warn"</code> under <code>[gate]</code> in <code>specjutsu.toml</code> makes it a warning.</li>
+        <li>Running the import again no longer refuses. It skips a feature already imported, printing <code>skipped &lt;name&gt; (already imported)</code>. <code>--force</code> converts it again and keeps a scenario's ID when its GIVEN, WHEN and THEN lines are unchanged. It still overwrites your edits to the converted files.</li>
+        <li><a href="../manual.html#cmd-migrate"><code>sj migrate --from speckit</code></a> after an import still refuses, with an <code>already imported: …</code> error that says to remove <code>.specify/</code> and the feature folders yourself.</li>
+      </ul>
+    </div>
     <ol class="flow">
       <li>
         <h3>Install <code>sj</code></h3>
