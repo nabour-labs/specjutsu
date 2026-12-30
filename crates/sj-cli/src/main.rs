@@ -494,7 +494,7 @@ enum SpecCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Check spec format, delta structure and that every task names its scenarios.
+    /// Check spec format, delta structure and that every new task names its scenarios.
     Validate {
         /// Only this change (default: specs/ and every open change).
         change: Option<String>,
