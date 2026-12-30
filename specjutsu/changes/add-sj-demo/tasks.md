@@ -8,6 +8,6 @@ Files: crates/sj-cli/src/**, crates/sj-cli/tests/**, crates/sj-core/src/git.rs
 
 ## 2. Docs
 Files: README.md, site/**, CHANGELOG.md, specjutsu/principles.md
-- [ ] 2.1 README: the Quickstart starts with `sj demo`, the command reference lists it, and a section describes its steps, flags and exit codes (no-scenario: docs)
-- [ ] 2.2 Website quickstart and the manual's command reference (no-scenario: docs)
-- [ ] 2.3 CHANGELOG entry, and `DEMO` in the prefix list of `principles.md` (no-scenario: docs)
+- [x] 2.1 README: the Quickstart starts with `sj demo`, the command reference lists it, and a section describes its steps, flags and exit codes (no-scenario: docs)
+- [x] 2.2 Website quickstart and the manual's command reference (no-scenario: docs)
+- [x] 2.3 CHANGELOG entry, and `DEMO` in the prefix list of `principles.md` (no-scenario: docs)
