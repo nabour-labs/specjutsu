@@ -2,10 +2,11 @@
 
 <a href="https://nabour-labs.github.io/specjutsu/"><img src="site/assets/banner.jpg" alt="specjutsu" width="100%"></a>
 
-### Master the art of the spec.
+### The quality gate for AI-generated code.
 
-**The quality gate for AI-generated code.** Every spec scenario gets a test, every test must fail<br/>
-before the code exists, and the pull request is refused until both hold. One binary, one Action, no LLM in the loop.
+Every spec scenario gets a test, every test must fail before the code exists,<br/>
+and the pull request is refused until both hold.<br/>
+**One binary, one Action, no LLM in the loop.**
 
 [![Release](https://img.shields.io/github/v/release/nabour-labs/specjutsu?logo=github&logoColor=white&color=8b5cf6)](https://github.com/nabour-labs/specjutsu/releases)
 [![crates.io](https://img.shields.io/crates/v/specjutsu?logo=rust&logoColor=white&color=e43717)](https://crates.io/crates/specjutsu)

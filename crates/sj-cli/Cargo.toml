@@ -1,6 +1,6 @@
 [package]
 name = "specjutsu"
-description = "Master the art of the spec. Makes AI coding agents prove their work."
+description = "The quality gate for AI-generated code: every spec scenario needs a test that failed first. No LLM in the loop."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

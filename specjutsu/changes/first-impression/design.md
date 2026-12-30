@@ -110,6 +110,9 @@ more: 45 lines on a cargo run, ending with a gate that fails on a deleted test.
    minimum. Task 1.1 renders the hero at desktop width and at 375px. If the two-line form
    wraps to more than two lines on the phone, the `<br>` comes out and the heading flows as one
    sentence, with "AI-generated code." still in the gradient. `site.css` is not edited.
+   Done in task 1.1: the two-line form took four lines at 375px, so the `<br>` came out.
+   Flowing freely, the heading then broke after "AI-" at 1280px, so "AI-generated" sits in
+   a `white-space:nowrap` span: two lines at 1280px and 800px, three at 375px.
    Rejected: a smaller phone size in `site.css` (outside this change's files, and it would
    shrink every page's `h1`).
 
