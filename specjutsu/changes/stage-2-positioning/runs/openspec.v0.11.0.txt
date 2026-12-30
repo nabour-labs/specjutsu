@@ -1,0 +1,177 @@
+$ openspec --version
+2.5.0
+[exit=0]
+$ openspec validate --all --strict
+✓ change/add-token-expiry
+✓ spec/auth
+Totals: 2 passed, 0 failed (2 items)
+[exit=0]
+## the guide
+$ sj --version
+sj 0.11.0 (df2f162)
+[exit=0]
+$ sj adopt
+adopt: wrote specjutsu.toml (spec root openspec, 1 package)
+package .  vitest
+[exit=0]
+$ sj ids
+2 scenarios without IDs
+AUTH-001 Current token (openspec/specs/auth/spec.md:11)
+AUTH-002 Expired token (openspec/changes/add-token-expiry/specs/auth/spec.md:6)
+[exit=1]
+$ sj ids --write
+2 scenarios without IDs
+AUTH-001 Current token (openspec/specs/auth/spec.md:11)
+AUTH-002 Expired token (openspec/changes/add-token-expiry/specs/auth/spec.md:6)
+wrote 2 IDs to 2 files
+[exit=0]
+$ git diff --stat
+ .gitignore                                           | 1 +
+ openspec/changes/add-token-expiry/specs/auth/spec.md | 2 +-
+ openspec/specs/auth/spec.md                          | 2 +-
+ 3 files changed, 3 insertions(+), 2 deletions(-)
+[exit=0]
+$ git diff -U0 -- openspec
+diff --git a/openspec/changes/add-token-expiry/specs/auth/spec.md b/openspec/changes/add-token-expiry/specs/auth/spec.md
+index 62a0a2b..03c249f 100644
+--- a/openspec/changes/add-token-expiry/specs/auth/spec.md
++++ b/openspec/changes/add-token-expiry/specs/auth/spec.md
+@@ -6 +6 @@ The system SHALL reject a token whose expiry time has passed.
+-#### Scenario: Expired token
++#### Scenario: AUTH-002 Expired token
+diff --git a/openspec/specs/auth/spec.md b/openspec/specs/auth/spec.md
+index 85fb717..4bc32c6 100644
+--- a/openspec/specs/auth/spec.md
++++ b/openspec/specs/auth/spec.md
+@@ -11 +11 @@ The system SHALL accept a token whose expiry time is in the future.
+-#### Scenario: Current token
++#### Scenario: AUTH-001 Current token
+[exit=0]
+$ openspec validate --all --strict
+✓ change/add-token-expiry
+✓ spec/auth
+Totals: 2 passed, 0 failed (2 items)
+[exit=0]
+$ sj doctor
+doctor: ok
+[exit=0]
+$ sj trace
+trace: 0 mapped, 2 gaps, 0 orphans, 0 without ID
+gap     AUTH-001 Current token  (openspec/specs/auth/spec.md:11)
+gap     AUTH-002 Expired token  (openspec/changes/add-token-expiry/specs/auth/spec.md:6)
+[exit=0]
+$ sj test
+test: fail — 1 failed, 1 passed
+fail    test/auth.test.js::AUTH-002 rejects an expired token  AUTH-002
+        AssertionError: expected true to be false // Object.is equality
+        
+        - Expected
+        + Received
+        
+        - false
+        + true
+        
+         ❯ test/auth.test.js:9:29
+[exit=1]
+$ sj test
+test: pass — 2 passed
+[exit=0]
+$ sj gate --base main
+gate: pass — 1 scenario proven (1 red:assert)
+warn    gap AUTH-001 Current token
+[exit=0]
+seconds from sj adopt to the gate: 32
+$ sj verify
+verify: 1 problem
+uncovered AUTH-002
+        fix: name AUTH-002 in a task of the change's tasks.md
+[exit=1]
+$ sj verify
+info    cached AUTH-002 (same tree as their last passing run; --fresh re-runs them)
+verify: ok
+[exit=0]
+$ openspec validate --all --strict
+✓ change/add-token-expiry
+✓ spec/auth
+Totals: 2 passed, 0 failed (2 items)
+[exit=0]
+## OpenSpec's own archive still works
+$ openspec archive add-token-expiry --yes
+Task status: ✓ Complete
+
+Specs to update:
+  auth: update
+Applying changes to openspec/specs/auth/spec.md:
+  + 1 added
+Totals: + 1, ~ 0, - 0, → 0
+Specs updated successfully.
+Change 'add-token-expiry' archived as '2026-12-30-add-token-expiry'.
+[exit=0]
+$ openspec validate --all --strict
+✓ spec/auth
+Totals: 1 passed, 0 failed (1 items)
+[exit=0]
+$ sj gate --base main
+gate: pass — 1 scenario proven (1 red:assert)
+warn    gap AUTH-001 Current token
+[exit=0]
+## link the test that already existed
+$ sj trace
+trace: 2 mapped, 0 gaps, 0 orphans, 0 without ID
+[exit=0]
+$ sj gate --base main
+gate: pass — 2 scenarios proven (1 red:assert, 1 green:linked)
+[exit=0]
+## the same code without the test
+$ sj gate --base main
+gate: fail — 1 problem
+fail    unspecified change: src/auth.js
+        fix: add or change a scenario for these files, or exempt the change with the commit trailer `Specjutsu-Exempt: <kind> — <why>` (or `Exempt: <kind> — <why>` in its proposal.md); kinds: refactor, docs, config, chore, spike; or, for files with no behaviour to test (infrastructure, generated or build files), list them in non_source in specjutsu.toml
+warn    gap AUTH-001 Current token
+warn    gap AUTH-002 Expired token
+[exit=1]
+## the next OpenSpec change
+$ openspec validate --all --strict
+✓ change/add-revocation
+✓ spec/auth
+Totals: 2 passed, 0 failed (2 items)
+[exit=0]
+$ sj gate --base main
+gate: fail — 1 problem
+fail    unidentified Revoked token (openspec/changes/add-revocation/specs/auth/spec.md:6)
+[exit=1]
+$ sj ids --write
+1 scenario without an ID
+AUTH-003 Revoked token (openspec/changes/add-revocation/specs/auth/spec.md:6)
+wrote 1 ID to 1 file
+[exit=0]
+$ openspec validate --all --strict
+✓ change/add-revocation
+✓ spec/auth
+Totals: 2 passed, 0 failed (2 items)
+[exit=0]
+$ sj test
+test: fail — 1 failed, 2 passed
+fail    test/auth.test.js::AUTH-003 rejects a revoked token  AUTH-003
+        AssertionError: expected true to be false // Object.is equality
+        
+        - Expected
+        + Received
+        
+        - false
+        + true
+        
+         ❯ test/auth.test.js:13:35
+[exit=1]
+$ sj test
+test: pass — 3 passed
+[exit=0]
+$ sj gate --base main
+gate: pass — 1 scenario proven (1 red:assert)
+[exit=0]
+## the agent adapter
+created CLAUDE.md
+created .claude/settings.json
+created .claude/skills/sj-explore/SKILL.md
+$ git status --short
+[exit=0]

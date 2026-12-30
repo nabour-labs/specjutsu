@@ -1,0 +1,147 @@
+  "speckit_version": "1.5.1"
+## sj init in the same project (a copy)
+$ sj init
+init: wrote specjutsu.toml (spec root specjutsu, mode guided, 0 packages)
+[exit=0]
+[[package.suite]]
+runner = "vitest"
+## the installer, into its own folder
+$ sj --version
+sj 0.11.0 (df2f162)
+[exit=0]
+## the guide
+$ sj --version
+sj 0.11.0 (df2f162)
+[exit=0]
+$ sj adopt
+adopt: wrote specjutsu.toml (spec root specjutsu, 1 package)
+package .  vitest
+[exit=0]
+$ sj import speckit
+import: 1 feature (dry run; --write converts them)
+001-token-expiry  open  3 requirements, 2 scenarios, 2 gaps
+gap FR-001 (no scenario)
+gap FR-002 (no scenario)
+principles .specify/memory/constitution.md → specjutsu/principles.md
+summary: 1 feature, 3 requirements, 2 scenarios
+unrecognised FR/AC lines: 0
+IDs defined more than once: 0
+[exit=0]
+$ sj import speckit --write
+import: wrote 1 feature
+001-token-expiry  open  3 requirements, 2 scenarios, 2 gaps
+gap FR-001 (no scenario)
+gap FR-002 (no scenario)
+principles .specify/memory/constitution.md → specjutsu/principles.md
+summary: 1 feature, 3 requirements, 2 scenarios
+unrecognised FR/AC lines: 0
+IDs defined more than once: 0
+[exit=0]
+$ grep -A4 ^#### Scenario specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md
+#### Scenario: TOKENEXPIRY-001 US1.1 it is checked at 200
+- **GIVEN** a token that expired at 100
+- **WHEN** it is checked at 200
+- **THEN** it is rejected
+
+#### Scenario: TOKENEXPIRY-002 US1.2 it is checked at 100
+- **GIVEN** a token that expires at 200
+- **WHEN** it is checked at 100
+- **THEN** it is accepted
+
+[exit=0]
+$ sj doctor
+doctor: ok
+[exit=0]
+$ sj test
+test: fail — 2 failed, 0 passed
+fail    test/auth.test.js::TOKENEXPIRY-001 rejects an expired token  TOKENEXPIRY-001
+        Error: not implemented: check the expiry
+         ❯ accepts src/auth.js:3:9
+         ❯ test/auth.test.js:5:17
+fail    test/auth.test.js::TOKENEXPIRY-002 accepts a current token  TOKENEXPIRY-002
+        Error: not implemented: check the expiry
+         ❯ accepts src/auth.js:3:9
+         ❯ test/auth.test.js:9:17
+[exit=1]
+$ sj test
+test: pass — 2 passed
+[exit=0]
+$ sj trace
+trace: 2 mapped, 0 gaps, 0 orphans, 0 without ID
+[exit=0]
+$ sj gate --base main
+gate: pass — 2 scenarios proven (2 red:assert)
+[exit=0]
+seconds from sj adopt to the gate: 23
+$ git diff main~1 --stat -- specs .specify
+[exit=0]
+## the same code without the tests
+$ sj gate --base main
+gate: fail — 1 problem
+fail    unspecified change: src/auth.js
+        fix: add or change a scenario for these files, or exempt the change with the commit trailer `Specjutsu-Exempt: <kind> — <why>` (or `Exempt: <kind> — <why>` in its proposal.md); kinds: refactor, docs, config, chore, spike; or, for files with no behaviour to test (infrastructure, generated or build files), list them in non_source in specjutsu.toml
+warn    gap TOKENEXPIRY-001 US1.1 it is checked at 200
+warn    gap TOKENEXPIRY-002 US1.2 it is checked at 100
+[exit=1]
+## what sj verify still asks for, and the fix
+$ sj verify
+verify: 4 problems
+uncovered TOKENEXPIRY-001
+        fix: name TOKENEXPIRY-001 in a task of the change's tasks.md
+uncovered TOKENEXPIRY-002
+        fix: name TOKENEXPIRY-002 in a task of the change's tasks.md
+clarify add a scenario for FR-001 (specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md:25)
+        fix: answer it with the user (sj-clarify), then replace the marker
+clarify add a scenario for FR-002 (specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md:30)
+        fix: answer it with the user (sj-clarify), then replace the marker
+[exit=1]
+$ sj verify
+info    cached TOKENEXPIRY-001, TOKENEXPIRY-002 (same tree as their last passing run; --fresh re-runs them)
+verify: ok
+[exit=0]
+$ sj gate --base main
+gate: pass — 2 scenarios proven (2 red:assert)
+[exit=0]
+## a second Spec Kit feature after the import
+$ sj import speckit --write
+sj: 5 already exist(s); pass --force to overwrite: ./specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md, ./specjutsu/changes/001-token-expiry/proposal.md, ./specjutsu/changes/001-token-expiry/speckit-spec.txt, ./specjutsu/changes/001-token-expiry/tasks.md, ./specjutsu/principles.md
+[exit=2]
+$ sj import speckit --specs only2 --write
+sj: 1 already exist(s); pass --force to overwrite: ./specjutsu/principles.md
+[exit=2]
+$ sj import speckit --write --force
+import: wrote 2 features
+001-token-expiry  open  3 requirements, 2 scenarios, 2 gaps
+gap FR-001 (no scenario)
+gap FR-002 (no scenario)
+002-logout  finished  3 requirements, 2 scenarios, 2 gaps
+gap FR-001 (no scenario)
+gap FR-002 (no scenario)
+principles .specify/memory/constitution.md → specjutsu/principles.md
+summary: 2 features, 6 requirements, 4 scenarios
+unrecognised FR/AC lines: 0
+IDs defined more than once: 0
+[exit=0]
+$ git diff -U0 -- specjutsu/changes/001-token-expiry
+diff --git a/specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md b/specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md
+index 5e93c95..8f16464 100644
+--- a/specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md
++++ b/specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md
+@@ -12 +12 @@ The system SHALL support this story: Expired tokens are refused.
+-#### Scenario: TOKENEXPIRY-001 US1.1 it is checked at 200
++#### Scenario: TOKENEXPIRY-003 US1.1 it is checked at 200
+@@ -17 +17 @@ The system SHALL support this story: Expired tokens are refused.
+-#### Scenario: TOKENEXPIRY-002 US1.2 it is checked at 100
++#### Scenario: TOKENEXPIRY-004 US1.2 it is checked at 100
+[exit=0]
+## migrating after the import
+$ sj migrate --from speckit --write
+sj: the Spec Kit import would overwrite specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md, specjutsu/changes/001-token-expiry/proposal.md, specjutsu/changes/001-token-expiry/speckit-spec.txt, specjutsu/changes/001-token-expiry/tasks.md, specjutsu/principles.md; nothing was changed
+[exit=2]
+## the agent adapter beside Spec Kit's skills
+created CLAUDE.md
+created .claude/settings.json
+created .claude/skills/sj-explore/SKILL.md
+sj-apply sj-clarify sj-debug sj-explore sj-finish sj-onboard sj-orchestrate sj-principles sj-propose sj-retro sj-review sj-verify speckit-analyze speckit-checklist speckit-clarify speckit-constitution speckit-converge speckit-implement speckit-plan speckit-specify speckit-tasks 
+$ git status --short
+[exit=0]
