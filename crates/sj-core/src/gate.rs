@@ -810,7 +810,17 @@ pub fn evaluate(input: &Input) -> GateReport {
     }
 
     for u in &input.unidentified {
-        r.failures.push(format!("unidentified {u}"));
+        let f = format!("unidentified {u}");
+        r.fixes.insert(
+            f.clone(),
+            Fix {
+                hint: "give the scenario an ID in its heading; sj ids --write does it for \
+                       this project's own specs"
+                    .to_string(),
+                allow: String::new(),
+            },
+        );
+        r.failures.push(f);
     }
     for (failure, fix) in &input.id_clashes {
         r.fixes.insert(failure.clone(), fix.clone());
