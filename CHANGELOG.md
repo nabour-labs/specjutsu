@@ -6,6 +6,12 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `sj import speckit --write --baseline` adds the untested scenarios of the finished features it
+  imported, and every orphan test, to `trace-baseline.txt`, keeping the lines already there. It
+  exits 2 without `--write` or on a re-import. The gate still fails `untested` for those
+  scenarios on the pull request that imports them (#271).
+
 ### Fixed
 - In a linked worktree, a git hook that runs `sj` at the top of the work tree no longer judges
   the wrong files with `--root` for a subfolder, or in the installed block for a project in a

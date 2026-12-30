@@ -610,7 +610,7 @@ sj init --agents auto    # install for every agent the repo already has files fo
 sj update           # regenerate installed adapters; hand-edited files are kept
 sj update --dry-run # print what update would write, keep or remove; change nothing
 sj completions zsh  # print a shell completion script (bash, zsh, fish, powershell, elvish)
-sj import speckit   # preview converting Spec Kit's specs/NNN-*/ features; --write converts, --specs <dir> reads another folder, --history imports all as finished
+sj import speckit   # preview converting Spec Kit's specs/NNN-*/ features; --write converts, --specs <dir> reads another folder, --history imports all as finished, --baseline records the untested debt
 sj migrate --from openspec --diff  # preview replacing OpenSpec, with each file's diff
 sj migrate --undo   # put back what the last sj migrate --write changed
 ```
@@ -1139,7 +1139,9 @@ leaves it:
   can't hide its own orphans. With a `config` exemption they are honoured and listed
   as `baseline-added <entry>` warnings, for the reviewer to see.
 
-So the first baseline lands in its own commit, with a `config` exemption:
+So the first baseline needs a `config` exemption. It can land in its own commit, as
+below, or in the commit of a Spec Kit import with
+[`sj import speckit --write --baseline`](#importing-spec-kit):
 
 ```bash
 sj trace --write-baseline
@@ -3929,12 +3931,36 @@ sj import speckit --files   # also print where each feature's source files go
 sj import speckit --write   # convert (exits 2 if a target exists; --force overwrites)
 sj import speckit --specs docs/specs   # read the features from docs/specs/ instead of specs/
 sj import speckit --history # import every feature as finished
+sj import speckit --write --baseline   # convert and accept the untested debt in trace-baseline.txt
 ```
 
 The features are the `NNN-<name>/` folders in `specs/`. If yours are elsewhere,
 name that folder with `--specs <dir>`, relative to `--root` or absolute. A folder
 that doesn't exist, or has no `NNN-<name>/spec.md` directly in it, exits 2 and
 writes nothing.
+
+`--write --baseline` also adds to `<spec_root>/trace-baseline.txt` (see
+[Trace baseline](#trace-baseline)) a `gap` line for each scenario of a finished
+feature it imported that has no test, and an `orphan` line for every test that
+names a scenario no spec defines. Run [`sj adopt`](#quickstart) first, so tests
+are found and tested scenarios aren't listed. Lines already in the file are kept.
+Unfinished features' gaps, and gaps of specs you already had, are not added. It
+says what it added and which commit trailer to use:
+
+```text
+baseline: 5 entries added, 5 in total → specjutsu/trace-baseline.txt
+commit with the trailer: Specjutsu-Exempt: config — adopt trace baseline
+```
+
+- **The gate still fails** on a finished feature's untested scenario, as
+  `untested <ID>`: a scenario the branch adds needs a test, listed or not.
+- **A re-import is refused.** It would renumber the scenarios and accept the
+  broken test links, so `--baseline` exits 2 when an imported feature already has
+  a spec, with or without `--force`.
+- It exits 2 and writes nothing without `--write`, when the existing baseline
+  can't be parsed, or when a test file or the shared specs can't be read.
+- `--json` adds `"baseline": {"added": N, "entries": M}`.
+- `sj migrate --from speckit` doesn't take the flag.
 
 The text output, with or without `--write`, ends with a summary of what was read
 and what wasn't:
