@@ -36,8 +36,32 @@ more: 45 lines on a cargo run, ending with a gate that fails on a deleted test.
    site's `h1` become the claim. "Master the art of the spec." stays where it already closes
    the README (its last line) and takes the small tagline under the site's install box.
    Rejected: keeping the motto as the heading with the claim under it (today's state: the
-   first words a visitor reads don't say what the tool is). The exact lines are the user's
-   decision and are recorded here once made.
+   first words a visitor reads don't say what the tool is); keeping the motto as a small line
+   in the header and above the `h1` as well (two slogans at each landing spot). The user chose
+   these lines:
+
+   - README header, replacing the motto heading and the bold paragraph under it:
+     `### The quality gate for AI-generated code.`, then "Every spec scenario gets a test,
+     every test must fail before the code exists, and the pull request is refused until both
+     hold." and, on its own line in bold, "One binary, one Action, no LLM in the loop."
+   - `<title>` and `og:title`: "specjutsu — The quality gate for AI-generated code".
+   - `h1`: "The quality gate for" and, on the second line in the gradient,
+     "AI-generated code."
+   - First hero paragraph: "Every spec scenario gets a test, every test must fail before the
+     code exists, and one GitHub Action refuses the pull request until both hold. **One
+     binary, no LLM in the loop.**"
+   - Second hero paragraph: "Spec-driven development your AI agent can't shortcut, at less
+     than half the token cost of OpenSpec or Spec Kit with Superpowers in a public
+     benchmark.", with "less than half the token cost" keeping its link to `#benchmark`.
+   - Meta description: "specjutsu is the quality gate for AI-generated code: every spec
+     scenario needs a test that failed first, or the pull request is refused. No LLM in the
+     loop."
+   - `og:description`: "The quality gate for AI-generated code. Every spec scenario needs a
+     test that failed first, or the pull request is refused. No LLM in the loop."
+   - Site tagline: "*Master the art of the spec.* Bring your OpenSpec folders; specjutsu takes
+     it from there."
+   - Crate description: "The quality gate for AI-generated code: every spec scenario needs a
+     test that failed first. No LLM in the loop."
 
 2. **`og:title` and `og:description` change with the title and meta description.** They are the
    text of every link preview, and leaving them would keep a second pitch alive. Rejected:
@@ -50,15 +74,17 @@ more: 45 lines on a cargo run, ending with a gate that fails on a deleted test.
    height of the header above it); cutting lines without a mark (a reader comparing with their
    own run would see lines the image skipped).
 
-4. **What the excerpt keeps.** The typed command `$ sj demo`; the failing `sj test` with its
-   two `fail` lines; `# write the code` and the passing `sj test`; `sj verify` and
-   `verify: ok`; the passing `sj gate --base main`; the `# merge it into main, then delete the
-   AUTH-001 test on a branch` line; the failing gate with its `fail    removed-test` line and
-   its `fix:` line; and `demo: ok`. It leaves out lines that differ between runs (the panic
-   lines carry a thread number, the `project` line a temporary path) and the bookkeeping
-   steps (`sj spec approve`, `sj status`, `sj task done`, `sj spec archive`). Rejected: keeping
-   `sj status` and `sj task done` as the old image did; with them the refusal, which is the
-   point, falls below 22 lines.
+4. **What the excerpt keeps: 22 lines in four unbroken runs.** The typed command `$ sj demo`;
+   the failing `sj test` with its first `fail` line; `# write the code`, the passing `sj test`
+   and `sj task done` with its `task: done` line; `# commit the change` and the passing
+   `sj gate --base main`; the `# merge it into main, then delete the AUTH-001 test on a
+   branch` line; the failing gate with its `fail    removed-test` line and its `fix:` line;
+   and `demo: ok`. Four `...` lines stand for the rest. It leaves out lines that differ
+   between runs (the panic lines carry a thread number, the archive line a date, the
+   `project` line a temporary path) and the setup and bookkeeping steps (`sj spec approve`,
+   `sj status`, `sj verify`, `sj spec archive`). Rejected: keeping `sj status` and `sj verify`
+   as the old image did; each sits between lines that must be cut, so each costs a `...` line
+   as well as its own, and the refusal, which is the point, would fall below 22 lines.
 
 5. **Hand-written SVG, same structure as today.** Same size class, colours, window chrome,
    one CSS class per step and the same reduced-motion rule. Colours are presentation: the

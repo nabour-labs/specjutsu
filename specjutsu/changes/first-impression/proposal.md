@@ -16,11 +16,11 @@ what they get when they type it.
 ## What Changes
 
 - The README header leads with "The quality gate for AI-generated code." as its heading,
-  followed by how it works and the differentiator, "no LLM in the loop".
-  [NEEDS CLARIFICATION: the exact lines and the motto's place are the user's choice; options
-  A, B and C were sent to the orchestrator, A recommended]
+  followed by how it works and the differentiator, "no LLM in the loop". The motto, "Master
+  the art of the spec.", leaves the header; the README's last line already carries it.
 - `site/index.html` leads with the same claim in its `<title>`, `og:title`, `h1`, hero text,
-  meta description and `og:description`.
+  meta description and `og:description`. The motto replaces "One tool from spec to proof." in
+  the tagline under the install box.
 - The `description` in `crates/sj-cli/Cargo.toml` leads with the same claim.
 - `.github/assets/terminal.svg` shows an excerpt of a real `sj demo` run, ending with the gate
   refusing the deleted test and the `demo: ok` line. Left-out lines are marked `...`. It keeps
@@ -28,6 +28,17 @@ what they get when they type it.
 - The image's alt text and caption in `README.md` describe the `sj demo` run.
 - The old session (`sj status`, `sj test`, `sj task done`, `sj verify`, `sj gate` typed by hand
   in `~/auth`) no longer appears at the top of the README.
+
+## Clarifications
+
+- Which wording leads, and where does the motto go? → Option A: the claim is the only
+  headline; the motto stays as the README's last line and becomes the site's small tagline.
+  The lines are in design.md, decision 1.
+- Do `og:title` and `og:description` change too? → Yes, with the title and meta description.
+- How does a 45-line run fit? → An excerpt of about 22 lines copied from the run, a dim `...`
+  where lines are left out, and a caption that says it is an excerpt.
+- Does the old pitch change outside these files (the repository description, the `sj --help`
+  first line, the Homebrew formula, the kickoff document)? → No.
 
 ## Capabilities
 
