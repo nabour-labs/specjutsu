@@ -101,6 +101,7 @@ fn imp_003_an_in_progress_feature_stays_in_progress() {
         got,
         [
             "openspec/changes/002-history/design.md",
+            "openspec/changes/002-history/legacy-tasks.txt",
             "openspec/changes/002-history/proposal.md",
             "openspec/changes/002-history/speckit-spec.txt",
             "openspec/changes/002-history/specs/002-history/spec.md",
