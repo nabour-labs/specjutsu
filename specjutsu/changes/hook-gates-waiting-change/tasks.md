@@ -3,7 +3,7 @@
 ## 1. Hook
 Files: crates/sj-core/src/hook.rs, crates/sj-core/src/agent_loop/next.rs, crates/sj-core/src/gate.rs, crates/sj-core/src/gate/waiting.rs, crates/sj-cli/tests/it/hook_branch_change.rs
 
-- [ ] 1.1 A waiting change's `Files:` line gates an edit on another branch (ADAPT-133..137, ADAPT-140, ADAPT-141)
+- [x] 1.1 A waiting change's `Files:` line gates an edit on another branch (ADAPT-133..137, ADAPT-140, ADAPT-141)
 
 ## 2. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
