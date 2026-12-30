@@ -6,7 +6,31 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `[gate] uncovered` in `specjutsu.toml`: `"fail"` (default) or `"warn"`. An older `sj` refuses a
+  file that has it, so upgrade CI first.
+- `sj import speckit --write` that leaves an open change ends with a `hint` line saying what that
+  change still needs before the gate enforces it.
+- `sj gate` prints a `fix:` line under an `unidentified` failure.
+
+### Changed
+- **BREAKING:** `sj gate` fails with `uncovered <ID> (<change>)` when a change open in the spec
+  root has at least one task and a scenario no task names, including changes already on the base
+  branch. Name the ID in a task, or set `[gate] uncovered = "warn"`; mode `advisory` only warns.
+  A scenario copied unchanged into a MODIFIED requirement needs naming too, unless it is
+  `[keep]`. `legacy-tasks.txt` and the trace baseline don't excuse it.
+- `sj import speckit` skips features already imported and prints
+  `skipped <name> (already imported)`, adding `its spec.md changed since` when it did, and keeps
+  an existing `principles.md`. It no longer exits 2 with `already exist(s)`, and `--json` lists
+  only the features not skipped.
+- `sj migrate --from speckit` after `sj import speckit` still changes nothing, but now says which
+  features are imported and to remove Spec Kit by hand, in the dry run too.
+- When `specjutsu.toml` sets `spec_root = "openspec"` and `openspec/config.yaml` exists, the
+  `unarchived` fix line of `sj gate` and `sj verify` names `openspec archive <change>` first.
+
 ### Fixed
+- `sj import speckit --force` keeps the ID of a scenario whose GIVEN, WHEN and THEN lines are
+  unchanged, so its tests stay linked. It still overwrites the converted files, edits included.
 - In a linked worktree, a git hook that runs `sj` at the top of the work tree no longer judges
   the wrong files with `--root` for a subfolder, or in the installed block for a project in a
   subfolder, and reads that project's shared specs without `unset GIT_DIR`. A hook that changes
