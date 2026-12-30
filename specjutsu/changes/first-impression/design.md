@@ -149,6 +149,6 @@ outside this change's lines are listed for the orchestrator, not edited.
 - [The longest line, the gate's `fix:` line, is 98 characters] -> It fits a 900 wide image at
   14px; the render is checked at the README's 820 width before the task closes.
 - [Other open changes edit `README.md`] -> This change touches only the header and the demo
-  block above "At a glance".
+  block above "At a glance", and one test name in the Action comment under "How it works".
 - [A reader takes the colours for the binary's own] -> The caption says the text is real
   output; it makes no claim about colour.

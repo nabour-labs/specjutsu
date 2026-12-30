@@ -6,4 +6,4 @@ Files: README.md, site/index.html, crates/sj-cli/Cargo.toml
 
 ## 2. Top demo
 Files: .github/assets/terminal.svg, README.md
-- [ ] 2.1 Show an `sj demo` excerpt in terminal.svg, with its alt text and caption (no-scenario: docs)
+- [x] 2.1 Show an `sj demo` excerpt in terminal.svg, with its alt text and caption (no-scenario: docs)
