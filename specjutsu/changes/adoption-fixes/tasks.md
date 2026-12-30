@@ -18,8 +18,7 @@ Files: crates/sj-core/src/import/**, crates/sj-cli/src/main.rs, crates/sj-cli/te
 
 ## 4. Migrating after an import
 Files: crates/sj-core/src/migrate/**, crates/sj-core/src/import/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**, crates/sj-core/tests/**
-- [ ] 4.1 Migrate skips imported features and removes their sources (MIG-004, MIG-005, MIG-029)
-- [ ] 4.2 Refuse a changed source, and name an unconverted constitution (MIG-030, MIG-031)
+- [ ] 4.1 Migrate names the imported features and says what to do (MIG-004, MIG-005, MIG-029)
 
 ## 5. Docs
 Files: README.md, site/manual.html, site/guides/**, CHANGELOG.md

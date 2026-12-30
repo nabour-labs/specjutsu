@@ -19,7 +19,7 @@
 - **THEN** each exits 0 and prints `skipped 001-token-expiry (already imported)`; the first prints `import: wrote 0 features`, the second `import: 0 features (dry run; --write converts them)`, and `git status` shows no change
 
 #### Scenario: IMP-042 A feature archived since its import is still skipped
-- **WHEN** the imported `001-token-expiry` has been archived with `sj spec archive`, so only `specjutsu/specs/001-token-expiry/spec.md` and a folder under `specjutsu/changes/archive/` remain, all is committed, and `sj import speckit --write` runs
+- **WHEN** the tasks of the imported `001-token-expiry` have been ticked and it has been archived with `sj spec archive`, so only `specjutsu/specs/001-token-expiry/spec.md` and a folder under `specjutsu/changes/archive/` remain, all is committed, and `sj import speckit --write` runs
 - **THEN** it exits 0, prints `skipped 001-token-expiry (already imported)`, and `git status` shows no change
 
 #### Scenario: IMP-045 A skipped feature whose source changed is named as such
@@ -29,7 +29,7 @@
 ## ADDED Requirements
 
 ### Requirement: A forced import keeps the ID of a scenario whose steps are the same
-With `--force`, a scenario of an already imported feature SHALL keep the ID of the scenario in that feature's converted spec whose GIVEN, WHEN and THEN lines are the same. The converted spec is the open change's delta when the change folder exists, and `<spec_root>/specs/<name>/spec.md` otherwise. A scenario with no such match SHALL get the next free ID, and an ID with no match SHALL NOT be given to another scenario.
+With `--force`, a scenario of an already imported feature SHALL keep the ID of the scenario in that feature's converted spec whose GIVEN, WHEN and THEN lines are the same. The converted spec is the open change's delta when the change folder exists, and `<spec_root>/specs/<name>/spec.md` otherwise. Scenarios with the same steps SHALL be matched in file order, and each ID SHALL be used once. A scenario with no such match SHALL get the next free ID, and an ID with no match SHALL NOT be given to another scenario.
 
 #### Scenario: IMP-043 Importing again with --force keeps the IDs when an item is inserted
 - **WHEN** `specs/001-token-expiry/` was imported as an open change with `TOKENEXPIRY-001` (when `it is checked at 200`) and `TOKENEXPIRY-002` (when `it is checked at 100`), a new acceptance item, when `it is checked at 150`, is then inserted between the two in `specs/001-token-expiry/spec.md`, and `sj import speckit --write --force` runs

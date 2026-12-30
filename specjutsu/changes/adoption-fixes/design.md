@@ -15,7 +15,8 @@ A scenario no task names can never become one, so the gate can only warn `gap`.
 **Goals:**
 
 - The gate refuses a repository state in which a scenario of an open change can never be enforced.
-- A Spec Kit project can import again later without losing IDs, and can migrate after importing.
+- A Spec Kit project can import again later without losing IDs, and is told what to do when it
+  migrates after importing.
 - Each failure a newcomer meets in the guides carries a fix line that is right for their tool.
 
 **Non-Goals:**
@@ -55,9 +56,9 @@ A scenario no task names can never become one, so the gate can only warn `gap`.
    `sj spec archive` moved the change, and for projects imported with older versions. Rejected: a
    manifest written by the import, which older imports don't have.
 7. **"Changed since" compares the feature's `spec.md` with `speckit-spec.txt`,** the whole-file copy
-   the import keeps in the change folder (IMP-023). A missing copy counts as changed, so migrate
-   never deletes a source it can't show was converted. The import only reports it; migrate, which
-   deletes the source, refuses.
+   the import keeps in the change folder (IMP-023). A missing copy counts as changed, which can be
+   untrue for an import made before that copy existed; the README says so. The import only
+   reports it, and `--force` is the way to convert the feature again.
 8. **`--force` keeps IDs by the scenario's steps,** read from the converted spec before it is
    overwritten: the open change's delta if the folder exists, else `specs/<name>/spec.md`. The
    `US<N>.<M>` in the name is a position, so matching on it would hand an ID to another behaviour
@@ -67,37 +68,30 @@ A scenario no task names can never become one, so the gate can only warn `gap`.
    whose Spec Kit tasks were all ticked since, is written to the other location while the first
    copy stays. The README already warns about this. With the skip in place nobody needs `--force`
    to add a feature, so this change does not take that case on.
-10. **Migrate removes the sources of features imported earlier,** when their `spec.md` is unchanged
-    since. `sj migrate --undo` restores them. Rejected: leaving them, which would leave
-    `specs/NNN-*/` behind after "remove Spec Kit".
-11. **A differing `principles.md` doesn't stop the migration.** Editing `principles.md` after an
-    import is normal. The constitution is removed with `.specify/`, the `note` line says it was not
-    converted, and `--undo` or git brings it back. Rejected: refusing, which would block every
-    project that amended its principles.
-12. **The OpenSpec wording is chosen by `spec_root = "openspec"` in `specjutsu.toml`,** the line
-    `sj adopt` writes when it finds that folder. Projects from before `specjutsu/` became the
-    default have an `openspec/` folder and no such line; they never used the OpenSpec CLI through
-    `sj adopt`, and they keep today's fix line. The existing tests for GATE-194, GATE-195, LOOP-226
-    and LOOP-229 use that default and stay as they are. Rejected: the folder's name alone, which
-    changes those projects' output, and looking for the `openspec` binary, which makes CI output
-    depend on what is installed.
+10. **Migrate after an import refuses with a useful error and removes nothing.** The first plan
+    had migrate skip imported features and remove their sources. Two plan reviews found ways that
+    deletes work that was never converted: Spec Kit writes `plan.md`, `tasks.md`, `research.md` and
+    `contracts/` after `spec.md`, and the converted `tasks.md` is meant to be edited, so no
+    comparison can show a source folder is safe to delete. The user knows; migrate doesn't. So it
+    names the imported features and tells the user to remove the folders. MIG-005 stays word for
+    word: an existing target still fails the migration and removes nothing.
+11. **The refusal applies to the dry run too,** so the preview doesn't promise a write that
+    would refuse.
+12. **The OpenSpec wording needs `spec_root = "openspec"` in `specjutsu.toml` and the file
+    `openspec/config.yaml`.** `openspec init` creates that file and `sj migrate --from openspec`
+    removes it, so a project that left the OpenSpec CLI but kept the folder is not told to run a
+    tool it no longer has. `Config` gains a field for whether `spec_root` was set, which
+    `config::load` already works out. The existing tests for GATE-194, GATE-195, LOOP-226 and
+    LOOP-229 write no `spec_root` and no `config.yaml`, and stay as they are. Rejected: the
+    folder's name alone, and looking for the `openspec` binary, which makes CI output depend on
+    what is installed.
 13. **The `unidentified` fix line is the same for own and shared specs.** It says to give the
     scenario an ID and that `sj ids --write` does it for the project's own specs, which is true in
     both cases, so the gate needs no extra field to tell them apart.
-14. **MIG-005 keeps its behaviour and changes its example.** Its old cause, a target path that
-    exists, no longer fails. The reworded scenario uses a cause that still does (IMP-039), so it is
-    marked `[keep]`. Its test runs `sj migrate --from speckit --write` and checks both `.specify/`
-    and `specs/` (P12).
+14. **`sj migrate` keeps its own output.** It does not print the import's closing hint.
 15. **The test `imp_001_existing_targets_need_force` is rewritten, not deleted.** It asserts the
     refusal that goes away. Task 3.1 turns it into the IMP-041 test. If the audit reports it as
     weakened or removed, the commit carries a `Specjutsu-Allow:` trailer naming this decision.
-
-## Principles
-
-- **P2 (Windows file behaviour has a scenario).** Migrate now removes the source folders of
-  features imported earlier. It does so with the code that already removes the folders it imports
-  in the same run, and no new locking, renaming or deleting code is added, so the change adds no
-  Windows scenario. The review of task 4.1 checks that no new removal path was written.
 
 ## What the change makes wrong elsewhere (P6)
 
@@ -106,7 +100,8 @@ Searched `README.md`, `site/`, `docs/`, `.claude/skills/`, `crates/sj-adapters/`
 `[gate] unarchived`, `--force` and `imported again`:
 
 - `README.md`: the gate's failure list and the `[gate]` section (near 1098 and 1112); the
-  `unidentified` paragraphs (885, 1758); the import section: "exits 2 if a target exists; --force
+  `unidentified` paragraphs (885, 1758); the `--force` text must say it overwrites the converted
+  `tasks.md`; the import section: "exits 2 if a target exists; --force
   overwrites" (3929), "remove that import before importing again" (near 3994), "gets none unless
   it is imported again" (4043, now needs `--force`), "An import target that already exists"
   (4099); and "Adopting a repo that already has OpenSpec specs" (near 4250), which needs the rule
@@ -117,7 +112,7 @@ Searched `README.md`, `site/`, `docs/`, `.claude/skills/`, `crates/sj-adapters/`
   exist". Task 3.1.
 - `site/guides/spec-kit.html`: "What is still rough" shows the import refusal and the migrate
   refusal that go away, "It is an alternative to step 3, not a follow-up: once the import is done
-  it refuses" becomes false, and steps 4 and 9 describe the warning.
+  it refuses" stays true but the quoted error changes, and steps 4 and 9 describe the warning.
   `site/guides/openspec.html`: step 3, step 7's sentence on the fix line, step 10 and the rough
   section, where "so it needs no such edit" becomes false for a change proposed on its own branch.
   Both get a dated note; the recorded v0.11.0 output stays. Task 5.2.

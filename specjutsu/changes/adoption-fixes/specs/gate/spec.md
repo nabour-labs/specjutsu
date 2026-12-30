@@ -64,7 +64,7 @@ change open at head that is finished there and was not already finished, under t
 open change folder of the merge base's own spec root, `sj gate --base <base>` SHALL report
 `unarchived <change> (<n>/<n> tasks done)`, followed by the line
 `        fix: once the final review approves, run sj spec archive <change>`. When `specjutsu.toml`
-sets `spec_root = "openspec"`, the fix line SHALL instead be
+sets `spec_root = "openspec"` and `openspec/config.yaml` exists, the fix line SHALL instead be
 `        fix: once the final review approves, run openspec archive <change> (or sj spec archive <change>)`.
 It SHALL be a failure in
 mode `guided` and `strict` and a warning in `advisory`. With `[gate] unarchived = "warn"` it SHALL be a
@@ -99,8 +99,10 @@ warning in every mode. Changes marked `Size: small` or `Kind: bug` SHALL be repo
   `fail    unarchived fix-rounding (1/1 tasks done)`
 
 #### Scenario: GATE-269 The gate names openspec archive when the config names an OpenSpec folder
-- **WHEN** `specjutsu.toml` holds `spec_root = "openspec"`, branch `feature` adds change
+- **WHEN** `specjutsu.toml` holds `spec_root = "openspec"`, `openspec/config.yaml` exists, branch `feature` adds change
   `add-login` under `openspec/changes/` with 2 of 2 tasks checked, every other rule passes, and
   `sj gate --base main` runs in mode `guided`
 - **THEN** it exits 1 and prints `fail    unarchived add-login (2/2 tasks done)` followed by
   `        fix: once the final review approves, run openspec archive add-login (or sj spec archive add-login)`
+- **AND** with `openspec/config.yaml` deleted and committed, as `sj migrate --from openspec` leaves
+  it, the fix line is `        fix: once the final review approves, run sj spec archive add-login`

@@ -36,19 +36,19 @@ adoption guides turned up places where a newcomer is told the wrong thing or not
 - A skipped feature whose Spec Kit `spec.md` changed since the import is reported as
   `skipped <name> (already imported; its spec.md changed since)`.
 - `sj import speckit --force` converts imported features again, as before, but a scenario whose
-  GIVEN, WHEN and THEN lines are unchanged keeps the ID it had.
-- `sj migrate --from speckit --write` after an import skips the imported features, removes Spec
-  Kit and **no longer stops with `the Spec Kit import would overwrite`** for them. It removes the
-  source folders of features that were imported earlier too. It refuses, changing nothing, when
-  such a feature's `spec.md` changed since its import. When `principles.md` exists and differs from
-  the constitution, it keeps `principles.md`, removes the constitution with the rest of
-  `.specify/` and prints a `note` line saying it was not converted.
+  GIVEN, WHEN and THEN lines are unchanged keeps the ID it had. It still overwrites the converted
+  `tasks.md`, edits included; the help text and README now say so.
+- `sj migrate --from speckit` after an import still refuses and changes nothing, but its error now
+  names the imported features and says what to do: remove `.specify/` and the feature folders by
+  hand. It **no longer prints `the Spec Kit import would overwrite …`** for that case, and it now
+  refuses in the dry run too. Migrate does not remove them itself: it can't tell which Spec Kit
+  files were added or edited since the import.
 - `sj import speckit --write` ends with one `hint` line when it leaves an open change.
 - The gate prints a fix line under an `unidentified` failure, naming `sj ids --write`.
-- When `specjutsu.toml` sets `spec_root = "openspec"`, which is what `sj adopt` writes for an
-  OpenSpec project, the `unarchived` fix line of `sj gate` and `sj verify` names
-  `openspec archive <change>` first and `sj spec archive <change>` second. A project that relies on
-  the default spec root keeps today's line.
+- When `specjutsu.toml` sets `spec_root = "openspec"` and `openspec/config.yaml` exists, the
+  `unarchived` fix line of `sj gate` and `sj verify` names `openspec archive <change>` first and
+  `sj spec archive <change>` second. A project without that file, such as one that ran
+  `sj migrate --from openspec`, keeps today's line.
 - README, manual, both guides and the changelog say the above.
 
 ## Capabilities
