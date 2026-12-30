@@ -6,6 +6,12 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- In a linked worktree, a git hook that runs `sj` at the top of the work tree no longer judges
+  the wrong files with `--root` for a subfolder, or in the installed block for a project in a
+  subfolder, and reads that project's shared specs without `unset GIT_DIR`. A hook that changes
+  folder before it runs `sj` still needs `unset GIT_DIR`.
+
 ## [0.11.0] - 2026-12-30
 
 ### Added
@@ -45,10 +51,6 @@ All notable changes are recorded here. The format follows
   change again if it was approved.
 
 ### Fixed
-- In a linked worktree, a git hook that runs `sj` at the top of the work tree no longer judges
-  the wrong files with `--root` for a subfolder, or in the installed block for a project in a
-  subfolder, and reads that project's shared specs without `unset GIT_DIR`. A hook that changes
-  folder before it runs `sj` still needs `unset GIT_DIR`.
 - A change whose specs were merged before its code no longer lets source be edited with no failing
   test, or a task close on a test written after the code.
 - Another open change on the default branch no longer makes the edit hook ask for its test,
