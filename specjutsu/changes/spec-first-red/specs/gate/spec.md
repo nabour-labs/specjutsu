@@ -56,14 +56,14 @@ branch that leaves the change alone is not blocked.
 ## MODIFIED Requirements
 
 ### Requirement: Implementing an existing scenario puts it in scope
-A scenario that is unchanged in text but had no linked test on base and has one
-at head SHALL be classified as **implemented** and treated like an added
-scenario by every gate rule, so a change that implements a spec merged earlier
-must prove it. A scenario that is waiting for its code (GATE-246) and that the branch takes on is
-classified added or modified instead, so a test of it that passes on base is `green-on-base`. The one exception is a test that passes on base, which is
-`green:linked` rather than `green-on-base`. When an implemented scenario has several tests and
-at least one fails on base, that failure proves the scenario, and its tests that pass on base
-are accepted.
+A scenario that is unchanged in text but had no linked test on base and has one at head SHALL be
+classified as **implemented** and treated like an added scenario by every gate rule, so a change
+that implements a spec merged earlier must prove it. The one exception is a test that passes on
+base, which is `green:linked` rather than `green-on-base`. When an implemented scenario has
+several tests and at least one fails on base, that failure proves the scenario, and its tests that
+pass on base are accepted. A scenario that is waiting for its code (GATE-246) and that the branch
+takes on is classified added or modified instead, so a test of it that passes on base is
+`green-on-base`.
 
 #### Scenario: GATE-023 Implementing a previously untested scenario is gated
 - **WHEN** base already has scenario MATH-001 with no test, and the change adds a test for MATH-001 and edits `src/lib.rs`

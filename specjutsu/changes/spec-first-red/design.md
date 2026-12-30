@@ -40,6 +40,6 @@ then as implemented (GATE-023) once a test links to it. `prepare` already reads 
   branch that only ticks the box fails `green-on-base`. Mark it `[keep]` (or tick the box by a
   direct push to the default branch). GATE-196's test has this shape, so its fixture marks
   AUTH-006 `[keep]` in its change on `main`; the scenario text stays.
-- [A reformat of an old test of a waiting modified scenario] → counts as taking it on, and the gate
+- [A small edit to the body or attributes of an old test of a waiting modified scenario] → counts as taking it on, and the gate
   fails `green-on-base` for a branch that didn't mean to implement it. Rare: it needs both a
   specs-only merge and an edit to that test.

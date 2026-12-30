@@ -998,10 +998,9 @@ added or modified scenario. `sj gate`, `sj verify` and `sj drift` classify it as
 Its tests must then fail on base: one that passes there is `green-on-base`, never
 `green:linked`, and with no test at all it is `untested`. The exception is a modified one: an
 old test the change left untouched may pass on base when another of its tests is red there. A
-modified one whose tests didn't
-change is also `stale-test` in [`sj drift`](#spec-drift). Until the branch takes it on, these
-three compare it between base and head like any other scenario, so a pull request that leaves
-the change alone isn't classified as implementing it.
+modified one whose tests didn't change is also `stale-test` in [`sj drift`](#spec-drift). Until
+the branch takes it on, these three compare it between base and head like any other scenario, so
+a pull request that leaves the change alone isn't classified as implementing it.
 
 If the code is already on the default branch and only the box was left unchecked, a later pull
 request can't just check it: that takes the scenario on, and its passing test is
