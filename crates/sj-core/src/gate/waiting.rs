@@ -8,7 +8,8 @@ use anyhow::Result;
 
 use super::{classify, scanned, Change};
 use crate::authoring::{self, blocks, Task};
-use crate::spec::{self, under_root};
+use crate::git::Git;
+use crate::spec::{self, base_spec_root, under_root};
 use crate::testscan::{self, TestFn};
 use crate::trace::Report;
 
@@ -75,6 +76,48 @@ pub(super) fn on_base(
         }
     }
     out
+}
+
+/// Each waiting scenario of the merge base `mb` that its change doesn't mark `[keep]`, with
+/// the open changes it waits in: what a `Files:` line can claim an edit for (ADAPT-140). Read
+/// from the local spec root `spec_root` (relative to `root`) as it is at `mb`.
+pub(crate) fn claimable(
+    root: &Path,
+    spec_root: &str,
+    mb: &str,
+) -> Result<BTreeMap<String, Vec<String>>> {
+    let tree = Git::checkout(root).tree(mb)?;
+    let mut paths = tree.paths();
+    let base_root = base_spec_root(&tree, spec_root, &paths)?;
+    let changes_dir = under_root(&base_root, "changes/");
+    // By path components, as `prepare` reads them.
+    paths.sort_by_key(|p| PathBuf::from(p));
+    let mut specs = Vec::new();
+    let mut tasks = BTreeMap::new();
+    for path in &paths {
+        if spec::is_spec_path(path, &base_root) {
+            specs.push((path.clone(), tree.show(path)?));
+        } else if let Some((name, "tasks.md")) = path
+            .strip_prefix(&changes_dir)
+            .and_then(|p| p.split_once('/'))
+        {
+            if name != "archive" {
+                tasks.insert(name.to_string(), authoring::tasks_in(&tree.show(path)?));
+            }
+        }
+    }
+    let mut waiting = on_base(&base_root, &specs, &tasks);
+    for (id, w) in &mut waiting {
+        w.by.retain(|name| {
+            let dir = format!("{changes_dir}{name}/");
+            !specs
+                .iter()
+                .filter(|(p, _)| p.starts_with(&dir))
+                .flat_map(|(_, content)| spec::fingerprints(content))
+                .any(|f| f.keep && f.id == *id)
+        });
+    }
+    Ok(waiting.into_iter().map(|(id, w)| (id, w.by)).collect())
 }
 
 /// What the branch did at head, to tell which waiting scenarios it takes on.

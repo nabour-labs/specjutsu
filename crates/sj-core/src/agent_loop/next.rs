@@ -170,6 +170,8 @@ pub struct Branch {
     changes: BTreeSet<String>,
     /// Whether `HEAD` is that merge-base.
     at_base: bool,
+    root: PathBuf,
+    merge_base: String,
 }
 
 impl Branch {
@@ -190,6 +192,8 @@ impl Branch {
                 .map(|(name, _)| name.to_string())
                 .collect(),
             at_base: git.resolve("HEAD").ok()? == mb,
+            root: root.to_path_buf(),
+            merge_base: mb,
         })
     }
 }
@@ -198,6 +202,9 @@ impl Branch {
 pub enum Gate {
     /// The change, its first open task, and whether other changes are open too.
     Change(Change, authoring::Task, bool),
+    /// A branch with no change folder of its own, and the change and open task whose `Files:`
+    /// line covers the file and names a scenario waiting for its code.
+    Claimed(Change, authoring::Task),
     /// Open changes have open tasks, but none of them may gate on this branch.
     NotOfBranch,
     /// No open change has an open task.
@@ -205,7 +212,8 @@ pub enum Gate {
 }
 
 /// The open change that gates an edit to `file`, relative to the project root. `branch` is asked
-/// only when a change has an open task.
+/// only when a change has an open task. A branch with no change folder of its own is gated only by
+/// a change that claims `file` ([`Gate::Claimed`]).
 pub fn gate<'a>(
     spec_root: &Path,
     file: &str,
@@ -228,6 +236,12 @@ pub fn gate<'a>(
     }
     let mut chosen = 0;
     if let Some(branch) = branch() {
+        if branch.changes.is_empty() && !branch.at_base {
+            return Ok(match claim(branch, spec_root, file, open)? {
+                Some((change, task)) => Gate::Claimed(change, task),
+                None => Gate::NotOfBranch,
+            });
+        }
         let own = |c: &Change| branch.changes.contains(&c.name);
         // With no change folder of its own that differs, `HEAD` at the merge-base leaves every
         // open change a candidate.
@@ -255,6 +269,44 @@ pub fn gate<'a>(
         Some((change, mut tasks)) => Gate::Change(change, tasks.remove(0), several),
         None => Gate::NotOfBranch,
     })
+}
+
+/// The first task of `open`, in order, whose group's `Files:` line matches `file` and which
+/// names a scenario of its change that waits for its code on the merge base. The waiting ones
+/// are read only once a line matches.
+fn claim(
+    branch: &Branch,
+    spec_root: &Path,
+    file: &str,
+    open: Vec<(Change, Vec<authoring::Task>)>,
+) -> Result<Option<(Change, authoring::Task)>> {
+    let mut waiting = None;
+    for (change, tasks) in open {
+        let groups = authoring::task_groups(&change.dir.join("tasks.md"))?;
+        for task in tasks {
+            let Some(group) = authoring::group_of(&groups, &task) else {
+                continue;
+            };
+            if !files_matcher(&group.files)?.is_match(file) {
+                continue;
+            }
+            let waiting = match &mut waiting {
+                Some(w) => w,
+                None => waiting.insert(crate::gate::claimable(
+                    &branch.root,
+                    &rel(spec_root, &branch.root),
+                    &branch.merge_base,
+                )?),
+            };
+            if blocks::task_ids(&task.text)
+                .iter()
+                .any(|id| waiting.get(id).is_some_and(|by| by.contains(&change.name)))
+            {
+                return Ok(Some((change, task)));
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// The change to work on: the one named, or the first open change with an unchecked task,

@@ -487,7 +487,8 @@ fn decide_with(
     };
     named.into_iter().flatten().cloned().for_each(&mut add);
     let mut active = None;
-    // The active task's IDs and its change's name, when a refusal for one of them names it.
+    // The active task's IDs and what a refusal for one of them says of its change, when it names
+    // it.
     let mut wanted_by: Option<(Vec<String>, String)> = None;
     if named.is_none() || with_active {
         let not_gated = match next::gate(&spec_root, &rel, || {
@@ -500,8 +501,21 @@ fn decide_with(
             next::Gate::Change(change, task, several) => {
                 let task_ids = blocks::task_ids(&task.text);
                 if several {
-                    wanted_by = Some((task_ids.clone(), change.name.clone()));
+                    wanted_by = Some((task_ids.clone(), format!(", for change {}", change.name)));
                 }
+                active = Some(change);
+                task_ids.into_iter().for_each(&mut add);
+                None
+            }
+            next::Gate::Claimed(change, task) => {
+                let task_ids = blocks::task_ids(&task.text);
+                // Named even when it is the only one open: the branch never touched it.
+                let of_change = format!(
+                    ", for change {}, whose Files: line covers this file; other work needs its \
+                     own change (sj spec new)",
+                    change.name
+                );
+                wanted_by = Some((task_ids.clone(), of_change));
                 active = Some(change);
                 task_ids.into_iter().for_each(&mut add);
                 None
@@ -560,8 +574,8 @@ fn decide_with(
         .chain(unreadable)
         .chain(missing.iter().map(|id| {
             let change = match &wanted_by {
-                Some((ids, name)) if ids.contains(id) => format!(", for change {name}"),
-                _ => String::new(),
+                Some((ids, of_change)) if ids.contains(id) => of_change.as_str(),
+                _ => "",
             };
             format!("write a failing test for {id} first (sj test {id}){change}")
         }))

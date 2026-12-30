@@ -22,6 +22,8 @@ mod shared;
 mod test_drift;
 mod waiting;
 
+pub(crate) use waiting::claimable;
+
 /// How a scenario changed between base and head.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
