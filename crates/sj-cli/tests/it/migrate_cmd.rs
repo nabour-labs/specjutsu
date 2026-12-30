@@ -311,10 +311,7 @@ fn mig_004_spec_kit_files_go_only_after_a_good_import() {
     let fails: Vec<&str> = out.lines().filter(|l| l.starts_with("fail")).collect();
     assert!(!fails.is_empty());
     for l in fails {
-        assert!(
-            l.contains("requirement FR-") || l.contains("task names no scenario: T0"),
-            "{l}"
-        );
+        assert!(l.contains("requirement FR-"), "{l}");
     }
 }
 

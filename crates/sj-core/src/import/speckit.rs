@@ -10,7 +10,8 @@ use regex::Regex;
 use serde::Serialize;
 
 use crate::authoring::blocks::fence_mask;
-use crate::ids;
+use crate::authoring::validate::{names_no_scenario, LEGACY_TASKS};
+use crate::{authoring, ids};
 
 /// What a target file holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -675,11 +676,29 @@ pub fn plan_from(
                 content: Content::Text(parsed.proposal.clone()),
             },
         ];
+        // A finished feature's tasks are history, which `validate` doesn't read.
+        if !finished {
+            let legacy: String = authoring::tasks(&folder.join("tasks.md"))?
+                .into_iter()
+                .filter(|t| names_no_scenario(&t.text))
+                .map(|t| t.text + "\n")
+                .collect();
+            if !legacy.is_empty() {
+                outputs.push(Output {
+                    path: change_dir.join(LEGACY_TASKS),
+                    content: Content::Text(legacy),
+                });
+            }
+        }
         let sources = files_in(&folder)?;
         // The other files the import writes into the change folder, which no source may replace.
         let mut taken = vec![PathBuf::from("speckit-spec.txt"), "proposal.md".into()];
         if sources.contains(&folder.join("plan.md")) {
             taken.push("design.md".into());
+        }
+        // Even with no task to list: the file would excuse tasks from `validate`.
+        if !finished {
+            taken.push(LEGACY_TASKS.into());
         }
         // A finished feature's spec is written outside the change folder.
         taken.extend(

@@ -130,6 +130,7 @@ fail    requirement FR-001 System MUST reject a token whose expiry time has pass
 fail    requirement FR-002 System MUST accept a token whose expiry time is in the has no scenario (specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md:27)
 fail    task names no scenario: T001 [US1] Write the token check in src/auth.js (specjutsu/changes/001-token-expiry/tasks.md:5)
 fail    task names no scenario: T002 [US1] Test the token check in test/auth.test.js (specjutsu/changes/001-token-expiry/tasks.md:6)</pre>
+        <p>Releases after v0.11.0 list imported tasks in the change's <code>legacy-tasks.txt</code>, so the two <code>task names no scenario</code> lines no longer appear. Name the IDs anyway: <code>sj next</code> and <code>sj spec check</code> read them.</p>
         <p>Two edits fix it. First, name the scenario IDs in the tasks of <code>specjutsu/changes/001-token-expiry/tasks.md</code>. A task that proves no scenario says so:</p>
 <pre class="code">- [ ] T001 [US1] Write the token check in src/auth.js (TOKENEXPIRY-001, TOKENEXPIRY-002)
 - [ ] T002 [US1] Test the token check in test/auth.test.js (no-scenario: covered by T001)</pre>
