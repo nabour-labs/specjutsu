@@ -76,11 +76,15 @@ pub const OBJECT_VARS: [&str; 6] = [
 
 /// Whether `GIT_DIR` only repeats what git finds by itself in the current folder, the top of its
 /// work tree, as in a hook of a linked worktree. Left set, it makes git take whichever folder it
-/// runs in for that top.
+/// runs in for that top. `false` whenever `GIT_WORK_TREE` is set: the hook then named its own
+/// work tree.
 pub fn git_dir_is_discoverable() -> bool {
     let Some(set) = std::env::var_os("GIT_DIR") else {
         return false;
     };
+    if std::env::var_os("GIT_WORK_TREE").is_some() {
+        return false;
+    }
     let Ok(out) = Command::new("git")
         .args([
             "rev-parse",
