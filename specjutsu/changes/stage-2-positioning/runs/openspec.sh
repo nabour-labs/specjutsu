@@ -128,6 +128,8 @@ git checkout -q .
 
 echo "## OpenSpec's own archive still works"
 perl -pi -e 's/- \[ \] 1\.1/- [x] 1.1/' openspec/changes/add-token-expiry/tasks.md
+git commit -qam "Tick the task"
+run sj gate --base main
 run openspec archive add-token-expiry --yes
 git add -A; git commit -qm "Archive add-token-expiry"
 run openspec validate --all --strict

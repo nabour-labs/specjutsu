@@ -23,14 +23,14 @@ script again. What the runs show:
 - **Spec Kit 1.5.1** (`specify init --integration claude`), one feature `001-token-expiry`
   written from the spec template, a vitest project. `sj adopt`, `sj import speckit`,
   `sj import speckit --write`, `sj doctor`, tests first (`sj test` fails), code (`sj test`
-  passes), `sj gate --base main` → `gate: pass — 2 scenarios proven (2 red:assert)`, 16 seconds
-  of machine time from `sj adopt`. A branch with the code and no tests → `gate: fail — 1
+  passes), `sj gate --base main` → `gate: pass — 2 scenarios proven (2 red:assert)`, under a
+  minute of machine time from `sj adopt`. A branch with the code and no tests → `gate: fail — 1
   problem`, `unspecified change: src/auth.js`. `git diff` shows `specs/` and `.specify/`
   unchanged.
 - **OpenSpec 2.5.0** (`openspec init --tools none`), one spec `auth` and one open change
   `add-token-expiry`, a vitest project. `sj adopt` (spec root `openspec`), `sj ids --write`,
   `openspec validate --all --strict` still passes, test first, code, `sj gate --base main` →
-  `gate: pass — 1 scenario proven (1 red:assert)`, 22 seconds from `sj adopt`.
+  `gate: pass — 1 scenario proven (1 red:assert)`, under a minute from `sj adopt`.
   `openspec archive add-token-expiry --yes` works and the gate still passes after it. A second
   change written the OpenSpec way fails the gate as `unidentified Revoked token` until
   `sj ids --write` gives its scenario `AUTH-003`.
@@ -96,7 +96,7 @@ script again. What the runs show:
 8. **"In 5 minutes" states its starting point.** Each guide says what the reader starts with
    (`sj` installable, a git repository on `main`, a detected test runner, one feature or
    change), includes the install command, and says the commands themselves ran in under a
-   minute (13 to 39 seconds over the recorded runs).
+   minute (23 to 39 seconds in the four committed transcripts).
 9. **The post leads with "less than half" (54%), as a total.** It is the smaller total saving,
    true against both stacks. The post shows every task: against OpenSpec + Superpowers the
    feature saves 39% and the change 43%, and only the bug fix (79%) is under half; against Spec

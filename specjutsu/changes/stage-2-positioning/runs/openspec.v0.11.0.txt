@@ -80,7 +80,7 @@ $ sj gate --base main
 gate: pass — 1 scenario proven (1 red:assert)
 warn    gap AUTH-001 Current token
 [exit=0]
-seconds from sj adopt to the gate: 32
+seconds from sj adopt to the gate: 39
 $ sj verify
 verify: 1 problem
 uncovered AUTH-002
@@ -96,6 +96,12 @@ $ openspec validate --all --strict
 Totals: 2 passed, 0 failed (2 items)
 [exit=0]
 ## OpenSpec's own archive still works
+$ sj gate --base main
+gate: fail — 1 problem
+fail    unarchived add-token-expiry (1/1 tasks done)
+        fix: once the final review approves, run sj spec archive add-token-expiry
+warn    gap AUTH-001 Current token
+[exit=1]
 $ openspec archive add-token-expiry --yes
 Task status: ✓ Complete
 

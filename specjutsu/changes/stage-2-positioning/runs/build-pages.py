@@ -156,6 +156,12 @@ SK_SPEC = """**Acceptance Scenarios**:
 1. **Given** a token that expired at 100, **When** it is checked at 200, **Then** it is rejected
 2. **Given** a token that expires at 200, **When** it is checked at 100, **Then** it is accepted"""
 
+SK_STUB = """// src/auth.js
+// Whether a token that expires at `expiresAt` is accepted at `now`.
+export function accepts(_expiresAt, _now) {
+  throw new Error("not implemented: check the expiry");
+}"""
+
 SK_TEST = """// test/auth.test.js
 import { expect, test } from "vitest";
 import { accepts } from "../src/auth.js";
@@ -184,7 +190,7 @@ sk_body = f"""
     <h2>What you get</h2>
     <p>Spec Kit turns an idea into a spec, a plan and tasks. After that, nothing checks that each acceptance scenario has a test, or that the test ever failed before the code was written. An agent can write the code, write a test that passes on the first try, and say it is done.</p>
     <p><code>sj gate</code> is that check. It is one binary with no model in it. For every scenario a branch adds or changes, it runs the linked tests on the base branch, where they must fail, and on your branch, where they must pass. If that proof is missing, the pull request is refused.</p>
-    <p><strong>Keep your specs, add enforcement.</strong> The import below copies your features into a <code>specjutsu/</code> folder. It doesn't change or delete anything under <code>specs/</code> or <code>.specify/</code>, and Spec Kit's own commands keep working.</p>
+    <p><strong>Keep your specs, add enforcement.</strong> The import below copies your features into a <code>specjutsu/</code> folder. It doesn't change or delete anything under <code>specs/</code> or <code>.specify/</code>, so Spec Kit's files and skills stay where they are.</p>
     <div class="callout">
       <p><b>What you start with</b></p>
       <ul>
@@ -193,8 +199,10 @@ sk_body = f"""
         <li><code>sj</code> v0.10.0 or later. Step 1 installs it.</li>
       </ul>
     </div>
-    <p>Every command and output block on this page comes from one run: <code>sj</code> v0.11.0 (v0.10.0 prints the same), Spec Kit 1.5.1 (<code>specify init --integration claude</code>) and vitest 3.2, on a project with one feature, <code>001-token-expiry</code>. The commands from <code>sj adopt</code> to the passing gate ran in under a minute; the five minutes are for reading and typing. The feature's <code>spec.md</code> has two acceptance scenarios, and <code>src/auth.js</code> isn't written yet:</p>
+    <p>Every command and output block on this page comes from one run: <code>sj</code> v0.11.0 (v0.10.0 prints the same), Spec Kit 1.5.1 (<code>specify init --integration claude</code>) and vitest 3.2, on a project with one feature, <code>001-token-expiry</code>. The commands from <code>sj adopt</code> to the passing gate ran in under a minute; the five minutes are for reading and typing. The feature's <code>spec.md</code> has two acceptance scenarios:</p>
 {code(SK_SPEC)}
+    <p>The code isn't written yet. <code>src/auth.js</code> holds only a stub:</p>
+{code(SK_STUB)}
   </section>
 
   <section id="steps">
@@ -238,7 +246,7 @@ sk_body = f"""
       <li>
         <h3>Run the gate</h3>
 {term(block(SK, "sj gate --base main", 1))}
-        <p><code>red:assert</code> is the proof. The gate put your new tests on top of <code>main</code>'s code and ran them: both failed on an assertion. Then it ran them on your branch: both passed. Nobody had to say the tests were written first. The gate checked it.</p>
+        <p><code>red:assert</code> is the proof. The gate put your new tests on top of <code>main</code>'s code and ran them: both ran and failed. Then it ran them on your branch: both passed. Nobody had to say the tests were written first. The gate checked it. With no <code>src/auth.js</code> at all on <code>main</code>, the tests could not even load there, and the gate would report that as <code>red:compile</code>, which also counts.</p>
       </li>
       <li>
         <h3>Watch it refuse</h3>
@@ -273,7 +281,7 @@ sk_body = f"""
   <section id="next">
     <h2>Where to go next</h2>
     <ul>
-      <li><strong>Let your agent run the loop.</strong> <code>sj init --agents claude</code> (or <code>codex</code>, <code>cursor</code>, <code>copilot</code> and others) installs specjutsu's skills and the hook that blocks source edits before a failing test exists. In this run it sat next to Spec Kit's <code>speckit-*</code> skills in <code>.claude/skills/</code> without touching them. See <a href="../manual.html#agents">Set up your agent</a>.</li>
+      <li><strong>Let your agent run the loop.</strong> <code>sj init --agents claude</code> (or <code>codex</code>, <code>cursor</code>, <code>copilot</code> and others) installs specjutsu's skills and the hook that blocks source edits before a failing test exists. In this run its skills sat next to Spec Kit's <code>speckit-*</code> skills in <code>.claude/skills/</code>. See <a href="../manual.html#agents">Set up your agent</a>.</li>
       <li><strong>Would rather replace Spec Kit than keep it?</strong> <code>sj migrate --from speckit</code> does the import and removes Spec Kit in one step. It is an alternative to step 3, not a follow-up: once the import is done it refuses, as shown above. See <a href="../manual.html#migrating">Migrating from other tools</a>.</li>
       <li><strong>On OpenSpec?</strong> There is <a href="openspec.html">a guide for that</a> too.</li>
     </ul>
@@ -384,31 +392,34 @@ os_body = f"""
       </li>
       <li>
         <h3>Keep using OpenSpec</h3>
-        <p>Archive the change with OpenSpec, as you always have:</p>
-{term(block(OS, "openspec archive add-token-expiry --yes"), block(OS, "openspec validate --all --strict", 4), block(OS, "sj gate --base main", 2))}
+        <p>Finish the change the way you always have: tick its task in <code>tasks.md</code>, archive it with OpenSpec and commit.</p>
+{term(block(OS, "openspec archive add-token-expiry --yes"), '$ git add -A' + chr(10) + '$ git commit -m "Archive add-token-expiry"', block(OS, "openspec validate --all --strict", 4), block(OS, "sj gate --base main", 3))}
         <p>The scenario moved into <code>openspec/specs/auth/spec.md</code> with its ID, OpenSpec's strict validation passes, and so does the gate.</p>
+        <p>Archive on the same branch that ticks the last task. A change with every task ticked that is still under <code>changes/</code> fails the gate, so its deltas can't be left out of <code>specs/</code>. Here is the gate between the tick and the archive:</p>
+{term(block(OS, "sj gate --base main", 2))}
+        <p>The fix it prints names <code>sj spec archive</code>; <code>openspec archive</code> clears it just as well, as the run above shows. If your team archives after the merge, set <code>unarchived = "warn"</code> under <code>[gate]</code> in <code>specjutsu.toml</code>; the README explains it under <a href="{README}#finished-changes-that-arent-archived">Finished changes that aren't archived</a>.</p>
       </li>
       <li>
         <h3>Link a test that already existed</h3>
         <p>To clear the warning, put the scenario's ID in the name of the test that already covers it:</p>
 {code(OS_LINK)}
-{term(block(OS, "sj trace", 2), block(OS, "sj gate --base main", 3))}
+{term(block(OS, "sj trace", 2), block(OS, "sj gate --base main", 4))}
         <p><code>green:linked</code> means the test passes on base too, as it should for behaviour that already existed.</p>
       </li>
       <li>
-        <h3>For each later change: <code>sj ids --write</code></h3>
-        <p>This is the one step to add to your routine. A scenario OpenSpec writes has no ID yet, and the gate refuses a change whose scenario it can't identify. Here is the next change, <code>add-revocation</code>, proposed the usual way:</p>
+        <h3>Watch it refuse</h3>
+        <p>Back before the first change was merged: here is its code on another branch from <code>main</code>, this time without its test:</p>
 {term(block(OS, "sj gate --base main", 5))}
+        <p>The message says <code>unspecified change</code>, not "missing test", because of what this branch contains: it edits a source file, and it neither adds a scenario nor links a test to one. The <code>warn</code> lines name the scenarios that still have no test.</p>
+      </li>
+      <li>
+        <h3>For each later change: <code>sj ids --write</code></h3>
+        <p>This is the step to add to your routine. A scenario OpenSpec writes has no ID yet, and the gate refuses a change whose scenario it can't identify. With the first change merged into <code>main</code>, here is the next one, <code>add-revocation</code>, proposed the usual way on a new branch:</p>
+{term(block(OS, "sj gate --base main", 6))}
         <p>Give it its ID before you write its test:</p>
 {term(block(OS, "sj ids --write", 2), block(OS, "openspec validate --all --strict", 6))}
         <p>Then the loop is the same as before, a failing test named <code>AUTH-003</code> and then the code:</p>
-{term(block(OS, "sj gate --base main", 6))}
-      </li>
-      <li>
-        <h3>Watch it refuse</h3>
-        <p>Here is the code for the first change on another branch from <code>main</code>, this time without its test:</p>
-{term(block(OS, "sj gate --base main", 4))}
-        <p>The message says <code>unspecified change</code>, not "missing test", because of what this branch contains: it edits a source file, and it neither adds a scenario nor links a test to one. The <code>warn</code> lines name the scenarios that still have no test.</p>
+{term(block(OS, "sj gate --base main", 7))}
       </li>
 {ACTION_STEP}
     </ol>
@@ -416,14 +427,14 @@ os_body = f"""
 
   <section id="rough">
     <h2>What is still rough</h2>
-    <p>These came up in the run. None of them stops the gate, but you should know them before you start.</p>
+    <p>These came up in the run. Step 7's archive rule and step 10's <code>sj ids --write</code> are the two that can fail a gate; the ones below don't, but you should know them before you start.</p>
     <h3><code>sj verify</code> asks for more than the gate</h3>
     <p><code>sj verify</code> is the stricter local check that specjutsu's own agent loop runs before it calls a change done. It also wants a task to name each scenario, which OpenSpec's tasks don't:</p>
 {term(block(OS, "sj verify", 1))}
     <p>Name the ID in a task of the change's <code>tasks.md</code> and it passes:</p>
 {code(OS_TASK)}
 {term(block(OS, "sj verify", 2))}
-    <p>You only need this if you use <code>sj verify</code>. The gate doesn't read <code>tasks.md</code>.</p>
+    <p>You only need this if you use <code>sj verify</code>. The gate doesn't ask a task to name a scenario.</p>
     <h3>Give a capability its IDs before you modify it</h3>
     <p>If a change modifies a requirement whose scenarios have no IDs yet, run <code>sj ids --write &lt;capability&gt;</code> and commit it first. Otherwise the copy with an ID and the original without one don't match by name, and <code>openspec validate --strict</code> reads that as a dropped scenario plus a new one. The README covers this and test helper folders under <a href="{README}#adopting-a-repo-that-already-has-openspec-specs">Adopting a repo that already has OpenSpec specs</a>. Step 3 above gives every scenario its ID at once, which avoids the problem. The same section has one more rule for changes that modify a requirement: keep a scenario's title as it is, because <code>openspec archive</code> refuses a reworded one.</p>
   </section>
@@ -474,7 +485,7 @@ bench_body = f"""
       <li><strong>Three workflows.</strong> specjutsu on its own, Spec Kit with Superpowers, and OpenSpec with Superpowers. The two spec tools are paired with Superpowers because that is how a team gets test-first discipline with them.</li>
       <li><strong>Same output.</strong> Every workflow writes the same code and the same tests, plus its own spec documents carrying the same requirements. Only the context differs.</li>
       <li><strong>A replay, step by step.</strong> For each tool and task, a script lists the steps the tool's own docs prescribe: each file it loads or reads, each command it runs. The benchmark counts the bytes each step puts into context. Tokens are those bytes divided by four, an estimate.</li>
-      <li><strong>Every step cited.</strong> Each step names the doc or template it comes from, and the replay checks the citation against the pinned install. Where a doc leaves a choice, the script takes the reading that costs that tool the least.</li>
+      <li><strong>Every step cited.</strong> Each step names the doc or template it comes from, and where it cites a file in the pinned install, the replay checks that citation. Where a doc leaves a choice, the script takes the reading that costs that tool the least.</li>
       <li><strong>Pinned and re-run.</strong> specjutsu 0.5.1, Spec Kit 1.4.3, OpenSpec 2.1.1 and Superpowers 7.0.2. CI replays every step on each pull request to the benchmark and fails if a number moves.</li>
     </ul>
   </section>
@@ -508,7 +519,7 @@ bench_body = f"""
       </tbody>
     </table></div>
     <p>Almost all of the gap is in the second row. The rival stacks load more than three times as much instruction text: skills and command templates that tell the agent, in prose, how to do each step. specjutsu's skills are shorter because the binary does the deciding. <code>sj next</code> hands the agent one task with its scenarios and test command, and <code>sj test</code> prints one line when the run is green. The skill doesn't have to explain how to work those out.</p>
-    <p>The last row goes the other way, and it is worth being plain about it. specjutsu spends more than four times as many bytes on command output, because its workflow runs 85 commands across the three tasks, 73 of them <code>sj</code>. The rivals' rows are low partly because the replay doesn't run their own CLIs at all, as the next section says.</p>
+    <p>The command output row goes the other way, and it is worth being plain about it. specjutsu spends more than four times as many bytes on command output, because its workflow runs 85 commands across the three tasks, 73 of them <code>sj</code>. The rivals' rows are low partly because the replay doesn't run their own CLIs at all, as the next section says.</p>
   </section>
 
   <section id="limits">
@@ -516,7 +527,7 @@ bench_body = f"""
     <ul>
       <li><strong>It is a replay, not a live agent.</strong> The steps are the ones each tool's docs prescribe. A real agent re-reads files, retries and wanders. The benchmark has a second layer that runs Claude Code on the same tasks and counts real tokens; it has no published results yet.</li>
       <li><strong>The tokens are estimated.</strong> Context bytes divided by four, not a tokenizer's count.</li>
-      <li><strong>It counts context, not output.</strong> What the agent writes is roughly equal across workflows by design, so it isn't in the headline.</li>
+      <li><strong>It counts context, not output.</strong> Every workflow writes the same code and tests, but its own spec documents differ in size: 24,824 bytes written for specjutsu, 27,192 for OpenSpec and 39,251 for Spec Kit. Output isn't in the headline.</li>
       <li><strong>The rivals' totals are lower bounds.</strong> Only specjutsu's CLI runs in the replay. Where a rival's docs prescribe its own CLI, that step is left out, so their real totals are higher than shown.</li>
       <li><strong>The stacks include Superpowers.</strong> OpenSpec or Spec Kit on their own would load less. There is no published figure for either alone.</li>
       <li><strong>One small app, three tasks.</strong> A large monorepo or a different language may move the numbers.</li>

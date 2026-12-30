@@ -54,7 +54,7 @@
     <h2>What you get</h2>
     <p>Spec Kit turns an idea into a spec, a plan and tasks. After that, nothing checks that each acceptance scenario has a test, or that the test ever failed before the code was written. An agent can write the code, write a test that passes on the first try, and say it is done.</p>
     <p><code>sj gate</code> is that check. It is one binary with no model in it. For every scenario a branch adds or changes, it runs the linked tests on the base branch, where they must fail, and on your branch, where they must pass. If that proof is missing, the pull request is refused.</p>
-    <p><strong>Keep your specs, add enforcement.</strong> The import below copies your features into a <code>specjutsu/</code> folder. It doesn't change or delete anything under <code>specs/</code> or <code>.specify/</code>, and Spec Kit's own commands keep working.</p>
+    <p><strong>Keep your specs, add enforcement.</strong> The import below copies your features into a <code>specjutsu/</code> folder. It doesn't change or delete anything under <code>specs/</code> or <code>.specify/</code>, so Spec Kit's files and skills stay where they are.</p>
     <div class="callout">
       <p><b>What you start with</b></p>
       <ul>
@@ -63,11 +63,17 @@
         <li><code>sj</code> v0.10.0 or later. Step 1 installs it.</li>
       </ul>
     </div>
-    <p>Every command and output block on this page comes from one run: <code>sj</code> v0.11.0 (v0.10.0 prints the same), Spec Kit 1.5.1 (<code>specify init --integration claude</code>) and vitest 3.2, on a project with one feature, <code>001-token-expiry</code>. The commands from <code>sj adopt</code> to the passing gate ran in under a minute; the five minutes are for reading and typing. The feature's <code>spec.md</code> has two acceptance scenarios, and <code>src/auth.js</code> isn't written yet:</p>
+    <p>Every command and output block on this page comes from one run: <code>sj</code> v0.11.0 (v0.10.0 prints the same), Spec Kit 1.5.1 (<code>specify init --integration claude</code>) and vitest 3.2, on a project with one feature, <code>001-token-expiry</code>. The commands from <code>sj adopt</code> to the passing gate ran in under a minute; the five minutes are for reading and typing. The feature's <code>spec.md</code> has two acceptance scenarios:</p>
 <pre class="code">**Acceptance Scenarios**:
 
 1. **Given** a token that expired at 100, **When** it is checked at 200, **Then** it is rejected
 2. **Given** a token that expires at 200, **When** it is checked at 100, **Then** it is accepted</pre>
+    <p>The code isn't written yet. <code>src/auth.js</code> holds only a stub:</p>
+<pre class="code">// src/auth.js
+// Whether a token that expires at `expiresAt` is accepted at `now`.
+export function accepts(_expiresAt, _now) {
+  throw new Error("not implemented: check the expiry");
+}</pre>
   </section>
 
   <section id="steps">
@@ -168,7 +174,7 @@ test: pass — 2 passed
         <h3>Run the gate</h3>
 <pre class="code"><span class="c-m">$</span> sj gate --base main
 gate: pass — 2 scenarios proven (2 red:assert)</pre>
-        <p><code>red:assert</code> is the proof. The gate put your new tests on top of <code>main</code>'s code and ran them: both failed on an assertion. Then it ran them on your branch: both passed. Nobody had to say the tests were written first. The gate checked it.</p>
+        <p><code>red:assert</code> is the proof. The gate put your new tests on top of <code>main</code>'s code and ran them: both ran and failed. Then it ran them on your branch: both passed. Nobody had to say the tests were written first. The gate checked it. With no <code>src/auth.js</code> at all on <code>main</code>, the tests could not even load there, and the gate would report that as <code>red:compile</code>, which also counts.</p>
       </li>
       <li>
         <h3>Watch it refuse</h3>
@@ -241,7 +247,7 @@ verify: ok</pre>
   <section id="next">
     <h2>Where to go next</h2>
     <ul>
-      <li><strong>Let your agent run the loop.</strong> <code>sj init --agents claude</code> (or <code>codex</code>, <code>cursor</code>, <code>copilot</code> and others) installs specjutsu's skills and the hook that blocks source edits before a failing test exists. In this run it sat next to Spec Kit's <code>speckit-*</code> skills in <code>.claude/skills/</code> without touching them. See <a href="../manual.html#agents">Set up your agent</a>.</li>
+      <li><strong>Let your agent run the loop.</strong> <code>sj init --agents claude</code> (or <code>codex</code>, <code>cursor</code>, <code>copilot</code> and others) installs specjutsu's skills and the hook that blocks source edits before a failing test exists. In this run its skills sat next to Spec Kit's <code>speckit-*</code> skills in <code>.claude/skills/</code>. See <a href="../manual.html#agents">Set up your agent</a>.</li>
       <li><strong>Would rather replace Spec Kit than keep it?</strong> <code>sj migrate --from speckit</code> does the import and removes Spec Kit in one step. It is an alternative to step 3, not a follow-up: once the import is done it refuses, as shown above. See <a href="../manual.html#migrating">Migrating from other tools</a>.</li>
       <li><strong>On OpenSpec?</strong> There is <a href="openspec.html">a guide for that</a> too.</li>
     </ul>

@@ -66,7 +66,7 @@
       <li><strong>Three workflows.</strong> specjutsu on its own, Spec Kit with Superpowers, and OpenSpec with Superpowers. The two spec tools are paired with Superpowers because that is how a team gets test-first discipline with them.</li>
       <li><strong>Same output.</strong> Every workflow writes the same code and the same tests, plus its own spec documents carrying the same requirements. Only the context differs.</li>
       <li><strong>A replay, step by step.</strong> For each tool and task, a script lists the steps the tool's own docs prescribe: each file it loads or reads, each command it runs. The benchmark counts the bytes each step puts into context. Tokens are those bytes divided by four, an estimate.</li>
-      <li><strong>Every step cited.</strong> Each step names the doc or template it comes from, and the replay checks the citation against the pinned install. Where a doc leaves a choice, the script takes the reading that costs that tool the least.</li>
+      <li><strong>Every step cited.</strong> Each step names the doc or template it comes from, and where it cites a file in the pinned install, the replay checks that citation. Where a doc leaves a choice, the script takes the reading that costs that tool the least.</li>
       <li><strong>Pinned and re-run.</strong> specjutsu 0.5.1, Spec Kit 1.4.3, OpenSpec 2.1.1 and Superpowers 7.0.2. CI replays every step on each pull request to the benchmark and fails if a number moves.</li>
     </ul>
   </section>
@@ -100,7 +100,7 @@
       </tbody>
     </table></div>
     <p>Almost all of the gap is in the second row. The rival stacks load more than three times as much instruction text: skills and command templates that tell the agent, in prose, how to do each step. specjutsu's skills are shorter because the binary does the deciding. <code>sj next</code> hands the agent one task with its scenarios and test command, and <code>sj test</code> prints one line when the run is green. The skill doesn't have to explain how to work those out.</p>
-    <p>The last row goes the other way, and it is worth being plain about it. specjutsu spends more than four times as many bytes on command output, because its workflow runs 85 commands across the three tasks, 73 of them <code>sj</code>. The rivals' rows are low partly because the replay doesn't run their own CLIs at all, as the next section says.</p>
+    <p>The command output row goes the other way, and it is worth being plain about it. specjutsu spends more than four times as many bytes on command output, because its workflow runs 85 commands across the three tasks, 73 of them <code>sj</code>. The rivals' rows are low partly because the replay doesn't run their own CLIs at all, as the next section says.</p>
   </section>
 
   <section id="limits">
@@ -108,7 +108,7 @@
     <ul>
       <li><strong>It is a replay, not a live agent.</strong> The steps are the ones each tool's docs prescribe. A real agent re-reads files, retries and wanders. The benchmark has a second layer that runs Claude Code on the same tasks and counts real tokens; it has no published results yet.</li>
       <li><strong>The tokens are estimated.</strong> Context bytes divided by four, not a tokenizer's count.</li>
-      <li><strong>It counts context, not output.</strong> What the agent writes is roughly equal across workflows by design, so it isn't in the headline.</li>
+      <li><strong>It counts context, not output.</strong> Every workflow writes the same code and tests, but its own spec documents differ in size: 24,824 bytes written for specjutsu, 27,192 for OpenSpec and 39,251 for Spec Kit. Output isn't in the headline.</li>
       <li><strong>The rivals' totals are lower bounds.</strong> Only specjutsu's CLI runs in the replay. Where a rival's docs prescribe its own CLI, that step is left out, so their real totals are higher than shown.</li>
       <li><strong>The stacks include Superpowers.</strong> OpenSpec or Spec Kit on their own would load less. There is no published figure for either alone.</li>
       <li><strong>One small app, three tasks.</strong> A large monorepo or a different language may move the numbers.</li>
