@@ -56,6 +56,7 @@ mod gate_submodules;
 mod gate_suite_drift;
 mod gate_test_drift;
 mod gate_unarchived;
+mod gate_uncovered;
 mod gate_waiting;
 mod git_hook;
 mod hook_antigravity;
