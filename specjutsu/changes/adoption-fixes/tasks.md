@@ -22,5 +22,5 @@ Files: crates/sj-core/src/migrate/**, crates/sj-core/src/import/**, crates/sj-cl
 
 ## 5. Docs
 Files: README.md, site/manual.html, site/guides/**, CHANGELOG.md
-- [ ] 5.1 README, manual and changelog: the uncovered rule and setting, the import and migrate behaviour, the fix lines (no-scenario: docs)
+- [x] 5.1 README, manual and changelog: the uncovered rule and setting, the import and migrate behaviour, the fix lines (no-scenario: docs)
 - [ ] 5.2 A note in both guides on what the next release changes (no-scenario: docs)
