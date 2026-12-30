@@ -929,8 +929,9 @@ reason = "needs staging API"
 
 A new test in a skipped suite fails as `unverifiable CHAT-002 sends a message
 (needs staging API)` unless the gate runs with `--allow-unverifiable` or the suite
-accepts such tests. Its head run is never skipped. A test file that fails to load on base, for example because it
-imports a function that doesn't exist yet, counts as `red:compile`.
+accepts such tests. Its head run is never skipped. A test file that fails to load on
+base, for example because it imports a function that doesn't exist yet, counts as
+`red:compile`.
 
 If your CI can run a skipped suite on the pull request but never on the old code, set
 `allow_unverifiable = true` beside `red_on_base = "skip"`:
@@ -949,7 +950,7 @@ and pass on the pull request. The key is refused on a suite that isn't `skip`, o
 suite, and on any but a package's first suite of a runner, which sets the policy for all of
 them.
 
-A pull request can't switch this on for itself. The gate and `sj verify` honour the setting
+A pull request can't switch this on for itself without saying so. The gate and `sj verify` honour the setting
 only when the merge base already has it for the same package and runner and the change adds
 no test glob to that package's suites of the runner. Otherwise they report
 `allow-unverifiable-added <package>:<runner>`, which `--allow-unverifiable` doesn't excuse.
