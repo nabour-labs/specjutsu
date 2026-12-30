@@ -46,8 +46,8 @@ All notable changes are recorded here. The format follows
 - A change whose specs were merged before its code no longer lets source be edited with no failing
   test, or a task close on a test written after the code.
 - Another open change on the default branch no longer makes the edit hook ask for its test,
-  unless it is waiting for its code and its `Files:` line covers the edited file, nor lets a
-  branch with commits edit source with no red run of its own change.
+  unless it is waiting for its code and its `Files:` line covers the edited file. Nor
+  does it let a branch with commits edit source with no red run of its own change.
 - `sj ids reserve`, `sj spec new` and `sj instructions` now number after the IDs that task lines
   in open changes' `tasks.md` name, so numbers planned for scenarios that haven't reached this
   checkout aren't handed to another change.
