@@ -1,4 +1,4 @@
-//! DEMO-001 to DEMO-013, DEMO-018 and DEMO-019 (specjutsu/changes/add-sj-demo): `sj demo`.
+//! DEMO-001 to DEMO-019 (specjutsu/changes/add-sj-demo): `sj demo`.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -95,6 +95,15 @@ impl Sandbox {
             .env("TMP", self.tmp())
             .env("TEMP", self.tmp());
         cmd
+    }
+
+    /// The `sj-demo-` folders in the temporary folder.
+    fn demo_folders(&self) -> Vec<OsString> {
+        std::fs::read_dir(self.tmp())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .filter(|n| n.to_string_lossy().starts_with("sj-demo-"))
+            .collect()
     }
 }
 
@@ -496,11 +505,163 @@ fn demo_013_git_is_missing() {
         "{}",
         run.all()
     );
-    let added: Vec<OsString> = std::fs::read_dir(sandbox.tmp())
-        .unwrap()
-        .map(|e| e.unwrap().file_name())
-        .filter(|n| n.to_string_lossy().starts_with("sj-demo-"))
-        .collect();
+    let added = sandbox.demo_folders();
+    assert!(added.is_empty(), "{added:?}\n{}", run.all());
+}
+
+/// A report Node 22.21.1 wrote for the two tests of the demo's Node project.
+fn report(name: &str) -> PathBuf {
+    ["tests", "fixtures", "demo", name]
+        .iter()
+        .fold(PathBuf::from(env!("CARGO_MANIFEST_DIR")), |p, part| {
+            p.join(part)
+        })
+}
+
+/// A fake `node` in `dir` that prints `version`. As `node --test` it writes `report.xml`: the red
+/// report, exiting 1, while `src/auth.js` holds the stub, which says `not implemented`, and the
+/// green report after.
+fn fake_node(dir: &Path, version: &str) {
+    let (red, green) = (report("node-red.xml"), report("node-green.xml"));
+    let (red, green) = (red.display(), green.display());
+    script(
+        dir,
+        "node",
+        &format!(
+            r#"#!/bin/sh
+if [ "$1" = "--version" ]; then
+    echo {version}
+    exit 0
+fi
+[ "$1" = "--test" ] || exit 9
+PATH=/usr/bin:/bin
+if grep -q 'not implemented' src/auth.js; then
+    cp '{red}' report.xml
+    exit 1
+fi
+cp '{green}' report.xml
+"#
+        ),
+        &format!(
+            r#"@echo off
+if "%~1"=="--version" (
+    echo {version}
+    exit /b 0
+)
+if not "%~1"=="--test" exit /b 9
+"%SystemRoot%\System32\findstr.exe" /c:"not implemented" src\auth.js >nul
+if errorlevel 1 (
+    copy /y "{green}" report.xml >nul
+    exit /b 0
+)
+copy /y "{red}" report.xml >nul
+exit /b 1
+"#
+        )
+        .replace('\n', "\r\n"),
+    );
+}
+
+/// The tests' own `PATH`, with a `node` that prints `version` ahead of it.
+fn with_node(sandbox: &Sandbox, version: &str) -> OsString {
+    let bin = sandbox.path().join("bin");
+    fake_node(&bin, version);
+    std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&outer_path()))).unwrap()
+}
+
+/// The `PATH` of a machine with `git` and a `node` that prints `version`, and no `cargo`.
+fn without_cargo(sandbox: &Sandbox, version: &str) -> OsString {
+    let bin = sandbox.path().join("bin");
+    fake_node(&bin, version);
+    let name = if cfg!(windows) { "git.exe" } else { "git" };
+    let git = std::env::split_paths(&outer_path())
+        .map(|d| d.join(name))
+        .find(|p| p.is_file())
+        .expect("the tests run with git on the PATH");
+    let path = if cfg!(windows) {
+        // `cmd`, which runs a suite's command, is found without the `PATH`.
+        std::env::join_paths([bin.as_path(), git.parent().unwrap()]).unwrap()
+    } else {
+        // The folder `git` is in may hold a `cargo` too: only `git` and `sh`, which runs a
+        // suite's command, are passed on.
+        let git = format!("#!/bin/sh\nexec '{}' \"$@\"\n", git.display());
+        script(&bin, "git", &git, "");
+        script(&bin, "sh", "#!/bin/sh\nexec /bin/sh \"$@\"\n", "");
+        bin.into_os_string()
+    };
+    for dir in std::env::split_paths(&path) {
+        for cargo in ["cargo", "cargo.exe", "cargo.cmd"] {
+            assert!(!dir.join(cargo).exists(), "{dir:?} holds {cargo}");
+        }
+    }
+    path
+}
+
+/// The project on the run's `project ` line is the Node one.
+fn assert_node_project(run: &Run) {
+    let project = run.project();
+    assert!(project.join("package.json").is_file(), "{}", run.all());
+    assert!(!project.join("Cargo.toml").exists(), "{}", run.all());
+}
+
+#[test]
+fn demo_014_node_is_used_when_cargo_is_missing() {
+    let sandbox = Sandbox::new();
+    let path = without_cargo(&sandbox, "v22.21.1");
+
+    let run = Run::of(&mut sandbox.demo(&[], path));
+
+    run.find(0, "passing gate", |l| l == PROVEN);
+    assert_node_project(&run);
+    assert_eq!(run.code, Some(0), "{}", run.all());
+}
+
+#[test]
+fn demo_015_runner_node_wins_over_an_installed_cargo() {
+    let sandbox = Sandbox::new();
+    let path = with_node(&sandbox, "v22.21.1");
+
+    let run = Run::of(&mut sandbox.demo(&["--runner", "node"], path));
+
+    assert_eq!(run.code, Some(0), "{}", run.all());
+    assert_node_project(&run);
+}
+
+#[test]
+fn demo_016_no_usable_runner() {
+    let sandbox = Sandbox::new();
+    let path = without_cargo(&sandbox, "v20.11.0");
+
+    let run = Run::of(&mut sandbox.demo(&[], path));
+
+    assert_eq!(run.code, Some(2), "{}", run.all());
+    assert!(
+        run.stderr
+            .lines()
+            .any(|l| l == "sj: demo needs cargo, or Node 22 or later, on the PATH"),
+        "{}",
+        run.all()
+    );
+    let added = sandbox.demo_folders();
+    assert!(added.is_empty(), "{added:?}\n{}", run.all());
+}
+
+#[test]
+fn demo_017_the_named_runner_is_missing() {
+    let sandbox = Sandbox::new();
+    let path = with_node(&sandbox, "v20.11.0");
+
+    let run = Run::of(&mut sandbox.demo(&["--runner", "node"], path));
+
+    assert_eq!(run.code, Some(2), "{}", run.all());
+    assert!(
+        run.stderr
+            .lines()
+            .any(|l| l == "sj: demo: --runner node needs Node 22 or later on the PATH"),
+        "{}",
+        run.all()
+    );
+    let added = sandbox.demo_folders();
     assert!(added.is_empty(), "{added:?}\n{}", run.all());
 }
 
