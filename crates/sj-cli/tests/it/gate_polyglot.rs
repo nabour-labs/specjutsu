@@ -871,7 +871,6 @@ const CHAT_SPEC_TS: &str = "import { test, expect } from '@playwright/test'\n\n/
 #[cfg(unix)]
 const CHAT_LINE: &str = "unverifiable CHAT-002 sends a message (needs staging API)";
 
-#[cfg(unix)]
 /// CONFIG with `allow_unverifiable = true` on the skipped Playwright suite.
 fn accepting_config() -> String {
     let reason = "reason = \"needs staging API\"\n";
@@ -1007,7 +1006,6 @@ fn gate_263_removing_a_test_glob_keeps_the_setting() {
     assert!(!out.contains("allow-unverifiable-added"), "{out}");
 }
 
-#[cfg(unix)]
 const ADDED_LINE: &str = "allow-unverifiable-added apps/app:playwright";
 
 #[cfg(unix)]
@@ -1104,4 +1102,45 @@ fn gate_264_a_base_config_sj_can_t_read_honours_nothing() {
             "base config {base:?}: {out}"
         );
     }
+}
+
+/// Turns `allow_unverifiable` on for the skipped Playwright suite of `apps/app` on branch
+/// `feature`, commits it with `message` and runs `sj verify`. No change is open, so no suite runs.
+fn verify_after_accepting(message: &str) -> std::process::Output {
+    let repo = repo();
+    write(repo.path(), "specjutsu.toml", &accepting_config());
+    repo.commit(message);
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(["verify", "--root"])
+        .arg(repo.path())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn loop_265_a_setting_added_without_an_exemption_is_a_verify_problem() {
+    let out = verify_after_accepting("allow_unverifiable");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{stdout}");
+    assert!(
+        stdout.contains(&format!("verify: 1 problem\n{ADDED_LINE}\n")),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn loop_266_a_config_exemption_makes_the_added_setting_a_warning() {
+    let out = verify_after_accepting(
+        "allow_unverifiable\n\nSpecjutsu-Exempt: config — browser tests need staging",
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{stdout}{stderr}");
+    assert!(stdout.ends_with("verify: ok\n"), "{stdout}{stderr}");
+    let warning = format!("warn    {ADDED_LINE}\n");
+    assert!(
+        stdout.contains(&warning) || stderr.contains(&warning),
+        "{stdout}{stderr}"
+    );
 }
