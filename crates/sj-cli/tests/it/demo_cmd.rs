@@ -1,5 +1,4 @@
-//! DEMO-001 to DEMO-007, DEMO-012, DEMO-013, DEMO-018 and DEMO-019 (specjutsu/changes/add-sj-demo):
-//! `sj demo`.
+//! DEMO-001 to DEMO-013, DEMO-018 and DEMO-019 (specjutsu/changes/add-sj-demo): `sj demo`.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -361,6 +360,96 @@ fn demo_007_the_current_folder_is_untouched() {
         .collect();
     assert_eq!(held, ["notes.txt"], "{}", run.all());
     assert_eq!(std::fs::read(&notes).unwrap(), NOTES);
+}
+
+/// `sj demo --runner cargo --dir try-sj`.
+const INTO_TRY_SJ: &[&str] = &["--runner", "cargo", "--dir", "try-sj"];
+
+#[test]
+fn demo_008_dir_chooses_the_folder_inside_a_cargo_workspace() {
+    let sandbox = Sandbox::new();
+    std::fs::write(
+        sandbox.cwd().join("Cargo.toml"),
+        "[workspace]\nmembers = []\n",
+    )
+    .unwrap();
+    let dir = sandbox.cwd().join("try-sj");
+    assert!(!dir.exists());
+
+    let run = Run::of(&mut sandbox.demo(INTO_TRY_SJ, outer_path()));
+
+    assert_eq!(run.code, Some(0), "{}", run.all());
+    assert!(dir.join("specjutsu.toml").is_file(), "{}", run.all());
+    let project = run.project();
+    assert!(project.is_absolute(), "{}", run.all());
+    assert_eq!(
+        project.file_name(),
+        Some("try-sj".as_ref()),
+        "{}",
+        run.all()
+    );
+    run.find(0, "passing gate", |l| l == PROVEN);
+}
+
+#[test]
+fn demo_009_dir_accepts_an_empty_folder() {
+    let sandbox = Sandbox::new();
+    let dir = sandbox.cwd().join("try-sj");
+    std::fs::create_dir(&dir).unwrap();
+
+    let run = Run::of(&mut sandbox.demo(INTO_TRY_SJ, outer_path()));
+
+    assert_eq!(run.code, Some(0), "{}", run.all());
+    assert!(dir.join("specjutsu.toml").is_file(), "{}", run.all());
+}
+
+#[test]
+fn demo_010_a_folder_that_holds_files_is_refused() {
+    let sandbox = Sandbox::new();
+    let dir = sandbox.cwd().join("try-sj");
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("keep.txt"), "keep me\n").unwrap();
+
+    let run = Run::of(&mut sandbox.demo(INTO_TRY_SJ, outer_path()));
+
+    assert_eq!(run.code, Some(2), "{}", run.all());
+    assert!(
+        run.stderr
+            .lines()
+            .any(|l| l == "sj: demo: try-sj is not empty"),
+        "{}",
+        run.all()
+    );
+    assert!(
+        !run.lines().iter().any(|l| l.starts_with("$ sj ")),
+        "{}",
+        run.all()
+    );
+    let held: Vec<OsString> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(held, ["keep.txt"], "{}", run.all());
+}
+
+#[test]
+fn demo_011_a_file_is_refused() {
+    const BYTES: &[u8] = b"not a folder\r\nwith no newline at the end";
+    let sandbox = Sandbox::new();
+    let file = sandbox.cwd().join("try-sj");
+    std::fs::write(&file, BYTES).unwrap();
+
+    let run = Run::of(&mut sandbox.demo(INTO_TRY_SJ, outer_path()));
+
+    assert_eq!(run.code, Some(2), "{}", run.all());
+    assert!(
+        run.stderr
+            .lines()
+            .any(|l| l == "sj: demo: try-sj is not a folder"),
+        "{}",
+        run.all()
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), BYTES, "{}", run.all());
 }
 
 #[test]
