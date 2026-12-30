@@ -1906,6 +1906,14 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         config.mode,
         config.gate_unarchived,
     )?;
+    // GATE-265: a scenario of an open change that no task names.
+    merge_uncovered(
+        &mut gate,
+        root,
+        &input.spec_root,
+        config.mode,
+        config.gate_uncovered,
+    )?;
     // LEDGER-019: a proof that can't be written is a warning; the gate's result stands.
     if let Err(e) = record_proof(
         root,
@@ -2128,6 +2136,48 @@ pub fn merge_unarchived(
             gate.failures.push(message);
         } else {
             gate.warnings.push(message);
+        }
+    }
+    if gate.failures.len() > before {
+        gate.pass = false;
+        gate.summary = format!("gate: fail — {}", plural(gate.failures.len(), "problem"));
+    }
+    Ok(())
+}
+
+/// Add `uncovered <ID> (<change>)` for each scenario that no task names, in each change open in
+/// `spec_root` (relative to `root`) whose `tasks.md` has a task: a failure, or a warning in
+/// `advisory` mode or with `[gate] uncovered = "warn"`. Both carry the fix (GATE-265..267).
+pub fn merge_uncovered(
+    gate: &mut GateReport,
+    root: &Path,
+    spec_root: &str,
+    mode: crate::config::Mode,
+    setting: crate::config::Uncovered,
+) -> Result<()> {
+    use crate::authoring::{check::Delta, open_changes, tasks};
+    let fails = mode != crate::config::Mode::Advisory && setting == crate::config::Uncovered::Fail;
+    let before = gate.failures.len();
+    for c in open_changes(&root.join(spec_root))? {
+        let t = tasks(&c.dir.join("tasks.md"))?;
+        if t.is_empty() {
+            continue;
+        }
+        let file = under_root(spec_root, &format!("changes/{}/tasks.md", c.name));
+        for id in Delta::read(&c.dir)?.uncovered(&t) {
+            let message = format!("uncovered {id} ({})", c.name);
+            gate.fixes.insert(
+                message.clone(),
+                Fix {
+                    hint: format!("name {id} in a task of {file}"),
+                    allow: String::new(),
+                },
+            );
+            if fails {
+                gate.failures.push(message);
+            } else {
+                gate.warnings.push(message);
+            }
         }
     }
     if gate.failures.len() > before {
