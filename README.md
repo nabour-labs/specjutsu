@@ -83,7 +83,7 @@ keeps up to date on its pull request:
 > | Scenario | Evidence | Test | Fix |
 > | --- | --- | --- | --- |
 > | AUTH-001 | red:assert | `auth_001_rejects_expired_token` |  |
-> | AUTH-002 | red:assert | `auth_002_accepts_fresh_token` |  |
+> | AUTH-002 | red:assert | `auth_002_accepts_current_token` |  |
 
 Delete a test to make the build green, and the gate refuses it, with the fix:
 

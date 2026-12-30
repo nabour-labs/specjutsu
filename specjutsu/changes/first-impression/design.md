@@ -26,7 +26,11 @@ more: 45 lines on a cargo run, ending with a gate that fails on a deleted test.
   pitch too, but they are source, release tooling and an outward action; the orchestrator has
   been told.
 - `docs/specjutsu — Project Kickoff & Design.md`: a historical record.
-- The README below "At a glance", `site/manual.html` and the rest of `site/index.html`. Other
+- The README below "At a glance", with one exception: the Action comment under "How it works"
+  is introduced as the comment "for the change in the demo at the top of this page", so its
+  table names `sj demo`'s test, `auth_002_accepts_current_token`, where it named the old
+  session's `auth_002_accepts_fresh_token`. That one word changes in task 2.1 (P3). Otherwise
+  the README below "At a glance", `site/manual.html` and the rest of `site/index.html`. Other
   open changes edit them.
 - Tagging a release.
 
