@@ -329,6 +329,28 @@ fn mig_005_a_failed_import_removes_nothing() {
     assert_eq!(status(&repo), "");
 }
 
+/// A target that no earlier import wrote: the import itself refuses to overwrite it.
+#[test]
+fn mig_005_an_existing_target_fails_the_import_and_removes_nothing() {
+    let repo = speckit_repo();
+    repo.write("openspec/principles.md", "ours\n");
+    repo.commit("existing principles");
+    migrate(repo.path(), &["--from", "speckit", "--write"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains(
+            "would overwrite openspec/principles.md",
+        ));
+    for kept in [
+        ".specify/memory/constitution.md",
+        "specs/001-chrome-ai-agent/spec.md",
+    ] {
+        assert!(repo.path().join(kept).is_file(), "{kept}");
+    }
+    assert_eq!(read(&repo, "openspec/principles.md"), "ours\n");
+    assert_eq!(status(&repo), "");
+}
+
 /// A committed Spec Kit project whose two unfinished features `sj import speckit --write`
 /// has converted into `specjutsu/`, with the result committed.
 fn imported_speckit_repo() -> support::Repo {
