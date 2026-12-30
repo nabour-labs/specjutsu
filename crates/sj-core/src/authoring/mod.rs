@@ -162,9 +162,15 @@ pub fn unarchived_message(change: &str, tasks: &[Task]) -> String {
     format!("unarchived {change} ({done}/{} tasks done)", tasks.len())
 }
 
-/// How to fix [`unarchived_message`].
-pub fn unarchived_hint(change: &str) -> String {
-    format!("once the final review approves, run sj spec archive {change}")
+/// How to fix [`unarchived_message`]. A project that still uses the OpenSpec CLI (`openspec_cli`)
+/// is told its archive command first.
+pub fn unarchived_hint(change: &str, openspec_cli: bool) -> String {
+    let run = if openspec_cli {
+        format!("openspec archive {change} (or sj spec archive {change})")
+    } else {
+        format!("sj spec archive {change}")
+    };
+    format!("once the final review approves, run {run}")
 }
 
 /// What is wrong with a `Files:` line in `tasks.md`.

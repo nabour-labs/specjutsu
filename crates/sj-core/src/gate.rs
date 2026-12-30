@@ -1915,6 +1915,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         &base_finished,
         config.mode,
         config.gate_unarchived,
+        config.uses_openspec_cli(root),
     )?;
     // GATE-265: a scenario of an open change that no task names.
     merge_uncovered(
@@ -2125,6 +2126,7 @@ pub fn merge_unarchived(
     base_finished: &BTreeSet<String>,
     mode: crate::config::Mode,
     setting: crate::config::Unarchived,
+    openspec_cli: bool,
 ) -> Result<()> {
     use crate::authoring::{is_finished, open_changes, tasks, unarchived_hint, unarchived_message};
     let fails = mode != crate::config::Mode::Advisory && setting == crate::config::Unarchived::Fail;
@@ -2138,7 +2140,7 @@ pub fn merge_unarchived(
         gate.fixes.insert(
             message.clone(),
             Fix {
-                hint: unarchived_hint(&c.name),
+                hint: unarchived_hint(&c.name, openspec_cli),
                 allow: String::new(),
             },
         );

@@ -257,6 +257,10 @@ pub struct Config {
     pub schema: u32,
     /// Forward-slash path relative to the repository root.
     pub spec_root: String,
+    /// Whether the file's `spec_root` key names the OpenSpec folder, as opposed to the folder
+    /// being picked by [`default_spec_root`].
+    #[serde(skip)]
+    pub spec_root_names_openspec: bool,
     pub mode: Mode,
     /// Root-relative globs of files that never need a scenario, on top of the built-in list.
     pub non_source: Vec<String>,
@@ -708,6 +712,12 @@ impl Config {
             .collect()
     }
 
+    /// Whether the project under `root` still uses the OpenSpec CLI: the file sets `spec_root`
+    /// to `openspec`, and `openspec/config.yaml`, which `sj migrate` removes, is there.
+    pub fn uses_openspec_cli(&self, root: &Path) -> bool {
+        self.spec_root_names_openspec && root.join(LEGACY_SPEC_ROOT).join("config.yaml").is_file()
+    }
+
     /// Whether a test that took `ms` milliseconds is slow: at least `[test] slow_after`
     /// seconds (RUN-020).
     pub fn is_slow(&self, ms: u64) -> bool {
@@ -730,6 +740,7 @@ impl Config {
         Config {
             schema: SCHEMA,
             spec_root: default_spec_root(root),
+            spec_root_names_openspec: false,
             mode: Mode::default(),
             non_source: Vec::new(),
             assert_helpers: Vec::new(),
@@ -758,6 +769,8 @@ impl Config {
             Some(n) => bail!("{FILE}: unsupported schema {n} (this sj reads schema {SCHEMA})"),
             None => bail!("{FILE}: missing `schema` (add `schema = {SCHEMA}`)"),
         };
+        let spec_root_names_openspec =
+            matches!(&raw.spec_root, Some(s) if Path::new(s) == Path::new(LEGACY_SPEC_ROOT));
         let spec_root = match raw.spec_root {
             Some(s) => {
                 check_path(&s, false).map_err(|why| anyhow::anyhow!("{FILE}: spec_root {why}"))?;
@@ -956,6 +969,7 @@ impl Config {
         Ok(Config {
             schema,
             spec_root,
+            spec_root_names_openspec,
             mode,
             non_source: raw.non_source,
             id_prefixes,

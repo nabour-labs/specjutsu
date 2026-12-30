@@ -551,7 +551,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                     "unarchived",
                     None,
                     authoring::unarchived_message(&c.name, &tasks),
-                    authoring::unarchived_hint(&c.name),
+                    authoring::unarchived_hint(&c.name, config.uses_openspec_cli(root)),
                 )
             });
         }
