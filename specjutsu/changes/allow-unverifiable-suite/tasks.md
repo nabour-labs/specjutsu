@@ -12,7 +12,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/gate/**, crates/sj-core/sr
 
 ## 3. Skill
 Files: crates/sj-adapters/assets/skills/sj-apply/**, skills/sj-apply/**, .claude/skills/sj-apply/**, .agents/skills/sj-apply/**, crates/sj-adapters/tests/skills.rs
-- [ ] 3.1 The test-writing guide names the setting and its exemption (SKILL-029, SKILL-030)
+- [x] 3.1 The test-writing guide names the setting and its exemption (SKILL-029, SKILL-030)
 
 ## 4. Docs
 Files: README.md, site/**, CHANGELOG.md
