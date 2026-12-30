@@ -162,6 +162,6 @@ script again. What the runs show:
 
 - The guides name tool versions that will age. Each page says which versions it was run on.
 - The benchmark pins specjutsu 0.5.1; the post says so and does not claim the figure for
-  v0.10.0.
+  the current version.
 - v0.11.0 was released during this change. The guides were run on it and on v0.10.0, and ask
   for v0.11.0.

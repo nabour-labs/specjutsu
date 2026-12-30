@@ -2,11 +2,12 @@
 """Builds the three Stage 2 pages. Usage: build-pages.py <repo-root>. Output blocks are cut from the
 v0.11.0 transcripts next to this file, so a page block can only differ from a run by an edit here."""
 import html
+import os
 import re
 import sys
 
 ROOT = sys.argv[1]
-RUNS = ROOT + "/specjutsu/changes/stage-2-positioning/runs/"
+RUNS = os.path.dirname(os.path.abspath(__file__)) + "/"
 SK = open(RUNS + "spec-kit.v0.11.0.txt").read()
 OS = open(RUNS + "openspec.v0.11.0.txt").read()
 BASE = "https://nabour-labs.github.io/specjutsu/"
