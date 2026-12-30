@@ -1,5 +1,6 @@
-//! GATE-246..255, LOOP-262, LOOP-264 (specjutsu/changes/spec-first-red): a scenario merged ahead
-//! of its code waits for it, and is proven as added or modified once a branch takes it on.
+//! GATE-246..255, LOOP-262..264, ADAPT-138, ADAPT-139 (specjutsu/changes/spec-first-red): a
+//! scenario merged ahead of its code waits for it, and is proven as added or modified once a branch
+//! takes it on.
 
 use crate::approved;
 use crate::support;
@@ -323,4 +324,102 @@ fn loop_264_verify_reports_a_taken_on_waiting_scenario_with_no_red_run() {
     let (code, stdout) = run(&repo, &["verify"]);
     assert!(stdout.lines().any(|l| l == UNPROVEN), "{stdout}");
     assert_eq!(code, Some(1), "{stdout}");
+}
+
+const FIX_WAITING: &str = "        fix: add or change a test for it, then run sj gate --base main \
+                           to prove it on the base code, or mark it [keep] if its behaviour is \
+                           unchanged";
+/// The tasks of the open change `triple`, which modifies MATH-002.
+const TRIPLE_TASKS: &str = "# Tasks\n\n- [ ] 1.1 Triple (MATH-002)\n";
+const DESIGN: &str = "openspec/changes/triple/design.md";
+
+/// `main` holds MATH-002 in `specs/` with a passing test, and the open change `triple` modifying
+/// it; then `feature`.
+fn waiting_modified() -> Repo {
+    let repo = project(MUL);
+    repo.write(SPEC, &main_spec(MULS_5));
+    repo.write("tests/math.rs", MUL_TEST);
+    open_change(&repo, "triple", "MODIFIED", MULS_6, TRIPLE_TASKS);
+    repo.write(DESIGN, "## Context\n\nTriple.\n");
+    repo.commit("spec: triple");
+    repo.branch("feature");
+    repo
+}
+
+#[test]
+fn loop_263_task_done_refuses_a_waiting_modified_scenario_proven_only_by_its_old_test() {
+    let repo = waiting_modified();
+    repo.write(
+        "src/lib.rs",
+        "pub fn mul(a: i32, b: i32) -> i32 {\n    b + a\n}\n",
+    );
+    repo.commit("refactor: mul");
+    sj(&repo, &["test", "MATH-002"]).assert().success();
+    let ledger = std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl")).unwrap();
+    assert!(ledger.contains("\"passed\""), "{ledger}");
+    assert!(!ledger.contains("failed"), "{ledger}");
+
+    let (code, stdout) = run(&repo, &["task", "done", "triple", "1.1"]);
+    let lines: Vec<&str> = stdout.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == "unproven MATH-002 (no red run recorded)")
+        .unwrap_or_else(|| panic!("no unproven line in:\n{stdout}"));
+    assert_eq!(lines.get(at + 1), Some(&FIX_WAITING), "{stdout}");
+    assert_eq!(code, Some(1), "{stdout}");
+    let tasks =
+        std::fs::read_to_string(repo.path().join("openspec/changes/triple/tasks.md")).unwrap();
+    assert!(tasks.contains("- [ ] 1.1 Triple (MATH-002)"), "{tasks}");
+}
+
+/// The agent edits `src/lib.rs`: the pre-edit hook's answer.
+fn check_edit(repo: &Repo) -> assert_cmd::assert::Assert {
+    Command::cargo_bin("sj")
+        .unwrap()
+        .current_dir(repo.path())
+        .args(["hook", "check-edit", "src/lib.rs"])
+        .env_remove("CLAUDE_PROJECT_DIR")
+        .assert()
+}
+
+/// The hook blocks the edit, asking for a failing test of `id`.
+fn assert_blocked_for(repo: &Repo, id: &str) {
+    let ledger = std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl"))
+        .unwrap_or_default();
+    assert!(!ledger.contains("failed"), "{ledger}");
+    check_edit(repo)
+        .code(2)
+        .stderr(predicates::str::contains(format!(
+            "write a failing test for {id} first (sj test {id})"
+        )));
+}
+
+// spec: ADAPT-138
+#[test]
+fn adapt_138_a_waiting_scenario_blocks_source_edits_until_it_has_a_red_run() {
+    let repo = project(NO_ADD);
+    open_change(&repo, "add-math", "ADDED", ADDS, ONE_TASK);
+    repo.write(
+        "openspec/changes/add-math/design.md",
+        "## Context\n\nAdd.\n",
+    );
+    repo.commit("spec: add-math");
+    repo.branch("feature");
+    repo.write(
+        "openspec/changes/add-math/design.md",
+        "## Context\n\nAdd two numbers.\n",
+    );
+    repo.commit("docs: design");
+
+    assert_blocked_for(&repo, "MATH-001");
+}
+
+// spec: ADAPT-139
+#[test]
+fn adapt_139_a_waiting_modified_scenario_blocks_source_edits_too() {
+    let repo = waiting_modified();
+    repo.write(DESIGN, "## Context\n\nTriple the numbers.\n");
+    repo.commit("docs: design");
+
+    assert_blocked_for(&repo, "MATH-002");
 }
