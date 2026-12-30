@@ -1772,11 +1772,10 @@ fn in_app() -> Repo {
     repo
 }
 
-/// Commits, in `wt`, an approved change in `app` that adds `AUTH-002` and whose one task names
-/// `ids`, with no red run for any; then stages a change of `app/src/auth.rs`.
-fn stage_locking_app(repo: &Repo, wt: &Linked, ids: &str) {
-    let top = wt.top.to_str().unwrap();
-    let change = wt.top.join("app/openspec/changes/lockout");
+/// Commits, in the work tree at `top`, an approved change in `app` that adds `AUTH-002` and whose
+/// one task names `ids`, with no red run for any; then stages a change of `app/src/auth.rs`.
+fn stage_locking_app(repo: &Repo, top: &Path, ids: &str) {
+    let change = top.join("app/openspec/changes/lockout");
     std::fs::create_dir_all(change.join("specs/auth")).unwrap();
     std::fs::write(change.join("proposal.md"), "## Why\n\nLock.\n").unwrap();
     std::fs::write(
@@ -1785,11 +1784,12 @@ fn stage_locking_app(repo: &Repo, wt: &Linked, ids: &str) {
     )
     .unwrap();
     std::fs::write(change.join("tasks.md"), format!("- [ ] 1.1 Lock ({ids})\n")).unwrap();
-    approve(&wt.top.join("app"), "lockout");
-    repo.git(&["-C", top, "add", "-A"]);
-    repo.git(&["-C", top, "commit", "-q", "-m", "docs: plan lockout"]);
-    std::fs::write(wt.top.join("app/src/auth.rs"), "pub fn lock() {}\n").unwrap();
-    repo.git(&["-C", top, "add", "app/src/auth.rs"]);
+    approve(&top.join("app"), "lockout");
+    let to = top.to_str().unwrap();
+    repo.git(&["-C", to, "add", "-A"]);
+    repo.git(&["-C", to, "commit", "-q", "-m", "docs: plan lockout"]);
+    std::fs::write(top.join("app/src/auth.rs"), "pub fn lock() {}\n").unwrap();
+    repo.git(&["-C", to, "add", "app/src/auth.rs"]);
 }
 
 /// The refusal of a commit of `app/src/auth.rs` for want of a red run of `AUTH-002`.
@@ -1811,7 +1811,7 @@ fn not_app_held(state: &str, out: &Output) -> Option<String> {
 fn adapt_142_the_commit_hook_checks_a_subfolder_project_named_by_root() {
     let repo = in_app();
     let wt = linked_worktree(&repo);
-    stage_locking_app(&repo, &wt, "AUTH-002");
+    stage_locking_app(&repo, &wt.top, "AUTH-002");
     let hooks = repo.path().join(".git/hooks");
     install(
         &hooks,
@@ -1848,7 +1848,7 @@ fn adapt_143_the_installed_hook_needs_no_red_run_for_a_subfolders_unchanged_scen
     let hooks = repo.path().join(".git/hooks");
     assert!(hooks.join("commit-msg").is_file());
     let wt = linked_worktree(&repo);
-    stage_locking_app(&repo, &wt, "AUTH-001, AUTH-002");
+    stage_locking_app(&repo, &wt.top, "AUTH-001, AUTH-002");
     // The fixture is right: without git's variables the hook asks for `AUTH-002` alone.
     let message = wt.git_dir.join("COMMIT_EDITMSG");
     std::fs::write(&message, "chore: lock\n").unwrap();
@@ -1909,4 +1909,105 @@ fn adapt_145_a_git_dir_is_kept_where_the_start_folder_is_not_the_top_of_its_work
     );
 
     assert_eq!(not_held("`GIT_DIR` is `o/.git`", &out), None);
+}
+
+// `git --git-dir=<top>/.git --work-tree=<top> commit` names both, and `GIT_WORK_TREE` stays for the
+// git `sj` runs in `app`: without `GIT_DIR`, that git would read the other repository there.
+#[test]
+fn adapt_145_a_git_dir_is_kept_where_git_work_tree_is_set() {
+    let mut wrong: Vec<String> = Vec::new();
+    for linked in [false, true] {
+        // The `.git` in `app` is a folder, or a file that names one elsewhere.
+        for separate in [false, true] {
+            let repo = in_app();
+            let wt = linked.then(|| linked_worktree(&repo));
+            let (top, git_dir) = match &wt {
+                Some(wt) => (wt.top.clone(), wt.git_dir.clone()),
+                None => (repo.path().to_path_buf(), repo.path().join(".git")),
+            };
+            stage_locking_app(&repo, &top, "AUTH-002");
+            let message = git_dir.join("COMMIT_EDITMSG");
+            std::fs::write(&message, "chore: lock\n").unwrap();
+            let message = message.to_str().unwrap();
+            let args = ["hook", "git", "commit-msg", "--root", "app", message];
+            let vars: &[(&str, &Path)] = &[("GIT_DIR", &git_dir), ("GIT_WORK_TREE", &top)];
+            // The fixture is right: with no other `.git` in `app`, the hook holds the commit.
+            assert_eq!(not_app_held("no `app/.git`", &sj(&top, &args, vars)), None);
+
+            let other = tempfile::tempdir().unwrap();
+            let elsewhere = format!(
+                "--separate-git-dir={}",
+                other.path().join("other.git").to_str().unwrap()
+            );
+            let mut init = vec!["init", "-q", "-b", "main"];
+            if separate {
+                init.push(&elsewhere);
+            }
+            git_with(&top.join("app"), &init, &[]);
+            assert_eq!(top.join("app/.git").is_file(), separate);
+
+            let state = format!("linked work tree: {linked}, `app/.git` file: {separate}");
+            wrong.extend(not_app_held(&state, &sj(&top, &args, vars)));
+        }
+    }
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+// Git reports an empty `--show-prefix` inside a git directory too, which has no work tree to be the
+// top of: without `GIT_DIR`, the git `sj` runs in the project would find another repository or none.
+#[test]
+fn adapt_145_a_git_dir_is_kept_in_a_bare_repository_and_inside_a_git_directory() {
+    let mut wrong: Vec<String> = Vec::new();
+
+    // Started inside `.git`, which is `o/.git`, on the project in its work tree `o/b`.
+    let mut apart = Apart::new(locking("").0, "");
+    apart.move_above("");
+    let (top, git_dir) = (apart.top.as_path(), apart.git_dir.as_path());
+    std::fs::write(top.join("src/lib.rs"), "pub fn lock() {}\n").unwrap();
+    let both: &[(&str, &Path)] = &[("GIT_DIR", git_dir), ("GIT_WORK_TREE", top)];
+    git_with(top, &["add", "src/lib.rs"], both);
+    let message = git_dir.join("COMMIT_EDITMSG");
+    std::fs::write(&message, "feat(AUTH-002): green\n").unwrap();
+    let (message, root) = (message.to_str().unwrap(), top.to_str().unwrap());
+    let args = ["hook", "git", "commit-msg", "--root", root, message];
+    let alone: &[(&str, &Path)] = &[("GIT_DIR", git_dir)];
+    // The fixture is right: started at the top of the work tree, the hook holds the commit.
+    assert_eq!(not_held("at the top", &sj(top, &args, alone)), None);
+    std::fs::create_dir_all(git_dir.join("hooks")).unwrap();
+    for (state, start) in [
+        ("started in `.git`", git_dir.to_path_buf()),
+        ("started in `.git/hooks`", git_dir.join("hooks")),
+    ] {
+        wrong.extend(not_held(state, &sj(&start, &args, alone)));
+    }
+
+    // Started in a bare repository, on a project outside it that has no `.git`.
+    let repo = in_app();
+    let dir = tempfile::tempdir().unwrap();
+    let bare = dir.path().join("bare.git");
+    let from = repo.path().to_str().unwrap();
+    git_with(
+        dir.path(),
+        &["clone", "-q", "--bare", from, bare.to_str().unwrap()],
+        &[],
+    );
+    let site = dir.path().join("site");
+    std::fs::create_dir_all(site.join("openspec/specs")).unwrap();
+    std::fs::write(site.join("specjutsu.toml"), plain_config()).unwrap();
+    let args = ["status", "--worktrees", "--root", site.to_str().unwrap()];
+    let vars: &[(&str, &Path)] = &[("GIT_DIR", &bare)];
+    let listed = |state: &str, out: &Output| {
+        let listed =
+            out.status.success() && String::from_utf8_lossy(&out.stdout).contains("bare.git");
+        (!listed).then(|| format!("{state}: {:?}\n{}", out.status.code(), text(out)))
+    };
+    // The fixture is right: started outside any repository, `sj` reads the bare one.
+    assert_eq!(listed("outside", &sj(dir.path(), &args, vars)), None);
+    wrong.extend(listed(
+        "started in a bare repository",
+        &sj(&bare, &args, vars),
+    ));
+
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
