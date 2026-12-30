@@ -308,6 +308,51 @@ fn spec_006_a_task_without_a_scenario_id_is_reported() {
         ));
 }
 
+#[test]
+fn spec_120_a_legacy_task_is_skipped_and_a_new_one_is_not() {
+    let dir = project();
+    with_change(dir.path(), "- **THEN** it is replaced\n");
+    let change = "openspec/changes/add-refresh";
+    put(
+        dir.path(),
+        &format!("{change}/legacy-tasks.txt"),
+        "T001 Set up\r\n",
+    );
+    let tasks = |lines: &str| {
+        put(
+            dir.path(),
+            &format!("{change}/tasks.md"),
+            &format!("# Tasks\n\n{lines}"),
+        );
+    };
+
+    tasks("- [x] T001 Set up\n- [ ] T002 Wire up the router\n");
+    sj(dir.path(), &["validate", "add-refresh"])
+        .assert()
+        .code(1)
+        .stdout(
+            "validate: 1 error, 0 warnings\n\
+             fail    task names no scenario: T002 Wire up the router (openspec/changes/add-refresh/tasks.md:4)\n",
+        );
+
+    // A reworded copy of a listed task is not the listed task.
+    tasks("- [ ] T001 Set up the router\n");
+    sj(dir.path(), &["validate", "add-refresh"])
+        .assert()
+        .code(1)
+        .stdout(
+            "validate: 1 error, 0 warnings\n\
+             fail    task names no scenario: T001 Set up the router (openspec/changes/add-refresh/tasks.md:3)\n",
+        );
+
+    tasks("- [x] T001 Set up\n");
+    sj(dir.path(), &["approve", "add-refresh"])
+        .assert()
+        .code(0)
+        .stdout("approved add-refresh: 1 scenario\n");
+    assert!(dir.path().join(change).join("approval").is_file());
+}
+
 /// `auth` with AUTH-001 and AUTH-002 under `Login`, and a change `drop-login` whose MODIFIED
 /// `name` has only AUTH-001.
 fn drops_a_scenario(name: &str) -> tempfile::TempDir {
