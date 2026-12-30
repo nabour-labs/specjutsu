@@ -838,3 +838,23 @@ scenarios SHALL end `, for change <name>`; with one, the reason SHALL be unchang
 - **WHEN** mode is `guided`, `main` holds the open change `add-api`, with the unchecked tasks `1.1 move the parser (no-scenario: refactor)` in a group with `Files: src/**`, `2.1` naming AUTH-005 in one with `Files: src/api/**` and `3.1` naming AUTH-006 in one with `Files: src/token/**`, and the open change `fix-token`, whose task names AUTH-007 with `Files: src/token/**`, all three scenarios added and with no red record, branch `feature` has one commit that touches no change folder, and `sj hook check-edit src/token/refresh.rs` runs
 - **THEN** it exits 2 and stderr is `write a failing test for AUTH-006 first (sj test AUTH-006), for change add-api, whose Files: line covers this file; other work needs its own change (sj spec new)`
 - **AND** `sj hook check-edit src/lib.rs`, which only the group with no scenario matches, exits 0 with the `no change of this branch` warning
+
+### Requirement: A git hook in a linked worktree reads the repository as outside the hook
+When `GIT_DIR` is set, `GIT_WORK_TREE` is not, and git run without `GIT_DIR` in the folder `sj` starts in
+finds that same git directory, with that folder as the top of its work tree, `sj` SHALL run as though `GIT_DIR` were unset. Otherwise it SHALL keep `GIT_DIR`.
+
+#### Scenario: ADAPT-142 The commit hook checks a subfolder project named by --root
+- **WHEN** a linked worktree stages `app/src/auth.rs`, the project in `app`, with `sources = ["src/**"]`, has a task for `AUTH-002` with no red run, and the `commit-msg` hook runs `sj hook git commit-msg --root app "$1"`
+- **THEN** the commit is refused with `specjutsu: app/src/auth.rs: write a failing test for AUTH-002 first (sj test AUTH-002)`
+
+#### Scenario: ADAPT-143 The installed hook needs no red run for a subfolder's unchanged scenario
+- **WHEN** a branch in a linked worktree has committed a change in `app` whose task names `AUTH-001`, unchanged from `main`, and `AUTH-002`, new, neither with a red run, and then commits `app/src/auth.rs` through the installed hook with the subject `chore: lock`
+- **THEN** the refusal asks for a failing test for `AUTH-002` and none for `AUTH-001`
+
+#### Scenario: ADAPT-144 A gate run by a hook reads a subfolder project's shared specs
+- **WHEN** `sj gate --base main --root app` runs at the top of a linked worktree with `GIT_DIR` naming the worktree's git directory and `GIT_WORK_TREE` unset, for a project whose shared specs it passes outside a hook
+- **THEN** it prints `gate: pass`
+
+#### Scenario: ADAPT-145 A GIT_DIR is kept where the start folder isn't the top of its work tree
+- **WHEN** `GIT_DIR` names `o/.git`, whose work tree `o/b` has no `.git` of its own, and the `commit-msg` hook run in `o/b` commits source for `AUTH-002`, which has no red run
+- **THEN** the commit is refused, asking for a failing test for `AUTH-002`
