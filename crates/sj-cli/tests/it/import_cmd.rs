@@ -860,3 +860,130 @@ fn imp_033_history_imports_every_feature_as_finished() {
         .success()
         .stdout(predicate::str::contains("no open changes\n"));
 }
+
+/// The Spec Kit fixture, where the unfinished `002-history` has tasks with and without a
+/// scenario, behind a BOM and with CRLF line endings, and the unfinished `003-export` has only
+/// an open task that names one.
+fn legacy_tasks_repo() -> support::Repo {
+    let repo = repo();
+    repo.write(
+        "specs/002-history/tasks.md",
+        "\u{feff}- [x] T001 Set up\r\n\
+         - [ ] T002 [US1] Ship it\r\n\
+         - [ ] T003 Cover HISTORY-001\r\n\
+         - [ ] T004 Notes (no-scenario: docs)\r\n",
+    );
+    write_feature(
+        &repo,
+        "003-export",
+        &format!("{}\n", EXPORT.join("\n")),
+        "- [ ] T001 Cover EXPORT-001\n",
+    );
+    repo.commit("tasks with and without a scenario");
+    repo
+}
+
+/// Every `legacy-tasks.txt` under `openspec/changes/`, by path relative to the repository.
+fn legacy_lists(root: &Path) -> BTreeMap<String, String> {
+    fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, String>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                walk(root, &p, out);
+            } else if p
+                .file_name()
+                .is_some_and(|n| n.eq_ignore_ascii_case("legacy-tasks.txt"))
+            {
+                let rel = p.strip_prefix(root).unwrap().to_string_lossy();
+                out.insert(rel.replace('\\', "/"), std::fs::read_to_string(&p).unwrap());
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(root, &root.join("openspec/changes"), &mut out);
+    out
+}
+
+#[test]
+fn imp_038_imported_tasks_dont_fail_validate() {
+    let repo = legacy_tasks_repo();
+    let root = repo.path();
+    output(root, &["--write"]);
+
+    let list = "openspec/changes/002-history/legacy-tasks.txt";
+    let lists = legacy_lists(root);
+    assert_eq!(lists.keys().collect::<Vec<_>>(), [list]);
+    assert_eq!(
+        lists[list].lines().collect::<Vec<_>>(),
+        ["T001 Set up", "T002 [US1] Ship it"]
+    );
+    assert_eq!(
+        std::fs::read(root.join("openspec/changes/002-history/tasks.md")).unwrap(),
+        std::fs::read(root.join("specs/002-history/tasks.md")).unwrap()
+    );
+    // The other features were imported: one unfinished without a list, one finished.
+    for tasks in [
+        "openspec/changes/003-export/tasks.md",
+        "openspec/changes/archive/2026-09-27-001-chrome-ai-agent/tasks.md",
+    ] {
+        assert!(root.join(tasks).is_file(), "{tasks}");
+    }
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(["spec", "validate", "--root"])
+        .arg(root)
+        .assert()
+        .stdout(predicate::str::starts_with("validate: "))
+        .stdout(predicate::str::contains("task names no scenario").not());
+
+    let migrated = legacy_tasks_repo();
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(["migrate", "--from", "speckit", "--write", "--root"])
+        .arg(migrated.path())
+        .assert()
+        .stdout(predicate::str::starts_with("migrate: wrote speckit\n"));
+    assert_eq!(legacy_lists(migrated.path()), lists);
+}
+
+#[test]
+fn imp_039_a_source_file_in_the_way_of_the_task_list_stops_the_import() {
+    let open = repo();
+    open.write("specs/002-history/Legacy-Tasks.txt", "my own notes\n");
+    open.commit("an unfinished feature with its own Legacy-Tasks.txt");
+    let runs: [&[&str]; 3] = [
+        &["import", "speckit"],
+        &["import", "speckit", "--write", "--force"],
+        &["migrate", "--from", "speckit", "--write"],
+    ];
+    for run in runs {
+        let out = Command::cargo_bin("sj")
+            .unwrap()
+            .args(run)
+            .arg("--root")
+            .arg(open.path())
+            .assert()
+            .code(2)
+            .get_output()
+            .stderr
+            .clone();
+        let err = String::from_utf8(out).unwrap().replace('`', "");
+        assert!(
+            err.contains("specs/002-history/Legacy-Tasks.txt"),
+            "{run:?}: stderr does not name the source file: {err}"
+        );
+        assert_eq!(status(&open), "", "{run:?}");
+    }
+
+    // A finished feature gets no list, so its own file is copied like any other.
+    let finished = repo();
+    let notes = "my own notes\r\n";
+    finished.write("specs/001-chrome-ai-agent/legacy-tasks.txt", notes);
+    finished.commit("a finished feature with its own legacy-tasks.txt");
+    output(finished.path(), &["--write"]);
+    let archived = "openspec/changes/archive/2026-09-27-001-chrome-ai-agent/legacy-tasks.txt";
+    assert_eq!(
+        std::fs::read(finished.path().join(archived)).unwrap(),
+        notes.as_bytes()
+    );
+}
