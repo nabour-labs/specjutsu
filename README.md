@@ -500,18 +500,20 @@ demo: ok — the gate passed the proven change and refused the deleted test
 
 [`sj demo`](#sj-demo) lists every step and flag.
 
-**3. Set up your project.** One command, run in the project's folder, writes
-`specjutsu.toml`, creates the spec folders and installs the skills and hooks for your
-agent:
+**3. Set up your project.** Two commands, run in the project's folder. `sj adopt` detects
+your packages and test runners and writes them to `specjutsu.toml`. `sj init` creates the
+spec folders and installs the skills and hooks for your agent:
 
 ```bash
+sj adopt
 sj init --agents claude
 ```
 
 Use your agent's name in place of `claude`: `codex`, `cursor`, `cline`, `copilot`,
-`gemini`, `windsurf`, `kiro` or `antigravity`. `sj init` detects your packages and test
-runners; `sj adopt --dry-run` prints what it would detect and writes nothing. Check the
-result with `sj doctor`, which must print `doctor: ok`.
+`gemini`, `windsurf`, `kiro` or `antigravity`. `sj adopt --dry-run` prints what it would
+detect and writes nothing. In a new project with no code yet, skip `sj adopt`: `sj init`
+writes `specjutsu.toml` itself, with no packages, and doesn't detect any. Check the result
+with `sj doctor`, which must print `doctor: ok`.
 
 **4. Watch one change go through.** Commit what step 3 wrote, then tell your agent:
 
