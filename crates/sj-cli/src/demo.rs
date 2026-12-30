@@ -127,11 +127,7 @@ pub fn run(_runner: Option<Runner>, dir: Option<&Path>) -> Result<ExitCode> {
         },
         git,
     };
-    // An error leaves the folder behind too, so it says where.
-    let steps = demo
-        .steps()
-        .inspect_err(|_| println!("project {}", demo.project.display()))?;
-    let code = match steps {
+    let code = match demo.steps()? {
         Ok(()) => {
             println!("demo: ok — the gate passed the proven change and refused the deleted test");
             ExitCode::SUCCESS
