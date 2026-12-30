@@ -7,7 +7,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/config.rs, crates/sj-core/
 
 ## 2. Fix lines
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/config.rs, crates/sj-core/src/authoring/**, crates/sj-core/src/agent_loop/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**, crates/sj-core/tests/**
-- [ ] 2.1 Fix line under an unidentified failure (GATE-268)
+- [x] 2.1 Fix line under an unidentified failure (GATE-268)
 - [ ] 2.2 OpenSpec wording of the unarchived fix line in gate and verify (GATE-194..197, GATE-269, LOOP-226..230, LOOP-267)
 
 ## 3. Importing again
