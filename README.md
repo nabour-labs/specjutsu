@@ -962,10 +962,13 @@ and pass on the pull request. The key is refused on a suite that isn't `skip`, o
 suite, and on any but a package's first suite of a runner, which sets the policy for all of
 them.
 
-A pull request can't switch this on for itself without saying so. The gate and `sj verify` honour the setting
-only when the merge base already has it for the same package and runner and the change adds
-no test glob to that package's suites of the runner. Otherwise they report
-`allow-unverifiable-added <package>:<runner>`, which `--allow-unverifiable` doesn't excuse.
+A pull request can't switch this on for itself without saying so. The gate honours the
+setting only when the merge base already has it for the same package and runner and the
+change adds no test glob to that package's suites of the runner. Otherwise it reports
+`allow-unverifiable-added <package>:<runner>`, which `--allow-unverifiable` doesn't excuse,
+and `sj verify` reports the same line by the same rule. The setting changes nothing else in
+`sj verify`, which still wants a red run of each new test: record it with `sj test <ID>`
+where the suite can run.
 To turn it on, or to add a glob, declare a `config` exemption, such as the commit trailer
 `Specjutsu-Exempt: config — browser tests need staging`; the line is then a warning. Older
 `sj` releases refuse a `specjutsu.toml` with this key, so upgrade everyone, CI included,

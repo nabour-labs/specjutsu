@@ -9,11 +9,11 @@ All notable changes are recorded here. The format follows
 ### Added
 - A suite with `red_on_base = "skip"` can set `allow_unverifiable = true`: `sj gate` then lists
   its new tests' `unverifiable` lines as warnings instead of failing. Their head run is still
-  required. `sj gate` and `sj verify` honour the setting only when the merge base already has it
-  for that package and runner and the change adds no test glob to that package's suites of the
-  runner, or when the change declares a `config` exemption; otherwise they report
-  `allow-unverifiable-added <package>:<runner>`. Older `sj` releases refuse a `specjutsu.toml`
-  with the key (#273).
+  required. `sj gate` honours the setting only when the merge base already has it for that
+  package and runner and the change adds no test glob to that package's suites of the runner,
+  or when the change declares a `config` exemption; otherwise it reports
+  `allow-unverifiable-added <package>:<runner>`, and `sj verify` reports the same line. Older
+  `sj` releases refuse a `specjutsu.toml` with the key (#273).
 
 ## [0.11.0] - 2026-12-30
 
