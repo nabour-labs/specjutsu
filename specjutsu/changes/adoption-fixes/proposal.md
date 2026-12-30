@@ -17,26 +17,38 @@ adoption guides turned up places where a newcomer is told the wrong thing or not
 
 ## What Changes
 
-- **BREAKING** `sj gate --base` fails with `uncovered <ID>` when a change open in the spec root has
-  at least one task and a scenario no task names, the list `sj spec check` already gives. It covers
-  changes that were already open on the base branch. It is a warning in mode `advisory`, or with
-  the new setting `[gate] uncovered = "warn"`. A repository with such a change on its default
-  branch starts failing the gate until the tasks name the IDs or the setting is added.
+- **BREAKING** `sj gate --base` fails with `uncovered <ID> (<change>)` when a change open in the
+  spec root has at least one task and a scenario no task names, the list `sj spec check` already
+  gives. It covers changes that were already open on the base branch. It is a warning in mode
+  `advisory`, or with the new setting `[gate] uncovered = "warn"`. A repository with such a change
+  on its default branch starts failing the gate until the tasks name the IDs or the setting is
+  added. Three things follow from using `sj spec check`'s list:
+  - a scenario copied unchanged into a `## MODIFIED Requirements` block must be named in a task
+    too, or marked `[keep]`. OpenSpec requires those copies, so its users meet this;
+  - `legacy-tasks.txt` (Spec Kit imports) quiets `sj spec validate` only, not this rule;
+  - `trace-baseline.txt` does not excuse it, so `sj trace --write-baseline`, which `sj migrate`
+    points to, does not make the gate pass on its own.
 - `[gate]` in `specjutsu.toml` gains the key `uncovered` (`"fail"` by default, or `"warn"`).
 - `sj import speckit` skips a feature that is already imported and prints
   `skipped <name> (already imported)`. It leaves an existing `principles.md` alone. It **no longer
   exits 2 with `already exist(s); pass --force to overwrite`**: that refusal is gone, and IMP-040
   asserts it.
-- `sj import speckit --force` converts imported features again, as before, but each scenario keeps
-  the ID it had.
+- A skipped feature whose Spec Kit `spec.md` changed since the import is reported as
+  `skipped <name> (already imported; its spec.md changed since)`.
+- `sj import speckit --force` converts imported features again, as before, but a scenario whose
+  GIVEN, WHEN and THEN lines are unchanged keeps the ID it had.
 - `sj migrate --from speckit --write` after an import skips the imported features, removes Spec
   Kit and **no longer stops with `the Spec Kit import would overwrite`** for them. It removes the
-  source folders of features that were imported earlier too.
+  source folders of features that were imported earlier too. It refuses, changing nothing, when
+  such a feature's `spec.md` changed since its import. When `principles.md` exists and differs from
+  the constitution, it keeps `principles.md`, removes the constitution with the rest of
+  `.specify/` and prints a `note` line saying it was not converted.
 - `sj import speckit --write` ends with one `hint` line when it leaves an open change.
-- The gate prints `fix: run sj ids --write, then commit` under an `unidentified` failure in the
-  project's own specs.
-- When the spec root's folder is named `openspec`, the `unarchived` fix line of `sj gate` and
-  `sj verify` names `openspec archive <change>` first and `sj spec archive <change>` second.
+- The gate prints a fix line under an `unidentified` failure, naming `sj ids --write`.
+- When `specjutsu.toml` sets `spec_root = "openspec"`, which is what `sj adopt` writes for an
+  OpenSpec project, the `unarchived` fix line of `sj gate` and `sj verify` names
+  `openspec archive <change>` first and `sj spec archive <change>` second. A project that relies on
+  the default spec root keeps today's line.
 - README, manual, both guides and the changelog say the above.
 
 ## Capabilities
@@ -59,5 +71,7 @@ None.
 `crates/sj-core/src/gate.rs`, `config.rs`, `authoring/mod.rs`, `agent_loop/verify.rs`,
 `import/speckit.rs`, `migrate/mod.rs`, `crates/sj-cli/src/main.rs`, their tests, `README.md`,
 `site/manual.html`, `site/guides/spec-kit.html`, `site/guides/openspec.html` and `CHANGELOG.md`
-(an entry under Unreleased only). No dependency changes. The JSON output of `sj import speckit`
-is unchanged: skipped features are left out of it.
+(an entry under Unreleased only), and the help text of `--force`. No dependency changes. The JSON
+output of `sj import speckit` keeps its shape: skipped features are left out of it, and it has no
+`skipped` or `hint` entry. `sj migrate` does not print the import's closing hint; its own `next:`
+lines stay as they are.
