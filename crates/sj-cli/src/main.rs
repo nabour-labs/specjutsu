@@ -676,6 +676,10 @@ fn main() -> ExitCode {
     if sj_core::git::git_dir_is_discoverable() {
         std::env::remove_var("GIT_DIR");
     }
+    if let Some((git_dir, work_tree)) = sj_core::git::absolute_git_paths() {
+        std::env::set_var("GIT_DIR", git_dir);
+        std::env::set_var("GIT_WORK_TREE", work_tree);
+    }
     let worker = std::thread::Builder::new()
         .name("sj".into())
         .stack_size(STACK_BYTES)

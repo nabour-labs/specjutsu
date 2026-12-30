@@ -85,6 +85,24 @@ pub fn git_dir_is_discoverable() -> bool {
     if std::env::var_os("GIT_WORK_TREE").is_some() {
         return false;
     }
+    git_finds_at_top(Path::new(&set), Path::new("."))
+}
+
+/// `GIT_DIR` and `GIT_WORK_TREE` made absolute against the current folder, for a git that runs in
+/// another one to read the same. `None`, to leave both as given, unless git finds that git
+/// directory by itself with that work tree as its top: a hook may have changed folder since git
+/// started it, and then they are relative to another one. An empty value is for git to refuse.
+pub fn absolute_git_paths() -> Option<(PathBuf, PathBuf)> {
+    let set = |var| std::env::var_os(var).filter(|value| !value.is_empty());
+    let start = std::env::current_dir().ok()?;
+    let git_dir = start.join(set("GIT_DIR")?);
+    let work_tree = start.join(set("GIT_WORK_TREE")?);
+    git_finds_at_top(&git_dir, &work_tree).then_some((git_dir, work_tree))
+}
+
+/// Whether git, run in `top` without `GIT_DIR` or `GIT_WORK_TREE`, finds `git_dir` with `top` as
+/// the top of its work tree.
+fn git_finds_at_top(git_dir: &Path, top: &Path) -> bool {
     let Ok(out) = Command::new("git")
         .args([
             "rev-parse",
@@ -92,7 +110,9 @@ pub fn git_dir_is_discoverable() -> bool {
             "--absolute-git-dir",
             "--show-prefix",
         ])
+        .current_dir(top)
         .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
         .output()
     else {
         return false;
@@ -102,7 +122,7 @@ pub fn git_dir_is_discoverable() -> bool {
         .strip_prefix("true\n")
         .and_then(|rest| rest.strip_suffix("\n\n"))
         .and_then(|found| Path::new(found).canonicalize().ok())
-        .is_some_and(|found| Path::new(&set).canonicalize().is_ok_and(|set| set == found))
+        .is_some_and(|found| git_dir.canonicalize().is_ok_and(|named| named == found))
 }
 
 impl Git {
