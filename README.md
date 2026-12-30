@@ -1091,9 +1091,9 @@ was approved.
 
 ### Scenarios no task names
 
-The gate proves a scenario already on the base branch, and left unchanged by your branch, only if
-it is [waiting for its code](#scenarios-merged-ahead-of-their-code) there and your branch takes it
-on, for example by ticking its task. So for each change open in your spec root whose `tasks.md`
+With no test, a scenario already on the base branch and left unchanged by your branch fails the
+gate as `untested` only if it is [waiting for its code](#scenarios-merged-ahead-of-their-code)
+there and your branch takes it on, for example by ticking its task. So for each change open in your spec root whose `tasks.md`
 has at least one task, the gate fails every scenario with an ID that no task names, the list
 [`sj spec check`](#writing-and-archiving-changes) gives. This includes changes already on the base
 branch:
@@ -4352,7 +4352,7 @@ two in step:
 - **Name scenario IDs in the tasks.** The gate fails
   [`uncovered`](#scenarios-no-task-names) for each scenario of an open change with a
   task that no task names, changes opened before you adopted specjutsu included. A scenario
-  without an ID is only a warning, so run `sj ids --write` first.
+  already on the base branch without an ID is only a warning, so run `sj ids --write` first.
   Add the IDs to `tasks.md`, or mark a scenario `[keep]` if its behaviour already exists.
 
 - **Give a capability IDs before modifying it.** Run `sj ids --write <capability>`

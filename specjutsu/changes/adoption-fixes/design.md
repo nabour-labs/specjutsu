@@ -14,7 +14,8 @@ A scenario no task names can never become one, so the gate can only warn `gap`.
 
 **Goals:**
 
-- The gate refuses a repository state in which a scenario of an open change can never be enforced.
+- The gate fails the scenarios of an open change that no task names; an untested one fails once it
+  is waiting for its code on base and a branch takes it on.
 - A Spec Kit project can import again later without losing IDs, and is told what to do when it
   migrates after importing.
 - Each failure a newcomer meets in the guides carries a fix line that is right for their tool.
@@ -30,6 +31,9 @@ A scenario no task names can never become one, so the gate can only warn `gap`.
 - Printing the import's closing hint from `sj migrate`, whose output has its own `next:` lines.
 - Re-recording the two guides on an unreleased binary. They keep their v0.11.0 run and gain a
   note on what the next release does.
+- Closing the case where one branch names a scenario's ID, ticks its task and archives, so an
+  untested scenario already on base stays a `gap` warning. The `uncovered` fix line gets the IDs
+  named and the docs say to name them on the base branch first; closing it needs its own scenario.
 
 ## Decisions
 

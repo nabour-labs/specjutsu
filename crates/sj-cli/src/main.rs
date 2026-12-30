@@ -590,8 +590,8 @@ enum ImportCommand {
         /// Folder holding the `NNN-<name>/` features, relative to --root or absolute (default: specs).
         #[arg(long, value_name = "DIR")]
         specs: Option<PathBuf>,
-        /// Import every feature as finished: current specs plus an archived change, whatever its
-        /// status and tasks say.
+        /// Import every feature not imported yet as finished (with --force, the others too):
+        /// current specs plus an archived change, whatever its status and tasks say.
         #[arg(long)]
         history: bool,
         /// Write the files (default: print the plan).
