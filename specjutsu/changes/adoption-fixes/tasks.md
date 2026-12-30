@@ -2,7 +2,7 @@
 
 ## 1. The uncovered rule
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/config.rs, crates/sj-core/src/authoring/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**, crates/sj-core/tests/**
-- [ ] 1.1 Read `[gate] uncovered` from the config (CONF-090, CONF-091, CONF-115, CONF-116)
+- [x] 1.1 Read `[gate] uncovered` from the config (CONF-090, CONF-091, CONF-115, CONF-116)
 - [ ] 1.2 Report uncovered scenarios of open changes in the gate (GATE-265..267, GATE-270)
 
 ## 2. Fix lines
