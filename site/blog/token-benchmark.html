@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Same three tasks, same tests, less than half the context · specjutsu</title>
+<link rel="canonical" href="https://nabour-labs.github.io/specjutsu/blog/token-benchmark.html">
+<meta name="description" content="A public, replayable benchmark of three spec-driven workflows: specjutsu put 54% fewer tokens into the agent's context than OpenSpec with Superpowers, in total over three tasks. The method, the per-task numbers and the limits.">
+<meta property="og:title" content="Same three tasks, same tests, less than half the context">
+<meta property="og:description" content="A public, replayable benchmark of three spec-driven workflows: specjutsu put 54% fewer tokens into the agent's context than OpenSpec with Superpowers, in total over three tasks. The method, the per-task numbers and the limits.">
+<meta property="og:image" content="https://nabour-labs.github.io/specjutsu/assets/og.jpg">
+<meta property="og:url" content="https://nabour-labs.github.io/specjutsu/blog/token-benchmark.html">
+<meta property="og:type" content="article">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b0716">
+<link rel="icon" href="../favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" href="../assets/favicon-48.png" sizes="48x48">
+<link rel="icon" type="image/png" href="../assets/favicon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/article.css">
+</head>
+<body>
+
+<nav class="top" aria-label="Main">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/sj-mark.png" alt="" width="34" height="34">specjutsu</a>
+    <div class="nav-links">
+      <a href="../index.html#why">Why</a>
+      <a href="../index.html#compare">Compare</a>
+      <a href="../index.html#benchmark">Benchmark</a>
+      <a href="../manual.html">Manual</a>
+    </div>
+    <a class="btn" href="https://github.com/nabour-labs/specjutsu">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.2-3.1-.1-.4-.5-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.6.3 2.8.1 3.2.8.8 1.2 1.9 1.2 3.1 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
+      Star on GitHub
+    </a>
+  </div>
+</nav>
+
+<main class="wrap article prose">
+  <header>
+    <p class="crumbs"><a href="../index.html">specjutsu</a> / Blog</p>
+    <p class="eyebrow">Benchmark · Dec 30, 2026</p>
+    <h1>Same three tasks, same tests, <span class="grad-text">less than half the context</span></h1>
+    <p class="lead">We ran a feature, a bug fix and a change on the same small TypeScript app with three spec-driven workflows, and counted what each one put into the coding agent's context.</p>
+    <p class="byline">Figures from specjutsu-bench, results of Nov 23, 2026 · specjutsu 0.5.1 · Spec Kit 1.4.3 · OpenSpec 2.1.1 · Superpowers 7.0.2</p>
+  </header>
+
+  <section id="number">
+    <div class="big-number">
+      <div class="n grad-text">54%</div>
+      <p>fewer context tokens than the nearer of two rival stacks, in total over three tasks. specjutsu: <b>38,189</b>. OpenSpec + Superpowers: <b>84,355</b>. Spec Kit + Superpowers: <b>94,595</b>.</p>
+    </div>
+    <p>A spec-driven workflow costs tokens before the agent writes a line of code. It loads skills and command templates, reads spec files and runs commands whose output lands in the context window. We wanted to know how much, so we built <a href="https://nabour-labs.github.io/specjutsu-bench/">a public benchmark</a> that counts it for three workflows doing the same work.</p>
+    <p>The short version: for the same code and the same tests, specjutsu put less than half as much into the agent's context as either rival stack. The longer version has two tasks where the gap is smaller than that, and a list of things this number doesn't tell you. Both are below.</p>
+  </section>
+
+  <section id="measured">
+    <h2>What was measured</h2>
+    <ul>
+      <li><strong>One app, three tasks.</strong> A small TypeScript invoice library with a Vitest suite. The tasks are a feature (payment terms), a bug fix (a bulk-discount boundary) and a change to existing behaviour (a higher free-shipping threshold).</li>
+      <li><strong>Three workflows.</strong> specjutsu on its own, Spec Kit with Superpowers, and OpenSpec with Superpowers. The two spec tools are paired with Superpowers because that is how a team gets test-first discipline with them.</li>
+      <li><strong>Same output.</strong> Every workflow writes the same code and the same tests, plus its own spec documents carrying the same requirements. Only the context differs.</li>
+      <li><strong>A replay, step by step.</strong> For each tool and task, a script lists the steps the tool's own docs prescribe: each file it loads or reads, each command it runs. The benchmark counts the bytes each step puts into context. Tokens are those bytes divided by four, an estimate.</li>
+      <li><strong>Every step cited.</strong> Each step names the doc or template it comes from, and where it cites a file in the pinned install, the replay checks that citation. Where a doc leaves a choice, the script takes the reading that costs that tool the least.</li>
+      <li><strong>Pinned and re-run.</strong> specjutsu 0.5.1, Spec Kit 1.4.3, OpenSpec 2.1.1 and Superpowers 7.0.2. CI replays every step on each pull request to the benchmark and fails if a number moves.</li>
+    </ul>
+  </section>
+
+  <section id="numbers">
+    <h2>The numbers, task by task</h2>
+    <p>Context tokens per task. The saving is specjutsu against each stack, rounded down as the benchmark's own headline does.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Task</th><th class="num">specjutsu</th><th class="num">OpenSpec + Superpowers</th><th class="num">saving</th><th class="num">Spec Kit + Superpowers</th><th class="num">saving</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Feature</th><td class="num">16,347</td><td class="num">26,963</td><td class="num">39%</td><td class="num">34,825</td><td class="num">53%</td></tr>
+        <tr><th scope="row">Bug fix</th><td class="num">6,117</td><td class="num">29,339</td><td class="num">79%</td><td class="num">20,524</td><td class="num">70%</td></tr>
+        <tr><th scope="row">Change</th><td class="num">15,724</td><td class="num">28,052</td><td class="num">43%</td><td class="num">39,245</td><td class="num">59%</td></tr>
+        <tr class="sj"><th scope="row">Total</th><td class="num">38,189</td><td class="num">84,355</td><td class="num">54%</td><td class="num">94,595</td><td class="num">59%</td></tr>
+      </tbody>
+    </table></div>
+    <p>specjutsu was lowest on all three tasks. But "less than half" is a statement about the total. Against OpenSpec with Superpowers the feature saved 39% and the change 43%; the bug fix, at 79%, is what pulls the total under half. If your work is mostly new features on OpenSpec, expect the smaller figure.</p>
+  </section>
+
+  <section id="why">
+    <h2>Where the difference comes from</h2>
+    <p>The benchmark publishes every step in <a href="https://github.com/nabour-labs/specjutsu-bench/blob/main/results/results.json"><code>results.json</code></a>. Summing its context bytes by kind of step, over all three tasks, shows where each workflow spends:</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Context bytes</th><th class="num">specjutsu</th><th class="num">OpenSpec + Superpowers</th><th class="num">Spec Kit + Superpowers</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Session start</th><td class="num">7,281</td><td class="num">27,966</td><td class="num">13,983</td></tr>
+        <tr><th scope="row">Skills and templates loaded</th><td class="num">80,896</td><td class="num">265,073</td><td class="num">289,641</td></tr>
+        <tr><th scope="row">Workspace files read</th><td class="num">27,646</td><td class="num">36,182</td><td class="num">66,305</td></tr>
+        <tr><th scope="row">Command output</th><td class="num">36,934</td><td class="num">8,199</td><td class="num">8,452</td></tr>
+        <tr class="sj"><th scope="row">Total</th><td class="num">152,757</td><td class="num">337,420</td><td class="num">378,381</td></tr>
+      </tbody>
+    </table></div>
+    <p>Almost all of the gap is in the second row. The rival stacks load more than three times as much instruction text: skills and command templates that tell the agent, in prose, how to do each step. specjutsu's skills are shorter because the binary does the deciding. <code>sj next</code> hands the agent one task with its scenarios and test command, and <code>sj test</code> prints one line when the run is green. The skill doesn't have to explain how to work those out.</p>
+    <p>The command output row goes the other way, and it is worth being plain about it. specjutsu spends more than four times as many bytes on command output, because its workflow runs 85 commands across the three tasks, 73 of them <code>sj</code>. The rivals' rows are low partly because the replay doesn't run their own CLIs at all, as the next section says.</p>
+  </section>
+
+  <section id="limits">
+    <h2>What this number is not</h2>
+    <ul>
+      <li><strong>It is a replay, not a live agent.</strong> The steps are the ones each tool's docs prescribe. A real agent re-reads files, retries and wanders. The benchmark has a second layer that runs Claude Code on the same tasks and counts real tokens; it has no published results yet.</li>
+      <li><strong>The tokens are estimated.</strong> Context bytes divided by four, not a tokenizer's count.</li>
+      <li><strong>It counts context, not output.</strong> Every workflow writes the same code and tests, but its own spec documents differ in size: 24,824 bytes written for specjutsu, 27,192 for OpenSpec and 39,251 for Spec Kit. Output isn't in the headline.</li>
+      <li><strong>The rivals' totals are lower bounds.</strong> Only specjutsu's CLI runs in the replay. Where a rival's docs prescribe its own CLI, that step is left out, so their real totals are higher than shown.</li>
+      <li><strong>The stacks include Superpowers.</strong> OpenSpec or Spec Kit on their own would load less. There is no published figure for either alone.</li>
+      <li><strong>One small app, three tasks.</strong> A large monorepo or a different language may move the numbers.</li>
+      <li><strong>The pins are old.</strong> The results were committed on Nov 23, 2026 with specjutsu 0.5.1. specjutsu is at v0.11.0 now, and the other tools have moved too. The figure is for those versions.</li>
+      <li><strong>The benchmark is ours.</strong> specjutsu's author wrote it. That is why every step cites its source: if a step misreads a tool's docs, <a href="https://github.com/nabour-labs/specjutsu-bench">open a pull request</a> that changes it, and CI shows how the results move.</li>
+    </ul>
+  </section>
+
+  <section id="point">
+    <h2>Tokens are not the point</h2>
+    <p>specjutsu exists for a different reason: it is a gate that refuses a pull request unless every spec scenario has a test that failed before the code existed, with no model in the loop. The token saving is a side effect of the same design. When a program can decide something, it decides it and prints a few lines, so the agent's instructions can be short.</p>
+    <p>You can get the gate without redoing your specs. An OpenSpec project keeps using OpenSpec and adds the gate beside it. A Spec Kit project keeps its files untouched, imports them once, and writes later changes in specjutsu. This benchmark measures neither of those: it compares specjutsu's own workflow with the others' full stacks.</p>
+    <p class="next-links"><a class="btn primary" href="../guides/openspec.html">Add the gate to OpenSpec</a><a class="btn primary" href="../guides/spec-kit.html">Add the gate to Spec Kit</a><a class="btn" href="https://nabour-labs.github.io/specjutsu-bench/">See the per-step breakdown</a></p>
+    <p>The method, the pins and how to run the replay yourself are in the <a href="https://github.com/nabour-labs/specjutsu-bench#readme">benchmark's README</a>.</p>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 nabour-labs · MIT licensed</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/nabour-labs/specjutsu">GitHub</a>
+      <a href="../manual.html">Manual</a>
+      <a href="../guides/spec-kit.html">Spec Kit guide</a>
+      <a href="../guides/openspec.html">OpenSpec guide</a>
+      <a href="../blog/token-benchmark.html">Benchmark story</a>
+      <a href="https://github.com/nabour-labs/specjutsu/releases">Releases</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

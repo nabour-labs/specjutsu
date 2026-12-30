@@ -53,8 +53,10 @@ describes itself as an agent enablement platform and is left out.
   [Bug fixes and kept behaviour](../README.md#bug-fixes-and-kept-behaviour).
 - **Catches gaming.** `sj audit` flags deleted, skipped and focused tests, lost assertions
   and invented dependencies, with no specs needed.
-- **No lock-in.** Existing `openspec/` folders work as they are, Spec Kit imports, and
-  `sj migrate` replaces OpenSpec, Spec Kit or Superpowers in one step.
+- **No lock-in.** Existing `openspec/` folders work as they are, and OpenSpec can stay in use
+  with the gate added beside it. Spec Kit features import without touching the Spec Kit
+  files. `sj migrate` replaces OpenSpec, Spec Kit or Superpowers in one step when a project
+  wants one tool.
 - **Low token cost.** Commands return a few lines instead of raw logs.
 
 ## Where specjutsu is behind, and the plan

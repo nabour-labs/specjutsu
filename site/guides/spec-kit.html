@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add a test gate to your Spec Kit project in 5 minutes · specjutsu</title>
+<link rel="canonical" href="https://nabour-labs.github.io/specjutsu/guides/spec-kit.html">
+<meta name="description" content="Keep your Spec Kit files and add enforcement: import a feature, write the tests first, and have sj gate refuse a pull request that can't prove them. Every command shown was run.">
+<meta property="og:title" content="Add a test gate to your Spec Kit project in 5 minutes">
+<meta property="og:description" content="Keep your Spec Kit files and add enforcement: import a feature, write the tests first, and have sj gate refuse a pull request that can't prove them. Every command shown was run.">
+<meta property="og:image" content="https://nabour-labs.github.io/specjutsu/assets/og.jpg">
+<meta property="og:url" content="https://nabour-labs.github.io/specjutsu/guides/spec-kit.html">
+<meta property="og:type" content="article">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b0716">
+<link rel="icon" href="../favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" href="../assets/favicon-48.png" sizes="48x48">
+<link rel="icon" type="image/png" href="../assets/favicon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/article.css">
+</head>
+<body>
+
+<nav class="top" aria-label="Main">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/sj-mark.png" alt="" width="34" height="34">specjutsu</a>
+    <div class="nav-links">
+      <a href="../index.html#why">Why</a>
+      <a href="../index.html#compare">Compare</a>
+      <a href="../index.html#benchmark">Benchmark</a>
+      <a href="../manual.html">Manual</a>
+    </div>
+    <a class="btn" href="https://github.com/nabour-labs/specjutsu">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.2-3.1-.1-.4-.5-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.6.3 2.8.1 3.2.8.8 1.2 1.9 1.2 3.1 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
+      Star on GitHub
+    </a>
+  </div>
+</nav>
+
+<main class="wrap article prose">
+  <header>
+    <p class="crumbs"><a href="../index.html">specjutsu</a> / Guides</p>
+    <p class="eyebrow">Guide · Spec Kit</p>
+    <h1>Add a test gate to your <span class="grad-text">Spec Kit</span> project in 5 minutes</h1>
+    <p class="lead">Spec Kit writes the spec. This guide adds the check that the code was built against it: once a feature's tasks are ticked, its pull request is refused unless every acceptance scenario has a test that failed before the code existed.</p>
+    <p class="byline">Run on Dec 30, 2026 · sj v0.11.0 · Spec Kit 1.5.1 · vitest 3.2</p>
+  </header>
+
+  <section id="what">
+    <h2>What you get</h2>
+    <p>Spec Kit turns an idea into a spec, a plan and tasks. After that, nothing checks that each acceptance scenario has a test, or that the test ever failed before the code was written. An agent can write the code, write a test that passes on the first try, and say it is done.</p>
+    <p><code>sj gate</code> is that check. It is one binary with no model in it. For every scenario a branch has to prove, it runs the linked tests on the base branch, where they must fail, and on your branch, where they must pass. If that proof is missing, the pull request is refused.</p>
+    <p><strong>Keep your specs, add enforcement.</strong> The import below copies your features into a <code>specjutsu/</code> folder, and the gate reads that copy. You import once; changes you start after that are written in specjutsu's layout. It doesn't change or delete anything under <code>specs/</code> or <code>.specify/</code>, so Spec Kit's files and skills stay where they are.</p>
+    <div class="callout">
+      <p><b>What you start with</b></p>
+      <ul>
+        <li>A git repository on <code>main</code> with at least one Spec Kit feature: <code>specs/001-…/spec.md</code>.</li>
+        <li>A test runner <code>sj adopt</code> detects: vitest, Jest, Playwright, pytest or cargo. Other runners work through a JUnit report; see <a href="../manual.html#other-languages">other languages</a> in the manual.</li>
+        <li><code>sj</code> v0.11.0 or later. Step 1 installs it.</li>
+      </ul>
+    </div>
+    <p>Every command and output block on this page comes from one run: <code>sj</code> v0.11.0, Spec Kit 1.5.1 (<code>specify init --integration claude</code>) and vitest 3.2, on a project with one feature, <code>001-token-expiry</code>. The commands from <code>sj adopt</code> to the passing gate ran in under a minute; the five minutes are for reading and typing. The feature's <code>spec.md</code> has two acceptance scenarios:</p>
+<pre class="code">**Acceptance Scenarios**:
+
+1. **Given** a token that expired at 100, **When** it is checked at 200, **Then** it is rejected
+2. **Given** a token that expires at 200, **When** it is checked at 100, **Then** it is accepted</pre>
+    <p>The code isn't written yet. <code>src/auth.js</code> holds only a stub:</p>
+<pre class="code">// src/auth.js
+// Whether a token that expires at `expiresAt` is accepted at `now`.
+export function accepts(_expiresAt, _now) {
+  throw new Error("not implemented: check the expiry");
+}</pre>
+  </section>
+
+  <section id="steps">
+    <h2>From a Spec Kit feature to a passing gate</h2>
+    <ol class="flow">
+      <li>
+        <h3>Install <code>sj</code></h3>
+<pre class="code"><span class="c-m">$</span> curl -fsSL https://nabour-labs.github.io/specjutsu/install.sh | sh
+<span class="c-m">$</span> sj --version
+sj 0.11.0 (df2f162)</pre>
+        <p>This is the macOS and Linux installer. For Windows, Homebrew and Cargo see <a href="../manual.html#install">Install</a> in the manual.</p>
+      </li>
+      <li>
+        <h3>Detect your test runner</h3>
+        <p>In the project's folder:</p>
+<pre class="code"><span class="c-m">$</span> sj adopt
+adopt: wrote specjutsu.toml (spec root specjutsu, 1 package)
+package .  vitest</pre>
+        <p><code>specjutsu.toml</code> now says where the specs live and which test suites the project has. <code>sj adopt --dry-run</code> prints the file without writing it.</p>
+      </li>
+      <li>
+        <h3>Import the feature</h3>
+        <p>Preview first. Without <code>--write</code> nothing is written:</p>
+<pre class="code"><span class="c-m">$</span> sj import speckit
+import: 1 feature (dry run; --write converts them)
+001-token-expiry  open  3 requirements, 2 scenarios, 2 gaps
+gap FR-001 (no scenario)
+gap FR-002 (no scenario)
+principles .specify/memory/constitution.md → specjutsu/principles.md
+summary: 1 feature, 3 requirements, 2 scenarios
+unrecognised FR/AC lines: 0
+IDs defined more than once: 0</pre>
+        <p><code>open</code> means the feature still has unchecked tasks, so it becomes an open change. The two <code>gap</code> lines are the <code>FR-</code> requirements: Spec Kit doesn't link a requirement to a scenario, so the import can't either, and it says so. Now convert:</p>
+<pre class="code"><span class="c-m">$</span> sj import speckit --write
+import: wrote 1 feature
+…</pre>
+        <p>The rest of the output repeats the preview. Each acceptance scenario is now a scenario with a stable ID, in <code>specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md</code>:</p>
+<pre class="code">#### Scenario: TOKENEXPIRY-001 US1.1 it is checked at 200
+- **GIVEN** a token that expired at 100
+- **WHEN** it is checked at 200
+- **THEN** it is rejected
+
+#### Scenario: TOKENEXPIRY-002 US1.2 it is checked at 100
+- **GIVEN** a token that expires at 200
+- **WHEN** it is checked at 100
+- **THEN** it is accepted</pre>
+      </li>
+      <li>
+        <h3>Tie the tasks to the scenarios</h3>
+        <p>This is the step that makes the gate insist on every scenario, so don't skip it. As imported, the change doesn't validate:</p>
+<pre class="code"><span class="c-m">$</span> sj spec validate 001-token-expiry
+validate: 4 errors, 0 warnings
+fail    requirement FR-001 System MUST reject a token whose expiry time has passed has no scenario (specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md:22)
+fail    requirement FR-002 System MUST accept a token whose expiry time is in the has no scenario (specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md:27)
+fail    task names no scenario: T001 [US1] Write the token check in src/auth.js (specjutsu/changes/001-token-expiry/tasks.md:5)
+fail    task names no scenario: T002 [US1] Test the token check in test/auth.test.js (specjutsu/changes/001-token-expiry/tasks.md:6)</pre>
+        <p>Two edits fix it. First, name the scenario IDs in the tasks of <code>specjutsu/changes/001-token-expiry/tasks.md</code>. A task that proves no scenario says so:</p>
+<pre class="code">- [ ] T001 [US1] Write the token check in src/auth.js (TOKENEXPIRY-001, TOKENEXPIRY-002)
+- [ ] T002 [US1] Test the token check in test/auth.test.js (no-scenario: covered by T001)</pre>
+        <p>Second, in the converted <code>spec.md</code>, give each <code>FR-</code> requirement a scenario, or delete the requirement when the acceptance scenarios already cover it. Here FR-001 and FR-002 say the same as the two scenarios, so both were deleted. Then check and commit to <code>main</code>:</p>
+<pre class="code"><span class="c-m">$</span> sj spec validate 001-token-expiry
+validate: ok
+
+<span class="c-m">$</span> git add -A
+<span class="c-m">$</span> git commit -m "Add specjutsu: config and the imported feature"</pre>
+      </li>
+      <li>
+        <h3>Write the tests first</h3>
+        <p>On a branch, write one test per scenario. The ID in the test's name is the link between the scenario and the test:</p>
+<pre class="code"><span class="c-m">$</span> git checkout -b token-expiry</pre>
+<pre class="code">// test/auth.test.js
+import { expect, test } from "vitest";
+import { accepts } from "../src/auth.js";
+
+test("TOKENEXPIRY-001 rejects an expired token", () =&gt; {
+  expect(accepts(100, 200)).toBe(false);
+});
+
+test("TOKENEXPIRY-002 accepts a current token", () =&gt; {
+  expect(accepts(200, 100)).toBe(true);
+});</pre>
+<pre class="code"><span class="c-m">$</span> sj test
+test: fail — 2 failed, 0 passed
+fail    test/auth.test.js::TOKENEXPIRY-001 rejects an expired token  TOKENEXPIRY-001
+        Error: not implemented: check the expiry
+         ❯ accepts src/auth.js:3:9
+         ❯ test/auth.test.js:5:17
+fail    test/auth.test.js::TOKENEXPIRY-002 accepts a current token  TOKENEXPIRY-002
+        Error: not implemented: check the expiry
+         ❯ accepts src/auth.js:3:9
+         ❯ test/auth.test.js:9:17
+
+<span class="c-m">$</span> git add -A
+<span class="c-m">$</span> git commit -m "test: token expiry, failing"</pre>
+        <p>Both tests fail, which is what you want at this point. <code>sj test</code> prints only the failures and names the scenario each one belongs to.</p>
+      </li>
+      <li>
+        <h3>Write the code</h3>
+<pre class="code">// src/auth.js
+// Whether a token that expires at `expiresAt` is accepted at `now`.
+export function accepts(expiresAt, now) {
+  return now &lt; expiresAt;
+}</pre>
+<pre class="code"><span class="c-m">$</span> sj test
+test: pass — 2 passed
+
+<span class="c-m">$</span> git add -A
+<span class="c-m">$</span> git commit -m "feat: check the token expiry"</pre>
+      </li>
+      <li>
+        <h3>Run the gate</h3>
+<pre class="code"><span class="c-m">$</span> sj gate --base main
+gate: pass — 2 scenarios proven (2 red:assert)</pre>
+        <p><code>red:assert</code> is the proof. The gate put your new tests on top of <code>main</code>'s code and ran them: both ran and failed. Then it ran them on your branch: both passed. Nobody had to say the tests were written first. The gate checked it. With no <code>src/auth.js</code> at all on <code>main</code>, the tests could not even load there, and the gate would report that as <code>red:compile</code>, which also counts.</p>
+      </li>
+      <li>
+        <h3>Finish the feature</h3>
+        <p>Tick the tasks in the change's <code>tasks.md</code> and commit. A change with every task ticked has to be archived on the same branch, so its scenarios move into <code>specjutsu/specs/</code>. Until then the gate says so:</p>
+<pre class="code"><span class="c-m">$</span> sj gate --base main
+gate: fail — 1 problem
+fail    unarchived 001-token-expiry (2/2 tasks done)
+        fix: once the final review approves, run sj spec archive 001-token-expiry</pre>
+<pre class="code"><span class="c-m">$</span> sj spec archive 001-token-expiry
+created specjutsu/specs/001-token-expiry/spec.md (+1)
+archived 001-token-expiry → specjutsu/changes/archive/2026-12-30-001-token-expiry
+
+<span class="c-m">$</span> git add -A
+<span class="c-m">$</span> git commit -m "Archive 001-token-expiry"
+
+<span class="c-m">$</span> sj gate --base main
+gate: pass — 2 scenarios proven (2 red:assert)</pre>
+        <p>Your <code>specs/</code> and <code>.specify/</code> folders are still exactly as Spec Kit left them. If your team archives after the merge, set <code>unarchived = "warn"</code> under <code>[gate]</code> in <code>specjutsu.toml</code>; the README explains it under <a href="https://github.com/nabour-labs/specjutsu/blob/main/README.md#finished-changes-that-arent-archived">Finished changes that aren't archived</a>.</p>
+      </li>
+      <li>
+        <h3>Watch it refuse</h3>
+        <p>Here is another branch from <code>main</code>: the same code, the tasks ticked, but only the first of the two tests.</p>
+<pre class="code"><span class="c-m">$</span> sj gate --base main
+gate: fail — 2 problems
+fail    untested TOKENEXPIRY-002
+fail    unarchived 001-token-expiry (2/2 tasks done)
+        fix: once the final review approves, run sj spec archive 001-token-expiry</pre>
+        <p><code>untested TOKENEXPIRY-002</code> is the refusal this guide is about: a scenario that a ticked task claims, with no test that proves it. This needs <code>sj</code> v0.11.0. On v0.10.0 the same branch gets only a warning for that scenario.</p>
+        <p>A branch with the code and no tests at all, tasks still open, is refused for a different reason:</p>
+<pre class="code"><span class="c-m">$</span> sj gate --base main
+gate: fail — 1 problem
+fail    unspecified change: src/auth.js
+        fix: add or change a scenario for these files, or exempt the change with the commit trailer `Specjutsu-Exempt: &lt;kind&gt; — &lt;why&gt;` (or `Exempt: &lt;kind&gt; — &lt;why&gt;` in its proposal.md); kinds: refactor, docs, config, chore, spike; or, for files with no behaviour to test (infrastructure, generated or build files), list them in non_source in specjutsu.toml
+warn    gap TOKENEXPIRY-001 US1.1 it is checked at 200
+warn    gap TOKENEXPIRY-002 US1.2 it is checked at 100</pre>
+        <p>It edits a source file without proving any scenario. The <code>warn</code> lines show the limit to know about: while a change's tasks are open, a scenario that is already on <code>main</code> and has no test is a warning. It becomes a failure when its task is ticked.</p>
+      </li>
+      <li>
+        <h3>Gate every pull request</h3>
+        <p>The same check runs in CI as a GitHub Action. It installs a pinned <code>sj</code>, runs <code>sj gate</code> against the pull request's base and posts the result as one comment. Run it in the job that runs your tests, so the base run has the same environment:</p>
+<pre class="code"># .github/workflows/test.yml
+on: pull_request
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pull-requests: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - uses: nabour-labs/specjutsu@v0</pre>
+        <p><code>fetch-depth: 0</code> is needed so the base commit is in the checkout. Use your own install and test steps if you aren't on npm.</p>
+        <div class="callout warn"><p><b>Not run for this guide.</b> The steps above ran in a local folder, which has no pull requests, so this workflow is written from <a href="https://github.com/nabour-labs/specjutsu/blob/main/README.md#the-github-action">the README's Action section</a> and was not executed here.</p></div>
+      </li>
+    </ol>
+  </section>
+
+  <section id="rough">
+    <h2>What is still rough</h2>
+    <p>These came up in the run. Read them before you start.</p>
+    <h3>The import is a one-time copy</h3>
+    <p>The gate reads the converted copy in <code>specjutsu/</code>, not <code>specs/</code>. Import when the features you want gated are written. Running the import again on the same folder refuses, because the files exist:</p>
+<pre class="code"><span class="c-m">$</span> sj import speckit --write
+sj: 5 already exist(s); pass --force to overwrite: ./specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md, ./specjutsu/changes/001-token-expiry/proposal.md, ./specjutsu/changes/001-token-expiry/speckit-spec.txt, ./specjutsu/changes/001-token-expiry/tasks.md, ./specjutsu/principles.md</pre>
+    <p>Don't reach for <code>--force</code> once tests are linked. In this run it rewrote the imported feature with new IDs, <code>TOKENEXPIRY-001</code> became <code>TOKENEXPIRY-003</code>, which leaves the tests pointing at IDs that no longer exist. After the import, write new changes in specjutsu's layout with <code>sj spec new &lt;name&gt;</code>. Your Spec Kit files stay as the record of how each feature started.</p>
+    <p>For the same reason, <code>sj migrate --from speckit</code>, which imports and then removes Spec Kit, refuses after this guide's import:</p>
+<pre class="code"><span class="c-m">$</span> sj migrate --from speckit --write
+sj: the Spec Kit import would overwrite specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md, specjutsu/changes/001-token-expiry/proposal.md, specjutsu/changes/001-token-expiry/speckit-spec.txt, specjutsu/changes/001-token-expiry/tasks.md, specjutsu/principles.md; nothing was changed</pre>
+    <h3>An import needs the two edits of step 4</h3>
+    <p>Without them, the gate in step 7 still passes, but it only warns about a scenario you leave untested, and <code>sj spec archive</code> refuses the change. <code>sj verify</code>, the stricter local check that specjutsu's own agent loop runs, lists what is missing. On a project imported and left as it came:</p>
+<pre class="code"><span class="c-m">$</span> sj verify
+verify: 6 problems
+untested TOKENEXPIRY-001
+        fix: write a test that names TOKENEXPIRY-001 (in its name or a spec: TOKENEXPIRY-001 comment), then run sj test TOKENEXPIRY-001
+untested TOKENEXPIRY-002
+        fix: write a test that names TOKENEXPIRY-002 (in its name or a spec: TOKENEXPIRY-002 comment), then run sj test TOKENEXPIRY-002
+uncovered TOKENEXPIRY-001
+        fix: name TOKENEXPIRY-001 in a task of the change's tasks.md
+uncovered TOKENEXPIRY-002
+        fix: name TOKENEXPIRY-002 in a task of the change's tasks.md
+clarify add a scenario for FR-001 (specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md:25)
+        fix: answer it with the user (sj-clarify), then replace the marker
+clarify add a scenario for FR-002 (specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md:30)
+        fix: answer it with the user (sj-clarify), then replace the marker</pre>
+    <h3>Scenario titles come from the "When" clause</h3>
+    <p>A Spec Kit acceptance scenario has no title, so the import names it from its position and its When clause: <code>US1.1 it is checked at 200</code>. You can reword a title. Tests link to the ID, so keep that.</p>
+  </section>
+
+  <section id="next">
+    <h2>Where to go next</h2>
+    <ul>
+      <li><strong>Let your agent run the loop.</strong> <code>sj init --agents claude</code> (or <code>codex</code>, <code>cursor</code>, <code>copilot</code> and others) installs specjutsu's skills and the hook that blocks source edits before a failing test exists. In this run its skills sat next to Spec Kit's <code>speckit-*</code> skills in <code>.claude/skills/</code>. See <a href="../manual.html#agents">Set up your agent</a>.</li>
+      <li><strong>Would rather remove Spec Kit's files too?</strong> <code>sj migrate --from speckit</code> does the import and removes Spec Kit in one step. It is an alternative to step 3, not a follow-up: once the import is done it refuses, as shown above. See <a href="../manual.html#migrating">Migrating from other tools</a>.</li>
+      <li><strong>On OpenSpec?</strong> There is <a href="openspec.html">a guide for that</a> too.</li>
+    </ul>
+    <p class="next-links"><a class="btn primary" href="../manual.html">Read the manual</a><a class="btn" href="https://github.com/nabour-labs/specjutsu">specjutsu on GitHub</a></p>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 nabour-labs · MIT licensed</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/nabour-labs/specjutsu">GitHub</a>
+      <a href="../manual.html">Manual</a>
+      <a href="../guides/spec-kit.html">Spec Kit guide</a>
+      <a href="../guides/openspec.html">OpenSpec guide</a>
+      <a href="../blog/token-benchmark.html">Benchmark story</a>
+      <a href="https://github.com/nabour-labs/specjutsu/releases">Releases</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>
