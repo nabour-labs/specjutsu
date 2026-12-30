@@ -2,7 +2,7 @@
 
 ## 1. Config
 Files: crates/sj-core/src/config.rs, crates/sj-core/tests/**
-- [ ] 1.1 Parse, check and write back `allow_unverifiable` (CONF-111..114)
+- [x] 1.1 Parse, check and write back `allow_unverifiable` (CONF-111..114)
 
 ## 2. Gate
 Files: crates/sj-core/src/gate.rs, crates/sj-core/src/gate/**, crates/sj-core/src/agent_loop/verify.rs, crates/sj-core/tests/**, crates/sj-cli/tests/**
