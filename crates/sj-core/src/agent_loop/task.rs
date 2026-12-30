@@ -1,5 +1,6 @@
 //! `sj task done`: check tasks' boxes, with proof in strict mode.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use anyhow::{bail, Context, Result};
@@ -143,8 +144,8 @@ pub fn done(
     let mut notes = Vec::new();
     let property = crate::spec::property_ids(&scenarios);
     let for_all = ids.iter().any(|id| property.contains(id));
-    let ((changes, report), source) = if ids.is_empty() {
-        ((None, None), None)
+    let ((changes, report), source, untaken) = if ids.is_empty() {
+        ((None, None), None, BTreeSet::new())
     } else {
         match super::classify_with_source(root, spec_root) {
             Ok(classified) => classified,
@@ -155,7 +156,7 @@ pub fn done(
                      run, red runs are not checked against base source and every FOR ALL one needs \
                      a property test: {e:#}"
                 ));
-                ((None, None), None)
+                ((None, None), None, BTreeSet::new())
             }
         }
     };
@@ -187,9 +188,9 @@ pub fn done(
             list.push(Unproven {
                 id: id.clone(),
                 why: why.to_string(),
-                hint: base
-                    .as_deref()
-                    .and_then(|b| super::fix_hint(&ledger, changes.as_ref(), b, id)),
+                hint: base.as_deref().and_then(|b| {
+                    super::fix_hint(&ledger, changes.as_ref(), b, id, untaken.contains(id))
+                }),
             });
         }
     }

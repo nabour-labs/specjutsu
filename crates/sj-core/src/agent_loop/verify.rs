@@ -512,7 +512,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                 (&mut r.problems, "unproven")
             };
             list.push(Problem {
-                hint: fix_hint(&ledger, classified, &base, id),
+                hint: fix_hint(&ledger, classified, &base, id, false),
                 ..problem(kind, Some(id), format!("{kind} {id} ({why})"))
             });
         }

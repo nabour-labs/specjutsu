@@ -1138,6 +1138,8 @@ pub struct Prepared {
     /// The scenarios waiting for their code on the merge base that head still has, as `Added` or
     /// `Modified` (GATE-246). `changes` has them so only once the branch takes them on.
     pub waiting: BTreeMap<String, Change>,
+    /// The IDs of `waiting` the branch hasn't taken on.
+    pub untaken: BTreeSet<String>,
     pub unidentified: Vec<String>,
     pub unidentified_known: usize,
     pub scan: testscan::Scan,
@@ -1406,10 +1408,15 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         base_mapped: &base_mapped,
     }
     .taken_on(&waiting)?;
-    for id in taken_on {
-        changes.insert(id.clone(), waiting[&id].change);
+    for id in &taken_on {
+        changes.insert(id.clone(), waiting[id].change);
     }
-    let waiting = waiting.into_iter().map(|(id, w)| (id, w.change)).collect();
+    let waiting: BTreeMap<_, _> = waiting.into_iter().map(|(id, w)| (id, w.change)).collect();
+    let untaken = waiting
+        .keys()
+        .filter(|id| !taken_on.contains(*id))
+        .cloned()
+        .collect();
     let untouched = untouched_tests(root, &changes, &report, &scan.tests, &base_mapped)?;
     let mut changed_files = git.changed_files(&mb)?;
     // GATE-044: files leaving the base spec root are spec files, not source.
@@ -1451,6 +1458,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         classifier,
         changes,
         waiting,
+        untaken,
         unidentified,
         unidentified_known,
         scan,
@@ -1637,6 +1645,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         base_approvals,
         base_finished,
         waiting: _,
+        untaken: _,
     } = prepare(root, &opts.spec_root, &config, &opts.base)?;
 
     let targets: Vec<&String> = changes

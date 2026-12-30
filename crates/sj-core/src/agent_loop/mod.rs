@@ -326,8 +326,12 @@ pub type Classified = (
     Option<crate::trace::Report>,
 );
 
+/// What [`classify_with_source`] returns.
+pub type Compared = (Classified, Option<BaseSource>, BTreeSet<String>);
+
 /// Each scenario's change against the merge-base with the default branch (never `--base`), as
-/// the gate sees it, `None` without one or when the merge-base is HEAD (LOOP-036); and the
+/// the gate sees it, except that every waiting scenario (GATE-246) is added or modified, taken on
+/// or not; `None` without a merge-base or when it is HEAD (LOOP-036); and the
 /// gate's trace report, `None` without a default branch. Shared by `sj task done` and the
 /// pre-edit hook (ADAPT-048).
 pub fn classify_against_base(root: &Path, spec_root: &Path) -> Result<Classified> {
@@ -336,14 +340,12 @@ pub fn classify_against_base(root: &Path, spec_root: &Path) -> Result<Classified
 
 /// [`classify_against_base`], with the [`BaseSource`] its classification judges red runs by
 /// (LOOP-086). A test file that can't be read is an [`Unreadable`](crate::testscan::Unreadable)
-/// error, also when there is no base to compare with (LOOP-237, ADAPT-132).
-pub fn classify_with_source(
-    root: &Path,
-    spec_root: &Path,
-) -> Result<(Classified, Option<BaseSource>)> {
+/// error, also when there is no base to compare with (LOOP-237, ADAPT-132). The last value holds
+/// the waiting scenarios the branch hasn't taken on.
+pub fn classify_with_source(root: &Path, spec_root: &Path) -> Result<Compared> {
     let classified = compare_with_base(root, spec_root);
     // Only a comparison that got as far as a report has scanned the tests.
-    if !matches!(&classified, Ok(((_, Some(_)), _))) {
+    if !matches!(&classified, Ok(((_, Some(_)), ..))) {
         if let Err(e) = crate::config::load(root)
             .and_then(|config| crate::testscan::scan_project(root, &config))
         {
@@ -355,16 +357,19 @@ pub fn classify_with_source(
     classified
 }
 
-fn compare_with_base(root: &Path, spec_root: &Path) -> Result<(Classified, Option<BaseSource>)> {
+fn compare_with_base(root: &Path, spec_root: &Path) -> Result<Compared> {
     let Some(base) = default_base(root, None) else {
-        return Ok(((None, None), None));
+        return Ok(((None, None), None, BTreeSet::new()));
     };
     let config = crate::config::load(root)?;
     let rel = spec_root.strip_prefix(root).unwrap_or(spec_root);
     let prep = crate::gate::prepare(root, rel, &config, &base)?;
-    let changes = classification(root, &prep).cloned();
+    let mut changes = classification(root, &prep).cloned();
+    if let Some(changes) = &mut changes {
+        changes.extend(prep.waiting.clone());
+    }
     let source = changes.as_ref().map(|_| BaseSource::of(root, &prep));
-    Ok(((changes, Some(prep.report)), source))
+    Ok(((changes, Some(prep.report)), source, prep.untaken))
 }
 
 /// `not-property` lines for `id` when it is a FOR ALL scenario whose tests are all example
@@ -386,12 +391,13 @@ pub(crate) fn not_property(
     crate::gate::not_property_failures(id, report.tests_for(id))
 }
 
-/// Why `id` is not proven, judged the way the gate classifies it against the merge-base:
-/// `changes` is that classification, `None` without a merge-base. Only added and modified
-/// scenarios need red before green; an unchanged or implemented one needs only a green latest
-/// run (LOOP-034, LOOP-035), and a `[keep]` one needs nothing (LOOP-020). Shared by `sj verify`
-/// and `sj task done`. With `source`, an `sj test` red record counts only when the branch's
-/// changed source files matched the merge-base at its tree (LOOP-080).
+/// Why `id` is not proven, judged by its classification against the merge-base: `changes` is
+/// that classification, `None` without a merge-base. `sj verify` passes the gate's; `sj task done`
+/// passes [`classify_against_base`]'s, where every waiting scenario is added or modified. Only
+/// added and modified scenarios need red before green; an unchanged or implemented one needs only
+/// a green latest run (LOOP-034, LOOP-035), and a `[keep]` one needs nothing (LOOP-020). Shared by
+/// `sj verify` and `sj task done`. With `source`, an `sj test` red record counts only when the
+/// branch's changed source files matched the merge-base at its tree (LOOP-080).
 pub fn why_unproven_against_base(
     ledger: &Ledger,
     keep: &BTreeSet<String>,
@@ -424,18 +430,26 @@ pub fn why_unproven_against_base(
 /// How to prove an unproven `id` judged against `base`: run the gate there, or mark it `[keep]`.
 /// Only when its latest result is passed and `changes`, the merge-base classification, exists: without
 /// a merge-base, or when it is HEAD, the gate has nothing to compare against (LOOP-061..063).
+/// `untaken` marks a waiting scenario the branch hasn't taken on: the gate proves it only once a
+/// test for it is new or edited (LOOP-263).
 pub fn fix_hint(
     ledger: &Ledger,
     changes: Option<&BTreeMap<String, crate::gate::Change>>,
     base: &str,
     id: &str,
+    untaken: bool,
 ) -> Option<String> {
     let green = ledger
         .status(id)
         .is_some_and(|s| s.latest == LedgerResult::Passed);
+    let first = if untaken {
+        "add or change a test for it, then "
+    } else {
+        ""
+    };
     (changes.is_some() && green).then(|| {
         format!(
-            "run sj gate --base {base} to prove it on the base code, or mark it [keep] if its \
+            "{first}run sj gate --base {base} to prove it on the base code, or mark it [keep] if its \
              behaviour is unchanged"
         )
     })
