@@ -16,4 +16,4 @@ Files: crates/sj-adapters/assets/skills/sj-apply/**, skills/sj-apply/**, .claude
 
 ## 4. Docs
 Files: README.md, site/**, CHANGELOG.md
-- [ ] 4.1 Changelog, and the new setting and output line in README (skipped-suite paragraph, `sj verify` section) and `site/manual.html` (skipped-suite bullet, `unverifiable` and `baseline-added` rows, `--allow-unverifiable`, `sj verify`); review this task on its own (no-scenario: docs)
+- [x] 4.1 Changelog, and the new setting and output line in README (skipped-suite paragraph, `sj verify` section) and `site/manual.html` (skipped-suite bullet, `unverifiable` and `baseline-added` rows, `--allow-unverifiable`, `sj verify`); review this task on its own (no-scenario: docs)
