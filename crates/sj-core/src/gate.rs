@@ -154,6 +154,9 @@ pub struct Input {
     /// Base results keyed by (scenario ID, test fn name).
     pub base: BTreeMap<(String, String), Red>,
     pub allow_unverifiable: bool,
+    /// Target tests whose `unverifiable` line is a warning, keyed like `base`: every skipped
+    /// suite holding one has `allow_unverifiable = true` (GATE-256/258).
+    pub accepted: BTreeSet<(String, String)>,
     /// Spec root relative to the repository root, forward slashes.
     pub spec_root: String,
     /// Scenarios without an ID whose text is new at head: `<name> (<file>:<line>)`.
@@ -712,7 +715,7 @@ pub fn evaluate(input: &Input) -> GateReport {
                             "unverifiable {what} (inline test; move it to tests/ so it can run on base)"
                         ),
                     };
-                    if input.allow_unverifiable {
+                    if input.allow_unverifiable || input.accepted.contains(&key) {
                         r.warnings.push(msg);
                     } else {
                         ok = false;
@@ -1770,10 +1773,14 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     let mut base_messages = BTreeMap::new();
     let mut changed_helpers = Vec::new();
     let mut reasons = BTreeMap::new();
+    let mut accepted = BTreeSet::new();
+    // Keys some skipped suite or unbuildable cargo test holds without accepting.
+    let mut refused = BTreeSet::new();
     if red_runs {
         for (id, name, file) in &cargo_jobs {
             if cargo_target(root, file).is_none() {
                 base.insert((id.clone(), name.clone()), Red::Unverifiable);
+                refused.insert((id.clone(), name.clone()));
             }
         }
         let mut suite_jobs = Vec::new();
@@ -1783,7 +1790,12 @@ pub fn run(opts: &Options) -> Result<GateReport> {
                 for (id, t) in jobs {
                     let key = (id.clone(), t.name.clone());
                     base.insert(key.clone(), Red::Unverifiable);
-                    reasons.insert(key, s.reason.clone().unwrap_or_default());
+                    reasons.insert(key.clone(), s.reason.clone().unwrap_or_default());
+                    if s.allow_unverifiable {
+                        accepted.insert(key);
+                    } else {
+                        refused.insert(key);
+                    }
                 }
             } else {
                 if s.red_on_base == RedOnBase::Assert {
@@ -1832,11 +1844,14 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         if !verifiable.is_empty() || !suite_jobs.is_empty() {
             let (results, messages, why) =
                 run_on_base(&git, root, &config, &mb, &overlay, &verifiable, &suite_jobs)?;
+            // A base run's own `unverifiable` is never accepted.
+            refused.extend(results.keys().cloned());
             base.extend(results);
             reasons.extend(why);
             base_messages = messages;
         }
     }
+    accepted.retain(|key| !refused.contains(key));
 
     let input = Input {
         changes,
@@ -1847,6 +1862,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         head_run,
         base,
         allow_unverifiable: opts.allow_unverifiable,
+        accepted,
         spec_root,
         unidentified,
         unidentified_known,
