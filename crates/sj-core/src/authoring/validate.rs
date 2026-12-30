@@ -541,8 +541,18 @@ fn validate_change(
         out.warn("change has no tasks.md", &c.dir, 0);
     }
     check_files_lines(out, &tasks_file)?;
+    // Tasks an import found without a scenario; only a line with the task's exact text skips it.
+    let legacy_file = c.dir.join("legacy-tasks.txt");
+    let legacy = if legacy_file.is_file() {
+        read(&legacy_file)?
+    } else {
+        String::new()
+    };
     for t in tasks(&tasks_file)? {
-        if blocks::task_ids(&t.text).is_empty() && !t.text.contains("(no-scenario:") {
+        if blocks::task_ids(&t.text).is_empty()
+            && !t.text.contains("(no-scenario:")
+            && !legacy.lines().any(|l| l == t.text)
+        {
             out.err(
                 format!("task names no scenario: {}", t.text),
                 &tasks_file,
