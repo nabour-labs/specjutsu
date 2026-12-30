@@ -52,6 +52,11 @@ $ openspec validate --all --strict
 ✓ spec/auth
 Totals: 2 passed, 0 failed (2 items)
 [exit=0]
+$ openspec validate --all --strict
+✓ change/add-token-expiry
+✓ spec/auth
+Totals: 2 passed, 0 failed (2 items)
+[exit=0]
 $ sj doctor
 doctor: ok
 [exit=0]
@@ -80,20 +85,9 @@ $ sj gate --base main
 gate: pass — 1 scenario proven (1 red:assert)
 warn    gap AUTH-001 Current token
 [exit=0]
-seconds from sj adopt to the gate: 39
+seconds from sj adopt to the gate: 48
 $ sj verify
-verify: 1 problem
-uncovered AUTH-002
-        fix: name AUTH-002 in a task of the change's tasks.md
-[exit=1]
-$ sj verify
-info    cached AUTH-002 (same tree as their last passing run; --fresh re-runs them)
 verify: ok
-[exit=0]
-$ openspec validate --all --strict
-✓ change/add-token-expiry
-✓ spec/auth
-Totals: 2 passed, 0 failed (2 items)
 [exit=0]
 ## OpenSpec's own archive still works
 $ sj gate --base main
@@ -130,11 +124,11 @@ gate: pass — 2 scenarios proven (1 red:assert, 1 green:linked)
 [exit=0]
 ## the same code without the test
 $ sj gate --base main
-gate: fail — 1 problem
-fail    unspecified change: src/auth.js
-        fix: add or change a scenario for these files, or exempt the change with the commit trailer `Specjutsu-Exempt: <kind> — <why>` (or `Exempt: <kind> — <why>` in its proposal.md); kinds: refactor, docs, config, chore, spike; or, for files with no behaviour to test (infrastructure, generated or build files), list them in non_source in specjutsu.toml
+gate: fail — 2 problems
+fail    untested AUTH-002
+fail    unarchived add-token-expiry (1/1 tasks done)
+        fix: once the final review approves, run sj spec archive add-token-expiry
 warn    gap AUTH-001 Current token
-warn    gap AUTH-002 Expired token
 [exit=1]
 ## the next OpenSpec change
 $ openspec validate --all --strict

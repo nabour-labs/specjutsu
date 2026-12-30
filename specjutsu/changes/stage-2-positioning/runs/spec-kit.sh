@@ -99,6 +99,10 @@ run sj import speckit
 run sj import speckit --write
 run grep -A4 '^#### Scenario' specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md
 run sj doctor
+run sj spec validate 001-token-expiry
+perl -pi -e 's/(T001 \[US1\] Write the token check in src\/auth\.js)/$1 (TOKENEXPIRY-001, TOKENEXPIRY-002)/; s/(T002 \[US1\] Test the token check in test\/auth\.test\.js)/$1 (no-scenario: covered by T001)/' specjutsu/changes/001-token-expiry/tasks.md
+perl -0pi -e 's/\n### Requirement: FR-001.*//s' specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md
+run sj spec validate 001-token-expiry
 git add -A; git commit -qm "Add specjutsu: config and the imported feature"
 git checkout -qb token-expiry
 cat > test/auth.test.js <<'JS'
@@ -126,25 +130,11 @@ git add -A; git commit -qm "feat: check the token expiry"
 run sj trace
 run sj gate --base main
 echo "seconds from sj adopt to the gate: $(( $(date +%s) - START ))"
+run sj verify
 run git diff main~1 --stat -- specs .specify
-
-echo "## the same code without the tests"
-git checkout -q main; git checkout -qb no-test
-git show token-expiry:src/auth.js > src/auth.js
-git commit -qam "feat: check the token expiry"
-run sj gate --base main
-git checkout -q token-expiry
-
-echo "## what sj verify still asks for, and the fix"
-run sj verify
-perl -pi -e 's/(T001 \[US1\] Write the token check in src\/auth\.js)/$1 (TOKENEXPIRY-001, TOKENEXPIRY-002)/; s/(T002 \[US1\] Test the token check in test\/auth\.test\.js)/$1 (no-scenario: covered by T001)/' specjutsu/changes/001-token-expiry/tasks.md
-perl -0pi -e 's/\n### Requirement: FR-001.*//s' specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md
-run sj verify
-run sj gate --base main
 
 echo "## finishing the feature"
 git checkout -qb finish
-git commit -qam "Name the scenarios in the tasks, drop the covered FR requirements"
 perl -pi -e 's/- \[ \] T00/- [x] T00/' specjutsu/changes/001-token-expiry/tasks.md
 git commit -qam "Tick the tasks"
 run sj gate --base main
@@ -152,6 +142,34 @@ run sj spec archive 001-token-expiry
 git add -A; git commit -qm "Archive 001-token-expiry"
 run sj gate --base main
 run git diff main~1 --stat -- specs .specify
+
+echo "## the code with one of the two tests, tasks ticked"
+git checkout -q main; git checkout -qb one-test
+git show token-expiry:src/auth.js > src/auth.js
+mkdir -p test
+cat > test/auth.test.js <<'JS'
+import { expect, test } from "vitest";
+import { accepts } from "../src/auth.js";
+
+test("TOKENEXPIRY-001 rejects an expired token", () => {
+  expect(accepts(100, 200)).toBe(false);
+});
+JS
+perl -pi -e 's/- \[ \] T00/- [x] T00/' specjutsu/changes/001-token-expiry/tasks.md
+git add -A; git commit -qm "feat: check the token expiry, one test"
+run sj gate --base main
+
+echo "## the code with no tests"
+git checkout -q main; git checkout -qb no-test
+git show token-expiry:src/auth.js > src/auth.js
+git commit -qam "feat: check the token expiry"
+run sj gate --base main
+
+echo "## an import left as it came: what sj verify and the gate say"
+git checkout -q main~1; git checkout -qb as-imported
+sj adopt >/dev/null; sj import speckit --write >/dev/null
+git add -A; git commit -qm "Import as it came"
+run sj verify
 git checkout -q token-expiry
 
 echo "## a second Spec Kit feature after the import"

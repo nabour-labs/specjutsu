@@ -189,17 +189,17 @@ sk_body = f"""
   <section id="what">
     <h2>What you get</h2>
     <p>Spec Kit turns an idea into a spec, a plan and tasks. After that, nothing checks that each acceptance scenario has a test, or that the test ever failed before the code was written. An agent can write the code, write a test that passes on the first try, and say it is done.</p>
-    <p><code>sj gate</code> is that check. It is one binary with no model in it. For every scenario a branch adds or changes, it runs the linked tests on the base branch, where they must fail, and on your branch, where they must pass. If that proof is missing, the pull request is refused.</p>
+    <p><code>sj gate</code> is that check. It is one binary with no model in it. For every scenario a branch has to prove, it runs the linked tests on the base branch, where they must fail, and on your branch, where they must pass. If that proof is missing, the pull request is refused.</p>
     <p><strong>Keep your specs, add enforcement.</strong> The import below copies your features into a <code>specjutsu/</code> folder, and the gate reads that copy. You import once; changes you start after that are written in specjutsu's layout. It doesn't change or delete anything under <code>specs/</code> or <code>.specify/</code>, so Spec Kit's files and skills stay where they are.</p>
     <div class="callout">
       <p><b>What you start with</b></p>
       <ul>
         <li>A git repository on <code>main</code> with at least one Spec Kit feature: <code>specs/001-…/spec.md</code>.</li>
         <li>A test runner <code>sj adopt</code> detects: vitest, Jest, Playwright, pytest or cargo. Other runners work through a JUnit report; see <a href="../manual.html#other-languages">other languages</a> in the manual.</li>
-        <li><code>sj</code> v0.10.0 or later. Step 1 installs it.</li>
+        <li><code>sj</code> v0.11.0 or later. Step 1 installs it.</li>
       </ul>
     </div>
-    <p>Every command and output block on this page comes from one run: <code>sj</code> v0.11.0 (v0.10.0 prints the same), Spec Kit 1.5.1 (<code>specify init --integration claude</code>) and vitest 3.2, on a project with one feature, <code>001-token-expiry</code>. The commands from <code>sj adopt</code> to the passing gate ran in under a minute; the five minutes are for reading and typing. The feature's <code>spec.md</code> has two acceptance scenarios:</p>
+    <p>Every command and output block on this page comes from one run: <code>sj</code> v0.11.0, Spec Kit 1.5.1 (<code>specify init --integration claude</code>) and vitest 3.2, on a project with one feature, <code>001-token-expiry</code>. The commands from <code>sj adopt</code> to the passing gate ran in under a minute; the five minutes are for reading and typing. The feature's <code>spec.md</code> has two acceptance scenarios:</p>
 {code(SK_SPEC)}
     <p>The code isn't written yet. <code>src/auth.js</code> holds only a stub:</p>
 {code(SK_STUB)}
@@ -227,8 +227,15 @@ sk_body = f"""
 {term(block(SK, "sj import speckit --write").split(chr(10))[0] + chr(10) + "import: wrote 1 feature" + chr(10) + "…")}
         <p>The rest of the output repeats the preview. Each acceptance scenario is now a scenario with a stable ID, in <code>specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md</code>:</p>
 {code(sk_scenarios)}
-        <p>Check the setup and commit it to <code>main</code>:</p>
-{term(block(SK, "sj doctor"), '$ git add -A' + chr(10) + '$ git commit -m "Add specjutsu: config and the imported feature"')}
+      </li>
+      <li>
+        <h3>Tie the tasks to the scenarios</h3>
+        <p>This is the step that makes the gate insist on every scenario, so don't skip it. As imported, the change doesn't validate:</p>
+{term(block(SK, "sj spec validate 001-token-expiry", 1))}
+        <p>Two edits fix it. First, name the scenario IDs in the tasks of <code>specjutsu/changes/001-token-expiry/tasks.md</code>. A task that proves no scenario says so:</p>
+{code(SK_TASKS)}
+        <p>Second, in the converted <code>spec.md</code>, give each <code>FR-</code> requirement a scenario, or delete the requirement when the acceptance scenarios already cover it. Here FR-001 and FR-002 say the same as the two scenarios, so both were deleted. Then check and commit to <code>main</code>:</p>
+{term(block(SK, "sj spec validate 001-token-expiry", 2), '$ git add -A' + chr(10) + '$ git commit -m "Add specjutsu: config and the imported feature"')}
       </li>
       <li>
         <h3>Write the tests first</h3>
@@ -249,10 +256,20 @@ sk_body = f"""
         <p><code>red:assert</code> is the proof. The gate put your new tests on top of <code>main</code>'s code and ran them: both ran and failed. Then it ran them on your branch: both passed. Nobody had to say the tests were written first. The gate checked it. With no <code>src/auth.js</code> at all on <code>main</code>, the tests could not even load there, and the gate would report that as <code>red:compile</code>, which also counts.</p>
       </li>
       <li>
-        <h3>Watch it refuse</h3>
-        <p>Here is the same code on another branch from <code>main</code>, this time without the tests:</p>
+        <h3>Finish the feature</h3>
+        <p>Tick the tasks in the change's <code>tasks.md</code> and commit. A change with every task ticked has to be archived on the same branch, so its scenarios move into <code>specjutsu/specs/</code>. Until then the gate says so:</p>
 {term(block(SK, "sj gate --base main", 2))}
-        <p>The message says <code>unspecified change</code>, not "missing test", because of what this branch contains: it edits a source file, and it neither adds a scenario nor links a test to one. The two <code>warn</code> lines name the scenarios that still have no test.</p>
+{term(block(SK, "sj spec archive 001-token-expiry"), '$ git add -A' + chr(10) + '$ git commit -m "Archive 001-token-expiry"', block(SK, "sj gate --base main", 3))}
+        <p>Your <code>specs/</code> and <code>.specify/</code> folders are still exactly as Spec Kit left them. If your team archives after the merge, set <code>unarchived = "warn"</code> under <code>[gate]</code> in <code>specjutsu.toml</code>; the README explains it under <a href="{README}#finished-changes-that-arent-archived">Finished changes that aren't archived</a>.</p>
+      </li>
+      <li>
+        <h3>Watch it refuse</h3>
+        <p>Here is another branch from <code>main</code>: the same code, the tasks ticked, but only the first of the two tests.</p>
+{term(block(SK, "sj gate --base main", 4))}
+        <p><code>untested TOKENEXPIRY-002</code> is the refusal this guide is about: a scenario that a ticked task claims, with no test that proves it. This needs <code>sj</code> v0.11.0. On v0.10.0 the same branch gets only a warning for that scenario.</p>
+        <p>A branch with the code and no tests at all, tasks still open, is refused for a different reason:</p>
+{term(block(SK, "sj gate --base main", 5))}
+        <p>It edits a source file without proving any scenario. The <code>warn</code> lines show the limit to know about: while a change's tasks are open, a scenario that is already on <code>main</code> and has no test is a warning. It becomes a failure when its task is ticked.</p>
       </li>
 {ACTION_STEP}
     </ol>
@@ -260,35 +277,25 @@ sk_body = f"""
 
   <section id="rough">
     <h2>What is still rough</h2>
-    <p>These came up in the run. The first three don't stop the gate; the last one, finishing the feature, does until you archive. Read them before you start.</p>
+    <p>These came up in the run. Read them before you start.</p>
     <h3>The import is a one-time copy</h3>
     <p>The gate reads the converted copy in <code>specjutsu/</code>, not <code>specs/</code>. Import when the features you want gated are written. Running the import again on the same folder refuses, because the files exist:</p>
 {term(block(SK, "sj import speckit --write", 2))}
     <p>Don't reach for <code>--force</code> once tests are linked. In this run it rewrote the imported feature with new IDs, <code>TOKENEXPIRY-001</code> became <code>TOKENEXPIRY-003</code>, which leaves the tests pointing at IDs that no longer exist. After the import, write new changes in specjutsu's layout with <code>sj spec new &lt;name&gt;</code>. Your Spec Kit files stay as the record of how each feature started.</p>
     <p>For the same reason, <code>sj migrate --from speckit</code>, which imports and then removes Spec Kit, refuses after this guide's import:</p>
 {term(block(SK, "sj migrate --from speckit --write"))}
+    <h3>An import needs the two edits of step 4</h3>
+    <p>Without them, the gate in step 7 still passes, but it only warns about a scenario you leave untested, and <code>sj spec archive</code> refuses the change. <code>sj verify</code>, the stricter local check that specjutsu's own agent loop runs, lists what is missing. On a project imported and left as it came:</p>
+{term(block(SK, "sj verify", 2))}
     <h3>Scenario titles come from the "When" clause</h3>
     <p>A Spec Kit acceptance scenario has no title, so the import names it from its position and its When clause: <code>US1.1 it is checked at 200</code>. You can reword a title. Tests link to the ID, so keep that.</p>
-    <h3><code>sj verify</code> asks for more than the gate</h3>
-    <p><code>sj verify</code> is the stricter local check that specjutsu's own agent loop runs before it calls a change done. Right after an import it reports this, while the gate passes:</p>
-{term(block(SK, "sj verify", 1))}
-    <p>Two edits clear it. Name the scenario IDs in the tasks of <code>specjutsu/changes/001-token-expiry/tasks.md</code>:</p>
-{code(SK_TASKS)}
-    <p>Then give each <code>FR-</code> requirement in the converted <code>spec.md</code> a scenario, or delete the requirement if the acceptance scenarios already cover it. In this run the two FR requirements were deleted:</p>
-{term(block(SK, "sj verify", 2))}
-    <h3>Finishing the feature needs those two edits, and an archive</h3>
-    <p>When every task in the change's <code>tasks.md</code> is ticked, the gate expects the change to be archived on the same branch, so its scenarios move into <code>specjutsu/specs/</code>. With the tasks ticked and nothing archived:</p>
-{term(block(SK, "sj gate --base main", 4))}
-    <p><code>sj spec archive</code> refuses a change that still has the problems <code>sj verify</code> listed, so make the two edits above first. Then archive, commit, and the gate passes again:</p>
-{term(block(SK, "sj spec archive 001-token-expiry"), '$ git add -A' + chr(10) + '$ git commit -m "Archive 001-token-expiry"', block(SK, "sj gate --base main", 5))}
-    <p>Your <code>specs/</code> and <code>.specify/</code> folders are still exactly as Spec Kit left them. If your team archives after the merge, set <code>unarchived = "warn"</code> under <code>[gate]</code> in <code>specjutsu.toml</code>; the README explains it under <a href="{README}#finished-changes-that-arent-archived">Finished changes that aren't archived</a>.</p>
   </section>
 
   <section id="next">
     <h2>Where to go next</h2>
     <ul>
       <li><strong>Let your agent run the loop.</strong> <code>sj init --agents claude</code> (or <code>codex</code>, <code>cursor</code>, <code>copilot</code> and others) installs specjutsu's skills and the hook that blocks source edits before a failing test exists. In this run its skills sat next to Spec Kit's <code>speckit-*</code> skills in <code>.claude/skills/</code>. See <a href="../manual.html#agents">Set up your agent</a>.</li>
-      <li><strong>Would rather replace Spec Kit than keep it?</strong> <code>sj migrate --from speckit</code> does the import and removes Spec Kit in one step. It is an alternative to step 3, not a follow-up: once the import is done it refuses, as shown above. See <a href="../manual.html#migrating">Migrating from other tools</a>.</li>
+      <li><strong>Would rather remove Spec Kit's files too?</strong> <code>sj migrate --from speckit</code> does the import and removes Spec Kit in one step. It is an alternative to step 3, not a follow-up: once the import is done it refuses, as shown above. See <a href="../manual.html#migrating">Migrating from other tools</a>.</li>
       <li><strong>On OpenSpec?</strong> There is <a href="openspec.html">a guide for that</a> too.</li>
     </ul>
     <p class="next-links"><a class="btn primary" href="../manual.html">Read the manual</a><a class="btn" href="https://github.com/nabour-labs/specjutsu">specjutsu on GitHub</a></p>
@@ -298,10 +305,10 @@ sk_body = f"""
 sk_page = page(
     "guides/spec-kit.html",
     "Add a test gate to your Spec Kit project in 5 minutes",
-    "Keep your Spec Kit specs and add enforcement: import a feature, write the tests first, and have sj gate refuse any pull request that can't prove them. Every command shown was run.",
+    "Keep your Spec Kit files and add enforcement: import a feature, write the tests first, and have sj gate refuse a pull request that can't prove them. Every command shown was run.",
     "Guide · Spec Kit",
     'Add a test gate to your <span class="grad-text">Spec Kit</span> project in 5 minutes',
-    "Spec Kit writes the spec. This guide adds the check that the code was built against it: a pull request is refused unless every acceptance scenario has a test that failed before the code existed.",
+    "Spec Kit writes the spec. This guide adds the check that the code was built against it: once a feature's tasks are ticked, its pull request is refused unless every acceptance scenario has a test that failed before the code existed.",
     "Run on Dec 30, 2026 · sj v0.11.0 · Spec Kit 1.5.1 · vitest 3.2",
     sk_body,
     '<a href="../index.html">specjutsu</a> / Guides',
@@ -340,17 +347,17 @@ os_body = f"""
   <section id="what">
     <h2>What you get</h2>
     <p>OpenSpec keeps a durable spec and a clean history of changes to it. It doesn't check that a scenario has a test, or that the test ever failed before the code was written. An agent can write the code, write a test that passes on the first try, and say it is done.</p>
-    <p><code>sj gate</code> is that check. It is one binary with no model in it. For every scenario a branch adds or changes, it runs the linked tests on the base branch, where they must fail, and on your branch, where they must pass. If that proof is missing, the pull request is refused.</p>
+    <p><code>sj gate</code> is that check. It is one binary with no model in it. For every scenario a branch has to prove, it runs the linked tests on the base branch, where they must fail, and on your branch, where they must pass. If that proof is missing, the pull request is refused.</p>
     <p><strong>Keep your specs, add enforcement.</strong> specjutsu reads your <code>openspec/</code> folder where it is. You keep proposing, validating and archiving with OpenSpec. The one change to your specs is an ID at the start of each scenario heading, which tests point at.</p>
     <div class="callout">
       <p><b>What you start with</b></p>
       <ul>
         <li>A git repository on <code>main</code> with an <code>openspec/</code> folder.</li>
         <li>A test runner <code>sj adopt</code> detects: vitest, Jest, Playwright, pytest or cargo. Other runners work through a JUnit report; see <a href="../manual.html#other-languages">other languages</a> in the manual.</li>
-        <li><code>sj</code> v0.10.0 or later. Step 1 installs it.</li>
+        <li><code>sj</code> v0.11.0 or later. Step 1 installs it.</li>
       </ul>
     </div>
-    <p>Every command and output block on this page comes from one run: <code>sj</code> v0.11.0 (v0.10.0 prints the same), OpenSpec 2.5.0 and vitest 3.2, on a project with one spec, <code>auth</code>, and one open change, <code>add-token-expiry</code>. The commands from <code>sj adopt</code> to the passing gate ran in under a minute; the five minutes are for reading and typing. The change's delta spec:</p>
+    <p>Every command and output block on this page comes from one run: <code>sj</code> v0.11.0, OpenSpec 2.5.0 and vitest 3.2, on a project with one spec, <code>auth</code>, and one open change, <code>add-token-expiry</code>. The commands from <code>sj adopt</code> to the passing gate ran in under a minute; the five minutes are for reading and typing. The change's delta spec:</p>
 {code(OS_DELTA)}
   </section>
 
@@ -374,8 +381,10 @@ os_body = f"""
 {term(block(OS, "sj ids"), block(OS, "sj ids --write"))}
         <p>That is the whole edit to your specs, one ID per scenario heading:</p>
 {term(block(OS, "git diff -U0 -- openspec"))}
-        <p>OpenSpec is still happy with them. Check, then commit to <code>main</code>:</p>
-{term(block(OS, "openspec validate --all --strict", 2), '$ git add -A' + chr(10) + '$ git commit -m "Add specjutsu: config and scenario IDs"')}
+        <p>One more edit, for a change that is already open: name its scenario's ID in a task of its <code>tasks.md</code>. This is what makes the gate insist on that scenario later, instead of only warning about it:</p>
+{code(OS_TASK)}
+        <p>OpenSpec is still happy with all of it. Check, then commit to <code>main</code>:</p>
+{term(block(OS, "openspec validate --all --strict", 3), '$ git add -A' + chr(10) + '$ git commit -m "Add specjutsu: config and scenario IDs"')}
       </li>
       <li>
         <h3>Write the test first</h3>
@@ -414,9 +423,9 @@ os_body = f"""
       </li>
       <li>
         <h3>Watch it refuse</h3>
-        <p>Back before the first change was merged: here is its code on another branch from <code>main</code>, this time without its test:</p>
+        <p>Back before the first change was merged: here is its code on another branch from <code>main</code>, with its task ticked, this time without its test:</p>
 {term(block(OS, "sj gate --base main", 5))}
-        <p>The message says <code>unspecified change</code>, not "missing test", because of what this branch contains: it edits a source file, and it neither adds a scenario nor links a test to one. The <code>warn</code> lines name the scenarios that still have no test.</p>
+        <p><code>untested AUTH-002</code> is the refusal this guide is about: a scenario that a ticked task claims, with no test that proves it. This needs <code>sj</code> v0.11.0. On v0.10.0 the same branch is refused too, but as an <code>unspecified change</code> to <code>src/auth.js</code>, with only a warning for the scenario.</p>
       </li>
       <li>
         <h3>For each later change: <code>sj ids --write</code></h3>
@@ -433,14 +442,12 @@ os_body = f"""
 
   <section id="rough">
     <h2>What is still rough</h2>
-    <p>These came up in the run. Step 7's archive rule and step 10's <code>sj ids --write</code> are the two that can fail a gate; the ones below don't, but you should know them before you start.</p>
-    <h3><code>sj verify</code> asks for more than the gate</h3>
-    <p><code>sj verify</code> is the stricter local check that specjutsu's own agent loop runs before it calls a change done. It also wants a task to name each scenario, which OpenSpec's tasks don't:</p>
+    <p>These came up in the run. Read them before you start.</p>
+    <h3>A change that is already on <code>main</code> needs its IDs in its tasks</h3>
+    <p>That is the extra edit in step 3. The gate proves every scenario a branch adds or changes. A scenario that was already on <code>main</code> when the branch started is different: the gate fails it as <code>untested</code> only when a ticked task names it, and otherwise warns. A change you propose on its own branch, as in step 10, is added by that branch, so it needs no such edit. <code>sj verify</code>, the stricter local check that specjutsu's own agent loop runs, asks for the task IDs in every change; in this run it passed after step 5:</p>
 {term(block(OS, "sj verify", 1))}
-    <p>Name the ID in a task of the change's <code>tasks.md</code> and it passes:</p>
-{code(OS_TASK)}
-{term(block(OS, "sj verify", 2))}
-    <p>This output is from before the archive in step 7. You only need the edit if you use <code>sj verify</code>. The gate doesn't ask a task to name a scenario.</p>
+    <h3>The fix line names <code>sj spec archive</code></h3>
+    <p>When a finished change isn't archived, the gate's fix line says to run <code>sj spec archive</code>. Beside OpenSpec, <code>openspec archive</code> is the command you want, as in step 7.</p>
     <h3>Give a capability its IDs before you modify it</h3>
     <p>If a change modifies a requirement whose scenarios have no IDs yet, run <code>sj ids --write &lt;capability&gt;</code> and commit it first. Otherwise the copy with an ID and the original without one don't match by name, and <code>openspec validate --strict</code> reads that as a dropped scenario plus a new one. The README covers this and test helper folders under <a href="{README}#adopting-a-repo-that-already-has-openspec-specs">Adopting a repo that already has OpenSpec specs</a>. Step 3 above gives every scenario its ID at once, which avoids the problem. The same section has one more rule for changes that modify a requirement: keep a scenario's title as it is, because <code>openspec archive</code> refuses a reworded one.</p>
   </section>
@@ -460,7 +467,7 @@ os_body = f"""
 os_page = page(
     "guides/openspec.html",
     "Add a test gate to your OpenSpec project in 5 minutes",
-    "Keep OpenSpec and add enforcement: give your scenarios IDs, write the test first, and have sj gate refuse any pull request that can't prove it. Every command shown was run.",
+    "Keep OpenSpec and add enforcement: give your scenarios IDs, write the test first, and have sj gate refuse a pull request that can't prove it. Every command shown was run.",
     "Guide · OpenSpec",
     'Add a test gate to your <span class="grad-text">OpenSpec</span> project in 5 minutes',
     "OpenSpec writes the spec. This guide adds the check that the code was built against it: a pull request is refused unless every scenario it adds has a test that failed before the code existed. OpenSpec stays.",

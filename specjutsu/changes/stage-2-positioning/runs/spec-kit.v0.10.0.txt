@@ -52,6 +52,16 @@ $ grep -A4 ^#### Scenario specjutsu/changes/001-token-expiry/specs/001-token-exp
 $ sj doctor
 doctor: ok
 [exit=0]
+$ sj spec validate 001-token-expiry
+validate: 4 errors, 0 warnings
+fail    requirement FR-001 System MUST reject a token whose expiry time has passed has no scenario (specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md:22)
+fail    requirement FR-002 System MUST accept a token whose expiry time is in the has no scenario (specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md:27)
+fail    task names no scenario: T001 [US1] Write the token check in src/auth.js (specjutsu/changes/001-token-expiry/tasks.md:5)
+fail    task names no scenario: T002 [US1] Test the token check in test/auth.test.js (specjutsu/changes/001-token-expiry/tasks.md:6)
+[exit=1]
+$ sj spec validate 001-token-expiry
+validate: ok
+[exit=0]
 $ sj test
 test: fail — 2 failed, 0 passed
 fail    test/auth.test.js::TOKENEXPIRY-001 rejects an expired token  TOKENEXPIRY-001
@@ -72,35 +82,11 @@ trace: 2 mapped, 0 gaps, 0 orphans, 0 without ID
 $ sj gate --base main
 gate: pass — 2 scenarios proven (2 red:assert)
 [exit=0]
-seconds from sj adopt to the gate: 17
-$ git diff main~1 --stat -- specs .specify
-[exit=0]
-## the same code without the tests
-$ sj gate --base main
-gate: fail — 1 problem
-fail    unspecified change: src/auth.js
-        fix: add or change a scenario for these files, or exempt the change with the commit trailer `Specjutsu-Exempt: <kind> — <why>` (or `Exempt: <kind> — <why>` in its proposal.md); kinds: refactor, docs, config, chore, spike; or, for files with no behaviour to test (infrastructure, generated or build files), list them in non_source in specjutsu.toml
-warn    gap TOKENEXPIRY-001 US1.1 it is checked at 200
-warn    gap TOKENEXPIRY-002 US1.2 it is checked at 100
-[exit=1]
-## what sj verify still asks for, and the fix
+seconds from sj adopt to the gate: 30
 $ sj verify
-verify: 4 problems
-uncovered TOKENEXPIRY-001
-        fix: name TOKENEXPIRY-001 in a task of the change's tasks.md
-uncovered TOKENEXPIRY-002
-        fix: name TOKENEXPIRY-002 in a task of the change's tasks.md
-clarify add a scenario for FR-001 (specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md:25)
-        fix: answer it with the user (sj-clarify), then replace the marker
-clarify add a scenario for FR-002 (specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md:30)
-        fix: answer it with the user (sj-clarify), then replace the marker
-[exit=1]
-$ sj verify
-info    cached TOKENEXPIRY-001, TOKENEXPIRY-002 (same tree as their last passing run; --fresh re-runs them)
 verify: ok
 [exit=0]
-$ sj gate --base main
-gate: pass — 2 scenarios proven (2 red:assert)
+$ git diff main~1 --stat -- specs .specify
 [exit=0]
 ## finishing the feature
 $ sj gate --base main
@@ -117,6 +103,37 @@ gate: pass — 2 scenarios proven (2 red:assert)
 [exit=0]
 $ git diff main~1 --stat -- specs .specify
 [exit=0]
+## the code with one of the two tests, tasks ticked
+$ sj gate --base main
+gate: fail — 1 problem
+fail    unarchived 001-token-expiry (2/2 tasks done)
+        fix: once the final review approves, run sj spec archive 001-token-expiry
+warn    gap TOKENEXPIRY-002 US1.2 it is checked at 100
+[exit=1]
+## the code with no tests
+$ sj gate --base main
+gate: fail — 1 problem
+fail    unspecified change: src/auth.js
+        fix: add or change a scenario for these files, or exempt the change with the commit trailer `Specjutsu-Exempt: <kind> — <why>` (or `Exempt: <kind> — <why>` in its proposal.md); kinds: refactor, docs, config, chore, spike; or, for files with no behaviour to test (infrastructure, generated or build files), list them in non_source in specjutsu.toml
+warn    gap TOKENEXPIRY-001 US1.1 it is checked at 200
+warn    gap TOKENEXPIRY-002 US1.2 it is checked at 100
+[exit=1]
+## an import left as it came: what sj verify and the gate say
+$ sj verify
+verify: 6 problems
+untested TOKENEXPIRY-001
+        fix: write a test that names TOKENEXPIRY-001 (in its name or a spec: TOKENEXPIRY-001 comment), then run sj test TOKENEXPIRY-001
+untested TOKENEXPIRY-002
+        fix: write a test that names TOKENEXPIRY-002 (in its name or a spec: TOKENEXPIRY-002 comment), then run sj test TOKENEXPIRY-002
+uncovered TOKENEXPIRY-001
+        fix: name TOKENEXPIRY-001 in a task of the change's tasks.md
+uncovered TOKENEXPIRY-002
+        fix: name TOKENEXPIRY-002 in a task of the change's tasks.md
+clarify add a scenario for FR-001 (specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md:25)
+        fix: answer it with the user (sj-clarify), then replace the marker
+clarify add a scenario for FR-002 (specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md:30)
+        fix: answer it with the user (sj-clarify), then replace the marker
+[exit=1]
 ## a second Spec Kit feature after the import
 $ sj import speckit --write
 sj: 5 already exist(s); pass --force to overwrite: ./specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md, ./specjutsu/changes/001-token-expiry/proposal.md, ./specjutsu/changes/001-token-expiry/speckit-spec.txt, ./specjutsu/changes/001-token-expiry/tasks.md, ./specjutsu/principles.md
@@ -139,7 +156,7 @@ IDs defined more than once: 0
 [exit=0]
 $ git diff -U0 -- specjutsu/changes/001-token-expiry
 diff --git a/specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md b/specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md
-index 5e93c95..8f16464 100644
+index dc8bcd4..8f16464 100644
 --- a/specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md
 +++ b/specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md
 @@ -12 +12 @@ The system SHALL support this story: Expired tokens are refused.
@@ -148,6 +165,26 @@ index 5e93c95..8f16464 100644
 @@ -17 +17 @@ The system SHALL support this story: Expired tokens are refused.
 -#### Scenario: TOKENEXPIRY-002 US1.2 it is checked at 100
 +#### Scenario: TOKENEXPIRY-004 US1.2 it is checked at 100
+@@ -20,0 +21,10 @@ The system SHALL support this story: Expired tokens are refused.
++
++### Requirement: FR-001 System MUST reject a token whose expiry time has passed
++System MUST reject a token whose expiry time has passed
++
++[NEEDS CLARIFICATION: add a scenario for FR-001]
++
++### Requirement: FR-002 System MUST accept a token whose expiry time is in the
++System MUST accept a token whose expiry time is in the future
++
++[NEEDS CLARIFICATION: add a scenario for FR-002]
+diff --git a/specjutsu/changes/001-token-expiry/tasks.md b/specjutsu/changes/001-token-expiry/tasks.md
+index 1c6323b..28eb3d2 100644
+--- a/specjutsu/changes/001-token-expiry/tasks.md
++++ b/specjutsu/changes/001-token-expiry/tasks.md
+@@ -5,2 +5,2 @@
+-- [ ] T001 [US1] Write the token check in src/auth.js (TOKENEXPIRY-001, TOKENEXPIRY-002)
+-- [ ] T002 [US1] Test the token check in test/auth.test.js (no-scenario: covered by T001)
++- [ ] T001 [US1] Write the token check in src/auth.js
++- [ ] T002 [US1] Test the token check in test/auth.test.js
 [exit=0]
 ## migrating after the import
 $ sj migrate --from speckit --write

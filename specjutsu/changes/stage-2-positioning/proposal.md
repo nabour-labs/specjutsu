@@ -50,8 +50,8 @@ comes from and what the limits are, so there is nothing to link from a post.
   holds against both rival stacks (the user's choice). The plan review found that the title
   first proposed, "Same feature, same tests…", was wrong for the feature task alone (39% less
   than OpenSpec + Superpowers), so the title says "three tasks".
-- Which versions are the guides tested on? → the released `sj` v0.11.0 and v0.10.0, with Spec
-  Kit 1.5.1 and OpenSpec 2.5.0 (the user's choice to re-test on
+- Which versions are the guides tested on? → the released `sj` v0.11.0, which they ask for, and
+  v0.10.0 for comparison, with Spec Kit 1.5.1 and OpenSpec 2.5.0 (the user's choice to re-test on
   the latest of both).
 
 ## Capabilities

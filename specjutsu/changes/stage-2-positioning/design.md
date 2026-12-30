@@ -14,8 +14,10 @@ Everything the guides show was run first. The evidence is in this change folder:
   released v0.11.0 (df2f162), which came out while this change was written. The pages copy
   from these.
 - `runs/spec-kit.v0.10.0.txt` and `runs/openspec.v0.10.0.txt` are the same runs with the
-  released v0.10.0 (c54f540). They differ from the v0.11.0 ones only in the version line and
-  the seconds line, so the guides say "v0.10.0 or later".
+  released v0.10.0 (c54f540). Apart from the version and seconds lines they differ in one
+  place, the refusal: v0.10.0 only warns about a scenario that was already on `main` and has
+  no test, where v0.11.0 fails it as `untested` once its task is ticked. So the guides ask for
+  v0.11.0.
 
 A reviewer of a guide checks each output block on the page against the transcript, or runs the
 script again. What the runs show:
@@ -79,19 +81,22 @@ script again. What the runs show:
      refuses after the import for the same reason, and the guide says so. The guide tells the reader to import once and write
      later changes with `sj spec new`, and names the limit.
    - Rejected: describing Spec Kit as a tool you keep authoring in.
-5. **The guides show `sj gate`, and say what `sj verify` and finishing a change still need.** After the Spec Kit
-   import `sj verify` lists `uncovered` and `clarify` problems (Spec Kit tasks name no
-   scenario, each FR without a scenario gets a marker). The guide describes the two edits that
-   clear them in words: name the IDs in the tasks, and give each FR a scenario, or delete it
-   only when a story's scenarios already cover it, as in the example. The script's `perl`
-   line that deletes the FR requirements is not shown as a step to copy. Both guides also show
-   the gate failing as `unarchived` once every task is ticked, and the archive that clears it
-   (`openspec archive` beside OpenSpec; `sj spec archive`, after the two edits, for the
-   imported Spec Kit feature). After `sj adopt` on OpenSpec it lists `uncovered AUTH-002`. The gate passes in both.
-6. **The guides explain the refusal they show.** The branch with code and no tests fails as
-   `unspecified change: src/auth.js`, not as a missing test: the scenarios were already on
-   `main`, so the branch changes source and no scenario. The guide shows that text and says
-   why.
+5. **Each guide ties the tasks to the scenarios before the commit to `main`.** The final
+   review found that the gate proves what a branch adds or changes; a scenario already on
+   `main` is only a warning unless a task names its ID, and then it fails as `untested` once
+   the task is ticked (v0.11.0). The guides commit the imported feature, or the open OpenSpec
+   change, to `main` first, so without this step a branch that tests one of two scenarios
+   passes. The Spec Kit guide's step 4 names the IDs in the tasks and resolves the FR
+   requirements (a scenario each, or delete one the acceptance scenarios already cover, as in
+   the example; the script's `perl` line that deletes them is described, not shown as a step
+   to copy). The OpenSpec guide's step 3 names `AUTH-002` in the open change's task. Both
+   guides then show the change finished: tasks ticked, the gate failing as `unarchived`, the
+   archive (`sj spec archive`, or `openspec archive` beside OpenSpec), and the gate passing.
+6. **The guides show the refusal that matches their promise.** A branch with the code, the
+   tasks ticked and a scenario left without a test fails as `untested <ID>`. Each guide says
+   this needs v0.11.0 and what v0.10.0 prints instead. The Spec Kit guide also shows a branch
+   with no tests and open tasks, which fails as `unspecified change`, and says that an
+   untested scenario already on `main` is a warning while its task is open.
 7. **The GitHub Action block is an npm workflow, and the guides say it was not run.** A
    scratch folder has no pull request. The block follows the README's Action section, with
    `actions/setup-node` (`cache: npm`), `npm ci`, `npm test` and `fetch-depth: 0`; no pnpm,
@@ -99,7 +104,7 @@ script again. What the runs show:
 8. **"In 5 minutes" states its starting point.** Each guide says what the reader starts with
    (`sj` installable, a git repository on `main`, a detected test runner, one feature or
    change), includes the install command, and says the commands themselves ran in under a
-   minute (17 to 39 seconds in the four committed transcripts).
+   minute (19 to 48 seconds in the four committed transcripts).
 9. **The post leads with "less than half" (54%), as a total.** It is the smaller total saving,
    true against both stacks. The post shows every task: against OpenSpec + Superpowers the
    feature saves 39% and the change 43%, and only the bug fix (79%) is under half; against Spec
@@ -158,4 +163,5 @@ script again. What the runs show:
 - The guides name tool versions that will age. Each page says which versions it was run on.
 - The benchmark pins specjutsu 0.5.1; the post says so and does not claim the figure for
   v0.10.0.
-- v0.11.0 was released during this change. The guides were run on it and on v0.10.0.
+- v0.11.0 was released during this change. The guides were run on it and on v0.10.0, and ask
+  for v0.11.0.

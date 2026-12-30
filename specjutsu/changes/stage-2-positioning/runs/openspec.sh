@@ -98,6 +98,8 @@ run sj ids --write
 run git diff --stat
 run git diff -U0 -- openspec
 run openspec validate --all --strict
+perl -pi -e 's/(1\.1 Reject an expired token in src\/auth\.js)/$1 (AUTH-002)/' openspec/changes/add-token-expiry/tasks.md
+run openspec validate --all --strict
 run sj doctor
 run sj trace
 git add -A; git commit -qm "Add specjutsu: config and scenario IDs"
@@ -121,10 +123,6 @@ git commit -qam "feat: reject an expired token"
 run sj gate --base main
 echo "seconds from sj adopt to the gate: $(( $(date +%s) - START ))"
 run sj verify
-perl -pi -e 's/(1\.1 Reject an expired token in src\/auth\.js)/$1 (AUTH-002)/' openspec/changes/add-token-expiry/tasks.md
-run sj verify
-run openspec validate --all --strict
-git checkout -q .
 
 echo "## OpenSpec's own archive still works"
 perl -pi -e 's/- \[ \] 1\.1/- [x] 1.1/' openspec/changes/add-token-expiry/tasks.md
@@ -144,6 +142,7 @@ run sj gate --base main
 echo "## the same code without the test"
 git checkout -q main; git checkout -qb no-test
 git show add-token-expiry:src/auth.js > src/auth.js
+perl -pi -e 's/- \[ \] 1\.1/- [x] 1.1/' openspec/changes/add-token-expiry/tasks.md
 git commit -qam "feat: reject an expired token"
 run sj gate --base main
 
