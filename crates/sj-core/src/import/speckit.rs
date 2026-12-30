@@ -693,6 +693,17 @@ fn imported(spec_root: &Path, name: &str, folder: &Path) -> Result<Option<Skippe
     }))
 }
 
+/// The features in `specs` that are already imported, in feature order.
+pub fn already_imported(specs: &Path, spec_root: &Path) -> Result<Vec<String>> {
+    let mut names = Vec::new();
+    for (folder, name) in feature_folders(specs)? {
+        if imported(spec_root, &name, &folder)?.is_some() {
+            names.push(name);
+        }
+    }
+    Ok(names)
+}
+
 /// [`plan`], reading the features from `specs` instead. With `history`, every feature is
 /// finished. With `skip_imported`, a feature that is already imported is only listed in
 /// [`Plan::skipped`], and an existing `principles.md` is left out. Without it, a scenario of an
