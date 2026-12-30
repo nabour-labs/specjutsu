@@ -18,7 +18,7 @@ Files: crates/sj-core/src/import/**, crates/sj-cli/src/main.rs, crates/sj-cli/te
 
 ## 4. Migrating after an import
 Files: crates/sj-core/src/migrate/**, crates/sj-core/src/import/**, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**, crates/sj-core/tests/**
-- [ ] 4.1 Migrate names the imported features and says what to do (MIG-004, MIG-005, MIG-029)
+- [x] 4.1 Migrate names the imported features and says what to do (MIG-004, MIG-005, MIG-029)
 
 ## 5. Docs
 Files: README.md, site/manual.html, site/guides/**, CHANGELOG.md
