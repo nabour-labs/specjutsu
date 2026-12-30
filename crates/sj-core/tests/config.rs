@@ -306,6 +306,87 @@ fn gate_061_assert_parses_round_trips_and_takes_no_reason() {
     );
 }
 
+/// A project file with one `web` package holding `suites`, the bodies of its suite tables.
+fn web_suites(suites: &[&str]) -> String {
+    let mut text = "schema = 1\n\n[[package]]\npath = \"web\"\nsources = []\n".to_string();
+    for suite in suites {
+        text.push_str(&format!("\n[[package.suite]]\n{suite}"));
+    }
+    text
+}
+
+#[test]
+fn conf_111_a_skipped_suite_declares_allow_unverifiable() {
+    let c = load_text(&web_suites(&[
+        "runner = \"playwright\"\ntests = []\nred_on_base = \"skip\"\n\
+         reason = \"needs staging API\"\nallow_unverifiable = true\n",
+        "runner = \"vitest\"\ntests = []\n",
+    ]))
+    .unwrap();
+    let [playwright, vitest] = &c.packages[0].suites[..] else {
+        panic!("two suites")
+    };
+    assert!(playwright.allow_unverifiable);
+    assert!(!vitest.allow_unverifiable);
+
+    let written = c.to_toml();
+    assert!(
+        written.contains("\nallow_unverifiable = true\n"),
+        "{written}"
+    );
+    assert_eq!(Config::parse(&written).unwrap(), c);
+}
+
+#[test]
+fn conf_112_allow_unverifiable_without_skip_is_refused() {
+    for red_on_base in ["", "red_on_base = \"assert\"\n"] {
+        for value in [true, false] {
+            let e = err_text(&web_suites(&[&format!(
+                "runner = \"vitest\"\ntests = []\n{red_on_base}allow_unverifiable = {value}\n"
+            )]));
+            assert!(e.contains("web") && e.contains("vitest"), "{e}");
+            assert!(
+                e.contains("`allow_unverifiable` is only for red_on_base = \"skip\""),
+                "{e}"
+            );
+        }
+    }
+}
+
+#[test]
+fn conf_113_allow_unverifiable_on_a_cargo_suite_is_refused() {
+    for value in [true, false] {
+        let e = err_text(&web_suites(&[&format!(
+            "runner = \"cargo\"\ntests = []\nred_on_base = \"skip\"\n\
+             reason = \"needs staging API\"\nallow_unverifiable = {value}\n"
+        )]));
+        assert!(e.contains("cargo"), "{e}");
+        assert!(
+            e.contains("`allow_unverifiable` is not for cargo suites, which always run on base"),
+            "{e}"
+        );
+    }
+}
+
+#[test]
+fn conf_114_allow_unverifiable_on_a_second_suite_of_a_runner_is_refused() {
+    for value in [true, false] {
+        let second = format!(
+            "runner = \"playwright\"\ntests = [\"web/smoke/**\"]\nred_on_base = \"skip\"\n\
+             reason = \"needs staging API\"\nallow_unverifiable = {value}\n"
+        );
+        let e = err_text(&web_suites(&[
+            "runner = \"playwright\"\ntests = [\"web/e2e/**\"]\n",
+            &second,
+        ]));
+        assert!(e.contains("web"), "{e}");
+        assert!(
+            e.contains("`allow_unverifiable` belongs on the first playwright suite of the package"),
+            "{e}"
+        );
+    }
+}
+
 #[test]
 fn gate_038_non_source_is_a_top_level_list() {
     let c = load_text(GATE_KEYS).unwrap();

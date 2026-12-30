@@ -837,3 +837,310 @@ fn gate_062_a_helper_the_change_modified_but_did_not_overlay_fails_the_gate() {
         "{failures:#?}"
     );
 }
+
+/// A fake `pnpm` for skipped suites: Playwright passes `sends a message`; vitest passes
+/// `refreshes` when `src/auth.test.ts` exists and `sends a message` when `src/chat.test.ts` does.
+#[cfg(unix)]
+const PNPM_SKIPPED: &str = r#"#!/bin/sh
+[ "$1" = install ] && exit 0
+if [ "$2" = playwright ]; then
+  printf '<testsuites><testsuite name="e2e"><testcase classname="e2e/chat.spec.ts" name="sends a message"/></testsuite></testsuites>' > "$PLAYWRIGHT_JUNIT_OUTPUT_NAME"
+  exit 0
+fi
+out=""
+for a in "$@"; do
+  case "$a" in --outputFile.junit=*) out="${a#--outputFile.junit=}" ;; esac
+done
+body=""
+[ -f src/auth.test.ts ] && body='<testcase classname="src/auth.test.ts" name="refreshes"/>'
+[ -f src/chat.test.ts ] && body="$body<testcase classname=\"src/chat.test.ts\" name=\"sends a message\"/>"
+printf '<testsuites><testsuite name="vitest">%s</testsuite></testsuites>' "$body" > "$out"
+exit 0
+"#;
+
+/// A fake `pnpm` whose Playwright run fails `sends a message`.
+#[cfg(unix)]
+const PNPM_CHAT_FAILS: &str = r#"#!/bin/sh
+printf '<testsuites><testsuite name="e2e"><testcase classname="e2e/chat.spec.ts" name="sends a message"><failure message="expected sent to be visible"/></testcase></testsuite></testsuites>' > "$PLAYWRIGHT_JUNIT_OUTPUT_NAME"
+exit 1
+"#;
+
+#[cfg(unix)]
+const CHAT_SPEC_TS: &str = "import { test, expect } from '@playwright/test'\n\n// spec: CHAT-002\ntest(\"sends a message\", async ({ page }) => {\n  await expect(page.getByText(\"sent\")).toBeVisible()\n})\n";
+
+#[cfg(unix)]
+const CHAT_LINE: &str = "unverifiable CHAT-002 sends a message (needs staging API)";
+
+/// CONFIG with `allow_unverifiable = true` on the skipped Playwright suite.
+fn accepting_config() -> String {
+    let reason = "reason = \"needs staging API\"\n";
+    let config = CONFIG.replace(reason, &format!("{reason}allow_unverifiable = true\n"));
+    assert!(config.contains("allow_unverifiable = true"));
+    config
+}
+
+#[cfg(unix)]
+/// Adds CHAT-002 with its only test in the Playwright suite, and commits.
+fn add_chat_002(repo: &Repo) {
+    let r = repo.path();
+    write(
+        r,
+        "openspec/specs/auth/spec.md",
+        &format!("{BASE_SPEC}{CHAT_002}"),
+    );
+    write(r, "apps/app/e2e/chat.spec.ts", CHAT_SPEC_TS);
+    repo.commit("CHAT-002");
+}
+
+/// `sj gate --base main` with `pnpm_script` as the fake `pnpm`: exit code and stdout.
+#[cfg(unix)]
+fn gate_text(repo: &Repo, pnpm_script: &str) -> (Option<i32>, String) {
+    let out = gate_output(repo, pnpm_script, &[]);
+    (out.status.code(), String::from_utf8(out.stdout).unwrap())
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_256_an_accepting_suite_s_tests_are_warnings() {
+    let repo = repo_with(&accepting_config(), BUGGY, false);
+    add_chat_002(&repo);
+    let (code, out) = gate_text(&repo, PNPM_SKIPPED);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.starts_with("gate: pass"), "{out}");
+    assert!(out.contains(&format!("warn    {CHAT_LINE}")), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_257_an_accepted_test_still_has_to_pass_at_head() {
+    let repo = repo_with(&accepting_config(), BUGGY, false);
+    add_chat_002(&repo);
+    let (code, out) = gate_text(&repo, PNPM_CHAT_FAILS);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        out.contains("fail    failing CHAT-002 sends a message"),
+        "{out}"
+    );
+    assert!(out.contains(&format!("warn    {CHAT_LINE}")), "{out}");
+    assert!(!out.contains(&format!("fail    {CHAT_LINE}")), "{out}");
+}
+
+#[cfg(unix)]
+/// The skipped Vitest suite of `apps/api`, which does not accept.
+const API_SKIPPED: &str = "\n[[package]]\npath = \"apps/api\"\nsources = [\"apps/api/src/**\"]\n\n\
+    [[package.suite]]\nrunner = \"vitest\"\ntests = [\"apps/api/src/**/*.test.ts\"]\n\
+    red_on_base = \"skip\"\nreason = \"needs staging database\"\n";
+
+#[cfg(unix)]
+/// The skipped Playwright suite of `apps/app`, which accepts.
+const APP_ACCEPTING: &str =
+    "\n[[package]]\npath = \"apps/app\"\nsources = [\"apps/app/src/**\"]\n\n\
+    [[package.suite]]\nrunner = \"playwright\"\ntests = [\"apps/app/e2e/**\"]\n\
+    red_on_base = \"skip\"\nreason = \"needs staging API\"\nallow_unverifiable = true\n";
+
+#[cfg(unix)]
+#[test]
+fn gate_258_accepting_is_per_suite() {
+    let auth_line = "unverifiable AUTH-004 refreshes (needs staging database)";
+    // Which package the config lists first must not decide.
+    for packages in [[API_SKIPPED, APP_ACCEPTING], [APP_ACCEPTING, API_SKIPPED]] {
+        let config = format!("schema = 1\n{}", packages.concat());
+        let repo = repo_with(&config, BUGGY, false);
+        let r = repo.path();
+        write(
+            r,
+            "openspec/specs/auth/spec.md",
+            &format!("{BASE_SPEC}{AUTH_004}{CHAT_002}"),
+        );
+        write(r, "apps/app/e2e/chat.spec.ts", CHAT_SPEC_TS);
+        write(
+            r,
+            "apps/api/src/auth.test.ts",
+            "// spec: AUTH-004\nit(\"refreshes\", () => { expect(1).toBe(1) })\n",
+        );
+        repo.commit("AUTH-004, CHAT-002");
+
+        let (code, out) = gate_text(&repo, PNPM_SKIPPED);
+        assert_eq!(code, Some(1), "{out}");
+        assert!(out.contains(&format!("fail    {auth_line}")), "{out}");
+        assert!(out.contains(&format!("warn    {CHAT_LINE}")), "{out}");
+        assert!(!out.contains(&format!("fail    {CHAT_LINE}")), "{out}");
+
+        // The same test name in the suite that does not accept: the line is a failure.
+        write(
+            r,
+            "apps/api/src/chat.test.ts",
+            "// spec: CHAT-002\nit(\"sends a message\", () => { expect(1).toBe(1) })\n",
+        );
+        repo.commit("CHAT-002 in apps/api");
+        let (code, out) = gate_text(&repo, PNPM_SKIPPED);
+        assert_eq!(code, Some(1), "{out}");
+        assert!(
+            out.contains("fail    unverifiable CHAT-002 sends a message ("),
+            "{out}"
+        );
+        assert!(
+            !out.contains("warn    unverifiable CHAT-002 sends a message"),
+            "{out}"
+        );
+        assert!(out.contains(&format!("fail    {auth_line}")), "{out}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_263_removing_a_test_glob_keeps_the_setting() {
+    let globs = "tests = [\"apps/app/e2e/**\"]\n";
+    let base = accepting_config().replace(
+        globs,
+        "tests = [\"apps/app/e2e/**\", \"apps/app/smoke/**\"]\n",
+    );
+    assert!(base.contains("apps/app/smoke/**"));
+    let repo = repo_with(&base, BUGGY, false);
+    write(repo.path(), "specjutsu.toml", &accepting_config());
+    add_chat_002(&repo);
+    let (code, out) = gate_text(&repo, PNPM_SKIPPED);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.starts_with("gate: pass"), "{out}");
+    assert!(out.contains(&format!("warn    {CHAT_LINE}")), "{out}");
+    assert!(!out.contains("allow-unverifiable-added"), "{out}");
+}
+
+const ADDED_LINE: &str = "allow-unverifiable-added apps/app:playwright";
+
+#[cfg(unix)]
+#[test]
+fn gate_259_a_change_can_t_turn_the_setting_on_for_itself() {
+    let repo = repo();
+    write(repo.path(), "specjutsu.toml", &accepting_config());
+    add_chat_002(&repo);
+
+    let (code, out) = gate_text(&repo, PNPM_SKIPPED);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains(&format!("fail    {ADDED_LINE}\n")), "{out}");
+    assert!(out.contains(&format!("fail    {CHAT_LINE}\n")), "{out}");
+
+    let allowed = gate_output(&repo, PNPM_SKIPPED, &["--allow-unverifiable"]);
+    let out = String::from_utf8(allowed.stdout).unwrap();
+    assert_eq!(allowed.status.code(), Some(1), "{out}");
+    assert!(out.contains(&format!("fail    {ADDED_LINE}\n")), "{out}");
+    assert!(out.contains(&format!("warn    {CHAT_LINE}\n")), "{out}");
+    assert!(!out.contains(&format!("fail    {CHAT_LINE}")), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_260_a_config_exemption_honours_a_new_setting() {
+    let repo = repo();
+    write(repo.path(), "specjutsu.toml", &accepting_config());
+    add_chat_002(&repo);
+    repo.commit("config\n\nSpecjutsu-Exempt: config — browser tests need staging");
+
+    let (code, out) = gate_text(&repo, PNPM_SKIPPED);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.starts_with("gate: pass"), "{out}");
+    assert!(out.contains(&format!("warn    {ADDED_LINE}\n")), "{out}");
+    assert!(out.contains(&format!("warn    {CHAT_LINE}\n")), "{out}");
+    assert!(!out.contains("fail    "), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_261_adding_a_test_glob_to_an_accepting_suite_is_new() {
+    let repo = repo_with(&accepting_config(), BUGGY, false);
+    let head = accepting_config().replace(
+        "tests = [\"apps/app/e2e/**\"]\n",
+        "tests = [\"apps/app/e2e/**\", \"apps/app/smoke/**\"]\n",
+    );
+    assert!(head.contains("apps/app/smoke/**"));
+    write(repo.path(), "specjutsu.toml", &head);
+    repo.commit("smoke tests");
+
+    let (code, out) = gate_text(&repo, PNPM_SKIPPED);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains(&format!("fail    {ADDED_LINE}\n")), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_262_a_second_suite_of_the_same_runner_is_new_too() {
+    let repo = repo_with(&accepting_config(), BUGGY, false);
+    // CONFIG ends inside `apps/app`, so the appended suite is that package's second.
+    let head = format!(
+        "{}\n[[package.suite]]\nrunner = \"playwright\"\ntests = [\"apps/app/smoke/**\"]\n",
+        accepting_config()
+    );
+    write(repo.path(), "specjutsu.toml", &head);
+    repo.commit("second playwright suite");
+
+    let (code, out) = gate_text(&repo, PNPM_SKIPPED);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains(&format!("fail    {ADDED_LINE}\n")), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_264_a_base_config_sj_can_t_read_honours_nothing() {
+    let unreadable = CONFIG.replace("red_on_base = \"skip\"", "red_on_base = \"sometimes\"");
+    assert!(unreadable.contains("red_on_base = \"sometimes\""));
+    for base in [Some(unreadable.as_str()), None] {
+        let repo = repo_with(base.unwrap_or(CONFIG), BUGGY, false);
+        if base.is_none() {
+            repo.git(&["checkout", "-q", "main"]);
+            repo.git(&["rm", "-q", "specjutsu.toml"]);
+            repo.commit("no config");
+            repo.git(&["checkout", "-q", "-B", "feature"]);
+        }
+        write(repo.path(), "specjutsu.toml", &accepting_config());
+        repo.commit("allow_unverifiable");
+
+        // A configuration error would exit 2.
+        let (code, out) = gate_text(&repo, PNPM_SKIPPED);
+        assert_eq!(code, Some(1), "base config {base:?}: {out}");
+        assert!(
+            out.contains(&format!("fail    {ADDED_LINE}\n")),
+            "base config {base:?}: {out}"
+        );
+    }
+}
+
+/// Turns `allow_unverifiable` on for the skipped Playwright suite of `apps/app` on branch
+/// `feature`, commits it with `message` and runs `sj verify`. No change is open, so no suite runs.
+fn verify_after_accepting(message: &str) -> std::process::Output {
+    let repo = repo();
+    write(repo.path(), "specjutsu.toml", &accepting_config());
+    repo.commit(message);
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(["verify", "--root"])
+        .arg(repo.path())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn loop_265_a_setting_added_without_an_exemption_is_a_verify_problem() {
+    let out = verify_after_accepting("allow_unverifiable");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{stdout}");
+    assert!(
+        stdout.contains(&format!("verify: 1 problem\n{ADDED_LINE}\n")),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn loop_266_a_config_exemption_makes_the_added_setting_a_warning() {
+    let out = verify_after_accepting(
+        "allow_unverifiable\n\nSpecjutsu-Exempt: config — browser tests need staging",
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{stdout}{stderr}");
+    assert!(stdout.ends_with("verify: ok\n"), "{stdout}{stderr}");
+    let warning = format!("warn    {ADDED_LINE}\n");
+    assert!(
+        stdout.contains(&warning) || stderr.contains(&warning),
+        "{stdout}{stderr}"
+    );
+}
