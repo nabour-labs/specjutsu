@@ -746,16 +746,7 @@ fn imp_028_a_feature_is_found_by_its_numbered_name() {
     // `002-history` and the export have no `tasks.md`, so they are finished.
     repo.write("specs/193-some-feature/tasks.md", "- [ ] T001 Export\n");
     repo.commit("an open task");
-    output(repo.path(), &["--write"]);
-
-    for name in ["193-some-feature", "002-history"] {
-        let out = show(&repo, name);
-        assert!(out.starts_with(&format!("change {name}  ")), "{out}");
-    }
-    assert_eq!(
-        first_scenario_id(&repo, "193-some-feature"),
-        "SOMEFEATURE-001"
-    );
+    // Read the plan first: an imported feature is skipped afterwards.
     let v: serde_json::Value = serde_json::from_str(&output(repo.path(), &["--json"])).unwrap();
     let names: Vec<&str> = v["features"]
         .as_array()
@@ -766,6 +757,16 @@ fn imp_028_a_feature_is_found_by_its_numbered_name() {
     assert_eq!(
         names,
         ["002-history", "193-some-feature", "20260101-120000-export"]
+    );
+    output(repo.path(), &["--write"]);
+
+    for name in ["193-some-feature", "002-history"] {
+        let out = show(&repo, name);
+        assert!(out.starts_with(&format!("change {name}  ")), "{out}");
+    }
+    assert_eq!(
+        first_scenario_id(&repo, "193-some-feature"),
+        "SOMEFEATURE-001"
     );
 }
 
