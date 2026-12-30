@@ -2,10 +2,11 @@
 
 <a href="https://nabour-labs.github.io/specjutsu/"><img src="site/assets/banner.jpg" alt="specjutsu" width="100%"></a>
 
-### Master the art of the spec.
+### The quality gate for AI-generated code.
 
-**The quality gate for AI-generated code.** Every spec scenario gets a test, every test must fail<br/>
-before the code exists, and the pull request is refused until both hold. One binary, one Action, no LLM in the loop.
+Every spec scenario gets a test, every test must fail before the code exists,<br/>
+and the pull request is refused until both hold.<br/>
+**One binary, one Action, no LLM in the loop.**
 
 [![Release](https://img.shields.io/github/v/release/nabour-labs/specjutsu?logo=github&logoColor=white&color=8b5cf6)](https://github.com/nabour-labs/specjutsu/releases)
 [![crates.io](https://img.shields.io/crates/v/specjutsu?logo=rust&logoColor=white&color=e43717)](https://crates.io/crates/specjutsu)
@@ -23,12 +24,13 @@ before the code exists, and the pull request is refused until both hold. One bin
 ---
 
 <p align="center">
-  <img src=".github/assets/terminal.svg" alt="Terminal session: sj status shows two untested scenarios, sj test fails both, sj test then passes, sj task done closes the task, sj verify prints verify: ok and sj gate prints gate: pass with 2 scenarios proven (2 red:assert)" width="820">
+  <img src=".github/assets/terminal.svg" alt="Terminal session: sj demo runs the loop on a sample project. sj test fails, then passes, sj task done closes the task, and sj gate prints gate: pass with 2 scenarios proven. After the AUTH-001 test is deleted, sj gate prints gate: fail with a removed-test problem. The last line is demo: ok." width="820">
 </p>
 
 <p align="center">
-  One change, end to end, as the agent sees it. Every line is real <code>sj</code> output from a
-  two-scenario change in a fresh Rust crate.
+  An excerpt of what <code>sj demo</code> prints: the loop on a sample project, then the gate
+  refusing a deleted test. The text is real output, and <code>...</code> marks lines left out.
+  Run it yourself from the <a href="#quickstart">Quickstart</a>.
 </p>
 
 ## At a glance
@@ -81,7 +83,7 @@ keeps up to date on its pull request:
 > | Scenario | Evidence | Test | Fix |
 > | --- | --- | --- | --- |
 > | AUTH-001 | red:assert | `auth_001_rejects_expired_token` |  |
-> | AUTH-002 | red:assert | `auth_002_accepts_fresh_token` |  |
+> | AUTH-002 | red:assert | `auth_002_accepts_current_token` |  |
 
 Delete a test to make the build green, and the gate refuses it, with the fix:
 
