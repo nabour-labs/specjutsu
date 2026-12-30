@@ -144,23 +144,184 @@ fn imp_006_sources_are_untouched_and_principles_kept() {
     }
 }
 
+/// The `spec.md` of `001-token-expiry`: two acceptance items.
+const TOKEN_SPEC: &str = "# Feature Specification: Token expiry\n\n\
+    **Created**: 2026-09-27\n\n\
+    ## User Scenarios & Testing\n\n\
+    ### User Story 1 - Expire a token (Priority: P1)\n\n\
+    Tokens expire.\n\n\
+    **Acceptance Scenarios**:\n\n\
+    1. **Given** a token, **When** it is checked at 200, **Then** it is expired\n\
+    2. **Given** a token, **When** it is checked at 100, **Then** it is valid\n";
+
+const TOKEN_CHANGE: &str = "specjutsu/changes/001-token-expiry";
+
+/// A committed repository with the unfinished `specs/001-token-expiry/` and a constitution,
+/// whose spec root is `specjutsu/`.
+fn token_repo() -> support::Repo {
+    let repo = support::Repo::with_lib("");
+    repo.write("specjutsu.toml", "schema = 1\nspec_root = \"specjutsu\"\n");
+    write_feature(
+        &repo,
+        "001-token-expiry",
+        TOKEN_SPEC,
+        "- [ ] T001 Expire tokens\n",
+    );
+    repo.write(".specify/memory/constitution.md", "# Constitution\n");
+    repo.commit("spec kit project");
+    repo
+}
+
+/// [`token_repo`] after `sj import speckit --write`, committed.
+fn imported_token_repo() -> support::Repo {
+    let repo = token_repo();
+    output(repo.path(), &["--write"]);
+    repo.commit("import");
+    repo
+}
+
+fn has_line(out: &str, line: &str) -> bool {
+    out.lines().any(|l| l == line)
+}
+
+const SKIPPED: &str = "skipped 001-token-expiry (already imported)";
+
 #[test]
-fn imp_001_existing_targets_need_force() {
-    let repo = repo();
-    import(repo.path(), &["--write"]).assert().success();
-    let spec = repo
-        .path()
-        .join("openspec/specs/001-chrome-ai-agent/spec.md");
+fn imp_041_an_import_with_nothing_new_writes_nothing() {
+    let repo = imported_token_repo();
+    let root = repo.path();
+
+    for (args, first) in [
+        (&["--write"][..], "import: wrote 0 features"),
+        (
+            &[][..],
+            "import: 0 features (dry run; --write converts them)",
+        ),
+    ] {
+        let out = output(root, args);
+        assert!(has_line(&out, SKIPPED), "{args:?}:\n{out}");
+        assert!(has_line(&out, first), "{args:?}:\n{out}");
+        assert_eq!(status(&repo), "", "{args:?}");
+    }
+
+    // With --force nothing is skipped: the feature is converted again.
+    let spec = root
+        .join(TOKEN_CHANGE)
+        .join("specs/001-token-expiry/spec.md");
     std::fs::write(&spec, "edited\n").unwrap();
-    import(repo.path(), &["--write"])
-        .assert()
-        .code(2)
-        .stderr(predicate::str::contains("--force"));
-    assert_eq!(std::fs::read_to_string(&spec).unwrap(), "edited\n");
-    import(repo.path(), &["--write", "--force"])
+    output(root, &["--write", "--force"]);
+    assert_ne!(std::fs::read_to_string(&spec).unwrap(), "edited\n");
+}
+
+#[test]
+fn imp_040_a_second_import_adds_only_the_new_feature() {
+    let repo = token_repo();
+    let root = repo.path();
+    output(root, &["--write"]);
+    let delta = format!("{TOKEN_CHANGE}/specs/001-token-expiry/spec.md");
+    let converted = std::fs::read_to_string(root.join(delta)).unwrap();
+    for id in ["TOKENEXPIRY-001", "TOKENEXPIRY-002"] {
+        assert!(converted.contains(id), "{converted}");
+    }
+    let tasks = format!("{TOKEN_CHANGE}/tasks.md");
+    let edited_tasks = "- [ ] T001 Expire tokens (TOKENEXPIRY-001, TOKENEXPIRY-002)\n";
+    repo.write(&tasks, edited_tasks);
+    repo.write("specjutsu/principles.md", "# Our rules\n");
+    repo.commit("import, then edits");
+    write_feature(
+        &repo,
+        "002-refresh",
+        "# Feature Specification: Refresh\n\n\
+         **Created**: 2026-09-28\n\n\
+         ## User Scenarios & Testing\n\n\
+         ### User Story 1 - Refresh a token (Priority: P1)\n\n\
+         Tokens are refreshed.\n\n\
+         **Acceptance Scenarios**:\n\n\
+         1. **Given** an expired token, **When** it is refreshed, **Then** a new one is issued\n",
+        "- [ ] T001 Refresh tokens\n",
+    );
+    repo.commit("a second feature");
+
+    let run = import(root, &["--write"]).assert().success();
+    let out = String::from_utf8(run.get_output().stdout.clone()).unwrap();
+    let err = String::from_utf8(run.get_output().stderr.clone()).unwrap();
+    assert!(has_line(&out, SKIPPED), "{out}");
+    assert!(has_line(&out, "import: wrote 1 feature"), "{out}");
+    assert!(
+        out.lines().any(|l| l.starts_with("summary: 1 feature,")),
+        "{out}"
+    );
+    assert!(!out.contains("already exist"), "{out}");
+    assert!(!err.contains("already exist"), "{err}");
+
+    let new = "specjutsu/changes/002-refresh/specs/002-refresh/spec.md";
+    let new = std::fs::read_to_string(root.join(new)).unwrap();
+    assert!(new.contains("#### Scenario: REFRESH-001 "), "{new}");
+    // Only the new change appeared: the imported one and the principles are as committed.
+    let status = status(&repo);
+    for line in status.lines() {
+        assert!(
+            line.starts_with("?? specjutsu/changes/002-refresh/"),
+            "{status}"
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(root.join(&tasks)).unwrap(),
+        edited_tasks
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("specjutsu/principles.md")).unwrap(),
+        "# Our rules\n"
+    );
+}
+
+#[test]
+fn imp_042_a_feature_archived_since_its_import_is_still_skipped() {
+    let repo = imported_token_repo();
+    let root = repo.path();
+    repo.write(
+        &format!("{TOKEN_CHANGE}/tasks.md"),
+        "- [x] T001 Expire tokens (TOKENEXPIRY-001, TOKENEXPIRY-002)\n",
+    );
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(["spec", "archive", "001-token-expiry", "--root"])
+        .arg(root)
         .assert()
         .success();
-    assert_ne!(std::fs::read_to_string(&spec).unwrap(), "edited\n");
+    assert!(!root.join(TOKEN_CHANGE).exists());
+    assert!(root
+        .join("specjutsu/specs/001-token-expiry/spec.md")
+        .is_file());
+    let archived = std::fs::read_dir(root.join("specjutsu/changes/archive"))
+        .unwrap()
+        .filter(|e| {
+            let name = e.as_ref().unwrap().file_name();
+            name.to_string_lossy().ends_with("-001-token-expiry")
+        })
+        .count();
+    assert_eq!(archived, 1);
+    repo.commit("archive");
+
+    let out = output(root, &["--write"]);
+    assert!(has_line(&out, SKIPPED), "{out}");
+    assert_eq!(status(&repo), "");
+}
+
+#[test]
+fn imp_045_a_skipped_feature_whose_source_changed_is_named_as_such() {
+    let repo = imported_token_repo();
+    repo.write(
+        "specs/001-token-expiry/spec.md",
+        &format!(
+            "{TOKEN_SPEC}3. **Given** a token, **When** it is checked at 150, **Then** it is valid\n"
+        ),
+    );
+    repo.commit("an acceptance item");
+
+    let out = output(repo.path(), &[]);
+    let line = "skipped 001-token-expiry (already imported; its spec.md changed since)";
+    assert!(has_line(&out, line), "{out}");
 }
 
 #[test]
