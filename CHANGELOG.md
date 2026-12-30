@@ -6,6 +6,15 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- A suite with `red_on_base = "skip"` can set `allow_unverifiable = true`: `sj gate` then lists
+  its new tests' `unverifiable` lines as warnings instead of failing. Their head run is still
+  required. `sj gate` and `sj verify` honour the setting only when the merge base already has it
+  for that package and runner and the change adds no test glob to that package's suites of the
+  runner, or when the change declares a `config` exemption; otherwise they report
+  `allow-unverifiable-added <package>:<runner>`. Older `sj` releases refuse a `specjutsu.toml`
+  with the key (#273).
+
 ## [0.11.0] - 2026-12-30
 
 ### Added
@@ -14,13 +23,6 @@ All notable changes are recorded here. The format follows
   the code that passes it, a passing gate, then a gate that refuses a deleted test. It uses
   cargo, or Node 22 or later without it (`--runner cargo|node` picks one), needs git, and
   leaves the project in place.
-- A suite with `red_on_base = "skip"` can set `allow_unverifiable = true`: `sj gate` then lists
-  its new tests' `unverifiable` lines as warnings instead of failing. Their head run is still
-  required. `sj gate` and `sj verify` honour the setting only when the merge base already has it
-  for that package and runner and the change adds no test glob to that package's suites of the
-  runner, or when the change declares a `config` exemption; otherwise they report
-  `allow-unverifiable-added <package>:<runner>`. Older `sj` releases refuse a `specjutsu.toml`
-  with the key (#273).
 
 ### Changed
 - **Breaking:** `sj ids reserve <change> <PREFIX> <n>` now gives the change `n` numbers that no
