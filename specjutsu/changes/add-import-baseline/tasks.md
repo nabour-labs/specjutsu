@@ -2,7 +2,7 @@
 
 ## 1. Baseline on import
 Files: crates/sj-cli/**, crates/sj-core/**
-- [ ] 1.1 `sj import speckit --write --baseline` writes, merges, refuses and reports the baseline (IMP-045..050)
+- [x] 1.1 `sj import speckit --write --baseline` writes, merges, refuses and reports the baseline (IMP-045..050)
 
 ## 2. Docs
 Files: README.md, site/**, CHANGELOG.md
