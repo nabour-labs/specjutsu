@@ -249,7 +249,7 @@ cargo install --list | grep -A1 specjutsu</pre>
 
     <section id="setup">
       <h2>Set up a project</h2>
-      <p>Pick the line that matches where you're starting from. Each one writes <code>specjutsu.toml</code>, which says where the specs are and which packages and test suites the project has.</p>
+      <p>Pick the line that matches where you're starting from. Each one writes <code>specjutsu.toml</code>, which says where the specs are and which packages and test suites the project has. To see the loop before you set anything up, run <a href="#cmd-demo"><code>sj demo</code></a>.</p>
 <pre class="code"><span class="c-m"># a new project</span>
 sj init --agents claude
 
@@ -895,6 +895,26 @@ total         3     35     350         3500       17500  21385</pre>
       </div>
 
       <h3>Project setup</h3>
+      <div class="cmd" id="cmd-demo">
+        <h3>sj demo</h3>
+        <p>See the loop with no setup and no agent. It writes a small project with one change, <code>add-token-check</code>, of two scenarios, <code>AUTH-001</code> and <code>AUTH-002</code>, and runs this <code>sj</code> on it. Each <code>sj</code> command is printed on a line starting <code>$ sj</code>, followed by its own output; lines starting <code># </code> say what the demo does to files and git in between. The steps:</p>
+        <ol>
+          <li>Write the project, with the function under test not implemented, and commit it on <code>main</code>. On a branch, add the change and two tests.</li>
+          <li><code>sj spec approve</code>, <code>sj status</code>, then <code>sj test</code>, which fails.</li>
+          <li>Write the code. <code>sj test</code> passes, then <code>sj task done</code>, <code>sj verify</code> and <code>sj spec archive</code>.</li>
+          <li>Commit. <code>sj gate --base main</code> passes.</li>
+          <li>Merge into <code>main</code> and delete the <code>AUTH-001</code> test on a new branch. <code>sj gate --base main</code> refuses it.</li>
+        </ol>
+        <p>It needs git (2.31 or later), and cargo or Node 22 or later, on the <code>PATH</code>, and uses no network. The project is left in place and the <code>project</code> line at the end prints its path. Nothing is written to the current folder unless <code>--dir</code> points into it, and your git config and repositories are left alone.</p>
+        <dl>
+          <dt>--runner cargo|node</dt><dd>The test runner the project uses. Without it, cargo when it is installed, otherwise Node.</dd>
+          <dt>--dir &lt;path&gt;</dt><dd>The folder for the project: absent or empty. Without it, a new <code>sj-demo-</code> folder under the system's temporary folder.</dd>
+        </dl>
+        <p>Exit codes: <strong>0</strong> every step ended as expected, the refusal included. <strong>1</strong> a step ended with another result: the demo stops there and prints a <code>demo: failed at</code> line that names the step and what it expected, then the project's path. <strong>2</strong> git or the test runner is missing, or <code>--dir</code> is a file or a folder that isn't empty, and nothing is written; or the folder can't be written, and the demo stops with the error and may leave part of the project.</p>
+<pre class="code">sj demo
+sj demo --runner node
+sj demo --dir try-sj</pre>
+      </div>
       <div class="cmd">
         <h3>sj init</h3>
         <p>Write <code>specjutsu.toml</code> and create the spec folders.</p>

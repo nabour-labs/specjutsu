@@ -448,7 +448,7 @@ your `$PROFILE`.
 
 ## Quickstart
 
-Three steps take a project from nothing to one proven change.
+Four steps take you from nothing to one proven change in your project.
 
 **1. Install `sj`.** On macOS and Linux (see [Install](#install) for Windows, Homebrew
 and Cargo):
@@ -457,7 +457,36 @@ and Cargo):
 curl -fsSL https://nabour-labs.github.io/specjutsu/install.sh | sh
 ```
 
-**2. Set up your project.** One command, run in the project's folder, writes
+**2. See it work.** One command, with no setup and no agent:
+
+```bash
+sj demo
+```
+
+It writes a small project into a new temporary folder and runs the loop on it: a failing
+test, the code that passes it, a passing gate, and a gate that refuses a deleted test.
+It needs git, and cargo or Node 22 or later. Part of what it prints:
+
+```text
+$ sj test
+test: fail — 2 failed, 0 passed
+...
+$ sj test
+test: pass — 2 passed
+...
+$ sj gate --base main
+gate: pass — 2 scenarios proven (2 red:assert)
+# merge it into main, then delete the AUTH-001 test on a branch
+$ sj gate --base main
+gate: fail — 1 problem
+fail    removed-test tests/auth.rs › auth_001_rejects_expired_token
+...
+demo: ok — the gate passed the proven change and refused the deleted test
+```
+
+[`sj demo`](#sj-demo) lists every step and flag.
+
+**3. Set up your project.** One command, run in the project's folder, writes
 `specjutsu.toml`, creates the spec folders and installs the skills and hooks for your
 agent:
 
@@ -470,7 +499,7 @@ Use your agent's name in place of `claude`: `codex`, `cursor`, `cline`, `copilot
 runners; `sj adopt --dry-run` prints what it would detect and writes nothing. Check the
 result with `sj doctor`, which must print `doctor: ok`.
 
-**3. Watch one change go through.** Commit what step 2 wrote, then tell your agent:
+**4. Watch one change go through.** Commit what step 3 wrote, then tell your agent:
 
 ```text
 Run the sj-onboard skill.
@@ -486,9 +515,44 @@ change and `sj-apply` builds it. To refuse pull requests that can't prove their 
 [user manual](https://nabour-labs.github.io/specjutsu/manual.html) covers each step in
 full.
 
+## `sj demo`
+
+`sj demo` shows the loop before you set anything up. It writes a small project with one
+change, `add-token-check`, of two scenarios, `AUTH-001` and `AUTH-002`, and runs this
+`sj` on it. Each `sj` command is printed on a line starting `$ sj`, followed by its own
+output. Lines starting `# ` say what the demo does to files and git in between.
+
+1. Writes the project, with the function under test not implemented, and commits it on
+   `main`. On a branch it adds the change and two tests.
+2. `sj spec approve`, `sj status`, then `sj test`, which fails.
+3. Writes the code. `sj test` passes, then `sj task done`, `sj verify` and
+   `sj spec archive`.
+4. Commits, and `sj gate --base main` passes.
+5. Merges into `main`, deletes the `AUTH-001` test on a new branch, and
+   `sj gate --base main` refuses it.
+
+```bash
+sj demo                  # cargo if it is installed, otherwise Node
+sj demo --runner node    # pick the test runner: cargo or node
+sj demo --dir try-sj     # pick the folder: absent or empty
+```
+
+It needs git (2.31 or later), and cargo or Node 22 or later, on your `PATH`. It uses no
+network. The project is left in place, in a new `sj-demo-` folder under the system's
+temporary folder, or in the `--dir` folder. The `project` line at the end prints its
+path. Nothing is written to your current folder unless `--dir` points into it, and your
+git config and repositories are left alone.
+
+| Exit code | When |
+|---|---|
+| 0 | Every step ended as expected, the refusal in step 5 included. |
+| 1 | A step ended with another result. The demo stops there, prints a `demo: failed at` line that names the step and what it expected, then the project's path. |
+| 2 | git or the test runner is missing, or `--dir` is a file or a folder that isn't empty: the demo writes nothing. Or the folder can't be written: the demo stops with the error and may leave part of the project. |
+
 ## Command reference
 
 ```bash
+sj demo             # run the loop on a small sample project; no setup needed
 sj trace            # map scenario IDs in specjutsu/ to tests; list gaps
 sj trace --json     # machine-readable
 sj trace --write-baseline  # record today's gaps and orphans; later runs list only new ones
@@ -1561,16 +1625,15 @@ note    non_source: CDK app code in infra stays source; add its folders to non_s
 Remove a glob if your project keeps behaviour in those files, for example logic in
 `sst.config.ts` you want specified.
 
-Every command reads the file first. An unknown key or runner exits 2 and names
-the problem. `--spec-root` still overrides `spec_root`, though not with one that overlaps a
-[shared folder](#shared-specs). `sj doctor` lists config
-errors, packages without a runner, runners that are not installed, `junit` suites that
-still hold adopt's placeholder `command` or `report`
-(`placeholder junit suite: <path> (set command and report)`), and missing
-spec folders, one per line, and exits 1 when it finds any. It never installs anything and runs none
-of these tools: it looks for pytest on `PATH` or, when `uv` is on `PATH`, in the `.venv` (or the
-folder `UV_PROJECT_ENVIRONMENT` names) of the package or a parent folder, and for Node runners in
-`node_modules/.bin`.
+Every command that works on your project reads the file first. An unknown key or runner exits 2
+and names the problem. `--spec-root` still overrides `spec_root`, though not with one that
+overlaps a [shared folder](#shared-specs). `sj doctor` lists config errors, packages without a
+runner, runners that are not installed, `junit` suites that still hold adopt's placeholder
+`command` or `report` (`placeholder junit suite: <path> (set command and report)`), and missing
+spec folders, one per line, and exits 1 when it finds any. It never installs anything and runs
+none of these tools: it looks for pytest on `PATH` or, when `uv` is on `PATH`, in the `.venv`
+(or the folder `UV_PROJECT_ENVIRONMENT` names) of the package or a parent folder, and for Node
+runners in `node_modules/.bin`.
 
 In a fresh clone, every runner can be missing only because nothing is installed yet. When a missing
 runner's suite has a `setup`, and neither its package nor a parent up to the project root has a

@@ -22,6 +22,8 @@ macro_rules! println {
     };
 }
 
+mod demo;
+
 /// The unwind payload for a closed stdout pipe.
 struct ReaderGone;
 
@@ -437,6 +439,15 @@ enum Command {
     Completions {
         #[arg(value_enum)]
         shell: CompletionShell,
+    },
+    /// Run the loop on a small project written to a new temporary folder.
+    Demo {
+        /// The test runner the project uses.
+        #[arg(long, value_enum)]
+        runner: Option<demo::Runner>,
+        /// The folder for the project: absent or empty.
+        #[arg(long)]
+        dir: Option<PathBuf>,
     },
 }
 
@@ -862,6 +873,7 @@ fn run() -> Result<ExitCode> {
             file,
             root,
         } => Ok(hook_cmd(&agent, &event, file, root)),
+        Command::Demo { runner, dir } => demo::run(runner, dir.as_deref()),
         Command::Completions { shell } => {
             let shell: clap_complete::Shell = shell.into();
             // `generate` panics on a write error, so it writes to a buffer.

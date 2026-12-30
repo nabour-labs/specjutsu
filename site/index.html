@@ -427,8 +427,8 @@ finish    = { model = <span class="c-s">"claude-sonnet-5-6"</span>, effort = <sp
     <p class="section-lede">One command on macOS, Linux and Windows, or Homebrew and Cargo. Every install is checked against the release's <code>SHA256SUMS</code>.</p>
     <div class="qs">
       <div class="qs-card qs-install">
-        <h3><span class="num">1</span>Install</h3>
-        <p>One binary, no runtime. The installer picks your platform and verifies the download.</p>
+        <h3><span class="num">1</span>Install and see it work</h3>
+        <p>One binary, no runtime. The installer picks your platform and verifies the download. Then <code>sj demo</code> runs the loop on a small sample project: no setup, no agent.</p>
 <pre class="code"><span class="c-m"># macOS and Linux</span>
 curl -fsSL https://nabour-labs.github.io/specjutsu/install.sh | sh
 
@@ -440,11 +440,15 @@ brew trust --formula nabour-labs/tap/specjutsu
 brew install nabour-labs/tap/specjutsu
 cargo binstall specjutsu
 
-<span class="c-m"># check it</span>
-sj --version</pre>
+<span class="c-m"># see it work (needs git, and cargo or Node 22+)</span>
+sj demo
+<span class="c-m"># ...
+# gate: pass — 2 scenarios proven (2 red:assert)
+# ...
+# gate: fail — 1 problem   (a test was deleted)</span></pre>
       </div>
       <div class="qs-card qs-run">
-        <h3><span class="num">2</span>Set up and try it</h3>
+        <h3><span class="num">2</span>Set up your project</h3>
         <p>One command writes the config and installs your agent's skills and hooks. Then watch one toy change go through the loop.</p>
 <pre class="code">sj init --agents claude  <span class="c-m"># or codex, cursor, copilot, …</span>
 sj doctor                <span class="c-m"># must print doctor: ok</span>
