@@ -324,6 +324,43 @@ fn imp_045_a_skipped_feature_whose_source_changed_is_named_as_such() {
     assert!(has_line(&out, line), "{out}");
 }
 
+const HINT: &str = "hint    in each open change, name every scenario's ID in a task of tasks.md, \
+    and give each gap a scenario or delete its requirement; sj verify lists what is left";
+
+#[test]
+fn imp_044_the_hint_follows_a_write_that_leaves_an_open_change() {
+    let hinted = |out: &str| {
+        out.lines()
+            .any(|l| l.starts_with("hint    in each open change"))
+    };
+
+    // The fixture: an unfinished `002-history` and a finished `001-chrome-ai-agent`.
+    let both = repo();
+    let preview = output(both.path(), &[]);
+    assert!(!hinted(&preview), "{preview}");
+    let written = output(both.path(), &["--write"]);
+    assert_eq!(written.lines().last(), Some(HINT), "{written}");
+
+    // Importing again converts nothing, so no open change is left by this write.
+    both.commit("import");
+    let again = output(both.path(), &["--write"]);
+    assert!(!hinted(&again), "{again}");
+
+    let json = output(repo().path(), &["--write", "--json"]);
+    assert!(!hinted(&json), "{json}");
+
+    let finished = support::Repo::with_lib("");
+    copy_feature(
+        &finished,
+        "001-chrome-ai-agent",
+        "specs/001-chrome-ai-agent",
+    );
+    finished.commit("spec kit project");
+    let out = output(finished.path(), &["--write"]);
+    assert!(has_line(&out, "import: wrote 1 feature"), "{out}");
+    assert!(!hinted(&out), "{out}");
+}
+
 /// Each scenario of a converted spec as its ID and the text of its WHEN step, ordered by ID.
 fn ids_and_whens(spec: &str) -> Vec<(&str, &str)> {
     let mut found: Vec<(&str, &str)> = spec
