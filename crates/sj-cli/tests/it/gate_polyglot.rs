@@ -1006,3 +1006,102 @@ fn gate_263_removing_a_test_glob_keeps_the_setting() {
     assert!(out.contains(&format!("warn    {CHAT_LINE}")), "{out}");
     assert!(!out.contains("allow-unverifiable-added"), "{out}");
 }
+
+#[cfg(unix)]
+const ADDED_LINE: &str = "allow-unverifiable-added apps/app:playwright";
+
+#[cfg(unix)]
+#[test]
+fn gate_259_a_change_can_t_turn_the_setting_on_for_itself() {
+    let repo = repo();
+    write(repo.path(), "specjutsu.toml", &accepting_config());
+    add_chat_002(&repo);
+
+    let (code, out) = gate_text(&repo, PNPM_SKIPPED);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains(&format!("fail    {ADDED_LINE}\n")), "{out}");
+    assert!(out.contains(&format!("fail    {CHAT_LINE}\n")), "{out}");
+
+    let allowed = gate_output(&repo, PNPM_SKIPPED, &["--allow-unverifiable"]);
+    let out = String::from_utf8(allowed.stdout).unwrap();
+    assert_eq!(allowed.status.code(), Some(1), "{out}");
+    assert!(out.contains(&format!("fail    {ADDED_LINE}\n")), "{out}");
+    assert!(out.contains(&format!("warn    {CHAT_LINE}\n")), "{out}");
+    assert!(!out.contains(&format!("fail    {CHAT_LINE}")), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_260_a_config_exemption_honours_a_new_setting() {
+    let repo = repo();
+    write(repo.path(), "specjutsu.toml", &accepting_config());
+    add_chat_002(&repo);
+    repo.commit("config\n\nSpecjutsu-Exempt: config — browser tests need staging");
+
+    let (code, out) = gate_text(&repo, PNPM_SKIPPED);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.starts_with("gate: pass"), "{out}");
+    assert!(out.contains(&format!("warn    {ADDED_LINE}\n")), "{out}");
+    assert!(out.contains(&format!("warn    {CHAT_LINE}\n")), "{out}");
+    assert!(!out.contains("fail    "), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_261_adding_a_test_glob_to_an_accepting_suite_is_new() {
+    let repo = repo_with(&accepting_config(), BUGGY, false);
+    let head = accepting_config().replace(
+        "tests = [\"apps/app/e2e/**\"]\n",
+        "tests = [\"apps/app/e2e/**\", \"apps/app/smoke/**\"]\n",
+    );
+    assert!(head.contains("apps/app/smoke/**"));
+    write(repo.path(), "specjutsu.toml", &head);
+    repo.commit("smoke tests");
+
+    let (code, out) = gate_text(&repo, PNPM_SKIPPED);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains(&format!("fail    {ADDED_LINE}\n")), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_262_a_second_suite_of_the_same_runner_is_new_too() {
+    let repo = repo_with(&accepting_config(), BUGGY, false);
+    // CONFIG ends inside `apps/app`, so the appended suite is that package's second.
+    let head = format!(
+        "{}\n[[package.suite]]\nrunner = \"playwright\"\ntests = [\"apps/app/smoke/**\"]\n",
+        accepting_config()
+    );
+    write(repo.path(), "specjutsu.toml", &head);
+    repo.commit("second playwright suite");
+
+    let (code, out) = gate_text(&repo, PNPM_SKIPPED);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(out.contains(&format!("fail    {ADDED_LINE}\n")), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_264_a_base_config_sj_can_t_read_honours_nothing() {
+    let unreadable = CONFIG.replace("red_on_base = \"skip\"", "red_on_base = \"sometimes\"");
+    assert!(unreadable.contains("red_on_base = \"sometimes\""));
+    for base in [Some(unreadable.as_str()), None] {
+        let repo = repo_with(base.unwrap_or(CONFIG), BUGGY, false);
+        if base.is_none() {
+            repo.git(&["checkout", "-q", "main"]);
+            repo.git(&["rm", "-q", "specjutsu.toml"]);
+            repo.commit("no config");
+            repo.git(&["checkout", "-q", "-B", "feature"]);
+        }
+        write(repo.path(), "specjutsu.toml", &accepting_config());
+        repo.commit("allow_unverifiable");
+
+        // A configuration error would exit 2.
+        let (code, out) = gate_text(&repo, PNPM_SKIPPED);
+        assert_eq!(code, Some(1), "base config {base:?}: {out}");
+        assert!(
+            out.contains(&format!("fail    {ADDED_LINE}\n")),
+            "base config {base:?}: {out}"
+        );
+    }
+}
