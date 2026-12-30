@@ -276,7 +276,7 @@ flowchart TB
 ```
 
 > [!NOTE]
-> **specjutsu is built with specjutsu.** Every behaviour of `sj` is one of its 1,305
+> **specjutsu is built with specjutsu.** Every behaviour of `sj` is one of its 1,368
 > scenarios in [`specjutsu/specs/`](specjutsu/specs), each with a test, and CI gates this
 > repository's own pull requests with the released `sj`, never the binary built from the
 > PR, so a change can't approve itself.
@@ -333,7 +333,7 @@ and it checks it deterministically:
 The [public token benchmark](https://nabour-labs.github.io/specjutsu-bench/) is out: see how many context bytes each workflow
 spends on the same feature, bug fix and change. specjutsu is not ahead everywhere yet:
 of the rest of OpenSpec parity, spec stores ship as [shared specs](#shared-specs), and custom
-workflow schemas and worksets stay planned for v0.11. Specs for code that already exists ship as
+workflow schemas and worksets stay planned for v0.12. Specs for code that already exists ship as
 `sj spec infer`, which drafts `[keep]` scenarios from untraced tests, and
 [`FOR ALL` scenarios](#property-scenarios) need a property test, whose shrunk
 counterexample the gate shows as evidence. See [How specjutsu compares](docs/competitive-analysis.md) for the full
@@ -341,7 +341,7 @@ comparison, its sources, and the change that closes each gap.
 
 ## Status
 
-**Beta, v0.10.0**: specjutsu is in steady daily use across many projects, including
+**Beta, v0.11.0**: specjutsu is in steady daily use across many projects, including
 production ones. `sj trace`, `sj test` and
 `sj gate` work with Rust, vitest, Jest, Playwright and pytest, and any runner that
 writes JUnit XML; a generic reader finds the tests in Go, Ruby, Kotlin and other
@@ -353,7 +353,7 @@ and [analysis](docs/analysis.md) for the thinking behind it.
 
 specjutsu is built with specjutsu, and its own gate runs on every pull request:
 
-![specjutsu](https://img.shields.io/badge/specjutsu-1305%20scenarios-8044f6)
+![specjutsu](https://img.shields.io/badge/specjutsu-1368%20scenarios-8044f6)
 ![Trace](https://img.shields.io/badge/trace-0%20gaps%20%C2%B7%200%20orphans-34d399)
 
 ## Install
@@ -372,7 +372,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://nabour-labs.github.io/specjut
 
 Both download the latest release for your platform, check it against the release's
 `SHA256SUMS` and install `sj` into `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\sj`,
-added to your user `PATH`). Set `SJ_VERSION=0.10.0` to pin a release or `SJ_INSTALL_DIR`
+added to your user `PATH`). Set `SJ_VERSION=0.11.0` to pin a release or `SJ_INSTALL_DIR`
 to choose the folder. Or use a package manager:
 
 ```bash
@@ -398,7 +398,7 @@ cargo install --list | grep -A1 specjutsu   # the installed build and its source
 ```
 
 `sj --version` prints the commit after the version for a build from a git
-checkout, such as `sj 0.10.0 (f62a48b)`. The release archives, and so the installers,
+checkout, such as `sj 0.11.0 (f62a48b)`. The release archives, and so the installers,
 Homebrew and `cargo binstall`, are built from the release's tagged commit and print that
 commit too. Only a crates.io install prints the version alone.
 Open agent sessions use the new binary on their next hook call.
@@ -4260,7 +4260,8 @@ two in step:
 | v0.8.0 | `sj spec approve` records the scenarios you agreed to, and `sj verify` and `sj gate` flag specs changed since; `sj-orchestrate` runs a batch of features and root-cause fixes in parallel sessions; `sj status --worktrees` finds overlapping changes; `sj ids reserve` and `sj ids rebase` for scenario IDs across branches; `sj usage` token reports; the `sj-retro` skill. **Breaking:** `[review] plan` defaults to `true`, `[review] max_rounds` defaults to 2, and the orchestrator's retro moved into `sj-retro` |
 | v0.9.0 | `sj verify` and `sj gate` catch a finished change left unarchived, and `sj verify` a `feat` commit with no earlier red commit; the plan review runs before you approve the scenarios; a balanced default model per stage; `sj migrate` lists files that still name the old tool and points to the trace baseline; `sj adopt` reads vitest's `include`; fewer git processes in `sj gate`; a base file git can't read is an error. **Breaking:** `sj gate --base` fails on an unarchived finished change (`[gate] unarchived`), and stages left out of `[models]` run on the balanced set |
 | v0.10.0 | Spec stores for specs kept outside the code repo ship as [shared specs](#shared-specs), a git submodule; `sj import speckit` and `sj migrate --from speckit` take `--history` and `--specs`, keep each `spec.md` byte for byte and no longer lose files; `sj test` catches runs where no mapped test ran, a runner or hook that fails, and a Cargo test binary that stops early; a scenario with a failing test is no longer reported as passed; test files that aren't UTF-8 are read, and one that can't be read is an error. **Breaking:** `sj test <ID>` exits 1 when none of the mapped tests in a suite ran, speckit imports name features by their whole folder name and list source files only with `--files`, `sj watch` judges whole runs, and `cargo` suites with conflicting `env` values are refused |
-| v0.11 | Custom workflow schemas (OpenSpec `schema.yaml` read in place) and worksets |
+| v0.11.0 | `sj demo` runs the whole loop on a sample project with the installed binary, ending with the gate refusing a deleted test; the edit hooks judge an edit by the branch's own open change; a scenario merged ahead of its code waits for a red run; `sj ids reserve` tops a change up to `n` unused numbers and numbers after the IDs open task lines name; a test report's file name is matched against all the test files of its suite. **Breaking:** `sj ids reserve <change> <PREFIX> <n>` reserves only the shortfall, the edit hooks and `sj task done` require a red run for a scenario waiting for its code, `sj gate` and `sj verify` classify a waiting scenario the branch takes on as added or modified, and a task left unchecked when its code merged can't just be checked later |
+| v0.12 | Custom workflow schemas (OpenSpec `schema.yaml` read in place) and worksets |
 
 ## Contributing
 
