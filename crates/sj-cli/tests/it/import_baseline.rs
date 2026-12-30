@@ -142,6 +142,37 @@ fn imp_045_the_baseline_covers_finished_features_and_orphans() {
 }
 
 #[test]
+fn imp_045_an_orphan_in_a_file_the_import_copies_is_accepted() {
+    let repo = portal();
+    repo.write(
+        "specs/001-portal/contracts/c.rs",
+        "#[test]\nfn portal_009_old() {}\n",
+    );
+    repo.commit("a contract test");
+
+    output(repo.path(), &["--write", "--baseline"]);
+
+    let trace = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["trace", "--root"])
+        .arg(repo.path())
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let trace = String::from_utf8(trace).unwrap();
+    let new: Vec<&str> = trace.lines().filter(|l| l.starts_with("orphan ")).collect();
+    assert!(new.is_empty(), "{trace}\n{}", baseline(&repo));
+    // The source file and the copy the import wrote of it.
+    let accepted = baseline(&repo)
+        .lines()
+        .filter(|l| l.starts_with("orphan PORTAL-009 "))
+        .count();
+    assert_eq!(accepted, 2, "{}", baseline(&repo));
+}
+
+#[test]
 fn imp_046_lines_already_in_the_baseline_are_kept() {
     let repo = portal();
     repo.write("openspec/specs/auth/spec.md", AUTH_SPEC);
