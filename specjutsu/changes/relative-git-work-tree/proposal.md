@@ -3,15 +3,17 @@
 `git --work-tree=<dir> commit`, or a commit with `GIT_WORK_TREE` set, gives a hook a relative
 `GIT_WORK_TREE=.`, and in a main checkout a relative `GIT_DIR=.git` too. Both are relative to the
 top of the work tree, where git starts the hook, but `sj` runs git in the project's folder. In a
-hook that runs `sj hook git commit-msg --root app`, git then can't find `app/.git`: `sj` warns
-`hook error` and lets the commit through, source with no red run included. When `--git-dir` is also
-given, `GIT_DIR` is absolute, git takes `app` for the top of the work tree, and files outside the
-project are judged as its own.
+hook that runs `sj hook git commit-msg --root app`, a relative `GIT_DIR=.git` isn't found from
+`app`: `sj` warns `hook error` and lets the commit through, source with no red run included. Where
+`GIT_DIR` is absolute (`--git-dir` given, or a linked worktree), git takes `app` for the top of the
+work tree and reports paths from the repository's top under it. A project with `sources` then
+commits unproven source with no warning, and files outside the project are judged as its own.
 
 ## What Changes
 
-- `sj` reads a relative `GIT_DIR` and `GIT_WORK_TREE` against the folder it starts in, so every git
-  it runs, in any folder, reads the repository and work tree the hook named.
+- With `GIT_WORK_TREE` set, `sj` reads a relative `GIT_DIR` and `GIT_WORK_TREE` against the folder
+  it starts in, so every git it runs, in any folder, reads the repository and work tree the hook
+  named.
 
 ## Capabilities
 

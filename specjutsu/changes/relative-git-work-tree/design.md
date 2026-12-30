@@ -12,6 +12,10 @@ git finds by itself, but only when `GIT_WORK_TREE` is unset.
   an absolute path.
 
 **Non-Goals:**
+- A relative `GIT_DIR` with `GIT_WORK_TREE` unset. Git takes the folder it runs in for the top of
+  that work tree, so an absolute `GIT_DIR` alone would swap today's `hook error` warning for a
+  silent pass, and a work tree can't be assumed for it (it may be bare, or `sj` may start inside
+  it). It stays as it is.
 - A hook that changes folder before it runs `sj`. `sj` then starts in another folder than the one
   the values are relative to, and can't recover it. The docs say to use `--root` instead.
 - `GIT_INDEX_FILE` and the object variables. Git reads a relative index path against the top of
@@ -19,8 +23,8 @@ git finds by itself, but only when `GIT_WORK_TREE` is unset.
 
 ## Decisions
 
-- At startup, after the `GIT_DIR` removal and before any thread, make each of the two variables
-  absolute by joining it to the current directory. An empty value is left for git to refuse.
+- At startup, after the `GIT_DIR` removal and before any thread, when `GIT_WORK_TREE` is set, make
+  it and `GIT_DIR` absolute by joining each to the current directory. An empty value is left for git to refuse.
   - Rejected: `canonicalize`, which on Windows yields `\\?\` paths git can't read, and fails on a
     path that does not exist.
   - Rejected: running git from the start folder with `-C`, which would change how every caller
