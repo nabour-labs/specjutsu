@@ -82,15 +82,21 @@ pub fn git_dir_is_discoverable() -> bool {
         return false;
     };
     let Ok(out) = Command::new("git")
-        .args(["rev-parse", "--absolute-git-dir", "--show-prefix"])
+        .args([
+            "rev-parse",
+            "--is-inside-work-tree",
+            "--absolute-git-dir",
+            "--show-prefix",
+        ])
         .env_remove("GIT_DIR")
         .output()
     else {
         return false;
     };
-    // At the top, the line for the prefix is empty.
+    // A bare repository has no work tree to be the top of. At the top, the prefix's line is empty.
     String::from_utf8_lossy(&out.stdout)
-        .strip_suffix("\n\n")
+        .strip_prefix("true\n")
+        .and_then(|rest| rest.strip_suffix("\n\n"))
         .and_then(|found| Path::new(found).canonicalize().ok())
         .is_some_and(|found| Path::new(&set).canonicalize().is_ok_and(|set| set == found))
 }
