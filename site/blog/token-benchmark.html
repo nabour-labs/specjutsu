@@ -120,7 +120,7 @@
   <section id="point">
     <h2>Tokens are not the point</h2>
     <p>specjutsu exists for a different reason: it is a gate that refuses a pull request unless every spec scenario has a test that failed before the code existed, with no model in the loop. The token saving is a side effect of the same design. When a program can decide something, it decides it and prints a few lines, so the agent's instructions can be short.</p>
-    <p>You don't have to switch tools to get the gate. This benchmark measures specjutsu's own workflow against the others' full stacks. It doesn't measure the gate added to a project that keeps OpenSpec or Spec Kit, which is the cheaper way to start:</p>
+    <p>You can get the gate without redoing your specs. An OpenSpec project keeps using OpenSpec and adds the gate beside it. A Spec Kit project keeps its files untouched, imports them once, and writes later changes in specjutsu. This benchmark measures neither of those: it compares specjutsu's own workflow with the others' full stacks.</p>
     <p class="next-links"><a class="btn primary" href="../guides/openspec.html">Add the gate to OpenSpec</a><a class="btn primary" href="../guides/spec-kit.html">Add the gate to Spec Kit</a><a class="btn" href="https://nabour-labs.github.io/specjutsu-bench/">See the per-step breakdown</a></p>
     <p>The method, the pins and how to run the replay yourself are in the <a href="https://github.com/nabour-labs/specjutsu-bench#readme">benchmark's README</a>.</p>
   </section>

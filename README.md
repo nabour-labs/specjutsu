@@ -43,7 +43,7 @@ and the pull request is refused until both hold.<br/>
 | 🕵️ **Tamper checks** | `sj audit` catches deleted, skipped and focused tests, lost assertions, weakened tests and dependencies that don't exist. No specs needed. |
 | 🤖 **Agent adapters** | Instruction blocks, hooks, subagents and eleven skills for Claude Code, Codex, Cursor, Cline, Copilot, Gemini CLI, Windsurf, Kiro, Antigravity and `AGENTS.md`. |
 | 🪶 **Few tokens** | The binary decides what a program can decide and hands the agent a few lines: `sj next` is one task's brief, a green run is one line. |
-| 🔁 **Keep your specs** | Add the gate to an [OpenSpec](https://nabour-labs.github.io/specjutsu/guides/openspec.html) or [Spec Kit](https://nabour-labs.github.io/specjutsu/guides/spec-kit.html) project without switching tools. `sj migrate` replaces OpenSpec, Spec Kit or Superpowers when you want one tool. |
+| 🔁 **Keep your specs** | Add the gate beside [OpenSpec](https://nabour-labs.github.io/specjutsu/guides/openspec.html) and keep using it, or [import your Spec Kit features](https://nabour-labs.github.io/specjutsu/guides/spec-kit.html) once with the Spec Kit files left untouched. `sj migrate` replaces OpenSpec, Spec Kit or Superpowers when you want one tool. |
 | ⚙️ **Deterministic** | No model decides whether the work is done, so CI gives the same answer every time. Every command takes `--json`. |
 
 ## Verification, not vibes
@@ -312,13 +312,13 @@ the agent's working loop (`sj status`, `next`, `verify`), the proof layer
 (`sj trace`, `sj test`, `sj gate`), adapters for Claude Code, Codex, Cursor, Cline,
 Copilot, Gemini CLI, Windsurf, Kiro, Antigravity and `AGENTS.md` with eleven skills, and `sj migrate`. Specs live in `specjutsu/`.
 
-**Keep your specs, add enforcement.** You don't have to switch tools to get the gate:
+**Keep your specs, add enforcement.** You don't have to redo your specs to get the gate:
 
 - **On OpenSpec?** Keep using it. specjutsu reads your `openspec/` folder in place, gives each
   scenario an ID and adds the gate, while `openspec validate` and `openspec archive` keep
   working: [add a test gate to your OpenSpec project in 5 minutes](https://nabour-labs.github.io/specjutsu/guides/openspec.html).
 - **On Spec Kit?** Your `specs/` and `.specify/` files stay untouched. You import the features
-  once, and the gate reads the copy:
+  once, the gate reads the copy, and later changes are written in specjutsu:
   [add a test gate to your Spec Kit project in 5 minutes](https://nabour-labs.github.io/specjutsu/guides/spec-kit.html).
 
 When you would rather have one tool, `sj migrate` replaces OpenSpec, Spec Kit or Superpowers

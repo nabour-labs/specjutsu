@@ -79,12 +79,15 @@ script again. What the runs show:
      refuses after the import for the same reason, and the guide says so. The guide tells the reader to import once and write
      later changes with `sj spec new`, and names the limit.
    - Rejected: describing Spec Kit as a tool you keep authoring in.
-5. **The guides show `sj gate`, and say what `sj verify` still reports.** After the Spec Kit
+5. **The guides show `sj gate`, and say what `sj verify` and finishing a change still need.** After the Spec Kit
    import `sj verify` lists `uncovered` and `clarify` problems (Spec Kit tasks name no
    scenario, each FR without a scenario gets a marker). The guide describes the two edits that
    clear them in words: name the IDs in the tasks, and give each FR a scenario, or delete it
    only when a story's scenarios already cover it, as in the example. The script's `perl`
-   line that deletes the FR requirements is not shown as a step to copy. After `sj adopt` on OpenSpec it lists `uncovered AUTH-002`. The gate passes in both.
+   line that deletes the FR requirements is not shown as a step to copy. Both guides also show
+   the gate failing as `unarchived` once every task is ticked, and the archive that clears it
+   (`openspec archive` beside OpenSpec; `sj spec archive`, after the two edits, for the
+   imported Spec Kit feature). After `sj adopt` on OpenSpec it lists `uncovered AUTH-002`. The gate passes in both.
 6. **The guides explain the refusal they show.** The branch with code and no tests fails as
    `unspecified change: src/auth.js`, not as a missing test: the scenarios were already on
    `main`, so the branch changes source and no scenario. The guide shows that text and says
@@ -96,7 +99,7 @@ script again. What the runs show:
 8. **"In 5 minutes" states its starting point.** Each guide says what the reader starts with
    (`sj` installable, a git repository on `main`, a detected test runner, one feature or
    change), includes the install command, and says the commands themselves ran in under a
-   minute (23 to 39 seconds in the four committed transcripts).
+   minute (17 to 39 seconds in the four committed transcripts).
 9. **The post leads with "less than half" (54%), as a total.** It is the smaller total saving,
    true against both stacks. The post shows every task: against OpenSpec + Superpowers the
    feature saves 39% and the change 43%, and only the bug fix (79%) is under half; against Spec
@@ -121,20 +124,19 @@ script again. What the runs show:
 | `README.md` "Importing Spec Kit", "Adopting a repo that already has OpenSpec specs" | no guide link | each links its guide |
 | `README.md:599-600`, `:4042-4090` (command reference, the migrate section) | describe what `sj migrate` does | stay: they document the command |
 | `site/index.html:67` | "Bring your OpenSpec folders; specjutsu takes it from there." | changes: keep your specs, add enforcement, with guide links |
-| `site/index.html:202` | "built to replace the stack with one binary" | changes: keep your tool and add the gate, or replace the stack |
+| `site/index.html:202` | "built to replace the stack with one binary" | changes: keep using OpenSpec and add the gate, import Spec Kit features once, or replace the stack |
 | `site/index.html:277` | "One-command migration… replaces OpenSpec, Spec Kit or Superpowers in one step" | changes: keep your specs first, migrate second |
 | `site/index.html:288` | "on every task: less than half of…" | changes: lowest on every task, less than half in total |
-| `site/index.html:462` (quickstart) | `sj migrate --from openspec --write` | stays, with a line linking the guides |
+| `site/index.html:462` (quickstart) | `sj migrate --from openspec --write` | stays, with a line under the block linking the guides |
 | `site/manual.html:141` | "go from an `openspec/` folder, a Spec Kit project or a Superpowers setup to pull requests that can't merge…" | stays: true of both paths |
 | `site/manual.html:158` | "Replace OpenSpec, Spec Kit or Superpowers in one step." | changes: says what each command does |
 | `site/manual.html:166` | "against the tools specjutsu replaces" | changes: names the stacks compared |
-| `site/manual.html:178` | "You don't need OpenSpec, Spec Kit or Superpowers alongside it…" | changes: adds that you can keep OpenSpec or Spec Kit and add only the gate, with guide links |
+| `site/manual.html:178` | "You don't need OpenSpec, Spec Kit or Superpowers alongside it…" | changes: adds that you can keep using OpenSpec with the gate, or import Spec Kit features once and leave its files untouched, with guide links |
 | `site/manual.html:261-264` (setup) | migrate commands | stay, with a line linking the guides |
 | `site/manual.html:1110-1160` (migrate reference) | describe `sj migrate` | stay |
 | `site/manual.html:1170` | "Your specs don't move." | stays: true |
 | `site/manual.html:1178` (FAQ) | adopt or migrate; "Keeping OpenSpec alongside?" | gains the guide links |
 | `docs/competitive-analysis.md:57` | "No lock-in… `sj migrate` replaces…" | changes: adds that OpenSpec can stay, with the gate added |
-
 | `README.md:61`, `:69-70`, `:333` (benchmark mentions) | link the benchmark site or the home page's section | `:61` and `:333` gain a link to the post; `:69-70` stays (it links the home page section, which links the post) |
 | `README.md:4253` (roadmap, v0.6) | "Public token benchmark against the tools specjutsu replaces" | stays: a roadmap row about what shipped then |
 | `README.md:3088` (skills table, "Replaces" column), `:4222` | say which skill stands in for which, and "beside OpenSpec instead of replacing it" | stay: both are accurate |

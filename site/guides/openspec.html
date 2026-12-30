@@ -289,7 +289,7 @@ uncovered AUTH-002
 <pre class="code"><span class="c-m">$</span> sj verify
 info    cached AUTH-002 (same tree as their last passing run; --fresh re-runs them)
 verify: ok</pre>
-    <p>You only need this if you use <code>sj verify</code>. The gate doesn't ask a task to name a scenario.</p>
+    <p>This output is from before the archive in step 7. You only need the edit if you use <code>sj verify</code>. The gate doesn't ask a task to name a scenario.</p>
     <h3>Give a capability its IDs before you modify it</h3>
     <p>If a change modifies a requirement whose scenarios have no IDs yet, run <code>sj ids --write &lt;capability&gt;</code> and commit it first. Otherwise the copy with an ID and the original without one don't match by name, and <code>openspec validate --strict</code> reads that as a dropped scenario plus a new one. The README covers this and test helper folders under <a href="https://github.com/nabour-labs/specjutsu/blob/main/README.md#adopting-a-repo-that-already-has-openspec-specs">Adopting a repo that already has OpenSpec specs</a>. Step 3 above gives every scenario its ID at once, which avoids the problem. The same section has one more rule for changes that modify a requirement: keep a scenario's title as it is, because <code>openspec archive</code> refuses a reworded one.</p>
   </section>

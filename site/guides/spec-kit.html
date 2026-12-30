@@ -54,7 +54,7 @@
     <h2>What you get</h2>
     <p>Spec Kit turns an idea into a spec, a plan and tasks. After that, nothing checks that each acceptance scenario has a test, or that the test ever failed before the code was written. An agent can write the code, write a test that passes on the first try, and say it is done.</p>
     <p><code>sj gate</code> is that check. It is one binary with no model in it. For every scenario a branch adds or changes, it runs the linked tests on the base branch, where they must fail, and on your branch, where they must pass. If that proof is missing, the pull request is refused.</p>
-    <p><strong>Keep your specs, add enforcement.</strong> The import below copies your features into a <code>specjutsu/</code> folder. It doesn't change or delete anything under <code>specs/</code> or <code>.specify/</code>, so Spec Kit's files and skills stay where they are.</p>
+    <p><strong>Keep your specs, add enforcement.</strong> The import below copies your features into a <code>specjutsu/</code> folder, and the gate reads that copy. You import once; changes you start after that are written in specjutsu's layout. It doesn't change or delete anything under <code>specs/</code> or <code>.specify/</code>, so Spec Kit's files and skills stay where they are.</p>
     <div class="callout">
       <p><b>What you start with</b></p>
       <ul>
@@ -212,7 +212,7 @@ jobs:
 
   <section id="rough">
     <h2>What is still rough</h2>
-    <p>These came up in the run. None of them stops the gate, but you should know them before you start.</p>
+    <p>These came up in the run. The first three don't stop the gate; the last one, finishing the feature, does until you archive. Read them before you start.</p>
     <h3>The import is a one-time copy</h3>
     <p>The gate reads the converted copy in <code>specjutsu/</code>, not <code>specs/</code>. Import when the features you want gated are written. Running the import again on the same folder refuses, because the files exist:</p>
 <pre class="code"><span class="c-m">$</span> sj import speckit --write
@@ -242,6 +242,23 @@ clarify add a scenario for FR-002 (specjutsu/changes/001-token-expiry/specs/001-
 <pre class="code"><span class="c-m">$</span> sj verify
 info    cached TOKENEXPIRY-001, TOKENEXPIRY-002 (same tree as their last passing run; --fresh re-runs them)
 verify: ok</pre>
+    <h3>Finishing the feature needs those two edits, and an archive</h3>
+    <p>When every task in the change's <code>tasks.md</code> is ticked, the gate expects the change to be archived on the same branch, so its scenarios move into <code>specjutsu/specs/</code>. With the tasks ticked and nothing archived:</p>
+<pre class="code"><span class="c-m">$</span> sj gate --base main
+gate: fail — 1 problem
+fail    unarchived 001-token-expiry (2/2 tasks done)
+        fix: once the final review approves, run sj spec archive 001-token-expiry</pre>
+    <p><code>sj spec archive</code> refuses a change that still has the problems <code>sj verify</code> listed, so make the two edits above first. Then archive, commit, and the gate passes again:</p>
+<pre class="code"><span class="c-m">$</span> sj spec archive 001-token-expiry
+created specjutsu/specs/001-token-expiry/spec.md (+1)
+archived 001-token-expiry → specjutsu/changes/archive/2026-12-30-001-token-expiry
+
+<span class="c-m">$</span> git add -A
+<span class="c-m">$</span> git commit -m "Archive 001-token-expiry"
+
+<span class="c-m">$</span> sj gate --base main
+gate: pass — 2 scenarios proven (2 red:assert)</pre>
+    <p>Your <code>specs/</code> and <code>.specify/</code> folders are still exactly as Spec Kit left them. If your team archives after the merge, set <code>unarchived = "warn"</code> under <code>[gate]</code> in <code>specjutsu.toml</code>; the README explains it under <a href="https://github.com/nabour-labs/specjutsu/blob/main/README.md#finished-changes-that-arent-archived">Finished changes that aren't archived</a>.</p>
   </section>
 
   <section id="next">

@@ -72,7 +72,7 @@ trace: 2 mapped, 0 gaps, 0 orphans, 0 without ID
 $ sj gate --base main
 gate: pass — 2 scenarios proven (2 red:assert)
 [exit=0]
-seconds from sj adopt to the gate: 33
+seconds from sj adopt to the gate: 17
 $ git diff main~1 --stat -- specs .specify
 [exit=0]
 ## the same code without the tests
@@ -101,6 +101,21 @@ verify: ok
 [exit=0]
 $ sj gate --base main
 gate: pass — 2 scenarios proven (2 red:assert)
+[exit=0]
+## finishing the feature
+$ sj gate --base main
+gate: fail — 1 problem
+fail    unarchived 001-token-expiry (2/2 tasks done)
+        fix: once the final review approves, run sj spec archive 001-token-expiry
+[exit=1]
+$ sj spec archive 001-token-expiry
+created specjutsu/specs/001-token-expiry/spec.md (+1)
+archived 001-token-expiry → specjutsu/changes/archive/2026-12-30-001-token-expiry
+[exit=0]
+$ sj gate --base main
+gate: pass — 2 scenarios proven (2 red:assert)
+[exit=0]
+$ git diff main~1 --stat -- specs .specify
 [exit=0]
 ## a second Spec Kit feature after the import
 $ sj import speckit --write

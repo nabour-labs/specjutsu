@@ -141,7 +141,18 @@ perl -pi -e 's/(T001 \[US1\] Write the token check in src\/auth\.js)/$1 (TOKENEX
 perl -0pi -e 's/\n### Requirement: FR-001.*//s' specjutsu/changes/001-token-expiry/specs/001-token-expiry/spec.md
 run sj verify
 run sj gate --base main
-git checkout -q .
+
+echo "## finishing the feature"
+git checkout -qb finish
+git commit -qam "Name the scenarios in the tasks, drop the covered FR requirements"
+perl -pi -e 's/- \[ \] T00/- [x] T00/' specjutsu/changes/001-token-expiry/tasks.md
+git commit -qam "Tick the tasks"
+run sj gate --base main
+run sj spec archive 001-token-expiry
+git add -A; git commit -qm "Archive 001-token-expiry"
+run sj gate --base main
+run git diff main~1 --stat -- specs .specify
+git checkout -q token-expiry
 
 echo "## a second Spec Kit feature after the import"
 mkdir specs/002-logout

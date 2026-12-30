@@ -190,7 +190,7 @@ sk_body = f"""
     <h2>What you get</h2>
     <p>Spec Kit turns an idea into a spec, a plan and tasks. After that, nothing checks that each acceptance scenario has a test, or that the test ever failed before the code was written. An agent can write the code, write a test that passes on the first try, and say it is done.</p>
     <p><code>sj gate</code> is that check. It is one binary with no model in it. For every scenario a branch adds or changes, it runs the linked tests on the base branch, where they must fail, and on your branch, where they must pass. If that proof is missing, the pull request is refused.</p>
-    <p><strong>Keep your specs, add enforcement.</strong> The import below copies your features into a <code>specjutsu/</code> folder. It doesn't change or delete anything under <code>specs/</code> or <code>.specify/</code>, so Spec Kit's files and skills stay where they are.</p>
+    <p><strong>Keep your specs, add enforcement.</strong> The import below copies your features into a <code>specjutsu/</code> folder, and the gate reads that copy. You import once; changes you start after that are written in specjutsu's layout. It doesn't change or delete anything under <code>specs/</code> or <code>.specify/</code>, so Spec Kit's files and skills stay where they are.</p>
     <div class="callout">
       <p><b>What you start with</b></p>
       <ul>
@@ -260,7 +260,7 @@ sk_body = f"""
 
   <section id="rough">
     <h2>What is still rough</h2>
-    <p>These came up in the run. None of them stops the gate, but you should know them before you start.</p>
+    <p>These came up in the run. The first three don't stop the gate; the last one, finishing the feature, does until you archive. Read them before you start.</p>
     <h3>The import is a one-time copy</h3>
     <p>The gate reads the converted copy in <code>specjutsu/</code>, not <code>specs/</code>. Import when the features you want gated are written. Running the import again on the same folder refuses, because the files exist:</p>
 {term(block(SK, "sj import speckit --write", 2))}
@@ -276,6 +276,12 @@ sk_body = f"""
 {code(SK_TASKS)}
     <p>Then give each <code>FR-</code> requirement in the converted <code>spec.md</code> a scenario, or delete the requirement if the acceptance scenarios already cover it. In this run the two FR requirements were deleted:</p>
 {term(block(SK, "sj verify", 2))}
+    <h3>Finishing the feature needs those two edits, and an archive</h3>
+    <p>When every task in the change's <code>tasks.md</code> is ticked, the gate expects the change to be archived on the same branch, so its scenarios move into <code>specjutsu/specs/</code>. With the tasks ticked and nothing archived:</p>
+{term(block(SK, "sj gate --base main", 4))}
+    <p><code>sj spec archive</code> refuses a change that still has the problems <code>sj verify</code> listed, so make the two edits above first. Then archive, commit, and the gate passes again:</p>
+{term(block(SK, "sj spec archive 001-token-expiry"), '$ git add -A' + chr(10) + '$ git commit -m "Archive 001-token-expiry"', block(SK, "sj gate --base main", 5))}
+    <p>Your <code>specs/</code> and <code>.specify/</code> folders are still exactly as Spec Kit left them. If your team archives after the merge, set <code>unarchived = "warn"</code> under <code>[gate]</code> in <code>specjutsu.toml</code>; the README explains it under <a href="{README}#finished-changes-that-arent-archived">Finished changes that aren't archived</a>.</p>
   </section>
 
   <section id="next">
@@ -434,7 +440,7 @@ os_body = f"""
     <p>Name the ID in a task of the change's <code>tasks.md</code> and it passes:</p>
 {code(OS_TASK)}
 {term(block(OS, "sj verify", 2))}
-    <p>You only need this if you use <code>sj verify</code>. The gate doesn't ask a task to name a scenario.</p>
+    <p>This output is from before the archive in step 7. You only need the edit if you use <code>sj verify</code>. The gate doesn't ask a task to name a scenario.</p>
     <h3>Give a capability its IDs before you modify it</h3>
     <p>If a change modifies a requirement whose scenarios have no IDs yet, run <code>sj ids --write &lt;capability&gt;</code> and commit it first. Otherwise the copy with an ID and the original without one don't match by name, and <code>openspec validate --strict</code> reads that as a dropped scenario plus a new one. The README covers this and test helper folders under <a href="{README}#adopting-a-repo-that-already-has-openspec-specs">Adopting a repo that already has OpenSpec specs</a>. Step 3 above gives every scenario its ID at once, which avoids the problem. The same section has one more rule for changes that modify a requirement: keep a scenario's title as it is, because <code>openspec archive</code> refuses a reworded one.</p>
   </section>
@@ -539,7 +545,7 @@ bench_body = f"""
   <section id="point">
     <h2>Tokens are not the point</h2>
     <p>specjutsu exists for a different reason: it is a gate that refuses a pull request unless every spec scenario has a test that failed before the code existed, with no model in the loop. The token saving is a side effect of the same design. When a program can decide something, it decides it and prints a few lines, so the agent's instructions can be short.</p>
-    <p>You don't have to switch tools to get the gate. This benchmark measures specjutsu's own workflow against the others' full stacks. It doesn't measure the gate added to a project that keeps OpenSpec or Spec Kit, which is the cheaper way to start:</p>
+    <p>You can get the gate without redoing your specs. An OpenSpec project keeps using OpenSpec and adds the gate beside it. A Spec Kit project keeps its files untouched, imports them once, and writes later changes in specjutsu. This benchmark measures neither of those: it compares specjutsu's own workflow with the others' full stacks.</p>
     <p class="next-links"><a class="btn primary" href="../guides/openspec.html">Add the gate to OpenSpec</a><a class="btn primary" href="../guides/spec-kit.html">Add the gate to Spec Kit</a><a class="btn" href="{BENCH}">See the per-step breakdown</a></p>
     <p>The method, the pins and how to run the replay yourself are in the <a href="{BENCH_REPO}#readme">benchmark's README</a>.</p>
   </section>

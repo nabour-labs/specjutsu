@@ -199,7 +199,7 @@ trace: <span class="c-g">3 mapped</span>, <span class="c-r">1 gaps</span>, <span
   <div class="wrap">
     <p class="eyebrow">Best in class</p>
     <h2>The only tool that verifies the spec was <span class="grad-text">built</span>,<br>not just written down.</h2>
-    <p class="section-lede">Most teams stitch two or three of these together. You can keep the spec tool you have and add only the gate (<a href="guides/openspec.html">OpenSpec</a>, <a href="guides/spec-kit.html">Spec Kit</a>), or replace the stack with one binary. Here's where each one stops, and why specjutsu aims to be the best-in-class tool for spec-driven development. <a href="https://github.com/nabour-labs/specjutsu/blob/main/docs/competitive-analysis.md">Full comparison and sources</a>.</p>
+    <p class="section-lede">Most teams stitch two or three of these together. You can keep using <a href="guides/openspec.html">OpenSpec</a> and add only the gate, <a href="guides/spec-kit.html">import your Spec Kit features</a> once with the Spec Kit files left untouched, or replace the stack with one binary. Here's where each one stops, and why specjutsu aims to be the best-in-class tool for spec-driven development. <a href="https://github.com/nabour-labs/specjutsu/blob/main/docs/competitive-analysis.md">Full comparison and sources</a>.</p>
     <div class="table-wrap">
       <table class="cmp">
         <thead>
@@ -274,7 +274,7 @@ trace: <span class="c-g">3 mapped</span>, <span class="c-r">1 gaps</span>, <span
     <div class="moat">
       <div><b>Verification, not prompts</b><span>Markdown workflows are easy to copy. A trace-and-gate engine isn't.</span></div>
       <div><b>Red-on-base proof</b><span>CI runs new tests against base. No other tool does this.</span></div>
-      <div><b>Keep your specs</b><span>Add the gate to an <a href="guides/openspec.html">OpenSpec</a> or <a href="guides/spec-kit.html">Spec Kit</a> project in five minutes. <code>sj migrate</code> replaces either, or Superpowers, when you want one tool.</span></div>
+      <div><b>Keep your specs</b><span>Add the gate beside <a href="guides/openspec.html">OpenSpec</a>, or <a href="guides/spec-kit.html">import Spec Kit features</a> once and leave its files untouched: five minutes each. <code>sj migrate</code> replaces either, or Superpowers, when you want one tool.</span></div>
       <div><b>Zero runtime</b><span>One Rust binary. Works in Java, PHP, Go or Python repos.</span></div>
       <div><b>Token economics</b><span>Deterministic commands return a few lines, not raw logs: 54–59% fewer tokens in the <a href="#benchmark">public benchmark</a>.</span></div>
     </div>
@@ -460,6 +460,7 @@ Run the sj-onboard skill.
 sj ids --write           <span class="c-m"># add scenario IDs</span>
 sj trace                 <span class="c-m"># list gaps and orphans</span>
 sj migrate --from openspec --write</pre>
+        <p class="chain-note">Not ready to migrate? Add only the gate: <a href="guides/openspec.html">OpenSpec guide</a>, <a href="guides/spec-kit.html">Spec Kit guide</a>.</p>
       </div>
       <div class="qs-card qs-gate">
         <h3><span class="num">3</span>Gate every PR</h3>
