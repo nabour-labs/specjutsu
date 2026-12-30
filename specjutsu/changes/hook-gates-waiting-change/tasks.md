@@ -8,4 +8,4 @@ Files: crates/sj-core/src/hook.rs, crates/sj-core/src/agent_loop/next.rs, crates
 ## 2. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
 
-- [ ] 2.1 "Which change gates an edit" in the manual (both copies), the git hook's pointer to it, both `Files:` line passages that say the hooks use those lines only between changes of a branch, and the unreleased changelog entries (Changed, and the Fixed one about another change on the default branch) (no-scenario: docs)
+- [x] 2.1 "Which change gates an edit" in the manual (both copies), the git hook's pointer to it, both `Files:` line passages that say the hooks use those lines only between changes of a branch, and the unreleased changelog entries (Changed, and the Fixed one about another change on the default branch) (no-scenario: docs)
