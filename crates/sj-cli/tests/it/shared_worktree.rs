@@ -7,7 +7,8 @@
 //!
 //! A relative `GIT_DIR` or `GIT_WORK_TREE`, as `git --work-tree=. commit` gives a hook, names its
 //! folder from where git started the hook. specjutsu/changes/relative-git-work-tree has `sj` make
-//! both absolute at startup, so that the git it runs in a subfolder project reads the same ones.
+//! both absolute at startup, where git finds that git directory there by itself, so that the git
+//! it runs in a subfolder project reads the same ones.
 //!
 //! In a linked worktree git gives a hook `GIT_DIR` alone, and then takes the folder git runs in
 //! for the top of the work tree. specjutsu/changes/hook-linked-worktree-git-dir has `sj` ignore

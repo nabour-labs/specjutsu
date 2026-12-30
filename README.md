@@ -3861,9 +3861,16 @@ other agents named.
 
 A git hook should run `sj` from the top of the work tree, where git starts it, with or without
 `--root`. In a linked worktree git also gives the hook `GIT_DIR`, and then takes the folder git
-runs in for that top; started at the top, `sj` ignores it. A hook that changes folder before it
-runs `sj` has to run `unset GIT_DIR` first: without it `sj` judges the wrong files, can pass a
-commit or push it should block, and can't read [shared specs](#shared-specs).
+runs in for that top; started at the top, `sj` ignores it. With `GIT_WORK_TREE` set, as by
+`git --work-tree=<dir> commit`, the hook can get relative paths. `sj` reads a relative `GIT_DIR`
+and `GIT_WORK_TREE` from the folder it starts in, but only when git finds that git directory there
+by itself, so a work tree with no `.git` whose git directory is named with `--git-dir` is not
+covered.
+
+For a project in a subfolder, use `--root` instead of changing folder. A hook that changes folder
+before it runs `sj` has to run `unset GIT_DIR` first, and that isn't enough when git also set
+`GIT_WORK_TREE`. Otherwise `sj` judges the wrong files, can pass a commit or push it should block,
+and can't read [shared specs](#shared-specs).
 
 The block runs `sj hook git commit-msg "$1"`, which checks every staged path
 (`git diff --cached`), deletions and renames included, each in the project whose
