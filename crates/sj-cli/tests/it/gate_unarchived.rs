@@ -235,8 +235,8 @@ fn gate_196_only_the_branch_that_finishes_a_change_is_told_to_archive_it() {
             bug: false,
         },
     );
-    // AUTH-006 is waiting, since its code is already on `main` with its task unchecked: `[keep]`
-    // lets its test pass on base.
+    // AUTH-006 counts as waiting because its task is unchecked, though its code is already on
+    // `main`, so `[keep]` lets its test pass on base.
     let delta = "openspec/changes/add-login/specs/add-login/spec.md";
     let text = std::fs::read_to_string(repo.path().join(delta)).unwrap();
     assert!(text.contains("AUTH-006 Scenario"), "{text}");
