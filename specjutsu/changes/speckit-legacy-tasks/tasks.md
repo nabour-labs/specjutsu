@@ -3,7 +3,7 @@
 ## 1. Validate
 Files: crates/sj-core/src/authoring/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
 
-- [ ] 1.1 Skip the task rule for tasks listed in legacy-tasks.txt (SPEC-120)
+- [x] 1.1 Skip the task rule for tasks listed in legacy-tasks.txt (SPEC-120)
 
 ## 2. Import
 Files: crates/sj-core/src/import/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
