@@ -597,8 +597,8 @@ enum ImportCommand {
         /// Write the files (default: print the plan).
         #[arg(long)]
         write: bool,
-        /// Convert features that are already imported again, overwriting the converted files,
-        /// the edited tasks.md and principles.md included.
+        /// Convert already imported features again, overwriting the converted files, including
+        /// an edited tasks.md and principles.md.
         #[arg(long)]
         force: bool,
         /// Also print where each feature's source files go.

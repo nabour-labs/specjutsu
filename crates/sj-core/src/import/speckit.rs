@@ -681,8 +681,10 @@ fn imported(spec_root: &Path, name: &str, folder: &Path) -> Result<Option<Skippe
     if change.is_none() && !current.exists() {
         return Ok(None);
     }
+    // Bytes, not `read`: a skipped feature's spec need not be text.
+    let bytes = |p: &Path| std::fs::read(p).with_context(|| format!("cannot read {}", p.display()));
     let changed = match change.map(|dir| dir.join("speckit-spec.txt")) {
-        Some(copy) if copy.is_file() => read(&copy)? != read(&folder.join("spec.md"))?,
+        Some(copy) if copy.is_file() => bytes(&copy)? != bytes(&folder.join("spec.md"))?,
         _ => true,
     };
     Ok(Some(Skipped {
