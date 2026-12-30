@@ -1,7 +1,7 @@
 # demo Specification
 
 ## Purpose
-TBD - created by archiving change add-sj-demo. Update Purpose after archive.
+Show the whole loop on a real project with one command and no setup, so a new user sees a proven change pass the gate, and a deleted test refused, before installing anything in their own project.
 
 ## Requirements
 
