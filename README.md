@@ -610,7 +610,7 @@ sj init --agents auto    # install for every agent the repo already has files fo
 sj update           # regenerate installed adapters; hand-edited files are kept
 sj update --dry-run # print what update would write, keep or remove; change nothing
 sj completions zsh  # print a shell completion script (bash, zsh, fish, powershell, elvish)
-sj import speckit   # preview converting Spec Kit's specs/NNN-*/ features; --write converts, --specs <dir> reads another folder, --history imports all as finished, --baseline records the untested debt
+sj import speckit   # preview converting Spec Kit's specs/NNN-*/ features; --write converts, --specs <dir> reads another folder, --history imports all as finished, --write --baseline also records the untested debt
 sj migrate --from openspec --diff  # preview replacing OpenSpec, with each file's diff
 sj migrate --undo   # put back what the last sj migrate --write changed
 ```
@@ -1141,7 +1141,8 @@ leaves it:
 
 So the first baseline needs a `config` exemption. It can land in its own commit, as
 below, or in the commit of a Spec Kit import with
-[`sj import speckit --write --baseline`](#importing-spec-kit):
+[`sj import speckit --write --baseline`](#importing-spec-kit) (there the gate still
+fails `untested` for finished features):
 
 ```bash
 sj trace --write-baseline

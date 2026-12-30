@@ -781,7 +781,7 @@ stale gap AUTH-002 (remove from trace-baseline.txt)</pre>
         <li>Stale entries are <code>stale gap AUTH-002</code> warnings and never fail the gate. Run <code>sj trace --strict</code> in CI to enforce the cleanup.</li>
         <li>Entries the PR adds fail as <code>baseline-added &lt;entry&gt;</code>, so a PR can't hide its own orphans. With a <code>config</code> exemption they're honoured and listed as warnings.</li>
       </ul>
-      <p>So the first baseline needs the exemption as a trailer. It can land in its own commit, as below, or in the commit of a Spec Kit import with <a href="#cmd-import"><code>sj import speckit --write --baseline</code></a>:</p>
+      <p>So the first baseline needs the exemption as a trailer. It can land in its own commit, as below, or in the commit of a Spec Kit import with <a href="#cmd-import"><code>sj import speckit --write --baseline</code></a> (there the gate still fails <code>untested</code> for finished features):</p>
 <pre class="code">sj trace --write-baseline
 git add specjutsu/trace-baseline.txt
 git commit -m <span class="c-s">"chore: adopt trace baseline"</span> -m <span class="c-s">"Specjutsu-Exempt: config — adopt trace baseline"</span>
