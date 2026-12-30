@@ -2,5 +2,8 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://nabour-labs.github.io/specjutsu/</loc></url>
   <url><loc>https://nabour-labs.github.io/specjutsu/manual.html</loc></url>
+  <url><loc>https://nabour-labs.github.io/specjutsu/guides/spec-kit.html</loc></url>
+  <url><loc>https://nabour-labs.github.io/specjutsu/guides/openspec.html</loc></url>
+  <url><loc>https://nabour-labs.github.io/specjutsu/blog/token-benchmark.html</loc></url>
   <url><loc>https://nabour-labs.github.io/specjutsu-bench/</loc></url>
 </urlset>

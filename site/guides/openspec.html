@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add a test gate to your OpenSpec project in 5 minutes · specjutsu</title>
+<link rel="canonical" href="https://nabour-labs.github.io/specjutsu/guides/openspec.html">
+<meta name="description" content="Keep OpenSpec and add enforcement: give your scenarios IDs, write the test first, and have sj gate refuse a pull request that can't prove it. Every command shown was run.">
+<meta property="og:title" content="Add a test gate to your OpenSpec project in 5 minutes">
+<meta property="og:description" content="Keep OpenSpec and add enforcement: give your scenarios IDs, write the test first, and have sj gate refuse a pull request that can't prove it. Every command shown was run.">
+<meta property="og:image" content="https://nabour-labs.github.io/specjutsu/assets/og.jpg">
+<meta property="og:url" content="https://nabour-labs.github.io/specjutsu/guides/openspec.html">
+<meta property="og:type" content="article">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b0716">
+<link rel="icon" href="../favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" href="../assets/favicon-48.png" sizes="48x48">
+<link rel="icon" type="image/png" href="../assets/favicon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/article.css">
+</head>
+<body>
+
+<nav class="top" aria-label="Main">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../assets/sj-mark.png" alt="" width="34" height="34">specjutsu</a>
+    <div class="nav-links">
+      <a href="../index.html#why">Why</a>
+      <a href="../index.html#compare">Compare</a>
+      <a href="../index.html#benchmark">Benchmark</a>
+      <a href="../manual.html">Manual</a>
+    </div>
+    <a class="btn" href="https://github.com/nabour-labs/specjutsu">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.2-3.1-.1-.4-.5-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.6.3 2.8.1 3.2.8.8 1.2 1.9 1.2 3.1 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5z"/></svg>
+      Star on GitHub
+    </a>
+  </div>
+</nav>
+
+<main class="wrap article prose">
+  <header>
+    <p class="crumbs"><a href="../index.html">specjutsu</a> / Guides</p>
+    <p class="eyebrow">Guide · OpenSpec</p>
+    <h1>Add a test gate to your <span class="grad-text">OpenSpec</span> project in 5 minutes</h1>
+    <p class="lead">OpenSpec writes the spec. This guide adds the check that the code was built against it: a pull request is refused unless every scenario it adds has a test that failed before the code existed. OpenSpec stays.</p>
+    <p class="byline">Run on Dec 30, 2026 · sj v0.11.0 · OpenSpec 2.5.0 · vitest 3.2</p>
+  </header>
+
+  <section id="what">
+    <h2>What you get</h2>
+    <p>OpenSpec keeps a durable spec and a clean history of changes to it. It doesn't check that a scenario has a test, or that the test ever failed before the code was written. An agent can write the code, write a test that passes on the first try, and say it is done.</p>
+    <p><code>sj gate</code> is that check. It is one binary with no model in it. For every scenario a branch has to prove, it runs the linked tests on the base branch, where they must fail, and on your branch, where they must pass. If that proof is missing, the pull request is refused.</p>
+    <p><strong>Keep your specs, add enforcement.</strong> specjutsu reads your <code>openspec/</code> folder where it is. You keep proposing, validating and archiving with OpenSpec. The one change to your specs is an ID at the start of each scenario heading, which tests point at.</p>
+    <div class="callout">
+      <p><b>What you start with</b></p>
+      <ul>
+        <li>A git repository on <code>main</code> with an <code>openspec/</code> folder.</li>
+        <li>A test runner <code>sj adopt</code> detects: vitest, Jest, Playwright, pytest or cargo. Other runners work through a JUnit report; see <a href="../manual.html#other-languages">other languages</a> in the manual.</li>
+        <li><code>sj</code> v0.11.0 or later. Step 1 installs it.</li>
+      </ul>
+    </div>
+    <p>Every command and output block on this page comes from one run: <code>sj</code> v0.11.0, OpenSpec 2.5.0 and vitest 3.2, on a project with one spec, <code>auth</code>, and one open change, <code>add-token-expiry</code>. The commands from <code>sj adopt</code> to the passing gate ran in under a minute; the five minutes are for reading and typing. The change's delta spec:</p>
+<pre class="code">## ADDED Requirements
+
+### Requirement: Expired tokens are rejected
+The system SHALL reject a token whose expiry time has passed.
+
+#### Scenario: Expired token
+- **WHEN** a token that expired at 100 is checked at 200
+- **THEN** it is rejected</pre>
+  </section>
+
+  <section id="steps">
+    <h2>From an OpenSpec change to a passing gate</h2>
+    <ol class="flow">
+      <li>
+        <h3>Install <code>sj</code></h3>
+<pre class="code"><span class="c-m">$</span> curl -fsSL https://nabour-labs.github.io/specjutsu/install.sh | sh
+<span class="c-m">$</span> sj --version
+sj 0.11.0 (df2f162)</pre>
+        <p>This is the macOS and Linux installer. For Windows, Homebrew and Cargo see <a href="../manual.html#install">Install</a> in the manual.</p>
+      </li>
+      <li>
+        <h3>Detect your specs and tests</h3>
+        <p>In the project's folder:</p>
+<pre class="code"><span class="c-m">$</span> sj adopt
+adopt: wrote specjutsu.toml (spec root openspec, 1 package)
+package .  vitest</pre>
+        <p><code>spec root openspec</code>: it found your folder and will read it in place. <code>specjutsu.toml</code> also lists the test suites it detected. <code>sj adopt --dry-run</code> prints the file without writing it.</p>
+      </li>
+      <li>
+        <h3>Give every scenario an ID</h3>
+        <p>Preview, then write:</p>
+<pre class="code"><span class="c-m">$</span> sj ids
+2 scenarios without IDs
+AUTH-001 Current token (openspec/specs/auth/spec.md:11)
+AUTH-002 Expired token (openspec/changes/add-token-expiry/specs/auth/spec.md:6)
+
+<span class="c-m">$</span> sj ids --write
+2 scenarios without IDs
+AUTH-001 Current token (openspec/specs/auth/spec.md:11)
+AUTH-002 Expired token (openspec/changes/add-token-expiry/specs/auth/spec.md:6)
+wrote 2 IDs to 2 files</pre>
+        <p>That is the whole edit to your specs, one ID per scenario heading:</p>
+<pre class="code"><span class="c-m">$</span> git diff -U0 -- openspec
+diff --git a/openspec/changes/add-token-expiry/specs/auth/spec.md b/openspec/changes/add-token-expiry/specs/auth/spec.md
+index 62a0a2b..03c249f 100644
+--- a/openspec/changes/add-token-expiry/specs/auth/spec.md
++++ b/openspec/changes/add-token-expiry/specs/auth/spec.md
+@@ -6 +6 @@ The system SHALL reject a token whose expiry time has passed.
+-#### Scenario: Expired token
++#### Scenario: AUTH-002 Expired token
+diff --git a/openspec/specs/auth/spec.md b/openspec/specs/auth/spec.md
+index 85fb717..4bc32c6 100644
+--- a/openspec/specs/auth/spec.md
++++ b/openspec/specs/auth/spec.md
+@@ -11 +11 @@ The system SHALL accept a token whose expiry time is in the future.
+-#### Scenario: Current token
++#### Scenario: AUTH-001 Current token</pre>
+        <p>One more edit, for a change that is already open: name its scenario's ID in a task of its <code>tasks.md</code>. This is what makes the gate insist on that scenario later, instead of only warning about it:</p>
+<pre class="code">- [ ] 1.1 Reject an expired token in src/auth.js (AUTH-002)</pre>
+        <p>OpenSpec is still happy with all of it. Check, then commit to <code>main</code>:</p>
+<pre class="code"><span class="c-m">$</span> openspec validate --all --strict
+✓ change/add-token-expiry
+✓ spec/auth
+Totals: 2 passed, 0 failed (2 items)
+
+<span class="c-m">$</span> git add -A
+<span class="c-m">$</span> git commit -m "Add specjutsu: config and scenario IDs"</pre>
+      </li>
+      <li>
+        <h3>Write the test first</h3>
+        <p>On a branch for the open change, write the test for its scenario. The ID in the test's name is the link:</p>
+<pre class="code"><span class="c-m">$</span> git checkout -b add-token-expiry</pre>
+<pre class="code">// added to test/auth.test.js
+test("AUTH-002 rejects an expired token", () =&gt; {
+  expect(accepts(100, 200)).toBe(false);
+});</pre>
+<pre class="code"><span class="c-m">$</span> sj test
+test: fail — 1 failed, 1 passed
+fail    test/auth.test.js::AUTH-002 rejects an expired token  AUTH-002
+        AssertionError: expected true to be false // Object.is equality
+        
+        - Expected
+        + Received
+        
+        - false
+        + true
+        
+         ❯ test/auth.test.js:9:29
+
+<span class="c-m">$</span> git commit -am "test: expired token, failing"</pre>
+        <p>It fails, which is what you want at this point. <code>sj test</code> prints only the failure and names its scenario.</p>
+      </li>
+      <li>
+        <h3>Write the code</h3>
+<pre class="code">// src/auth.js
+// Whether a token that expires at `expiresAt` is accepted at `now`.
+export function accepts(expiresAt, now) {
+  return now &lt; expiresAt;
+}</pre>
+<pre class="code"><span class="c-m">$</span> sj test
+test: pass — 2 passed
+
+<span class="c-m">$</span> git commit -am "feat: reject an expired token"</pre>
+      </li>
+      <li>
+        <h3>Run the gate</h3>
+<pre class="code"><span class="c-m">$</span> sj gate --base main
+gate: pass — 1 scenario proven (1 red:assert)
+warn    gap AUTH-001 Current token</pre>
+        <p><code>red:assert</code> is the proof. The gate put your new test on top of <code>main</code>'s code and ran it: it failed on an assertion. Then it ran it on your branch: it passed.</p>
+        <p>The <code>warn</code> line is a scenario that was in your specs before today and has no linked test. Old scenarios are warnings, not failures: only what a change adds or modifies must be proven. Step 8 links it.</p>
+      </li>
+      <li>
+        <h3>Keep using OpenSpec</h3>
+        <p>Finish the change the way you always have: tick its task in <code>tasks.md</code>, archive it with OpenSpec and commit.</p>
+<pre class="code"><span class="c-m">$</span> openspec archive add-token-expiry --yes
+Task status: ✓ Complete
+
+Specs to update:
+  auth: update
+Applying changes to openspec/specs/auth/spec.md:
+  + 1 added
+Totals: + 1, ~ 0, - 0, → 0
+Specs updated successfully.
+Change 'add-token-expiry' archived as '2026-12-30-add-token-expiry'.
+
+<span class="c-m">$</span> git add -A
+<span class="c-m">$</span> git commit -m "Archive add-token-expiry"
+
+<span class="c-m">$</span> openspec validate --all --strict
+✓ spec/auth
+Totals: 1 passed, 0 failed (1 items)
+
+<span class="c-m">$</span> sj gate --base main
+gate: pass — 1 scenario proven (1 red:assert)
+warn    gap AUTH-001 Current token</pre>
+        <p>The scenario moved into <code>openspec/specs/auth/spec.md</code> with its ID, OpenSpec's strict validation passes, and so does the gate.</p>
+        <p>Archive on the same branch that ticks the last task. A change with every task ticked that is still under <code>changes/</code> fails the gate, so its deltas can't be left out of <code>specs/</code>. Here is the gate between the tick and the archive:</p>
+<pre class="code"><span class="c-m">$</span> sj gate --base main
+gate: fail — 1 problem
+fail    unarchived add-token-expiry (1/1 tasks done)
+        fix: once the final review approves, run sj spec archive add-token-expiry
+warn    gap AUTH-001 Current token</pre>
+        <p>The fix it prints names <code>sj spec archive</code>; <code>openspec archive</code> clears it just as well, as the run above shows. If your team archives after the merge, set <code>unarchived = "warn"</code> under <code>[gate]</code> in <code>specjutsu.toml</code>; the README explains it under <a href="https://github.com/nabour-labs/specjutsu/blob/main/README.md#finished-changes-that-arent-archived">Finished changes that aren't archived</a>.</p>
+      </li>
+      <li>
+        <h3>Link a test that already existed</h3>
+        <p>To clear the warning, put the scenario's ID in the name of the test that already covers it:</p>
+<pre class="code">// test/auth.test.js: the test that was already there, with the ID added to its name
+test("AUTH-001 accepts a current token", () =&gt; {
+  expect(accepts(200, 100)).toBe(true);
+});</pre>
+<pre class="code"><span class="c-m">$</span> sj trace
+trace: 2 mapped, 0 gaps, 0 orphans, 0 without ID
+
+<span class="c-m">$</span> sj gate --base main
+gate: pass — 2 scenarios proven (1 red:assert, 1 green:linked)</pre>
+        <p><code>green:linked</code> means the test passes on base too, as it should for behaviour that already existed.</p>
+      </li>
+      <li>
+        <h3>Watch it refuse</h3>
+        <p>Back before the first change was merged: here is its code on another branch from <code>main</code>, with its task ticked, this time without its test:</p>
+<pre class="code"><span class="c-m">$</span> sj gate --base main
+gate: fail — 2 problems
+fail    untested AUTH-002
+fail    unarchived add-token-expiry (1/1 tasks done)
+        fix: once the final review approves, run sj spec archive add-token-expiry
+warn    gap AUTH-001 Current token</pre>
+        <p><code>untested AUTH-002</code> is the refusal this guide is about: a scenario that a ticked task claims, with no test that proves it. This needs <code>sj</code> v0.11.0. On v0.10.0 the same branch is refused too, but as an <code>unspecified change</code> to <code>src/auth.js</code>, with only a warning for the scenario.</p>
+      </li>
+      <li>
+        <h3>For each later change: <code>sj ids --write</code></h3>
+        <p>This is the step to add to your routine. A scenario OpenSpec writes has no ID yet, and the gate refuses a change whose scenario it can't identify. With the first change merged into <code>main</code>, here is the next one, <code>add-revocation</code>, proposed the usual way on a new branch:</p>
+<pre class="code"><span class="c-m">$</span> sj gate --base main
+gate: fail — 1 problem
+fail    unidentified Revoked token (openspec/changes/add-revocation/specs/auth/spec.md:6)</pre>
+        <p>Give it its ID before you write its test:</p>
+<pre class="code"><span class="c-m">$</span> sj ids --write
+1 scenario without an ID
+AUTH-003 Revoked token (openspec/changes/add-revocation/specs/auth/spec.md:6)
+wrote 1 ID to 1 file
+
+<span class="c-m">$</span> openspec validate --all --strict
+✓ change/add-revocation
+✓ spec/auth
+Totals: 2 passed, 0 failed (2 items)</pre>
+        <p>Then the loop is the same as before, a failing test named <code>AUTH-003</code> and then the code:</p>
+<pre class="code"><span class="c-m">$</span> sj gate --base main
+gate: pass — 1 scenario proven (1 red:assert)</pre>
+      </li>
+      <li>
+        <h3>Gate every pull request</h3>
+        <p>The same check runs in CI as a GitHub Action. It installs a pinned <code>sj</code>, runs <code>sj gate</code> against the pull request's base and posts the result as one comment. Run it in the job that runs your tests, so the base run has the same environment:</p>
+<pre class="code"># .github/workflows/test.yml
+on: pull_request
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pull-requests: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - uses: nabour-labs/specjutsu@v0</pre>
+        <p><code>fetch-depth: 0</code> is needed so the base commit is in the checkout. Use your own install and test steps if you aren't on npm.</p>
+        <div class="callout warn"><p><b>Not run for this guide.</b> The steps above ran in a local folder, which has no pull requests, so this workflow is written from <a href="https://github.com/nabour-labs/specjutsu/blob/main/README.md#the-github-action">the README's Action section</a> and was not executed here.</p></div>
+      </li>
+    </ol>
+  </section>
+
+  <section id="rough">
+    <h2>What is still rough</h2>
+    <p>These came up in the run. Read them before you start.</p>
+    <h3>A change that is already on <code>main</code> needs its IDs in its tasks</h3>
+    <p>That is the extra edit in step 3. The gate proves every scenario a branch adds or changes. A scenario that was already on <code>main</code> when the branch started is different: the gate fails it as <code>untested</code> only when a ticked task names it, and otherwise warns. A change you propose on its own branch, as in step 10, is added by that branch, so it needs no such edit. <code>sj verify</code>, the stricter local check that specjutsu's own agent loop runs, asks for the task IDs in every change; in this run it passed after step 5:</p>
+<pre class="code"><span class="c-m">$</span> sj verify
+verify: ok</pre>
+    <h3>The fix line names <code>sj spec archive</code></h3>
+    <p>When a finished change isn't archived, the gate's fix line says to run <code>sj spec archive</code>. Beside OpenSpec, <code>openspec archive</code> is the command you want, as in step 7.</p>
+    <h3>Give a capability its IDs before you modify it</h3>
+    <p>If a change modifies a requirement whose scenarios have no IDs yet, run <code>sj ids --write &lt;capability&gt;</code> and commit it first. Otherwise the copy with an ID and the original without one don't match by name, and <code>openspec validate --strict</code> reads that as a dropped scenario plus a new one. The README covers this and test helper folders under <a href="https://github.com/nabour-labs/specjutsu/blob/main/README.md#adopting-a-repo-that-already-has-openspec-specs">Adopting a repo that already has OpenSpec specs</a>. Step 3 above gives every scenario its ID at once, which avoids the problem. The same section has one more rule for changes that modify a requirement: keep a scenario's title as it is, because <code>openspec archive</code> refuses a reworded one.</p>
+  </section>
+
+  <section id="next">
+    <h2>Where to go next</h2>
+    <ul>
+      <li><strong>Let your agent run the loop.</strong> <code>sj init --agents claude</code> (or <code>codex</code>, <code>cursor</code>, <code>copilot</code> and others) installs specjutsu's skills and the hook that blocks source edits before a failing test exists. See <a href="../manual.html#agents">Set up your agent</a>.</li>
+      <li><strong>Thousands of old scenarios?</strong> Commit a <a href="../manual.html#baseline">trace baseline</a> so each pull request shows only the gaps it adds.</li>
+      <li><strong>Want one tool instead of two?</strong> <code>sj migrate --from openspec</code> previews replacing the OpenSpec CLI and keeps your <code>openspec/</code> folder. See <a href="../manual.html#migrating">Migrating from other tools</a>.</li>
+      <li><strong>On Spec Kit?</strong> There is <a href="spec-kit.html">a guide for that</a> too.</li>
+    </ul>
+    <p class="next-links"><a class="btn primary" href="../manual.html">Read the manual</a><a class="btn" href="https://github.com/nabour-labs/specjutsu">specjutsu on GitHub</a></p>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 nabour-labs · MIT licensed</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/nabour-labs/specjutsu">GitHub</a>
+      <a href="../manual.html">Manual</a>
+      <a href="../guides/spec-kit.html">Spec Kit guide</a>
+      <a href="../guides/openspec.html">OpenSpec guide</a>
+      <a href="../blog/token-benchmark.html">Benchmark story</a>
+      <a href="https://github.com/nabour-labs/specjutsu/releases">Releases</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

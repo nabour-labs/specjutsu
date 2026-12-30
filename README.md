@@ -43,7 +43,7 @@ and the pull request is refused until both hold.<br/>
 | 🕵️ **Tamper checks** | `sj audit` catches deleted, skipped and focused tests, lost assertions, weakened tests and dependencies that don't exist. No specs needed. |
 | 🤖 **Agent adapters** | Instruction blocks, hooks, subagents and eleven skills for Claude Code, Codex, Cursor, Cline, Copilot, Gemini CLI, Windsurf, Kiro, Antigravity and `AGENTS.md`. |
 | 🪶 **Few tokens** | The binary decides what a program can decide and hands the agent a few lines: `sj next` is one task's brief, a green run is one line. |
-| 🔁 **Migrations** | `sj migrate` replaces OpenSpec, Spec Kit and Superpowers; OpenSpec repos keep their `openspec/` folder unchanged. |
+| 🔁 **Keep your specs** | Add the gate beside [OpenSpec](https://nabour-labs.github.io/specjutsu/guides/openspec.html) and keep using it, or [import your Spec Kit features](https://nabour-labs.github.io/specjutsu/guides/spec-kit.html) once with the Spec Kit files left untouched. `sj migrate` replaces OpenSpec, Spec Kit or Superpowers when you want one tool. |
 | ⚙️ **Deterministic** | No model decides whether the work is done, so CI gives the same answer every time. Every command takes `--json`. |
 
 ## Verification, not vibes
@@ -60,7 +60,8 @@ specjutsu does in the binary and in CI what other spec-driven tools hand to the 
   a red one prints only the failing tests and their scenarios. Every command takes
   `--json`. The [public token benchmark](https://nabour-labs.github.io/specjutsu-bench/) runs the same three tasks with
   specjutsu, Spec Kit, OpenSpec and Superpowers and counts every byte each puts into
-  the agent's context.
+  the agent's context. [The story behind the number](https://nabour-labs.github.io/specjutsu/blog/token-benchmark.html) has the
+  method, the per-task figures and the limits.
 
 **Spec-driven development your AI agent can't shortcut.** Every behaviour is a scenario
 with a test that must fail before the code exists: the same durable Markdown specs as
@@ -276,7 +277,7 @@ flowchart TB
 ```
 
 > [!NOTE]
-> **specjutsu is built with specjutsu.** Every behaviour of `sj` is one of its 1,305
+> **specjutsu is built with specjutsu.** Every behaviour of `sj` is one of its 1,368
 > scenarios in [`specjutsu/specs/`](specjutsu/specs), each with a test, and CI gates this
 > repository's own pull requests with the released `sj`, never the binary built from the
 > PR, so a change can't approve itself.
@@ -309,9 +310,19 @@ tests, lost assertions, and dependencies that don't exist. See
 Under the Action is `sj`, a CLI that covers the whole loop: authoring (`sj spec`),
 the agent's working loop (`sj status`, `next`, `verify`), the proof layer
 (`sj trace`, `sj test`, `sj gate`), adapters for Claude Code, Codex, Cursor, Cline,
-Copilot, Gemini CLI, Windsurf, Kiro, Antigravity and `AGENTS.md` with eleven skills, and `sj migrate`. Specs live in `specjutsu/`;
-projects coming from OpenSpec keep their `openspec/` folder unchanged, and it replaces
-the OpenSpec, Spec Kit and Superpowers stack with one binary.
+Copilot, Gemini CLI, Windsurf, Kiro, Antigravity and `AGENTS.md` with eleven skills, and `sj migrate`. Specs live in `specjutsu/`.
+
+**Keep your specs, add enforcement.** You don't have to redo your specs to get the gate:
+
+- **On OpenSpec?** Keep using it. specjutsu reads your `openspec/` folder in place, gives each
+  scenario an ID and adds the gate, while `openspec validate` and `openspec archive` keep
+  working: [add a test gate to your OpenSpec project in 5 minutes](https://nabour-labs.github.io/specjutsu/guides/openspec.html).
+- **On Spec Kit?** Your `specs/` and `.specify/` files stay untouched. You import the features
+  once, the gate reads the copy, and later changes are written in specjutsu:
+  [add a test gate to your Spec Kit project in 5 minutes](https://nabour-labs.github.io/specjutsu/guides/spec-kit.html).
+
+When you would rather have one tool, `sj migrate` replaces OpenSpec, Spec Kit or Superpowers
+in one step.
 
 ## How specjutsu compares
 
@@ -331,9 +342,10 @@ and it checks it deterministically:
 | Runtime needed | Node | Python + uv | IDE | None | **None: single binary** |
 
 The [public token benchmark](https://nabour-labs.github.io/specjutsu-bench/) is out: see how many context bytes each workflow
-spends on the same feature, bug fix and change. specjutsu is not ahead everywhere yet:
+spends on the same feature, bug fix and change, or read
+[the story behind the number](https://nabour-labs.github.io/specjutsu/blog/token-benchmark.html). specjutsu is not ahead everywhere yet:
 of the rest of OpenSpec parity, spec stores ship as [shared specs](#shared-specs), and custom
-workflow schemas and worksets stay planned for v0.11. Specs for code that already exists ship as
+workflow schemas and worksets stay planned for v0.12. Specs for code that already exists ship as
 `sj spec infer`, which drafts `[keep]` scenarios from untraced tests, and
 [`FOR ALL` scenarios](#property-scenarios) need a property test, whose shrunk
 counterexample the gate shows as evidence. See [How specjutsu compares](docs/competitive-analysis.md) for the full
@@ -341,7 +353,7 @@ comparison, its sources, and the change that closes each gap.
 
 ## Status
 
-**Beta, v0.10.0**: specjutsu is in steady daily use across many projects, including
+**Beta, v0.11.0**: specjutsu is in steady daily use across many projects, including
 production ones. `sj trace`, `sj test` and
 `sj gate` work with Rust, vitest, Jest, Playwright and pytest, and any runner that
 writes JUnit XML; a generic reader finds the tests in Go, Ruby, Kotlin and other
@@ -353,7 +365,7 @@ and [analysis](docs/analysis.md) for the thinking behind it.
 
 specjutsu is built with specjutsu, and its own gate runs on every pull request:
 
-![specjutsu](https://img.shields.io/badge/specjutsu-1305%20scenarios-8044f6)
+![specjutsu](https://img.shields.io/badge/specjutsu-1368%20scenarios-8044f6)
 ![Trace](https://img.shields.io/badge/trace-0%20gaps%20%C2%B7%200%20orphans-34d399)
 
 ## Install
@@ -372,7 +384,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://nabour-labs.github.io/specjut
 
 Both download the latest release for your platform, check it against the release's
 `SHA256SUMS` and install `sj` into `~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\sj`,
-added to your user `PATH`). Set `SJ_VERSION=0.10.0` to pin a release or `SJ_INSTALL_DIR`
+added to your user `PATH`). Set `SJ_VERSION=0.11.0` to pin a release or `SJ_INSTALL_DIR`
 to choose the folder. Or use a package manager:
 
 ```bash
@@ -398,7 +410,7 @@ cargo install --list | grep -A1 specjutsu   # the installed build and its source
 ```
 
 `sj --version` prints the commit after the version for a build from a git
-checkout, such as `sj 0.10.0 (f62a48b)`. The release archives, and so the installers,
+checkout, such as `sj 0.11.0 (f62a48b)`. The release archives, and so the installers,
 Homebrew and `cargo binstall`, are built from the release's tagged commit and print that
 commit too. Only a crates.io install prints the version alone.
 Open agent sessions use the new binary on their next hook call.
@@ -3936,6 +3948,9 @@ judges by the active task, so a line you added by hand keeps working; replace it
 
 ## Importing Spec Kit
 
+New to this? [Add a test gate to your Spec Kit project in 5 minutes](https://nabour-labs.github.io/specjutsu/guides/spec-kit.html)
+walks one feature from the import to a passing gate.
+
 ```bash
 sj import speckit           # print the plan: counts, gaps and a summary; writes nothing
 sj import speckit --files   # also print where each feature's source files go
@@ -4248,6 +4263,9 @@ listed as `(kept)`.
 
 ### Adopting a repo that already has OpenSpec specs
 
+[Add a test gate to your OpenSpec project in 5 minutes](https://nabour-labs.github.io/specjutsu/guides/openspec.html)
+walks one change from `sj adopt` to a passing gate, with OpenSpec still in use.
+
 When specjutsu runs beside OpenSpec instead of replacing it, three things keep the
 two in step:
 
@@ -4289,7 +4307,8 @@ two in step:
 | v0.8.0 | `sj spec approve` records the scenarios you agreed to, and `sj verify` and `sj gate` flag specs changed since; `sj-orchestrate` runs a batch of features and root-cause fixes in parallel sessions; `sj status --worktrees` finds overlapping changes; `sj ids reserve` and `sj ids rebase` for scenario IDs across branches; `sj usage` token reports; the `sj-retro` skill. **Breaking:** `[review] plan` defaults to `true`, `[review] max_rounds` defaults to 2, and the orchestrator's retro moved into `sj-retro` |
 | v0.9.0 | `sj verify` and `sj gate` catch a finished change left unarchived, and `sj verify` a `feat` commit with no earlier red commit; the plan review runs before you approve the scenarios; a balanced default model per stage; `sj migrate` lists files that still name the old tool and points to the trace baseline; `sj adopt` reads vitest's `include`; fewer git processes in `sj gate`; a base file git can't read is an error. **Breaking:** `sj gate --base` fails on an unarchived finished change (`[gate] unarchived`), and stages left out of `[models]` run on the balanced set |
 | v0.10.0 | Spec stores for specs kept outside the code repo ship as [shared specs](#shared-specs), a git submodule; `sj import speckit` and `sj migrate --from speckit` take `--history` and `--specs`, keep each `spec.md` byte for byte and no longer lose files; `sj test` catches runs where no mapped test ran, a runner or hook that fails, and a Cargo test binary that stops early; a scenario with a failing test is no longer reported as passed; test files that aren't UTF-8 are read, and one that can't be read is an error. **Breaking:** `sj test <ID>` exits 1 when none of the mapped tests in a suite ran, speckit imports name features by their whole folder name and list source files only with `--files`, `sj watch` judges whole runs, and `cargo` suites with conflicting `env` values are refused |
-| v0.11 | Custom workflow schemas (OpenSpec `schema.yaml` read in place) and worksets |
+| v0.11.0 | `sj demo` runs the whole loop on a sample project with the installed binary, ending with the gate refusing a deleted test; the edit hooks judge an edit by the branch's own open change; a scenario merged ahead of its code waits for a red run; `sj ids reserve` tops a change up to `n` unused numbers and numbers after the IDs open task lines name; a test report's file name is matched against all the test files of its suite. **Breaking:** `sj ids reserve <change> <PREFIX> <n>` reserves only the shortfall, the edit hooks and `sj task done` require a red run for a scenario waiting for its code, `sj gate` and `sj verify` classify a waiting scenario the branch takes on as added or modified, and a task left unchecked when its code merged can't just be checked later |
+| v0.12 | Custom workflow schemas (OpenSpec `schema.yaml` read in place) and worksets |
 
 ## Contributing
 
