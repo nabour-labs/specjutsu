@@ -22,8 +22,9 @@ use crate::run::{self, Outcome, Scope};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Problem {
     /// `untested`, `not-property`, `failing`, `lost`, `not-run`, `build-failed`, `unproven`,
-    /// `orphan`, `baseline-added`, `uncovered`, `unknown`, `clarify`, `archive`, `gate`, `id-clash`,
-    /// `audit`, `drift`, `spec-changed`, `unapproved`, `unarchived` or `no-red-commit`.
+    /// `orphan`, `baseline-added`, `allow-unverifiable-added`, `uncovered`, `unknown`, `clarify`,
+    /// `archive`, `gate`, `id-clash`, `audit`, `drift`, `spec-changed`, `unapproved`, `unarchived`
+    /// or `no-red-commit`.
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -54,8 +55,8 @@ pub struct VerifyReport {
     /// not problems, but the change isn't done (LOOP-137, LOOP-141).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub awaiting_gate: Vec<Problem>,
-    /// Problems writing the ledger, and baseline entries a `config` exemption adopts;
-    /// reported, never failing.
+    /// Problems writing the ledger, and baseline entries and `allow_unverifiable` settings a
+    /// `config` exemption adopts; reported, never failing.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
     /// Warnings the gate would print for the same tree, e.g. the audit's (LOOP-105); shown
@@ -529,6 +530,14 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         r.problems.push(problem("baseline-added", None, f));
     }
     r.warnings.extend(rules.warnings);
+    // The gate's rule for a new `allow_unverifiable` (LOOP-265, LOOP-266).
+    let accepting =
+        gate::allow_unverifiable_rules(&prep.allow_unverifiable_added, &prep.exemptions);
+    for f in accepting.failures {
+        r.problems
+            .push(problem("allow-unverifiable-added", None, f));
+    }
+    r.warnings.extend(accepting.warnings);
     for o in &rules.orphans {
         r.problems.push(fixable(
             "orphan",

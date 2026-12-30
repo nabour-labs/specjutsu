@@ -942,9 +942,39 @@ reason = "needs staging API"
 ```
 
 A new test in a skipped suite fails as `unverifiable CHAT-002 sends a message
-(needs staging API)` unless the gate runs with `--allow-unverifiable`. Its head run
-is never skipped. A test file that fails to load on base, for example because it
-imports a function that doesn't exist yet, counts as `red:compile`.
+(needs staging API)` unless the gate runs with `--allow-unverifiable` or the suite
+accepts such tests. Its head run is never skipped. A test file that fails to load on
+base, for example because it imports a function that doesn't exist yet, counts as
+`red:compile`.
+
+If your CI can run a skipped suite on the pull request but never on the old code, set
+`allow_unverifiable = true` beside `red_on_base = "skip"`:
+
+```toml
+[[package.suite]]
+runner = "playwright"
+tests = ["apps/app/e2e/**"]
+red_on_base = "skip"
+reason = "needs staging API"
+allow_unverifiable = true
+```
+
+The gate then lists the suite's `unverifiable` lines as warnings. The tests must still run
+and pass on the pull request. The key is refused on a suite that isn't `skip`, on a `cargo`
+suite, and on any but a package's first suite of a runner, which sets the policy for all of
+them.
+
+A pull request can't switch this on for itself without saying so. The gate honours the
+setting only when the merge base already has it for the same package and runner and the
+change adds no test glob to that package's suites of the runner. Otherwise it reports
+`allow-unverifiable-added <package>:<runner>`, which `--allow-unverifiable` doesn't excuse,
+and `sj verify` reports the same line by the same rule. The setting changes nothing else in
+`sj verify`, which still wants a red run of each new test: record it with `sj test <ID>`
+where the suite can run.
+To turn it on, or to add a glob, declare a `config` exemption, such as the commit trailer
+`Specjutsu-Exempt: config — browser tests need staging`; the line is then a warning. Older
+`sj` releases refuse a `specjutsu.toml` with this key, so upgrade everyone, CI included,
+before you add it.
 
 Infrastructure scenarios rarely need a skipped suite. A scenario about deployed
 resources ("the uploads bucket blocks all public access") is proven by the synthesized
@@ -2825,7 +2855,9 @@ takes `--json`, except `sj task done`.
   tried by itself as in [`sj spec validate`](#writing-and-archiving-changes), but even when
   the delta has another error; open tasks don't count), and the gate's unspecified-change, exemption and trace baseline rules against the merge-base:
   orphans the base's baseline lists aren't problems, and entries the branch adds
-  without a `config` exemption are `baseline-added <entry>` problems. Red-on-base
+  without a `config` exemption are `baseline-added <entry>` problems, and an
+  [`allow_unverifiable`](#how-the-gate-works) setting the gate wouldn't honour from the merge base is an
+  `allow-unverifiable-added <package>:<runner>` problem (a warning with the exemption). Red-on-base
   stays in the gate: verify never runs the base code, but accepts the proof `sj gate`
   [recorded](#test-runs-and-the-evidence-ledger). It also compares each change with its
   approval (`spec-changed`, `unapproved`; see [Approving a change](#approving-a-change)). It prints `verify: ok` or one line per problem, and exits 1 when
