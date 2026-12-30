@@ -1,8 +1,10 @@
 ## ADDED Requirements
 
 ### Requirement: A relative GIT_DIR or GIT_WORK_TREE is read from the folder sj starts in
-When `GIT_WORK_TREE` is set, `sj` SHALL read it and `GIT_DIR`, where either is relative, against
-the folder it starts in, whichever folder it then runs git in.
+When `GIT_WORK_TREE` is set, and git run without it and `GIT_DIR` in the folder it names, read from
+the folder `sj` starts in, finds the git directory `GIT_DIR` names with that folder as the top of its
+work tree, `sj` SHALL read a relative `GIT_DIR` and `GIT_WORK_TREE` against the folder it starts in,
+whichever folder it then runs git in.
 
 #### Scenario: ADAPT-146 The commit hook holds a commit made with a relative GIT_DIR and GIT_WORK_TREE
 - **WHEN** a main checkout stages `app/src/auth.rs`, the project in `app`, with `sources = ["src/**"]`, has a task for `AUTH-002` with no red run, the `commit-msg` hook runs `sj hook git commit-msg --root app "$1"`, and `git --work-tree=. commit` gives it `GIT_DIR=.git` and `GIT_WORK_TREE=.`

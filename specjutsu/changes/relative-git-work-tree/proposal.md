@@ -11,9 +11,10 @@ commits unproven source with no warning, and files outside the project are judge
 
 ## What Changes
 
-- With `GIT_WORK_TREE` set, `sj` reads a relative `GIT_DIR` and `GIT_WORK_TREE` against the folder
-  it starts in, so every git it runs, in any folder, reads the repository and work tree the hook
-  named.
+- With `GIT_WORK_TREE` set, and the folder `sj` starts in shown to be where the two values point
+  (git finds the same git directory there by itself), `sj` reads a relative `GIT_DIR` and
+  `GIT_WORK_TREE` against that folder, so every git it runs, in any folder, reads the repository and
+  work tree the hook named.
 
 ## Capabilities
 
