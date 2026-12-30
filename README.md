@@ -909,7 +909,9 @@ tests fails on base, that failure proves it instead, and its other tests may pas
 An implemented scenario whose tests all pass on base never counts as specifying a source
 change, even when a test then fails at head, so a change that also edits source still
 needs a scenario that is red on base, or an exemption, or it fails as
-`unspecified change`.
+`unspecified change`. A scenario that the change
+[takes on while it waits for its code](#scenarios-merged-ahead-of-their-code) is added or
+modified instead, so it gets no `green:linked`.
 
 A test must also **keep proving what it proved when it was committed**. For each added
 or modified scenario, the gate finds the last commit on the branch whose subject is
@@ -976,6 +978,32 @@ base, and any test of an added scenario that passes on base.
 A change whose scenarios differ from its `approval` fails as `spec-changed`, with the
 `mode` rules and lines of [Approving a change](#approving-a-change), whether it is open at
 head or archived on the branch.
+
+### Scenarios merged ahead of their code
+
+A change's specs can reach the default branch before its code. Such a scenario is **waiting for
+its code** when, on the merge base, an open change adds it, or modifies it so that it differs
+from `specs/` (giving it only an ID doesn't count), and that change's `tasks.md` has an unchecked
+task naming its ID and no checked one. Only the local spec root's changes can hold one.
+
+The edit hooks and [`sj task done`](#the-agent-loop-1) require a red run for it at once, as for any
+added or modified scenario. `sj gate`, `sj verify` and `sj drift` classify it as **added** (when
+`specs/` on the merge base lacks its ID) or **modified** once your branch takes it on:
+
+- a task of that change that names it is checked;
+- the branch archives that change, even with `sj spec archive --force`; or
+- a test linked to it is new or edited since the merge base (renaming it, or reformatting its
+  whitespace or the comments above it, doesn't count).
+
+Its tests must then fail on base: one that passes there is `green-on-base`, never
+`green:linked`, and with no test at all it is `untested`. A modified one whose tests didn't
+change is also `stale-test` in [`sj drift`](#spec-drift). Until the branch takes it on, these
+three compare it between base and head like any other scenario, so a pull request that leaves
+the change alone isn't classified as implementing it.
+
+If the code is already on the default branch and only the box was left unchecked, a later pull
+request can't just check it: that takes the scenario on, and its passing test is
+`green-on-base`. Mark the scenario `[keep]` in its change.
 
 ### Finished changes that aren't archived
 
@@ -1288,7 +1316,8 @@ sj drift --base origin/main  # what the change did to code its scenarios own
 - `code-drift AUTH-003 src/auth.rs:15` means lines AUTH-003's tests run changed,
   but AUTH-003's spec and the files holding its tests did not.
 - `stale-test AUTH-002` means AUTH-002's spec text changed but none of its tests
-  did. This one needs no map.
+  did. This one needs no map. A modified scenario that
+  [waits for its code](#scenarios-merged-ahead-of-their-code) counts once the branch takes it on.
 
 Lines that more than half of the mapped scenarios run (setup, `main`, shared
 helpers) are dropped from the map as shared, so they don't flag everything. A map
@@ -2746,7 +2775,10 @@ takes `--json`, except `sj task done`.
   tell. Their tests still run, and a failing one is still reported. Since verify
   can't see the base run, an implemented scenario whose ledger shows no
   red-before-green doesn't count as covering a source change there: a change that
-  only adds such a test and edits `src/lib.rs` gets `unspecified change`. On the
+  only adds such a test and edits `src/lib.rs` gets `unspecified change`. A scenario
+  [waiting for its code](#scenarios-merged-ahead-of-their-code) is judged as added or
+  modified instead: by `sj task done` always, since it is about to check the task, and by
+  `sj verify` once the branch takes it on. On the
   default branch itself (the merge-base is HEAD), with no merge-base, or when
   `sj task done` can't classify, every scenario needs a red run.
 
@@ -2762,6 +2794,14 @@ takes `--json`, except `sj task done`.
   Mark the scenario `[keep]` when its behaviour didn't change. `sj verify --json` gives
   the same text, without `fix: `, as the problem's `hint`. There is no `fix:` line when
   there is no merge-base or it is HEAD, since the gate has nothing to compare against.
+
+  For a waiting scenario the branch hasn't taken on, such as a modified one that only its old
+  test covers, the gate has nothing to prove yet, so `sj task done` prints this line instead:
+
+  ```
+  unproven MATH-002 (no red run recorded)
+          fix: add or change a test for it, then run sj gate --base main to prove it on the base code, or mark it [keep] if its behaviour is unchanged
+  ```
 
   #### Feat commits without a red commit
 
@@ -3513,7 +3553,9 @@ valid. The hooks call `sj` from `PATH`:
   and `sj task done`, it asks only for scenarios that can have one: a `[keep]`
   scenario, or one the gate classifies as unchanged or implemented against the
   merge-base with the default branch (such as a `## MODIFIED` copy whose text
-  didn't change), needs no red run. Without a merge-base, every other scenario
+  didn't change), needs no red run. A scenario
+  [waiting for its code](#scenarios-merged-ahead-of-their-code) needs one, whether or not the
+  branch has taken it on. Without a merge-base, every other scenario
   needs one. Once every red run is in, it also holds source edits while the active change's
   specs differ from its [approval](#approving-a-change): `specs changed since approval:
   modified AUTH-006; ask the user, then sj spec approve add-oauth-login`. An edit to an
@@ -4107,7 +4149,9 @@ two in step:
 - **Behaviour that already existed shows as `green:linked`.** A test added for an
   old scenario passes on base, so the gate links it instead of failing it, and
   `sj verify` and `sj task done` accept its passing run. It doesn't cover source
-  edits in the same change.
+  edits in the same change. A scenario still
+  [waiting for its code](#scenarios-merged-ahead-of-their-code) is the exception: mark it
+  `[keep]` if its behaviour already exists.
 
 ## Roadmap
 

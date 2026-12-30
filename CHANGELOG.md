@@ -17,8 +17,20 @@ All notable changes are recorded here. The format follows
   is its own, the edit is allowed with a `no active task` warning. `sj next` and the
   session-start line take the branch's change first. With two or more open changes, a refusal
   asking for a red run of the active task ends `, for change <name>`.
+- **Breaking:** a scenario merged to the default branch ahead of its code, in an open change whose
+  task for it is unchecked, is now waiting for that code. The edit hooks and `sj task done` require
+  a red run for it, so an edit or a task that passed before can be refused.
+- **Breaking:** `sj gate` and `sj verify` classify a waiting scenario as added or modified once the
+  branch takes it on: it checks a task naming it, archives its change (even with `--force`), or
+  adds or edits a test for it. Its tests must then fail on base; one that passes there is
+  `green-on-base`, no longer `green:linked`. `sj drift` reports a taken-on modified one whose tests
+  didn't change as `stale-test`.
+- **Breaking:** code merged with its task left unchecked can no longer just be checked in a later
+  pull request, which takes the scenario on. Mark the scenario `[keep]`.
 
 ### Fixed
+- A change whose specs were merged before its code no longer lets source be edited with no failing
+  test, or a task close on a test written after the code.
 - Another open change on the default branch no longer makes the edit hook ask for its test, nor
   lets a branch with commits edit source with no red run.
 - `sj ids reserve`, `sj spec new` and `sj instructions` now number after the IDs that task lines
