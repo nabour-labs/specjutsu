@@ -235,7 +235,7 @@ pub fn run(runner: Option<Runner>, dir: Option<&Path>) -> Result<ExitCode> {
     };
     println!("project {}", demo.project.display());
     if code == ExitCode::SUCCESS {
-        println!("hint    run `sj init --agents auto` in your own project");
+        println!("hint    run `sj init --agents <your agent>` in your own project, e.g. `--agents claude`");
     }
     Ok(code)
 }
