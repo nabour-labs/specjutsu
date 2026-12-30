@@ -7,6 +7,13 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- A suite with `red_on_base = "skip"` can set `allow_unverifiable = true`: `sj gate` then lists
+  its new tests' `unverifiable` lines as warnings instead of failing. Their head run is still
+  required. `sj gate` honours the setting only when the merge base already has it for that
+  package and runner and the change adds no test glob to that package's suites of the runner,
+  or when the change declares a `config` exemption; otherwise it reports
+  `allow-unverifiable-added <package>:<runner>`, and `sj verify` reports the same line. Older
+  `sj` releases refuse a `specjutsu.toml` with the key (#273).
 - `sj import speckit --write --baseline` adds the untested scenarios of the finished features it
   imported, and every orphan test, to `trace-baseline.txt`, keeping the lines already there. It
   exits 2 without `--write` or on a re-import. The gate still fails `untested` for those

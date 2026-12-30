@@ -221,6 +221,8 @@ pub struct Suite {
     pub red_on_base: RedOnBase,
     /// Why red-on-base is skipped (required with `red_on_base = "skip"`).
     pub reason: Option<String>,
+    /// Report tests the gate cannot verify on base as warnings (skipped suites only).
+    pub allow_unverifiable: bool,
     /// A command that runs the selected tests and writes LCOV to `{lcov}` (DRIFT-001).
     pub coverage: Option<String>,
 }
@@ -238,6 +240,7 @@ impl Suite {
             support: Vec::new(),
             red_on_base: RedOnBase::Run,
             reason: None,
+            allow_unverifiable: false,
             coverage: None,
         }
     }
@@ -581,6 +584,7 @@ struct RawSuite {
     support: Vec<String>,
     red_on_base: Option<String>,
     reason: Option<String>,
+    allow_unverifiable: Option<bool>,
     coverage: Option<String>,
 }
 
@@ -797,7 +801,7 @@ impl Config {
             if packages.iter().any(|q| q.path == p.path) {
                 bail!("{FILE}: duplicate package path `{}`", p.path);
             }
-            let mut suites = Vec::with_capacity(p.suites.len());
+            let mut suites: Vec<Suite> = Vec::with_capacity(p.suites.len());
             for s in p.suites {
                 let runner = Runner::ALL
                     .into_iter()
@@ -858,6 +862,24 @@ impl Config {
                     }
                     _ => {}
                 }
+                if s.allow_unverifiable.is_some() {
+                    if runner == Runner::Cargo {
+                        bail!(
+                            "{what}: `allow_unverifiable` is not for cargo suites, which always \
+                             run on base"
+                        );
+                    }
+                    if red_on_base != RedOnBase::Skip {
+                        bail!("{what}: `allow_unverifiable` is only for red_on_base = \"skip\"");
+                    }
+                    if suites.iter().any(|x| x.runner == runner) {
+                        bail!(
+                            "{what}: `allow_unverifiable` belongs on the first {} suite of the \
+                             package",
+                            s.runner
+                        );
+                    }
+                }
                 suites.push(Suite {
                     runner,
                     tests: s.tests,
@@ -869,6 +891,7 @@ impl Config {
                     support: s.support,
                     red_on_base,
                     reason: s.reason,
+                    allow_unverifiable: s.allow_unverifiable.unwrap_or(false),
                     coverage: s.coverage,
                 });
             }
@@ -1015,6 +1038,9 @@ impl Config {
                 }
                 if let Some(r) = &s.reason {
                     out.push_str(&format!("reason = {}\n", quote(r)));
+                }
+                if s.allow_unverifiable {
+                    out.push_str("allow_unverifiable = true\n");
                 }
             }
         }

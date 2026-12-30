@@ -2,7 +2,7 @@
 
 `sj test` and the ledger enforce red, then green, on different code. They can't tell
 whether the test is any good: a test that passes for the wrong reason proves nothing, yet
-the gate calls the scenario proven. This file covers that judgment.
+the gate calls the scenario proven.
 
 ## A test proves one scenario
 
@@ -59,7 +59,7 @@ Run `sj test <ID>` and read the failure excerpt before you write any code.
 
 A scenario about deployed resources is proven by the synthesized template, not by a
 deploy. Synthesize, then assert the properties the scenario names. Don't snapshot the whole
-template: a snapshot goes red on any unrelated change and proves nothing about the THEN.
+template: a snapshot goes red on any unrelated change.
 
 For CDK, load the stack with `Template.fromStack` and assert with `hasResourceProperties`,
 such as an `AWS::S3::Bucket`'s `PublicAccessBlockConfiguration`.
@@ -73,12 +73,13 @@ directory).
 
 Other tools follow the same pattern: synthesize, then assert.
 
-Behaviour that only a live deployment shows, such as a request through the real gateway,
-can't run against base code. Put its test in a suite with `red_on_base = "skip"` and a
+Behaviour that only a live deployment shows can't run against base code. Put its test in a suite with `red_on_base = "skip"` and a
 `reason`, such as `reason = "needs staging API"`. The gate then reports a new test there as
-`unverifiable` unless it runs with `--allow-unverifiable`. Run `sj test <ID>` where the
-deployment is reachable: record red against the deployment before the change, deploy, then
-record green. A connection error is not a red.
+`unverifiable` unless it runs with `--allow-unverifiable`. A suite can set
+`allow_unverifiable = true` to warn instead; a change that adds `allow_unverifiable = true`
+to the suite needs a `config` exemption. Run `sj test <ID>` where the deployment is
+reachable: record red against the deployment before the change, deploy, then record green.
+A connection error is not a red.
 
 ## Make it pass with the least code
 
@@ -110,4 +111,4 @@ record green. A connection error is not a red.
 - You wrote implementation code before you saw `sj test <ID>` fail.
 - The test would still pass if you deleted the code you just wrote.
 - You changed an assertion to match what the code does instead of what the scenario says.
-<!-- specjutsu:generated 98b25ea12acff426 -->
+<!-- specjutsu:generated 1a21b56084b8bef4 -->
