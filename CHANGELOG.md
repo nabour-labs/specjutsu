@@ -23,10 +23,12 @@ All notable changes are recorded here. The format follows
 - **Breaking:** `sj gate` and `sj verify` classify a waiting scenario as added or modified once the
   branch takes it on: it checks a task naming it, archives its change (even with `--force`), or
   adds or edits a test for it. Its tests must then fail on base; one that passes there is
-  `green-on-base`, no longer `green:linked`. `sj drift` reports a taken-on modified one whose tests
-  didn't change as `stale-test`.
-- **Breaking:** code merged with its task left unchecked can no longer just be checked in a later
-  pull request, which takes the scenario on. Mark the scenario `[keep]`.
+  `green-on-base`, no longer `green:linked`, except an old test of a modified one that the change
+  left untouched, when another of its tests is red on base. `sj drift` reports a taken-on modified
+  one whose tests didn't change as `stale-test`.
+- **Breaking:** a task left unchecked when its code merged can no longer just be checked in a
+  later pull request: that takes the scenario on. Mark the scenario `[keep]`, and approve the
+  change again if it was approved.
 
 ### Fixed
 - A change whose specs were merged before its code no longer lets source be edited with no failing

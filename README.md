@@ -996,14 +996,17 @@ added or modified scenario. `sj gate`, `sj verify` and `sj drift` classify it as
   whitespace or the comments above it, doesn't count).
 
 Its tests must then fail on base: one that passes there is `green-on-base`, never
-`green:linked`, and with no test at all it is `untested`. A modified one whose tests didn't
+`green:linked`, and with no test at all it is `untested`. The exception is a modified one: an
+old test the change left untouched may pass on base when another of its tests is red there. A
+modified one whose tests didn't
 change is also `stale-test` in [`sj drift`](#spec-drift). Until the branch takes it on, these
 three compare it between base and head like any other scenario, so a pull request that leaves
 the change alone isn't classified as implementing it.
 
 If the code is already on the default branch and only the box was left unchecked, a later pull
 request can't just check it: that takes the scenario on, and its passing test is
-`green-on-base`. Mark the scenario `[keep]` in its change.
+`green-on-base`. Mark the scenario `[keep]` in its change, and approve the change again if it
+was approved.
 
 ### Finished changes that aren't archived
 
@@ -2705,7 +2708,10 @@ takes `--json`, except `sj task done`.
   that names no task, or a range with no start or end or that runs backwards, exits
   2 before any box is checked; `all` with nothing open prints `task: none open`. In `strict` mode it refuses a task, exiting 1, unless every scenario the
   task names is proven: `unproven AUTH-005 (no red run recorded)`, with a `fix:`
-  line under it as `sj verify` prints it. It also
+  line under it as `sj verify` prints it, except for a
+  [waiting](#scenarios-merged-ahead-of-their-code) scenario the branch hasn't taken on, whose
+  line is `fix: add or change a test for it, then run sj gate --base <base> to prove it on the
+  base code, or mark it [keep] if its behaviour is unchanged`. It also
   refuses a FOR ALL scenario whose tests are all example tests, even after
   red-before-green: `not-property <ID> <test>`, as `sj verify` prints it. In
   `guided` and `advisory` modes it checks the box and prints the same lines as
@@ -2713,7 +2719,9 @@ takes `--json`, except `sj task done`.
   the source changed is [awaiting the gate](#between-tasks): in any mode it doesn't stop
   the box being checked, and its line reads `awaiting-gate <ID> (…)`.
   Like `sj verify`, it asks for a red run only for added and modified scenarios
-  (see below). It always judges against the default branch, never `--base`, and
+  (see below), except that it judges every
+  [waiting](#scenarios-merged-ahead-of-their-code) scenario as one of those, taken on or not,
+  which `sj verify` doesn't. It always judges against the default branch, never `--base`, and
   when it can't classify the scenarios it warns `cannot classify scenarios
   against the merge-base, so every one needs a red run and every FOR ALL one a
   property test: <why>`. A test file that can't be read stops it instead, at the first
@@ -4151,7 +4159,7 @@ two in step:
   `sj verify` and `sj task done` accept its passing run. It doesn't cover source
   edits in the same change. A scenario still
   [waiting for its code](#scenarios-merged-ahead-of-their-code) is the exception: mark it
-  `[keep]` if its behaviour already exists.
+  `[keep]` if its behaviour already exists, and approve the change again if it was approved.
 
 ## Roadmap
 
