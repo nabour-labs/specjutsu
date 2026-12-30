@@ -2838,6 +2838,13 @@ fn import_speckit_cmd(
         }
     }
     print_import_summary(&plan, &root);
+    // Only what this write converted: a skipped feature's change was hinted when it was written.
+    if write && plan.features.iter().any(|f| !f.finished) {
+        println!(
+            "hint    in each open change, name every scenario's ID in a task of tasks.md, \
+             and give each gap a scenario or delete its requirement; sj verify lists what is left"
+        );
+    }
     Ok(ExitCode::SUCCESS)
 }
 
