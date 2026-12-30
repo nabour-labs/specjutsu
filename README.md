@@ -24,12 +24,13 @@ and the pull request is refused until both hold.<br/>
 ---
 
 <p align="center">
-  <img src=".github/assets/terminal.svg" alt="Terminal session: sj status shows two untested scenarios, sj test fails both, sj test then passes, sj task done closes the task, sj verify prints verify: ok and sj gate prints gate: pass with 2 scenarios proven (2 red:assert)" width="820">
+  <img src=".github/assets/terminal.svg" alt="Terminal session: sj demo runs the loop on a sample project. sj test fails, then passes, sj task done closes the task, and sj gate prints gate: pass with 2 scenarios proven. After the AUTH-001 test is deleted, sj gate prints gate: fail with a removed-test problem. The last line is demo: ok." width="820">
 </p>
 
 <p align="center">
-  One change, end to end, as the agent sees it. Every line is real <code>sj</code> output from a
-  two-scenario change in a fresh Rust crate.
+  An excerpt of what <code>sj demo</code> prints: the loop on a sample project, then the gate
+  refusing a deleted test. The text is real output, and <code>...</code> marks lines left out.
+  Run it yourself from the <a href="#quickstart">Quickstart</a>.
 </p>
 
 ## At a glance
