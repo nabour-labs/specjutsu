@@ -10,4 +10,4 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/hook.rs, crates/sj-c
 
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 3.1 Describe waiting scenarios where the red-run rule is described (README: implemented and `green:linked`, `stale-test`, `sj verify` and `sj task done` with the new `fix:` line, the hook, "A test added for an old scenario"; site/manual.html: implemented, the pre-edit hook row, drift, `green-on-base`, `sj task done`), and add the changelog entry (no-scenario: docs)
+- [x] 3.1 Describe waiting scenarios where the red-run rule is described (README: implemented and `green:linked`, `stale-test`, `sj verify` and `sj task done` with the new `fix:` line, the hook, "A test added for an old scenario"; site/manual.html: implemented, the pre-edit hook row, drift, `green-on-base`, `sj task done`), and add the changelog entry (no-scenario: docs)
