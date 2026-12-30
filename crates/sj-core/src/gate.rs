@@ -20,6 +20,7 @@ use crate::trace::{self, Baseline, BaselineEntry, Report, BASELINE_FILE};
 
 mod shared;
 mod test_drift;
+mod waiting;
 
 /// How a scenario changed between base and head.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -1134,6 +1135,11 @@ pub struct Prepared {
     pub spec_root: String,
     pub classifier: Classifier,
     pub changes: BTreeMap<String, Change>,
+    /// The scenarios waiting for their code on the merge base that head still has, as `Added` or
+    /// `Modified` (GATE-246). `changes` has them so only once the branch takes them on.
+    pub waiting: BTreeMap<String, Change>,
+    /// The IDs of `waiting` the branch hasn't taken on.
+    pub untaken: BTreeSet<String>,
     pub unidentified: Vec<String>,
     pub unidentified_known: usize,
     pub scan: testscan::Scan,
@@ -1257,6 +1263,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     let changes_dir = under_root(&base_root, "changes/");
     let mut base_approvals = BTreeMap::new();
     let mut base_finished = BTreeSet::new();
+    let mut base_tasks = BTreeMap::new();
     for path in &base_paths {
         let Some((name, file)) = path
             .strip_prefix(&changes_dir)
@@ -1274,6 +1281,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
                 if crate::authoring::is_finished(&tasks) {
                     base_finished.insert(name.to_string());
                 }
+                base_tasks.insert(name.to_string(), tasks);
             }
             _ => {}
         }
@@ -1388,6 +1396,27 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
             }
         }
     }
+    // GATE-246: a scenario merged ahead of its code is added or modified once taken on.
+    let mut waiting = waiting::on_base(&base_root, &base_specs[..local_specs], &base_tasks);
+    waiting.retain(|id, _| changes.get(id).is_some_and(|c| *c != Change::Removed));
+    let taken_on = waiting::Head {
+        root,
+        spec_root: &head_spec_root,
+        base_archived: &base_archived,
+        report: &report,
+        tests: &scan.tests,
+        base_mapped: &base_mapped,
+    }
+    .taken_on(&waiting)?;
+    for id in &taken_on {
+        changes.insert(id.clone(), waiting[id].change);
+    }
+    let waiting: BTreeMap<_, _> = waiting.into_iter().map(|(id, w)| (id, w.change)).collect();
+    let untaken = waiting
+        .keys()
+        .filter(|id| !taken_on.contains(*id))
+        .cloned()
+        .collect();
     let untouched = untouched_tests(root, &changes, &report, &scan.tests, &base_mapped)?;
     let mut changed_files = git.changed_files(&mb)?;
     // GATE-044: files leaving the base spec root are spec files, not source.
@@ -1428,6 +1457,8 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         spec_root,
         classifier,
         changes,
+        waiting,
+        untaken,
         unidentified,
         unidentified_known,
         scan,
@@ -1613,6 +1644,8 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         base_archived,
         base_approvals,
         base_finished,
+        waiting: _,
+        untaken: _,
     } = prepare(root, &opts.spec_root, &config, &opts.base)?;
 
     let targets: Vec<&String> = changes

@@ -537,10 +537,10 @@ fn decide_with(
         .iter()
         .filter(|id| !red.contains(*id) && !keep.contains(*id))
         .collect();
-    // Nor does a scenario the gate classifies as unchanged or implemented against the
-    // merge-base (ADAPT-048), the rule `sj verify` and `sj task done` use. Worked out only
-    // when needed; when it fails, every scenario still needs a red run, and a test file that
-    // can't be read is one of the reasons (ADAPT-132).
+    // Nor does a scenario classified as unchanged or implemented against the merge-base
+    // (ADAPT-048), as `sj task done` judges it: a waiting one is added or modified, taken on or
+    // not (ADAPT-138). Worked out only when needed; when it fails, every scenario still needs a
+    // red run, and a test file that can't be read is one of the reasons (ADAPT-132).
     let mut unreadable = None;
     if !missing.is_empty() {
         match classify_against_base(root, &spec_root) {
