@@ -6,6 +6,13 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `sj demo` writes a small project with one change of two scenarios into a new temporary
+  folder, or into `--dir`, and runs the loop on it with the installed binary: a failing test,
+  the code that passes it, a passing gate, then a gate that refuses a deleted test. It uses
+  cargo, or Node 22 or later without it (`--runner cargo|node` picks one), needs git, and
+  leaves the project in place.
+
 ### Changed
 - **Breaking:** `sj ids reserve <change> <PREFIX> <n>` now gives the change `n` numbers that no
   scenario uses yet. It prints the unused numbers the change already holds and reserves only the
