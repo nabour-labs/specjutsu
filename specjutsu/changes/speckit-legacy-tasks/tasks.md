@@ -13,4 +13,4 @@ Files: crates/sj-core/src/import/**, crates/sj-core/tests/**, crates/sj-cli/test
 ## 3. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
 
-- [ ] 3.1 Document the legacy task list in the validate, import and migrate docs (README.md, site/manual.html), searching them for the old rule's phrases, and in the changelog (no-scenario: docs)
+- [x] 3.1 Document the legacy task list in the validate, import and migrate docs (README.md, site/manual.html), searching them for the old rule's phrases, and in the changelog (no-scenario: docs)
