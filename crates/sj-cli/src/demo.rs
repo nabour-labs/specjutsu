@@ -11,7 +11,48 @@ use sj_core::git::{OBJECT_VARS, PLACE_VARS};
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
 pub enum Runner {
     Cargo,
+    Node,
 }
+
+/// The files of one runner's project.
+struct Files {
+    config: &'static str,
+    manifest: (&'static str, &'static str),
+    ignore: &'static str,
+    source: &'static str,
+    stub: &'static str,
+    code: &'static str,
+    test_file: &'static str,
+    test_head: &'static str,
+    expired_test: &'static str,
+    current_test: &'static str,
+}
+
+const CARGO: Files = Files {
+    config: CONFIG,
+    manifest: ("Cargo.toml", MANIFEST),
+    ignore: IGNORE,
+    source: "src/lib.rs",
+    stub: STUB,
+    code: CODE,
+    test_file: "tests/auth.rs",
+    test_head: "",
+    expired_test: EXPIRED_TEST,
+    current_test: CURRENT_TEST,
+};
+
+const NODE: Files = Files {
+    config: NODE_CONFIG,
+    manifest: ("package.json", NODE_MANIFEST),
+    ignore: NODE_IGNORE,
+    source: "src/auth.js",
+    stub: NODE_STUB,
+    code: NODE_CODE,
+    test_file: "test/auth.test.js",
+    test_head: NODE_TEST_HEAD,
+    expired_test: NODE_EXPIRED_TEST,
+    current_test: NODE_CURRENT_TEST,
+};
 
 const CONFIG: &str = r#"schema = 1
 spec_root = "specjutsu"
@@ -71,7 +112,7 @@ None.
 
 ## Impact
 
-- `src/lib.rs`.
+- `{source}`.
 ";
 
 const SPEC: &str = "## ADDED Requirements
@@ -108,24 +149,79 @@ fn auth_002_accepts_current_token() {
 }
 ";
 
+const NODE_CONFIG: &str = r#"schema = 1
+spec_root = "specjutsu"
+mode = "guided"
+
+[[package]]
+path = "."
+sources = ["src/**/*.js"]
+
+[[package.suite]]
+runner = "junit"
+command = "node --test --test-reporter=junit --test-reporter-destination=report.xml"
+report = "report.xml"
+tests = ["test/**/*.js"]
+"#;
+
+const NODE_MANIFEST: &str = r#"{
+  "name": "sj-demo",
+  "version": "0.0.0",
+  "private": true
+}
+"#;
+
+const NODE_IGNORE: &str = ".specjutsu/ledger/\nreport.xml\n";
+
+const NODE_STUB: &str = r#"// Whether a token that expires at `expiresAt` is accepted at `now`.
+exports.accepts = (_expiresAt, _now) => {
+  throw new Error("not implemented: check the expiry");
+};
+"#;
+
+const NODE_CODE: &str = r#"// Whether a token that expires at `expiresAt` is accepted at `now`.
+exports.accepts = (expiresAt, now) => now < expiresAt;
+"#;
+
+/// Without the stack trace limit, Node prints several lines of its own under each failure.
+const NODE_TEST_HEAD: &str = r#"Error.stackTraceLimit = 0;
+
+const test = require("node:test");
+const assert = require("node:assert");
+const { accepts } = require("../src/auth.js");
+"#;
+
+const NODE_EXPIRED_TEST: &str = r#"
+test("AUTH-001 rejects an expired token", () => {
+  assert.strictEqual(accepts(100, 200), false);
+});
+"#;
+
+const NODE_CURRENT_TEST: &str = r#"
+test("AUTH-002 accepts a current token", () => {
+  assert.strictEqual(accepts(200, 100), true);
+});
+"#;
+
 /// A step that didn't end as the demo expects.
 struct Failed {
     step: String,
     expected: String,
 }
 
-pub fn run(_runner: Option<Runner>, dir: Option<&Path>) -> Result<ExitCode> {
+pub fn run(runner: Option<Runner>, dir: Option<&Path>) -> Result<ExitCode> {
     if let Some(dir) = dir {
         check_folder(dir)?;
     }
     let git = tool("git")?;
-    tool("cargo")?;
+    let files = files(runner)?;
     let demo = Demo {
         project: match dir {
             Some(dir) => make_folder(dir)?,
             None => new_folder()?,
         },
         git,
+        files,
     };
     let code = match demo.steps()? {
         Ok(()) => {
@@ -142,6 +238,31 @@ pub fn run(_runner: Option<Runner>, dir: Option<&Path>) -> Result<ExitCode> {
         println!("hint    run `sj init --agents auto` in your own project");
     }
     Ok(code)
+}
+
+/// The project for `runner`, or for the first runner there is: cargo, then Node.
+fn files(runner: Option<Runner>) -> Result<&'static Files> {
+    match runner {
+        Some(Runner::Cargo) => tool("cargo").map(|_| &CARGO),
+        Some(Runner::Node) if has_node() => Ok(&NODE),
+        Some(Runner::Node) => bail!("demo: --runner node needs Node 22 or later on the PATH"),
+        None if tool("cargo").is_ok() => Ok(&CARGO),
+        None if has_node() => Ok(&NODE),
+        None => bail!("demo needs cargo, or Node 22 or later, on the PATH"),
+    }
+}
+
+/// Whether the `node` on `PATH` says it is version 22 or later.
+fn has_node() -> bool {
+    sj_core::doctor::on_path("node")
+        .and_then(|p| child(&p).arg("--version").output().ok())
+        .filter(|o| o.status.success())
+        .and_then(|o| {
+            let version = String::from_utf8_lossy(&o.stdout);
+            let major = version.trim().strip_prefix('v')?.split('.').next()?;
+            major.parse::<u32>().ok()
+        })
+        .is_some_and(|major| major >= 22)
 }
 
 /// The `name` on `PATH`, when `name --version` runs.
@@ -205,6 +326,7 @@ fn new_folder() -> Result<PathBuf> {
 struct Demo {
     project: PathBuf,
     git: PathBuf,
+    files: &'static Files,
 }
 
 impl Demo {
@@ -217,24 +339,24 @@ impl Demo {
             };
         }
         let change = "specjutsu/changes/add-token-check";
+        let files = self.files;
+        let (manifest, manifest_text) = files.manifest;
 
         println!("# write a project with a function that isn't implemented, and commit it on main");
-        self.write("specjutsu.toml", CONFIG)?;
-        self.write("Cargo.toml", MANIFEST)?;
-        self.write(".gitignore", IGNORE)?;
-        self.write("src/lib.rs", STUB)?;
+        self.write("specjutsu.toml", files.config)?;
+        self.write(manifest, manifest_text)?;
+        self.write(".gitignore", files.ignore)?;
+        self.write(files.source, files.stub)?;
         step!(self.git(&["init", "-q", "-b", "main"]));
         step!(self.commit("a token check to write"));
 
         println!("# on a branch, add a change with two scenarios and their tests");
         step!(self.git(&["checkout", "-q", "-b", "add-token-check"]));
-        self.write(&format!("{change}/proposal.md"), PROPOSAL)?;
+        let proposal = PROPOSAL.replace("{source}", files.source);
+        self.write(&format!("{change}/proposal.md"), &proposal)?;
         self.write(&format!("{change}/specs/auth/spec.md"), SPEC)?;
         self.write(&format!("{change}/tasks.md"), TASKS)?;
-        self.write(
-            "tests/auth.rs",
-            &format!("{EXPIRED_TEST}{CURRENT_TEST}")[1..],
-        )?;
+        self.write_tests(&[files.expired_test, files.current_test])?;
 
         step!(self.sj(
             &["spec", "approve", "add-token-check"],
@@ -244,7 +366,7 @@ impl Demo {
         step!(self.sj(&["status"], 0, &["add-token-check  0/1 tasks"]));
         step!(self.sj(&["test"], 1, &["test: fail — 2 failed, 0 passed"]));
         println!("# write the code");
-        self.write("src/lib.rs", CODE)?;
+        self.write(files.source, files.code)?;
         step!(self.sj(&["test"], 0, &["test: pass — 2 passed"]));
         step!(self.sj(
             &["task", "done", "add-token-check", "1.1"],
@@ -269,7 +391,7 @@ impl Demo {
         println!("# merge it into main, then delete the AUTH-001 test on a branch");
         step!(self.git(&["branch", "-f", "main", "HEAD"]));
         step!(self.git(&["checkout", "-q", "-b", "speed-up"]));
-        self.write("tests/auth.rs", &CURRENT_TEST[1..])?;
+        self.write_tests(&[files.current_test])?;
         step!(self.commit("speed up the tests"));
         step!(self.sj(
             &gate,
@@ -277,6 +399,12 @@ impl Demo {
             &["gate: fail — 1 problem", "fail    removed-test"]
         ));
         Ok(Ok(()))
+    }
+
+    /// Writes the test file with `tests` in it.
+    fn write_tests(&self, tests: &[&str]) -> Result<()> {
+        let text = format!("{}{}", self.files.test_head, tests.concat());
+        self.write(self.files.test_file, text.trim_start())
     }
 
     fn write(&self, file: &str, text: &str) -> Result<()> {
