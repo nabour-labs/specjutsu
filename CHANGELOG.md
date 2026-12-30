@@ -6,6 +6,8 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-30
+
 ### Added
 - `sj demo` writes a small project with one change of two scenarios into a new temporary
   folder, or into `--dir`, and runs the loop on it with the installed binary: a failing test,
@@ -1451,7 +1453,8 @@ All notable changes are recorded here. The format follows
 - `sj gate --since <commit>`: check every `feat(ID)` commit has an earlier `test(ID): red`.
 - `cargo test` runner with libtest result parsing.
 
-[Unreleased]: https://github.com/nabour-labs/specjutsu/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/nabour-labs/specjutsu/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/nabour-labs/specjutsu/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/nabour-labs/specjutsu/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/nabour-labs/specjutsu/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/nabour-labs/specjutsu/compare/v0.7.2...v0.8.0
