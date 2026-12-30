@@ -108,10 +108,23 @@ more: 45 lines on a cargo run, ending with a gate that fails on a deleted test.
 7. **The `h1` is checked at two widths.** The new heading's lines are longer than the motto's
    (20 and 18 characters against 14), and `site/assets/site.css` gives the `h1` a 40px
    minimum. Task 1.1 renders the hero at desktop width and at 375px. If the two-line form
-   wraps to four lines on the phone, the `<br>` comes out and the heading flows as one
+   wraps to more than two lines on the phone, the `<br>` comes out and the heading flows as one
    sentence, with "AI-generated code." still in the gradient. `site.css` is not edited.
    Rejected: a smaller phone size in `site.css` (outside this change's files, and it would
    shrink every page's `h1`).
+
+8. **The alt text and caption say what the image now is.** The old caption's "One change, end
+   to end" and "Every line is real `sj` output" no longer hold for an excerpt with `...`
+   lines. The new ones say it is an excerpt, say the text is real output, and make no claim
+   about colour:
+
+   - Alt text: "Terminal session: sj demo runs the loop on a sample project. sj test fails,
+     then passes, sj task done closes the task, and sj gate prints gate: pass with 2 scenarios
+     proven. After the AUTH-001 test is deleted, sj gate prints gate: fail with a removed-test
+     problem. The last line is demo: ok."
+   - Caption: "An excerpt of what `sj demo` prints: the loop on a sample project, then the
+     gate refusing a deleted test. The text is real output, and `...` marks lines left out.
+     Run it yourself from the Quickstart.", with "Quickstart" linking to `#quickstart`.
 
 ## Principles
 
