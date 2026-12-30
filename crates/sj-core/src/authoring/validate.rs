@@ -541,8 +541,15 @@ fn validate_change(
         out.warn("change has no tasks.md", &c.dir, 0);
     }
     check_files_lines(out, &tasks_file)?;
+    // Tasks an import found without a scenario; only a line with the task's exact text skips it.
+    let legacy_file = c.dir.join(LEGACY_TASKS);
+    let legacy = if legacy_file.is_file() {
+        read(&legacy_file)?
+    } else {
+        String::new()
+    };
     for t in tasks(&tasks_file)? {
-        if blocks::task_ids(&t.text).is_empty() && !t.text.contains("(no-scenario:") {
+        if names_no_scenario(&t.text) && !legacy.lines().any(|l| l == t.text) {
             out.err(
                 format!("task names no scenario: {}", t.text),
                 &tasks_file,
@@ -551,6 +558,14 @@ fn validate_change(
         }
     }
     Ok(())
+}
+
+/// The change's list of imported tasks that may name no scenario, one task text per line.
+pub(crate) const LEGACY_TASKS: &str = "legacy-tasks.txt";
+
+/// A task with neither a scenario ID nor a `(no-scenario:` reason.
+pub(crate) fn names_no_scenario(task: &str) -> bool {
+    blocks::task_ids(task).is_empty() && !task.contains("(no-scenario:")
 }
 
 /// A `Files:` line must sit directly under a `## ` heading and name at least one glob.

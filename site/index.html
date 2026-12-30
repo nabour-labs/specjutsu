@@ -449,8 +449,9 @@ sj demo
       </div>
       <div class="qs-card qs-run">
         <h3><span class="num">2</span>Set up your project</h3>
-        <p>One command writes the config and installs your agent's skills and hooks. Then watch one toy change go through the loop.</p>
-<pre class="code">sj init --agents claude  <span class="c-m"># or codex, cursor, copilot, …</span>
+        <p>Two commands write the config and install your agent's skills and hooks. Then watch one toy change go through the loop.</p>
+<pre class="code">sj adopt                 <span class="c-m"># detect packages and test runners</span>
+sj init --agents claude  <span class="c-m"># or codex, cursor, copilot, …</span>
 sj doctor                <span class="c-m"># must print doctor: ok</span>
 
 <span class="c-m"># commit, then tell your agent:</span>

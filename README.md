@@ -500,18 +500,20 @@ demo: ok — the gate passed the proven change and refused the deleted test
 
 [`sj demo`](#sj-demo) lists every step and flag.
 
-**3. Set up your project.** One command, run in the project's folder, writes
-`specjutsu.toml`, creates the spec folders and installs the skills and hooks for your
-agent:
+**3. Set up your project.** Two commands, run in the project's folder. `sj adopt` detects
+your packages and test runners and writes them to `specjutsu.toml`. `sj init` creates the
+spec folders and installs the skills and hooks for your agent:
 
 ```bash
+sj adopt
 sj init --agents claude
 ```
 
 Use your agent's name in place of `claude`: `codex`, `cursor`, `cline`, `copilot`,
-`gemini`, `windsurf`, `kiro` or `antigravity`. `sj init` detects your packages and test
-runners; `sj adopt --dry-run` prints what it would detect and writes nothing. Check the
-result with `sj doctor`, which must print `doctor: ok`.
+`gemini`, `windsurf`, `kiro` or `antigravity`. `sj adopt --dry-run` prints what it would
+detect and writes nothing. In a new project with no code yet, skip `sj adopt`: `sj init`
+writes `specjutsu.toml` itself, with no packages, and doesn't detect any. Check the result
+with `sj doctor`, which must print `doctor: ok`.
 
 **4. Watch one change go through.** Commit what step 3 wrote, then tell your agent:
 
@@ -590,7 +592,7 @@ sj ids rebase --base origin/main  # renumber IDs this branch took that main took
 sj spec new add-oauth-login  # scaffold a change; prints the next free ID per prefix
 sj spec list        # open changes: tasks done, scenarios added or modified
 sj spec show AUTH-003   # one scenario, change or capability; a scenario with its tests and evidence
-sj spec validate    # spec format, delta structure, every task names its scenarios
+sj spec validate    # spec format, delta structure, every new task names its scenarios
 sj spec check add-oauth-login    # uncovered scenarios, unknown IDs, open questions
 sj spec approve add-oauth-login  # record the scenarios the user agreed to; verify and the gate report later edits
 sj spec archive add-oauth-login  # merge the deltas into specs/, move to changes/archive/
@@ -2077,6 +2079,8 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
     `(no-scenario: <reason>)`, for example docs. A task that makes a decision (which
     source wins, a default or fallback order, a branch on an environment variable or
     flag) needs a scenario; validate can't tell, so the [skills](#skills) check it.
+    A task imported from Spec Kit and listed in the change's
+    [`legacy-tasks.txt`](#importing-spec-kit) isn't reported.
   - A scenario marker other than `[keep]` or `[assumed]`.
   - A `FOR ALL` step after the WHEN step: `PAY-021 FOR ALL step must come before
     WHEN (<file>:<line>)`.
@@ -3887,14 +3891,11 @@ exits 0 when the block could not run there:
 Outside a git repository init prints `git: not a git repository; skipped` and installs the
 other agents named.
 
-A git hook should run `sj` from the top of the work tree, where git starts it. In a linked
-worktree git also gives the hook `GIT_DIR`, and then takes the folder `sj` runs git in, `--root`
-or else the current folder, for that top. So there, run `unset GIT_DIR` before `sj` when the hook
-passes `--root` for a subfolder or has changed folder; without it `sj` judges the wrong files and
-can pass a commit or push it should block. The installed block needs neither, except that with
-[shared specs](#shared-specs) a project in a subfolder can't read them there without
-`unset GIT_DIR`: the gate exits 2 and the commit hook blocks as when the submodule isn't checked
-out.
+A git hook should run `sj` from the top of the work tree, where git starts it, with or without
+`--root`. In a linked worktree git also gives the hook `GIT_DIR`, and then takes the folder git
+runs in for that top; started at the top, `sj` ignores it. A hook that changes folder before it
+runs `sj` has to run `unset GIT_DIR` first: without it `sj` judges the wrong files, can pass a
+commit or push it should block, and can't read [shared specs](#shared-specs).
 
 The block runs `sj hook git commit-msg "$1"`, which checks every staged path
 (`git diff --cached`), deletions and renames included, each in the project whose
@@ -4054,7 +4055,8 @@ The rest of the feature is kept:
   included.
 - So does a feature that holds a file in the way of another one the import
   writes to the change folder: `proposal.md`, `design.md` next to a `plan.md`,
-  or, in an unfinished feature, `specs/<folder>/spec.md`.
+  or, in an unfinished feature, `specs/<folder>/spec.md` or `legacy-tasks.txt`
+  (in any casing, even when the import has no task to list).
 - Two features that would write one path, in any casing, stop the import with
   exit 2 too, `--force` included. That takes two folder names that differ only in
   letter case, such as `001-portal` and `001-Portal` on a case-sensitive disk.
@@ -4062,6 +4064,15 @@ The rest of the feature is kept:
 - `plan.md` becomes `design.md`.
 - Research, data model, quickstart, contracts, checklists and tasks are copied
   byte for byte. Spec Kit tasks keep their `T001` form.
+- Spec Kit tasks name no scenario, so an unfinished feature's change folder also
+  gets `legacy-tasks.txt`: the text after the checkbox of each `tasks.md` task
+  with no scenario ID and no `(no-scenario:` marker, one per line, in file order.
+  [`sj spec validate`](#writing-and-archiving-changes) doesn't report a task
+  whose text is a line of that list, so these tasks don't stop `sj spec approve`
+  or `sj spec archive`. A new or reworded task is still reported, and
+  `sj spec check`, `sj next` and `sj verify` treat imported tasks like any
+  others. A finished feature, or one with no such task, gets no list. A project
+  imported by an earlier version gets none unless it is imported again.
 - Clarifications, edge cases, key entities, success criteria, assumptions and the
   spec's header go into `proposal.md`, and so does the whole
   `### Functional Requirements` section, verbatim.
@@ -4119,8 +4130,8 @@ for the agent. `--from` is repeatable: `openspec`, `speckit` or `superpowers`.
   files Spec Kit's manifests list. Each feature's `spec.md` stays as
   `speckit-spec.txt` in its change folder. An import target that already exists,
   or a feature that holds its own `speckit-spec.txt` or another file in the
-  import's way, stops the run before anything changes, and so do two features
-  that would write one path.
+  import's way (such as `legacy-tasks.txt` in an unfinished one), stops the run
+  before anything changes, and so do two features that would write one path.
 
   `--specs <dir>` reads the features from another folder, as in
   `sj migrate --from speckit --specs docs/specs`. Of that folder, only the
