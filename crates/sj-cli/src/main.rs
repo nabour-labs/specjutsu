@@ -672,6 +672,10 @@ enum TaskCommand {
 const STACK_BYTES: usize = 8 * 1024 * 1024;
 
 fn main() -> ExitCode {
+    // Once, before any git or test process starts, and while there is only this thread.
+    if sj_core::git::git_dir_is_discoverable() {
+        std::env::remove_var("GIT_DIR");
+    }
     let worker = std::thread::Builder::new()
         .name("sj".into())
         .stack_size(STACK_BYTES)
