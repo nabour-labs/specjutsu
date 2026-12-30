@@ -263,7 +263,7 @@ pub fn plan_with(root: &Path, tools: &[Tool], today: &str, speckit: SpecKit) -> 
             None => root.join("specs"),
         };
         let history = speckit.history;
-        let import = speckit::plan_from(root, &specs, &spec_root, prefixes, today, history)?;
+        let import = speckit::plan_from(root, &specs, &spec_root, prefixes, today, history, false)?;
         if !specify.is_dir() && import.features.is_empty() {
             bail!("--from speckit: no .specify/ or specs/NNN-<name>/ folders found");
         }

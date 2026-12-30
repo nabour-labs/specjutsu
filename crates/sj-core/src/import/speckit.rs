@@ -10,6 +10,7 @@ use regex::Regex;
 use serde::Serialize;
 
 use crate::authoring::blocks::fence_mask;
+use crate::authoring::find_archived_change;
 use crate::authoring::validate::{names_no_scenario, LEGACY_TASKS};
 use crate::{authoring, ids};
 
@@ -58,6 +59,16 @@ pub struct Duplicate {
 pub struct Plan {
     pub features: Vec<Feature>,
     pub principles: Option<Output>,
+    /// Features left out because they are already imported.
+    #[serde(skip)]
+    pub skipped: Vec<Skipped>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Skipped {
+    pub name: String,
+    /// The feature's `spec.md` is not the copy its converted change keeps, or there is none.
+    pub changed: bool,
 }
 
 impl Plan {
@@ -612,11 +623,36 @@ pub fn plan(
     prefixes: &BTreeMap<String, String>,
     today: &str,
 ) -> Result<Plan> {
-    plan_from(root, &root.join("specs"), spec_root, prefixes, today, false)
+    let specs = root.join("specs");
+    plan_from(root, &specs, spec_root, prefixes, today, false, false)
+}
+
+/// The feature `name`, if an earlier import converted it: its current spec, its open change or
+/// an archived one exists.
+fn imported(spec_root: &Path, name: &str, folder: &Path) -> Result<Option<Skipped>> {
+    let open = spec_root.join("changes").join(name);
+    let change = if open.is_dir() {
+        Some(open)
+    } else {
+        find_archived_change(spec_root, name)?.map(|c| c.dir)
+    };
+    let current = spec_root.join("specs").join(name).join("spec.md");
+    if change.is_none() && !current.exists() {
+        return Ok(None);
+    }
+    let changed = match change.map(|dir| dir.join("speckit-spec.txt")) {
+        Some(copy) if copy.is_file() => read(&copy)? != read(&folder.join("spec.md"))?,
+        _ => true,
+    };
+    Ok(Some(Skipped {
+        name: name.to_string(),
+        changed,
+    }))
 }
 
 /// [`plan`], reading the features from `specs` instead. With `history`, every feature is
-/// finished.
+/// finished. With `skip_imported`, a feature that is already imported is only listed in
+/// [`Plan::skipped`], and an existing `principles.md` is left out.
 pub fn plan_from(
     root: &Path,
     specs: &Path,
@@ -624,6 +660,7 @@ pub fn plan_from(
     prefixes: &BTreeMap<String, String>,
     today: &str,
     history: bool,
+    skip_imported: bool,
 ) -> Result<Plan> {
     let mut highest = ids::highest_numbers(spec_root)?;
     let mut plan = Plan::default();
@@ -631,6 +668,12 @@ pub fn plan_from(
     let mut written: BTreeMap<String, PathBuf> = BTreeMap::new();
 
     for (folder, name) in feature_folders(specs)? {
+        if skip_imported {
+            if let Some(skipped) = imported(spec_root, &name, &folder)? {
+                plan.skipped.push(skipped);
+                continue;
+            }
+        }
         let text = read(&folder.join("spec.md"))?;
         let parsed = parse_spec(&text, &name);
         let (unrecognised, duplicates) = findings(&text, &parsed);
@@ -764,9 +807,10 @@ pub fn plan_from(
     }
 
     let constitution = root.join(".specify").join("memory").join("constitution.md");
-    if constitution.is_file() {
+    let principles = spec_root.join("principles.md");
+    if constitution.is_file() && !(skip_imported && principles.exists()) {
         plan.principles = Some(Output {
-            path: spec_root.join("principles.md"),
+            path: principles,
             content: Content::Copy(constitution),
         });
     }

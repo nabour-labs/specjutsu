@@ -597,7 +597,8 @@ enum ImportCommand {
         /// Write the files (default: print the plan).
         #[arg(long)]
         write: bool,
-        /// Overwrite targets that already exist.
+        /// Convert features that are already imported again, overwriting the converted files,
+        /// the edited tasks.md and principles.md included.
         #[arg(long)]
         force: bool,
         /// Also print where each feature's source files go.
@@ -2783,7 +2784,7 @@ fn import_speckit_cmd(
         Some(dir) => speckit::specs_folder(&root, dir)?,
         None => root.join("specs"),
     };
-    let plan = speckit::plan_from(&root, &specs, &spec_root, prefixes, &today, history)?;
+    let plan = speckit::plan_from(&root, &specs, &spec_root, prefixes, &today, history, !force)?;
     if write {
         speckit::write(&plan, force)?;
     }
@@ -2822,6 +2823,14 @@ fn import_speckit_cmd(
         for g in &f.gaps {
             println!("gap {g} (no scenario)");
         }
+    }
+    for s in &plan.skipped {
+        let changed = if s.changed {
+            "; its spec.md changed since"
+        } else {
+            ""
+        };
+        println!("skipped {} (already imported{changed})", s.name);
     }
     if let Some(p) = &plan.principles {
         if let Content::Copy(src) = &p.content {
