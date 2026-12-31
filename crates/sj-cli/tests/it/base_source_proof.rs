@@ -21,13 +21,21 @@ fn auth(body: &str) -> String {
 /// The branch of LOOP-080, committed green: AUTH-006 red only after `src/auth.rs` changed,
 /// AUTH-007 red while it still matched `main`, no gate run. `tasks` is the change's tasks.md.
 fn branch_with_auth_006_red_only_after_source_changed(tasks: &str) -> Repo {
+    branch_with_suite_setting(tasks, "")
+}
+
+/// [`branch_with_auth_006_red_only_after_source_changed`] with `setting` added to the one suite,
+/// on `main`.
+fn branch_with_suite_setting(tasks: &str, setting: &str) -> Repo {
     // `main`, strict, with `src/auth.rs` and `src/billing.rs`.
     let repo = Repo::with_lib("pub mod auth;\npub mod billing;\n");
     repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/ledger/\n");
     repo.write(
         "specjutsu.toml",
-        "schema = 1\nmode = \"strict\"\n\n[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
-         [[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/**/*.rs\"]\n",
+        &format!(
+            "schema = 1\nmode = \"strict\"\n\n[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
+             [[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/**/*.rs\"]\n{setting}"
+        ),
     );
     repo.write("src/auth.rs", &auth("let _ = ttl; true"));
     repo.write("src/billing.rs", "pub fn total() -> i32 { 1 }\n");
@@ -725,4 +733,26 @@ fn loop_143_guided_task_done_names_the_gate_instead_of_warning() {
         "2.1 is not checked in:\n{tasks}"
     );
     assert_eq!(out.status.code(), Some(0), "{stdout}");
+}
+
+// LOOP-276 (specjutsu/changes/fix-skip-suite-hint).
+#[test]
+fn loop_276_an_awaiting_gate_line_of_a_skipped_suite_is_sent_to_sj_test() {
+    let repo = branch_with_suite_setting(
+        MID_CHANGE,
+        "red_on_base = \"skip\"\nreason = \"needs staging API\"\n",
+    );
+
+    let (_, out) = verify(&repo, &[]);
+    let lines: Vec<&str> = out.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == AWAITING_006)
+        .unwrap_or_else(|| panic!("no awaiting-gate AUTH-006 line in:\n{out}"));
+    assert!(
+        lines
+            .get(at + 1)
+            .is_some_and(|l| l.contains("run sj test AUTH-006")),
+        "{out}"
+    );
 }
