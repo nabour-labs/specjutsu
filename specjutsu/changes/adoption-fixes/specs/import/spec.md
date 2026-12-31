@@ -22,7 +22,7 @@
 - **WHEN** the tasks of the imported `001-token-expiry` have been ticked and it has been archived with `sj spec archive`, so only `specjutsu/specs/001-token-expiry/spec.md` and a folder under `specjutsu/changes/archive/` remain, all is committed, and `sj import speckit --write` runs
 - **THEN** it exits 0, prints `skipped 001-token-expiry (already imported)`, and `git status` shows no change
 
-#### Scenario: IMP-045 A skipped feature whose source changed is named as such
+#### Scenario: IMP-051 A skipped feature whose source changed is named as such
 - **WHEN** `specs/001-token-expiry/spec.md` gains an acceptance item after its import, and `sj import speckit` runs with no flag
 - **THEN** it prints `skipped 001-token-expiry (already imported; its spec.md changed since)` and exits 0
 

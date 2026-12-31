@@ -309,7 +309,7 @@ fn imp_042_a_feature_archived_since_its_import_is_still_skipped() {
 }
 
 #[test]
-fn imp_045_a_skipped_feature_whose_source_changed_is_named_as_such() {
+fn imp_051_a_skipped_feature_whose_source_changed_is_named_as_such() {
     let repo = imported_token_repo();
     repo.write(
         "specs/001-token-expiry/spec.md",
