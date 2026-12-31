@@ -4043,9 +4043,11 @@ commit with the trailer: Specjutsu-Exempt: config — adopt trace baseline
 
 - **The gate still fails** on a finished feature's untested scenario, as
   `untested <ID>`: a scenario the branch adds needs a test, listed or not.
-- **A re-import is refused.** It would renumber the scenarios and accept the
-  broken test links, so `--baseline` exits 2 when an imported feature already has
-  a spec, with or without `--force`.
+- **A feature already imported is skipped**, as without `--baseline`, and the gaps
+  of its scenarios are not added.
+- **A forced re-import is refused.** An edited scenario would get a new ID, and
+  its broken test links would be accepted, so `--baseline --force` exits 2 when a
+  feature it converts already has a spec.
 - It exits 2 and writes nothing without `--write`, when the existing baseline
   can't be parsed, or when a test file or the shared specs can't be read.
 - `--json` adds `"baseline": {"added": N, "entries": M}`.

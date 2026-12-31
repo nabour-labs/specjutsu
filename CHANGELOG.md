@@ -21,8 +21,8 @@ All notable changes are recorded here. The format follows
   `sj` releases refuse a `specjutsu.toml` with the key (#273).
 - `sj import speckit --write --baseline` adds the untested scenarios of the finished features it
   imported, and every orphan test, to `trace-baseline.txt`, keeping the lines already there. It
-  exits 2 without `--write` or on a re-import. The gate still fails `untested` for those
-  scenarios on the pull request that imports them (#271).
+  exits 2 without `--write`, or with `--force` on a feature that already has a spec. The gate
+  still fails `untested` for those scenarios on the pull request that imports them (#271).
 
 ### Changed
 - **BREAKING:** `sj gate` fails with `uncovered <ID> (<change>)` when a change open in the spec
