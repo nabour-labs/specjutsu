@@ -6,7 +6,7 @@ Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
 
 ## 2. sj test and coverage map
 Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [ ] 2.1 Scenario and suite scopes use the owning suites (RUN-016, RUN-017, RUN-093..097)
+- [x] 2.1 Scenario and suite scopes use the owning suites (RUN-016, RUN-017, RUN-093..097)
 - [ ] 2.2 Coverage map uses the owning suite (DRIFT-015)
 
 ## 3. allow_unverifiable per suite
