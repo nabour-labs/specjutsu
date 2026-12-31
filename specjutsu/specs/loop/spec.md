@@ -1235,7 +1235,8 @@ usage error.
 For each open change it checks whose `tasks.md` has at least one task and every task checked,
 `sj verify` SHALL print `warn    unarchived <change> (<n>/<n> tasks done)`, followed by the line
 `        fix: once the final review approves, run sj spec archive <change>`, before the `verify:`
-line. It SHALL do so in every mode, whatever `[gate] unarchived` says, and also for a change that was already
+line. When `specjutsu.toml` sets `spec_root = "openspec"` and `openspec/config.yaml` exists, the fix line and the JSON `hint` SHALL
+instead read `once the final review approves, run openspec archive <change> (or sj spec archive <change>)`. It SHALL do so in every mode, whatever `[gate] unarchived` says, and also for a change that was already
 finished on the merge base. The warning SHALL NOT be a problem or change the exit code.
 `sj verify --json` SHALL list these changes under `unarchived`, each with `kind`, `change`,
 `message` and `hint`, and SHALL omit the key when there are none.
@@ -1271,6 +1272,17 @@ finished on the merge base. The warning SHALL NOT be a problem or change the exi
   tasks checked, and `sj gate --base main` exits 1 with
   `fail    unarchived add-login (1/1 tasks done)` as its only failure
 - **THEN** `sj verify add-login` then prints no `unproven` line, ends with `verify: ok` and exits 0
+
+#### Scenario: LOOP-267 Verify names openspec archive when the config names an OpenSpec folder
+- **WHEN** `specjutsu.toml` holds `spec_root = "openspec"`, `openspec/config.yaml` exists, change `add-login` under
+  `openspec/changes/` has 1 of 1 tasks checked, every other check passes, and `sj verify` and
+  `sj verify --json` run
+- **THEN** `sj verify` prints `warn    unarchived add-login (1/1 tasks done)` followed by
+  `        fix: once the final review approves, run openspec archive add-login (or sj spec archive add-login)`
+- **AND** the JSON entry under `unarchived` has the `hint`
+  `once the final review approves, run openspec archive add-login (or sj spec archive add-login)`
+- **AND** with `openspec/config.yaml` deleted, the fix line is
+  `        fix: once the final review approves, run sj spec archive add-login`
 
 ### Requirement: sj usage refuses a session it can't find
 `sj usage` SHALL exit 1, with one error line on stderr per unknown id and nothing on stdout, when a
