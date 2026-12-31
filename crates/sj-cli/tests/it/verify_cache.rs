@@ -672,3 +672,70 @@ fn loop_130_spec_edits_keep_the_cache_in_a_subfolder_project() {
     assert_eq!(runner_calls(&repo).len(), calls + 1, "the test ran again");
     assert!(ledger(&repo).len() > records, "a new ledger record");
 }
+
+#[test]
+fn loop_277_a_sibling_suites_pass_is_not_reused_as_a_tests_own() {
+    let repo = Repo {
+        dir: tempfile::tempdir().unwrap(),
+    };
+    repo.git(&["init", "-q", "-b", "main"]);
+    repo.write(".gitignore", ".specjutsu/\nrunner.log\n");
+    repo.write(
+        "specjutsu.toml",
+        "schema = 1\nspec_root = \"openspec\"\n\n[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
+         [[package.suite]]\nrunner = \"vitest\"\ntests = [\"first/**\"]\n\
+         command = \"sh tools/v.sh\"\nenv = { STAGE = \"first\" }\n\n\
+         [[package.suite]]\nrunner = \"vitest\"\ntests = [\"second/**\"]\n\
+         command = \"sh tools/v.sh\"\nenv = { STAGE = \"second\" }\n",
+    );
+    // The first suite's command reports the whole package; the second's writes no report.
+    repo.write(
+        "tools/v.sh",
+        r#"echo "$STAGE" >> runner.log
+for a in "$@"; do case "$a" in --outputFile.junit=*) out="${a#--outputFile.junit=}" ;; esac; done
+[ "$STAGE" = second ] && { echo "second suite crashed"; exit 1; }
+f=""; grep -q sent src/chat.ts || f='<failure message="expected sent"/>'
+printf '<testsuites><testsuite name="v"><testcase classname="first/a.test.ts" name="CHAT-002 a">%s</testcase><testcase classname="second/b.test.ts" name="CHAT-002 b">%s</testcase></testsuite></testsuites>' "$f" "$f" > "$out"
+[ -z "$f" ]
+"#,
+    );
+    repo.write("src/chat.ts", "export const x = 'none';\n");
+    repo.commit("init");
+
+    repo.branch("feature");
+    repo.write("openspec/changes/chat/proposal.md", "## Why\n\nTest.\n");
+    repo.write(
+        "openspec/changes/chat/specs/chat/spec.md",
+        "## ADDED Requirements\n\n### Requirement: Send\nThe system SHALL send.\n\n\
+         #### Scenario: CHAT-002 Send\n- **WHEN** x\n- **THEN** y\n",
+    );
+    repo.write(
+        "openspec/changes/chat/tasks.md",
+        "- [ ] 1.1 Send (CHAT-002)\n",
+    );
+    approved::approve(repo.path(), "chat");
+    repo.write(
+        "first/a.test.ts",
+        "it(\"CHAT-002 a\", () => { expect(1).toBe(1) })\n",
+    );
+    repo.write(
+        "second/b.test.ts",
+        "it(\"CHAT-002 b\", () => { expect(1).toBe(1) })\n",
+    );
+    repo.commit("red");
+    assert_eq!(sj(&repo, &["test"]).status.code(), Some(1));
+    repo.write("src/chat.ts", "export const x = 'sent';\n");
+    repo.commit("green");
+    sj(&repo, &["test"]);
+    let calls = || std::fs::read_to_string(repo.path().join("runner.log")).unwrap();
+    let before = calls();
+
+    let out = sj(&repo, &["verify"]);
+    assert!(!stdout(&out).contains("cached CHAT-002"), "{out:?}");
+    assert!(
+        stdout(&out).lines().any(|l| l == "build-failed CHAT-002"),
+        "{out:?}"
+    );
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(calls().len() > before.len(), "CHAT-002 ran again: {out:?}");
+}
