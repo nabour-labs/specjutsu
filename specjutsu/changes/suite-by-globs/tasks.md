@@ -11,7 +11,7 @@ Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
 
 ## 3. allow_unverifiable per suite
 Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [ ] 3.1 Accept it on any skipped suite, and refuse moved test files (CONF-111..114, GATE-256..264, GATE-295, GATE-296, GATE-298)
+- [x] 3.1 Accept it on any skipped suite, and refuse moved test files (CONF-111..114, GATE-256..264, GATE-295, GATE-296, GATE-298)
 
 ## 4. Docs
 Files: README.md, CHANGELOG.md, site/**
