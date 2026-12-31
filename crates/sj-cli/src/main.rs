@@ -600,6 +600,10 @@ enum ImportCommand {
         /// Overwrite targets that already exist.
         #[arg(long)]
         force: bool,
+        /// Add the gaps of finished features and every orphan test to
+        /// <spec root>/trace-baseline.txt, keeping its lines; refuses to re-import a feature.
+        #[arg(long, requires = "write")]
+        baseline: bool,
         /// Also print where each feature's source files go.
         #[arg(long)]
         files: bool,
@@ -1067,10 +1071,20 @@ fn run() -> Result<ExitCode> {
                     history,
                     write,
                     force,
+                    baseline,
                     files,
                     json,
                 },
-        } => import_speckit_cmd(&args, specs.as_deref(), history, write, force, files, json),
+        } => import_speckit_cmd(
+            &args,
+            specs.as_deref(),
+            history,
+            write,
+            force,
+            baseline,
+            files,
+            json,
+        ),
         Command::Migrate {
             from,
             specs,
@@ -2769,15 +2783,18 @@ fn print_archived(a: &sj_core::authoring::archive::Archived, root: &Path) {
     println!("archived {} → {}", a.change, rel(&a.dest, root));
 }
 
+#[allow(clippy::too_many_arguments)] // one per flag
 fn import_speckit_cmd(
     args: &SpecArgs,
     specs: Option<&Path>,
     history: bool,
     write: bool,
     force: bool,
+    baseline: bool,
     files: bool,
     json: bool,
 ) -> Result<ExitCode> {
+    use sj_core::import::baseline as debt;
     use sj_core::import::speckit::{self, Content};
     let config = sj_core::config::load(&args.root)?;
     let (root, spec_root) = spec_paths(args)?;
@@ -2788,15 +2805,24 @@ fn import_speckit_cmd(
         None => root.join("specs"),
     };
     let plan = speckit::plan_from(&root, &specs, &spec_root, prefixes, &today, history)?;
+    let before = baseline
+        .then(|| debt::before(&root, &spec_root, &config, &plan))
+        .transpose()?;
     if write {
         speckit::write(&plan, force)?;
     }
+    let counts = before
+        .map(|b| debt::add(&root, &spec_root, &config, &plan, b))
+        .transpose()?;
     if json {
-        let v = serde_json::json!({
+        let mut v = serde_json::json!({
             "features": plan.features,
             "principles": plan.principles,
             "written": write,
         });
+        if let Some(counts) = counts {
+            v["baseline"] = serde_json::json!(counts);
+        }
         println!("{}", serde_json::to_string_pretty(&v)?);
         return Ok(ExitCode::SUCCESS);
     }
@@ -2831,6 +2857,21 @@ fn import_speckit_cmd(
         if let Content::Copy(src) = &p.content {
             println!("principles {} → {}", rel(src, &root), rel(&p.path, &root));
         }
+    }
+    match counts {
+        Some(c) if c.added > 0 => {
+            let file = spec_root.join(sj_core::trace::BASELINE_FILE);
+            println!(
+                "baseline: {} {} added, {} in total → {}",
+                c.added,
+                if c.added == 1 { "entry" } else { "entries" },
+                c.entries,
+                rel(&file, &root)
+            );
+            println!("commit with the trailer: Specjutsu-Exempt: config — adopt trace baseline");
+        }
+        Some(_) => println!("baseline: nothing to add"),
+        None => {}
     }
     print_import_summary(&plan, &root);
     Ok(ExitCode::SUCCESS)
