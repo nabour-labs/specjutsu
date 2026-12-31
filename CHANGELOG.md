@@ -42,6 +42,9 @@ All notable changes are recorded here. The format follows
   `unarchived` fix line of `sj gate` and `sj verify` names `openspec archive <change>` first.
 
 ### Fixed
+- `sj verify` and `sj task done` no longer tell you to run `sj gate` for a scenario the gate
+  can't prove because of a `red_on_base = "skip"` suite: the `fix:` line says to record red with
+  `sj test <ID>` where the suite can run.
 - `sj gate` no longer reports a scenario as `green:keep` or `green:linked` when one of its tests
   was accepted as unverifiable and so never ran on base. With no test red on base, the scenario
   isn't listed in `proven`, the PR comment shows `unverifiable`, and the pass line counts it, as

@@ -2978,6 +2978,21 @@ takes `--json`, except `sj task done`.
   the same text, without `fix: `, as the problem's `hint`. There is no `fix:` line when
   there is no merge-base or it is HEAD, since the gate has nothing to compare against.
 
+  The gate can't prove a scenario when every test of it is in a
+  [`red_on_base = "skip"`](#how-the-gate-works) suite, or one is in such a suite without an
+  `allow_unverifiable = true` the gate honours. Both commands then send you to `sj test`
+  instead, under `unproven` and `awaiting-gate` lines:
+
+  ```
+  unproven AUTH-006 (no red run recorded)
+          fix: sj gate doesn't run this on base (red_on_base = "skip"): run sj test AUTH-006 where the suite can run, once without your source change for a red run and once with it, or mark it [keep] if its behaviour is unchanged
+  ```
+
+  For a waiting scenario the branch hasn't taken on, `add or change a test for it, then `
+  comes before `run sj test`. The two `sj test` runs satisfy `sj verify`, but `sj gate` still
+  fails such a scenario as `unverifiable` unless its skipped suites accept that or the gate
+  runs with `--allow-unverifiable`.
+
   For a waiting scenario the branch hasn't taken on, such as a modified one that only its old
   test covers, the gate has nothing to prove yet, so `sj task done` prints this line instead:
 
