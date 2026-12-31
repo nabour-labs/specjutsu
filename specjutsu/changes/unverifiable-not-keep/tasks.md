@@ -6,4 +6,4 @@ Files: crates/sj-core/**, crates/sj-cli/tests/**
 
 ## 2. Docs
 Files: README.md, site/**, CHANGELOG.md
-- [ ] 2.1 Say in README ("How the gate works", "Bug fixes and kept behaviour") and `site/manual.html` (the skipped-suite bullet, the `unverifiable` table row, the `sj gate` pass-line paragraph, `--allow-unverifiable`) how an accepted unverifiable scenario is reported, and add the CHANGELOG entry (no-scenario: docs)
+- [x] 2.1 Say in README ("How the gate works", "Bug fixes and kept behaviour") and `site/manual.html` (the skipped-suite bullet, the `unverifiable` table row, the `sj gate` pass-line paragraph, `--allow-unverifiable`) how an accepted unverifiable scenario is reported, and add the CHANGELOG entry (no-scenario: docs)
