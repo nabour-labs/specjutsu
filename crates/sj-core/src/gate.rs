@@ -633,6 +633,8 @@ pub fn evaluate(input: &Input) -> GateReport {
         let mut ok = true;
         let mut weakest: Option<Red> = None;
         let mut green_on_base = false;
+        // An accepted unverifiable test: base never ran it, so nothing green stands for it.
+        let mut unverified = false;
         let failures_before = r.failures.len();
         for t in &m.tests {
             let head = if is_cargo(t) {
@@ -719,6 +721,7 @@ pub fn evaluate(input: &Input) -> GateReport {
                     };
                     if input.allow_unverifiable || input.accepted.contains(&key) {
                         r.warnings.push(msg);
+                        unverified = true;
                     } else {
                         ok = false;
                         r.failures.push(msg);
@@ -730,11 +733,11 @@ pub fn evaluate(input: &Input) -> GateReport {
                 }
             }
         }
-        if ok && keep && !skip_red {
+        if ok && keep && !skip_red && !unverified {
             weakest = Some(Red::Keep);
         }
         // Linked only when no test failed on base; a red-on-base test is the proof instead.
-        if ok && green_on_base && weakest.is_none() {
+        if ok && green_on_base && !unverified && weakest.is_none() {
             weakest = Some(Red::Linked);
         }
         let mut row_counterexample = None;
@@ -768,6 +771,7 @@ pub fn evaluate(input: &Input) -> GateReport {
             (None, Some(Red::Linked)) => "green:linked".to_string(),
             (None, Some(Red::Compile)) => "red:compile".to_string(),
             (None, Some(_)) => "red:assert".to_string(),
+            (None, None) if unverified => "unverifiable".to_string(),
             (None, None) => "green (exempt)".to_string(),
         };
         r.rows.push(Row {
@@ -856,7 +860,12 @@ pub fn evaluate(input: &Input) -> GateReport {
 
     r.pass = r.failures.is_empty();
     r.summary = if r.pass {
-        pass_summary(&r.proven)
+        let unverifiable = r
+            .rows
+            .iter()
+            .filter(|row| row.evidence == "unverifiable")
+            .count();
+        pass_summary(&r.proven, unverifiable)
     } else {
         format!("gate: fail — {}", plural(r.failures.len(), "problem"))
     };
@@ -986,7 +995,15 @@ fn plural(n: usize, word: &str) -> String {
     }
 }
 
-fn pass_summary(proven: &[Proven]) -> String {
+fn pass_summary(proven: &[Proven], unverifiable: usize) -> String {
+    let also = if unverifiable > 0 {
+        format!("; {unverifiable} unverifiable")
+    } else {
+        String::new()
+    };
+    if proven.is_empty() && unverifiable > 0 {
+        return format!("gate: pass — no scenario proven{also}");
+    }
     if proven.is_empty() {
         return "gate: pass — no changed scenarios to prove".to_string();
     }
@@ -1008,7 +1025,7 @@ fn pass_summary(proven: &[Proven]) -> String {
         counts.push_str(&format!("; {property} property"));
     }
     format!(
-        "gate: pass — {} proven ({counts})",
+        "gate: pass — {} proven ({counts}){also}",
         plural(proven.len(), "scenario")
     )
 }

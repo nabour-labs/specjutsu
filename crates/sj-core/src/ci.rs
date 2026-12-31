@@ -25,7 +25,8 @@ pub fn hint(row: &Row) -> String {
         "not-run-on-base" => {
             "the test did not run on base; run `sj gate` locally to see why".to_string()
         }
-        "unverifiable" => {
+        // A passing row's test was accepted as unverifiable: nothing to fix.
+        "unverifiable" if row.failed => {
             "move the test where it can run on base, or pass --allow-unverifiable".to_string()
         }
         "keep-red-on-base" => {
@@ -97,8 +98,10 @@ pub fn render_markdown(report: &GateReport, base: &str) -> String {
     }
     // GATE-043: passing keep scenarios get their own section; failing ones stay in the table
     // with their fix hint.
-    let (kept, rows): (Vec<&Row>, Vec<&Row>) =
-        report.rows.iter().partition(|r| r.keep && !r.failed);
+    let (kept, rows): (Vec<&Row>, Vec<&Row>) = report
+        .rows
+        .iter()
+        .partition(|r| r.keep && !r.failed && r.evidence != "unverifiable");
     // GATE-059: so do passing linked scenarios.
     let (linked, mut rows): (Vec<&Row>, Vec<&Row>) =
         rows.into_iter().partition(|r| r.linked && !r.failed);
