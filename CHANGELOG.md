@@ -42,6 +42,11 @@ All notable changes are recorded here. The format follows
   `unarchived` fix line of `sj gate` and `sj verify` names `openspec archive <change>` first.
 
 ### Fixed
+- `sj gate` now honours `red_on_base = "skip"` on a `cargo` suite: it no longer runs that suite's
+  tests on base, and reports each added, modified or implemented scenario tested there as
+  `unverifiable <ID> <test> (<reason>)`. A project with the setting that passed before now fails on
+  such a scenario unless the gate runs with `--allow-unverifiable`. `allow_unverifiable` is still
+  refused on a `cargo` suite, with a new message (#323).
 - `sj import speckit --force` keeps the ID of a scenario whose GIVEN, WHEN and THEN lines are
   unchanged, so its tests stay linked. It still overwrites the converted files, edits included.
 - In a linked worktree, a git hook that runs `sj` at the top of the work tree no longer judges
