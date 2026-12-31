@@ -1496,9 +1496,15 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
             }
         }
     }
-    // GATE-246: a scenario merged ahead of its code is added or modified once taken on.
-    let mut waiting = waiting::on_base(&base_root, &base_specs[..local_specs], &base_tasks);
-    waiting.retain(|id, _| changes.get(id).is_some_and(|c| *c != Change::Removed));
+    // GATE-246: a scenario merged ahead of its code is added or modified once taken on. So is
+    // one no task named there, once a task is ticked or its change archived (GATE-278).
+    let mut unfinished = waiting::on_base(
+        &base_root,
+        &base_specs[..local_specs],
+        &base_tasks,
+        &head_text,
+    );
+    unfinished.retain(|id, _| changes.get(id).is_some_and(|c| *c != Change::Removed));
     let taken_on = waiting::Head {
         root,
         spec_root: &head_spec_root,
@@ -1507,11 +1513,15 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         tests: &scan.tests,
         base_mapped: &base_mapped,
     }
-    .taken_on(&waiting)?;
+    .taken_on(&unfinished)?;
     for id in &taken_on {
-        changes.insert(id.clone(), waiting[id].change);
+        changes.insert(id.clone(), unfinished[id].change);
     }
-    let waiting: BTreeMap<_, _> = waiting.into_iter().map(|(id, w)| (id, w.change)).collect();
+    let waiting: BTreeMap<_, _> = unfinished
+        .into_iter()
+        .filter(|(_, w)| w.is_waiting())
+        .map(|(id, w)| (id, w.change))
+        .collect();
     let untaken = waiting
         .keys()
         .filter(|id| !taken_on.contains(*id))

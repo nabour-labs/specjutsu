@@ -1,5 +1,5 @@
-//! Scenarios merged ahead of their code (GATE-246): which of them wait for it on the merge base,
-//! and which of those the branch takes on.
+//! Scenarios merged ahead of their code (GATE-246): which of them are unfinished, or wait for
+//! their code, on the merge base, and which of those the branch takes on.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -13,41 +13,65 @@ use crate::spec::{self, base_spec_root, under_root};
 use crate::testscan::{self, TestFn};
 use crate::trace::Report;
 
-/// A scenario waiting for its code on the merge base.
+/// A scenario unfinished on the merge base; waiting for its code there when `by` has a change.
 pub(super) struct Waiting {
     /// `Added` when the merge base's `specs/` lacks its ID, otherwise `Modified`.
     pub change: Change,
-    /// The open changes it waits in.
+    /// The open changes it is unfinished in.
+    held: Vec<String>,
+    /// Those of `held` with an unchecked task naming it: the changes it waits in.
     by: Vec<String>,
 }
 
-/// The waiting scenarios of the merge base: those an open change adds, or really modifies, with
-/// an unchecked task naming them and no checked one. `specs` are the local spec root's files
-/// there as (path, content), and `tasks` each open change's tasks there.
+impl Waiting {
+    pub(super) fn is_waiting(&self) -> bool {
+        !self.by.is_empty()
+    }
+}
+
+/// The unfinished scenarios of the merge base: those an open change adds, or really modifies,
+/// with no checked task naming them, in a change that isn't finished. `specs` are the local spec
+/// root's files there as (path, content), and `tasks` each open change's tasks there. A scenario
+/// with no ID there is taken from `head_texts` (ID to text at head), by its text (GATE-286).
 pub(super) fn on_base(
     base_root: &str,
     specs: &[(String, String)],
     tasks: &BTreeMap<String, Vec<Task>>,
+    head_texts: &BTreeMap<&str, &str>,
 ) -> BTreeMap<String, Waiting> {
     let specs_dir = under_root(base_root, "specs/");
     let changes_dir = under_root(base_root, "changes/");
     let mut current = Vec::new();
     // Texts of current scenarios without an ID: gaining one is not a change (GATE-036).
     let mut unidentified = BTreeSet::new();
+    let mut current_texts = BTreeSet::new();
     for (path, content) in specs.iter().filter(|(p, _)| p.starts_with(&specs_dir)) {
         current.extend(spec::fingerprints(content));
         for (s, text) in spec::scenario_texts(Path::new(path), content) {
             if s.id.is_none() {
-                unidentified.insert(text);
+                unidentified.insert(text.clone());
             }
+            current_texts.insert(text);
+        }
+    }
+    // The spec files of each open change; it may have no `tasks.md` (GATE-282).
+    let mut deltas: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
+    for (path, content) in specs {
+        if let Some((name, _)) = path
+            .strip_prefix(&changes_dir)
+            .and_then(|p| p.split_once('/'))
+        {
+            deltas.entry(name).or_default().push((path, content));
         }
     }
     let mut out: BTreeMap<String, Waiting> = BTreeMap::new();
-    for (name, tasks) in tasks {
-        let dir = format!("{changes_dir}{name}/");
-        let delta: Vec<_> = specs
+    for (name, files) in deltas {
+        let tasks = tasks.get(name).map_or(&[][..], Vec::as_slice);
+        if authoring::is_finished(tasks) {
+            continue;
+        }
+        let delta: Vec<_> = files
             .iter()
-            .filter(|(p, _)| p.starts_with(&dir))
             .flat_map(|(_, content)| spec::fingerprints(content))
             .collect();
         let (done, open): (Vec<&Task>, Vec<&Task>) = tasks.iter().partition(|t| t.done);
@@ -59,20 +83,43 @@ pub(super) fn on_base(
         };
         let (done, open) = (ids(done), ids(open));
         let changed = classify(&current, &delta);
+        let mut found: Vec<(String, Change)> = Vec::new();
         for f in &delta {
-            let change = match changed.get(&f.id) {
-                Some(Change::Added) if unidentified.contains(&f.text) => continue,
-                Some(c @ (Change::Added | Change::Modified)) => *c,
-                _ => continue,
-            };
-            if !open.contains(&f.id) || done.contains(&f.id) {
+            match changed.get(&f.id) {
+                Some(Change::Added) if unidentified.contains(&f.text) => {}
+                Some(c @ (Change::Added | Change::Modified)) => found.push((f.id.clone(), *c)),
+                _ => {}
+            }
+        }
+        for (path, content) in files {
+            for (s, text) in spec::scenario_texts(Path::new(path), content) {
+                if s.id.is_some() || current_texts.contains(&text) {
+                    continue;
+                }
+                for (id, _) in head_texts.iter().filter(|(_, t)| **t == text) {
+                    let change = if current.iter().any(|f| f.id == *id) {
+                        Change::Modified
+                    } else {
+                        Change::Added
+                    };
+                    found.push((id.to_string(), change));
+                }
+            }
+        }
+        for (id, change) in found {
+            if done.contains(&id) {
                 continue;
             }
-            let w = out.entry(f.id.clone()).or_insert_with(|| Waiting {
+            let waits = open.contains(&id);
+            let w = out.entry(id).or_insert_with(|| Waiting {
                 change,
+                held: Vec::new(),
                 by: Vec::new(),
             });
-            w.by.push(name.clone());
+            w.held.push(name.to_string());
+            if waits {
+                w.by.push(name.to_string());
+            }
         }
     }
     out
@@ -106,7 +153,8 @@ pub(crate) fn claimable(
             }
         }
     }
-    let mut waiting = on_base(&base_root, &specs, &tasks);
+    let mut waiting = on_base(&base_root, &specs, &tasks, &BTreeMap::new());
+    waiting.retain(|_, w| w.is_waiting());
     for (id, w) in &mut waiting {
         w.by.retain(|name| {
             let dir = format!("{changes_dir}{name}/");
@@ -120,7 +168,7 @@ pub(crate) fn claimable(
     Ok(waiting.into_iter().map(|(id, w)| (id, w.by)).collect())
 }
 
-/// What the branch did at head, to tell which waiting scenarios it takes on.
+/// What the branch did at head, to tell which unfinished scenarios it takes on.
 pub(super) struct Head<'a> {
     pub root: &'a Path,
     pub spec_root: &'a Path,
@@ -133,14 +181,17 @@ pub(super) struct Head<'a> {
 }
 
 impl Head<'_> {
-    /// The IDs of `waiting` the branch takes on: a checked task of their change names them, it
-    /// archived that change, or a test linked to them is new or edited.
-    pub(super) fn taken_on(&self, waiting: &BTreeMap<String, Waiting>) -> Result<BTreeSet<String>> {
+    /// The IDs of `unfinished` the branch takes on: a checked task of their change names them or
+    /// it archived that change, or, for a waiting one, a test linked to them is new or edited.
+    pub(super) fn taken_on(
+        &self,
+        unfinished: &BTreeMap<String, Waiting>,
+    ) -> Result<BTreeSet<String>> {
         let changes = self.spec_root.join("changes");
         let mut contents: BTreeMap<PathBuf, Option<String>> = BTreeMap::new();
         let mut out = BTreeSet::new();
-        for (id, w) in waiting {
-            for name in &w.by {
+        for (id, w) in unfinished {
+            for name in &w.held {
                 let tasks = authoring::tasks(&changes.join(name).join("tasks.md"))?;
                 let archived = authoring::find_archived_change(self.spec_root, name)?
                     .and_then(|c| Some(c.dir.file_name()?.to_string_lossy().into_owned()))
@@ -152,6 +203,10 @@ impl Head<'_> {
                 {
                     out.insert(id.clone());
                 }
+            }
+            // A test alone takes on a waiting scenario only (GATE-284).
+            if !w.is_waiting() {
+                continue;
             }
             for t in self.report.tests_for(id) {
                 let Some(full) = scanned(self.tests, t) else {
