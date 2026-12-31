@@ -16,7 +16,7 @@ them. Run `cargo build -p specjutsu` before `sj update` so it sees the new text.
 
 Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/gate.rs, crates/sj-cli/tests/it/**
 
-- [ ] 1.1 Send a scenario the gate can't prove for a skipped suite to `sj test` (LOOP-060..063, LOOP-270..276)
+- [x] 1.1 Send a scenario the gate can't prove for a skipped suite to `sj test` (LOOP-060..063, LOOP-270..276)
 
 ## 2. Docs
 
