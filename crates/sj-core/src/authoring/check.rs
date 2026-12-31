@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use regex::Regex;
 use serde::Serialize;
 
-use super::{blocks, find_change, read, spec_files, tasks};
+use super::{blocks, find_change, read, spec_files, tasks, Task};
 
 /// A task naming an ID that the change, `specs/` and the owned shared specs don't define.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -99,6 +99,57 @@ fn md_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
     Ok(())
 }
 
+/// The scenarios a change's delta specs add or modify.
+#[derive(Default)]
+pub(crate) struct Delta {
+    /// Their IDs, each once, in file order.
+    ids: Vec<String>,
+    /// The IDs marked `[keep]`.
+    kept: BTreeSet<String>,
+    /// Scenarios marked `[keep]`, and the others.
+    keeps: usize,
+    normals: usize,
+}
+
+impl Delta {
+    /// Read the delta specs of the change in `dir`.
+    pub(crate) fn read(dir: &Path) -> Result<Self> {
+        let mut d = Delta::default();
+        for file in spec_files(&dir.join("specs"))? {
+            for s in scenarios_of(&read(&file)?, true) {
+                let keep = s.marker.as_deref() == Some(crate::spec::KEEP);
+                if keep {
+                    d.keeps += 1;
+                } else {
+                    d.normals += 1;
+                }
+                if let Some(id) = s.id {
+                    if keep {
+                        d.kept.insert(id.clone());
+                    }
+                    if !d.ids.contains(&id) {
+                        d.ids.push(id);
+                    }
+                }
+            }
+        }
+        Ok(d)
+    }
+
+    /// The IDs that none of `tasks` names, `[keep]` ones apart.
+    pub(crate) fn uncovered(&self, tasks: &[Task]) -> Vec<String> {
+        let named: BTreeSet<String> = tasks
+            .iter()
+            .flat_map(|t| blocks::task_ids(&t.text))
+            .collect();
+        self.ids
+            .iter()
+            .filter(|id| !named.contains(*id) && !self.kept.contains(*id))
+            .cloned()
+            .collect()
+    }
+}
+
 pub fn check(spec_root: &Path, change: &str) -> Result<CheckReport> {
     check_knowing(spec_root, change, &BTreeSet::new())
 }
@@ -118,63 +169,39 @@ pub fn check_knowing(
     let c = find_change(spec_root, change)?;
     let mut r = CheckReport::default();
 
-    let mut change_ids: Vec<String> = Vec::new();
-    let mut kept: BTreeSet<String> = BTreeSet::new();
-    let (mut keeps, mut normals) = (0usize, 0usize);
-    for file in spec_files(&c.dir.join("specs"))? {
-        for s in scenarios_of(&read(&file)?, true) {
-            if s.marker.as_deref() == Some(crate::spec::KEEP) {
-                keeps += 1;
-            } else {
-                normals += 1;
-            }
-            if let Some(id) = s.id {
-                if s.marker.as_deref() == Some(crate::spec::KEEP) {
-                    kept.insert(id.clone());
-                }
-                if !change_ids.contains(&id) {
-                    change_ids.push(id);
-                }
-            }
-        }
-    }
+    let delta = Delta::read(&c.dir)?;
     // SPEC-041/042: a bug change needs a reproduction, and should pin what must not change.
     let proposal = c.dir.join("proposal.md");
     if proposal.is_file() && super::is_bug_proposal(&read(&proposal)?) {
-        if normals == 0 {
+        if delta.normals == 0 {
             r.errors
                 .push("bug change has no reproduction scenario".to_string());
         }
-        if keeps == 0 {
+        if delta.keeps == 0 {
             r.warnings.push(
                 "bug change has no [keep] scenario; add one for behaviour that must not change"
                     .to_string(),
             );
         }
     }
-    let mut known: BTreeSet<String> = change_ids.iter().chain(shared).cloned().collect();
+    let mut known: BTreeSet<String> = delta.ids.iter().chain(shared).cloned().collect();
     for file in spec_files(&spec_root.join("specs"))? {
         known.extend(ids_in(&read(&file)?, false));
     }
 
-    let tasks_file = c.dir.join("tasks.md");
-    let mut named = BTreeSet::new();
-    for t in tasks(&tasks_file)? {
+    let tasks = tasks(&c.dir.join("tasks.md"))?;
+    for t in &tasks {
         for id in blocks::task_ids(&t.text) {
             if !known.contains(&id) && !r.unknown.iter().any(|u| u.id == id) {
                 r.unknown.push(Unknown {
-                    id: id.clone(),
+                    id,
                     file: PathBuf::from("tasks.md"),
                     line: t.line,
                 });
             }
-            named.insert(id);
         }
     }
-    r.uncovered = change_ids
-        .into_iter()
-        .filter(|id| !named.contains(id) && !kept.contains(id))
-        .collect();
+    r.uncovered = delta.uncovered(&tasks);
 
     let mut files = Vec::new();
     md_files(&c.dir, &mut files)?;

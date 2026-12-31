@@ -10,8 +10,9 @@ use regex::Regex;
 use serde::Serialize;
 
 use crate::authoring::blocks::fence_mask;
+use crate::authoring::find_archived_change;
 use crate::authoring::validate::{names_no_scenario, LEGACY_TASKS};
-use crate::{authoring, ids};
+use crate::{authoring, ids, spec};
 
 /// What a target file holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -58,6 +59,16 @@ pub struct Duplicate {
 pub struct Plan {
     pub features: Vec<Feature>,
     pub principles: Option<Output>,
+    /// Features left out because they are already imported.
+    #[serde(skip)]
+    pub skipped: Vec<Skipped>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Skipped {
+    pub name: String,
+    /// The feature's `spec.md` is not the copy its converted change keeps, or there is none.
+    pub changed: bool,
 }
 
 impl Plan {
@@ -471,8 +482,42 @@ fn findings(text: &str, parsed: &Parsed) -> (Vec<usize>, Vec<Duplicate>) {
     (unrecognised, duplicates)
 }
 
-/// Requirement blocks for one feature, numbering scenarios from `next`.
-fn requirements(p: &Parsed, prefix: &str, next: &mut u64) -> (String, usize, Vec<String>) {
+/// The GIVEN, WHEN and THEN lines of a scenario, whitespace-collapsed.
+fn steps_of(text: &str) -> String {
+    text.lines()
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|l| {
+            ["- **GIVEN**", "- **WHEN**", "- **THEN**"]
+                .iter()
+                .any(|k| l.starts_with(k))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The ID and steps of each scenario the feature `name` was converted to before, in file order:
+/// from its open change, else its current spec.
+fn converted(spec_root: &Path, name: &str) -> Result<Vec<(String, String)>> {
+    let change = spec_root.join("changes").join(name);
+    let base = if change.is_dir() { &change } else { spec_root };
+    let path = base.join("specs").join(name).join("spec.md");
+    if !path.is_file() {
+        return Ok(Vec::new());
+    }
+    Ok(spec::scenario_texts(&path, &read(&path)?)
+        .into_iter()
+        .filter_map(|(s, text)| Some((s.id?, steps_of(&text))))
+        .collect())
+}
+
+/// Requirement blocks for one feature. A scenario with the same steps as one in `old` takes its
+/// ID, each old ID once; the others are numbered from `next`.
+fn requirements(
+    p: &Parsed,
+    prefix: &str,
+    next: &mut u64,
+    mut old: Vec<(String, String)>,
+) -> (String, usize, Vec<String>) {
     let mut out = String::new();
     let mut scenarios = 0;
     for s in &p.stories {
@@ -485,27 +530,34 @@ fn requirements(p: &Parsed, prefix: &str, next: &mut u64) -> (String, usize, Vec
             s.title.trim_end_matches('.')
         ));
         for (m, item) in s.items.iter().enumerate() {
-            *next += 1;
             scenarios += 1;
+            let mut steps = String::new();
+            match (&item.given, &item.when) {
+                (Some(g), Some(w)) => {
+                    steps.push_str(&format!("- **GIVEN** {g}\n- **WHEN** {w}\n"));
+                }
+                (None, Some(w)) => steps.push_str(&format!("- **WHEN** {w}\n")),
+                (Some(g), None) => steps.push_str(&format!("- **WHEN** {g}\n")),
+                (None, None) => {}
+            }
+            if let Some(t) = &item.then {
+                steps.push_str(&format!("- **THEN** {t}\n"));
+            }
+            let key = steps_of(&steps);
+            let id = match old.iter().position(|(_, s)| *s == key) {
+                Some(i) => old.remove(i).0,
+                None => {
+                    *next += 1;
+                    format!("{prefix}-{:03}", *next)
+                }
+            };
             let lead = item.when.as_deref().or(item.given.as_deref()).unwrap_or("");
             out.push_str(&format!(
-                "\n#### Scenario: {prefix}-{:03} US{}.{} {}\n",
-                *next,
+                "\n#### Scenario: {id} US{}.{} {}\n{steps}",
                 s.n,
                 m + 1,
                 cut_words(lead, 60)
             ));
-            match (&item.given, &item.when) {
-                (Some(g), Some(w)) => {
-                    out.push_str(&format!("- **GIVEN** {g}\n- **WHEN** {w}\n"));
-                }
-                (None, Some(w)) => out.push_str(&format!("- **WHEN** {w}\n")),
-                (Some(g), None) => out.push_str(&format!("- **WHEN** {g}\n")),
-                (None, None) => {}
-            }
-            if let Some(t) = &item.then {
-                out.push_str(&format!("- **THEN** {t}\n"));
-            }
         }
         out.push('\n');
     }
@@ -612,11 +664,50 @@ pub fn plan(
     prefixes: &BTreeMap<String, String>,
     today: &str,
 ) -> Result<Plan> {
-    plan_from(root, &root.join("specs"), spec_root, prefixes, today, false)
+    let specs = root.join("specs");
+    plan_from(root, &specs, spec_root, prefixes, today, false, false)
+}
+
+/// The feature `name`, if an earlier import converted it: its current spec, its open change or
+/// an archived one exists.
+fn imported(spec_root: &Path, name: &str, folder: &Path) -> Result<Option<Skipped>> {
+    let open = spec_root.join("changes").join(name);
+    let change = if open.is_dir() {
+        Some(open)
+    } else {
+        find_archived_change(spec_root, name)?.map(|c| c.dir)
+    };
+    let current = spec_root.join("specs").join(name).join("spec.md");
+    if change.is_none() && !current.exists() {
+        return Ok(None);
+    }
+    // Bytes, not `read`: a skipped feature's spec need not be text.
+    let bytes = |p: &Path| std::fs::read(p).with_context(|| format!("cannot read {}", p.display()));
+    let changed = match change.map(|dir| dir.join("speckit-spec.txt")) {
+        Some(copy) if copy.is_file() => bytes(&copy)? != bytes(&folder.join("spec.md"))?,
+        _ => true,
+    };
+    Ok(Some(Skipped {
+        name: name.to_string(),
+        changed,
+    }))
+}
+
+/// The features in `specs` that are already imported, in feature order.
+pub fn already_imported(specs: &Path, spec_root: &Path) -> Result<Vec<String>> {
+    let mut names = Vec::new();
+    for (folder, name) in feature_folders(specs)? {
+        if imported(spec_root, &name, &folder)?.is_some() {
+            names.push(name);
+        }
+    }
+    Ok(names)
 }
 
 /// [`plan`], reading the features from `specs` instead. With `history`, every feature is
-/// finished.
+/// finished. With `skip_imported`, a feature that is already imported is only listed in
+/// [`Plan::skipped`], and an existing `principles.md` is left out. Without it, a scenario of an
+/// already imported feature whose steps are unchanged keeps its ID.
 pub fn plan_from(
     root: &Path,
     specs: &Path,
@@ -624,6 +715,7 @@ pub fn plan_from(
     prefixes: &BTreeMap<String, String>,
     today: &str,
     history: bool,
+    skip_imported: bool,
 ) -> Result<Plan> {
     let mut highest = ids::highest_numbers(spec_root)?;
     let mut plan = Plan::default();
@@ -631,6 +723,12 @@ pub fn plan_from(
     let mut written: BTreeMap<String, PathBuf> = BTreeMap::new();
 
     for (folder, name) in feature_folders(specs)? {
+        if skip_imported {
+            if let Some(skipped) = imported(spec_root, &name, &folder)? {
+                plan.skipped.push(skipped);
+                continue;
+            }
+        }
         let text = read(&folder.join("spec.md"))?;
         let parsed = parse_spec(&text, &name);
         let (unrecognised, duplicates) = findings(&text, &parsed);
@@ -642,7 +740,13 @@ pub fn plan_from(
             bail!("no ID prefix for `{name}`; set one under [ids.prefixes] in specjutsu.toml");
         }
         let next = highest.entry(prefix.clone()).or_insert(0);
-        let (blocks, scenarios, gaps) = requirements(&parsed, &prefix, next);
+        // With `skip_imported`, an imported feature never gets here.
+        let old = if skip_imported {
+            Vec::new()
+        } else {
+            converted(spec_root, &name)?
+        };
+        let (blocks, scenarios, gaps) = requirements(&parsed, &prefix, next, old);
         let finished = history || parsed.done || !has_open_task(&folder.join("tasks.md"))?;
 
         let (spec_path, spec_text, change_dir) = if finished {
@@ -764,9 +868,10 @@ pub fn plan_from(
     }
 
     let constitution = root.join(".specify").join("memory").join("constitution.md");
-    if constitution.is_file() {
+    let principles = spec_root.join("principles.md");
+    if constitution.is_file() && !(skip_imported && principles.exists()) {
         plan.principles = Some(Output {
-            path: spec_root.join("principles.md"),
+            path: principles,
             content: Content::Copy(constitution),
         });
     }

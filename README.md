@@ -610,7 +610,7 @@ sj init --agents auto    # install for every agent the repo already has files fo
 sj update           # regenerate installed adapters; hand-edited files are kept
 sj update --dry-run # print what update would write, keep or remove; change nothing
 sj completions zsh  # print a shell completion script (bash, zsh, fish, powershell, elvish)
-sj import speckit   # preview converting Spec Kit's specs/NNN-*/ features; --write converts, --specs <dir> reads another folder, --history imports all as finished, --write --baseline also records the untested debt
+sj import speckit   # preview converting Spec Kit's specs/NNN-*/ features; --write converts, --specs <dir> reads another folder, --history imports new ones as finished, --write --baseline also records the untested debt
 sj migrate --from openspec --diff  # preview replacing OpenSpec, with each file's diff
 sj migrate --undo   # put back what the last sj migrate --write changed
 ```
@@ -882,8 +882,10 @@ the list never hides a change silently; `--json` lists them under `excluded` (le
 out when empty), and the PR comment shows the line under **Info**. Files that would be
 skipped anyway (built-in rules, suite test and support globs, or outside a package's
 `sources`) aren't listed. A new
-or edited scenario without an ID fails as `unidentified`. Existing scenarios
-without IDs are counted in one warning. A scenario ID the branch adds that the base branch's tip
+or edited scenario without an ID fails as `unidentified`, followed by
+`fix: give the scenario an ID in its heading; sj ids --write does it for this project's own specs`.
+Existing scenarios without IDs are counted in one warning. A scenario with an ID, of an open change,
+that no task names fails as `uncovered`; see [Scenarios no task names](#scenarios-no-task-names). A scenario ID the branch adds that the base branch's tip
 already uses for another scenario fails as
 `id-taken MATH-002 (main: openspec/specs/math/spec.md:15 Subtracts)`, and an ID the head tree has
 twice (after merging base into such a branch) as `duplicate-id`. Both come with
@@ -1125,6 +1127,45 @@ request can't just check it: that takes the scenario on, and its passing test is
 `green-on-base`. Mark the scenario `[keep]` in its change, and approve the change again if it
 was approved.
 
+### Scenarios no task names
+
+With no test, a scenario already on the base branch and left unchanged by your branch fails the
+gate as `untested` only if it is [waiting for its code](#scenarios-merged-ahead-of-their-code)
+there and your branch takes it on, for example by ticking its task. So for each change open in your spec root whose `tasks.md`
+has at least one task, the gate fails every scenario with an ID that no task names, the list
+[`sj spec check`](#writing-and-archiving-changes) gives. This includes changes already on the base
+branch:
+
+```text
+gate: fail — 1 problem
+fail    uncovered AUTH-002 (add-login)
+        fix: name AUTH-002 in a task of specjutsu/changes/add-login/tasks.md
+warn    gap AUTH-001 Sign in
+warn    gap AUTH-002 Wrong password
+```
+
+Waiting needs an unchecked task on the base branch that names the ID. So name the IDs on the base
+branch before the branch that ticks them, for example in a commit or pull request of their own.
+Named and ticked in one branch, an untested scenario stays a `gap` warning.
+
+- A scenario copied unchanged into a `## MODIFIED Requirements` block counts too: name it in a
+  task, or mark it `[keep]`.
+- Neither the [trace baseline](#adopting-a-baseline) nor the `legacy-tasks.txt` of a
+  [Spec Kit import](#importing-spec-kit) excuses it.
+- A change with no task, such as a proposal with no `tasks.md` yet, isn't reported.
+
+It is a failure in `guided` and `strict` mode and a warning in `advisory`. To make it a warning
+in every mode, add this to `specjutsu.toml`:
+
+```toml
+[gate]
+uncovered = "warn"
+```
+
+The default is `"fail"`. Any other value is a config error,
+`gate.uncovered must be "fail" or "warn"`. An older `sj` refuses a `specjutsu.toml` that has
+this key, so upgrade everyone, CI included, before you add it.
+
 ### Finished changes that aren't archived
 
 A change is finished when its `tasks.md` has at least one task and every task is checked. When
@@ -1135,6 +1176,10 @@ merge with its deltas missing from `specs/`:
 fail    unarchived add-login (2/2 tasks done)
         fix: once the final review approves, run sj spec archive add-login
 ```
+
+When `specjutsu.toml` sets `spec_root = "openspec"` and `openspec/config.yaml` exists, the fix
+line of `sj gate` and `sj verify` names OpenSpec's command first:
+`once the final review approves, run openspec archive add-login (or sj spec archive add-login)`.
 
 It is a failure in `guided` and `strict` mode and a warning in `advisory`. Small and bug changes
 count too. The gate says nothing about a change that was already finished on the merge base, so
@@ -1514,8 +1559,9 @@ reviewed, in `[models]` and `[review]`; see [Models per stage](#models-per-stage
 holds `sj-orchestrate`'s settings: usage recording, off by default, and the model its own
 session and its feature sessions run on. `[overlap]` lists the files that parallel changes may
 both edit; see `sj status --worktrees` under [The agent loop](#the-agent-loop-1). `[gate]` sets
-whether the gate fails on a finished change that isn't archived; see
-[Finished changes that aren't archived](#finished-changes-that-arent-archived). `[shared]` names
+whether the gate fails on a scenario no task names
+([`uncovered`](#scenarios-no-task-names)) and on a finished change that isn't archived
+([`unarchived`](#finished-changes-that-arent-archived)). `[shared]` names
 a git submodule of specs this repository implements; see [Shared specs](#shared-specs).
 
 Nobody should write it by hand. `sj init` writes it for a new project. `sj adopt`
@@ -2125,6 +2171,8 @@ and *clarify* passes. Existing `openspec/` folders work unchanged.
   AUTH-006`), tasks naming IDs nobody defines, and every
   `[NEEDS CLARIFICATION: …]` marker outside code. For a bug change it also
   fails when no scenario reproduces the bug, and warns when none is `[keep]`.
+  The gate fails the same uncovered scenarios of an open change that has a task; see
+  [Scenarios no task names](#scenarios-no-task-names).
 - **`sj spec approve <change>`** records the scenarios the user agreed to, so a later edit
   shows up in `sj verify` and the gate. See [Approving a change](#approving-a-change).
 - **`sj spec archive <change>`** refuses with exit 1 while validate's checks other than
@@ -3979,9 +4027,10 @@ walks one feature from the import to a passing gate.
 ```bash
 sj import speckit           # print the plan: counts, gaps and a summary; writes nothing
 sj import speckit --files   # also print where each feature's source files go
-sj import speckit --write   # convert (exits 2 if a target exists; --force overwrites)
+sj import speckit --write   # convert the features not imported yet
+sj import speckit --write --force   # convert imported features again, overwriting
 sj import speckit --specs docs/specs   # read the features from docs/specs/ instead of specs/
-sj import speckit --history # import every feature as finished
+sj import speckit --history # as finished, those not imported yet; add --force for the others
 sj import speckit --write --baseline   # convert and accept the untested debt in trace-baseline.txt
 ```
 
@@ -4005,9 +4054,11 @@ commit with the trailer: Specjutsu-Exempt: config — adopt trace baseline
 
 - **The gate still fails** on a finished feature's untested scenario, as
   `untested <ID>`: a scenario the branch adds needs a test, listed or not.
-- **A re-import is refused.** It would renumber the scenarios and accept the
-  broken test links, so `--baseline` exits 2 when an imported feature already has
-  a spec, with or without `--force`.
+- **A re-import is refused.** A re-import can give an edited scenario a new ID, and
+  its broken test links would be accepted, so `--write --baseline` exits 2, with or
+  without `--force`, when a feature already has a spec from an earlier import. Use
+  `--baseline` for a first import; record later debt with
+  [`sj trace --write-baseline`](#trace-baseline).
 - It exits 2 and writes nothing without `--write`, when the existing baseline
   can't be parsed, or when a test file or the shared specs can't be read.
 - `--json` adds `"baseline": {"added": N, "entries": M}`.
@@ -4063,14 +4114,47 @@ A feature is finished when its `tasks.md` has no unchecked task, or when its
   count.
 - **Any other status**, such as `Draft`, leaves the task boxes to decide.
 
-`--history` makes every feature finished, whatever its tasks and status say, for a
+`--history` makes every feature it converts finished, whatever its tasks and status say, for a
 project that wants the old folder as history only. `tasks.md` is copied unchanged,
 unchecked boxes included. The dry run lists each feature as `finished` or `open`,
 so check it first.
 
-If you already ran `--write`, remove that import before importing again. A feature
-that was open and is now finished can end up both an open change and a
-current spec, which `sj spec validate` reports.
+#### Importing again
+
+Run the import again whenever you add a feature. It skips the features already imported, which are
+those with a `specs/<folder>/spec.md`, a `changes/<folder>/` or an archived change under the spec
+root, and it leaves an existing `principles.md` as it is. A second run, after one new feature and
+an edit to the first one's `spec.md`:
+
+```text
+import: wrote 1 feature
+002-refresh  finished  1 requirement, 1 scenario, 0 gaps
+skipped 001-token-expiry (already imported; its spec.md changed since)
+summary: 1 feature, 1 requirement, 1 scenario
+unrecognised FR/AC lines: 0
+IDs defined more than once: 0
+```
+
+A skipped feature whose `spec.md` is byte for byte the one imported prints
+`skipped <folder> (already imported)`. An import made before `speckit-spec.txt` existed is
+reported as changed since. `--json` lists only the features not skipped.
+
+With [`--baseline`](#importing-spec-kit) the import refuses instead of skipping: it exits 2 and
+writes nothing when an imported feature has a spec.
+
+`--force` converts imported features again and overwrites the converted files, including an edited
+`tasks.md`, `spec.md` and `principles.md`. A scenario keeps its ID when its GIVEN, WHEN and THEN
+lines are those of a scenario in the converted spec (the open change's delta, else
+`specs/<folder>/spec.md`), matched in file order, each ID once. Its limits:
+
+- A scenario whose converted steps you edited by hand gets a new ID, and the edit is overwritten.
+- Items with no Given, When or Then are matched by position.
+- An ID that one forced import drops can be given to another scenario by a later one. So after
+  `--force`, remove or re-link the tests that `sj trace` lists as orphans before importing again.
+
+`--force` doesn't remove the first copy of a feature that has moved. One that was open and is now
+finished ends up both an open change and a current spec, which `sj spec validate` reports: remove
+the earlier import of that feature first.
 
 Scenario ID prefixes come from the letters only: `193-some-feature` gets
 `SOMEFEATURE-001`. To choose one, key the `[ids.prefixes]` entry by the whole name,
@@ -4117,7 +4201,10 @@ The rest of the feature is kept:
   or `sj spec archive`. A new or reworded task is still reported, and
   `sj spec check`, `sj next` and `sj verify` treat imported tasks like any
   others. A finished feature, or one with no such task, gets no list. A project
-  imported by an earlier version gets none unless it is imported again.
+  imported by an earlier version gets none unless it is imported again with
+  `--force`.
+  The list doesn't stop the [gate](#scenarios-no-task-names): it fails each
+  scenario of an open change until a task names it.
 - Clarifications, edge cases, key entities, success criteria, assumptions and the
   spec's header go into `proposal.md`, and so does the whole
   `### Functional Requirements` section, verbatim.
@@ -4138,9 +4225,16 @@ Some of `spec.md` isn't carried into the converted files, and is only in
 So an unrecognised line may be missing from the converted files. Check the listed
 lines, and the cases above, against the copy.
 
+A `--write` that converts at least one unfinished feature ends with what is left to do:
+
+```text
+hint    in each open change, name every scenario's ID in a task of tasks.md, and give each gap a scenario or delete its requirement; sj verify lists what is left
+```
+
 The import never modifies or deletes anything under `specs/`, the `--specs`
-folder or `.specify/`. To remove them once the import is in, use
-`sj migrate --from speckit`.
+folder or `.specify/`. Once the import is in, remove `.specify/` and the feature
+folders by hand. To do both in one step, run `sj migrate --from speckit` instead
+of `sj import speckit`.
 
 ## Migrating from OpenSpec, Spec Kit or Superpowers
 
@@ -4174,9 +4268,16 @@ for the agent. `--from` is repeatable: `openspec`, `speckit` or `superpowers`.
   does it remove `.specify/`, the imported `specs/NNN-*/` folders and the agent
   files Spec Kit's manifests list. Each feature's `spec.md` stays as
   `speckit-spec.txt` in its change folder. An import target that already exists,
-  or a feature that holds its own `speckit-spec.txt` or another file in the
+  such as `principles.md`, or a feature that holds its own `speckit-spec.txt` or another file in the
   import's way (such as `legacy-tasks.txt` in an unfinished one), stops the run
   before anything changes, and so do two features that would write one path.
+
+  After `sj import speckit --write`, migrate can't finish the job. It exits 2 and
+  changes nothing, with or without `--write`:
+
+  ```text
+  sj: already imported: 001-token-expiry, 002-refresh; sj migrate converts and removes Spec Kit in one step, so after sj import speckit remove .specify/ and the feature folders yourself
+  ```
 
   `--specs <dir>` reads the features from another folder, as in
   `sj migrate --from speckit --specs docs/specs`. Of that folder, only the
@@ -4208,7 +4309,9 @@ Every run then:
   (see [Files left to review](#files-left-to-review))
 - prints the problems `sj doctor` finds, and `sj spec validate`
 - says how many scenarios have no test, if any, and points to
-  `sj trace --write-baseline`
+  `sj trace --write-baseline`. The baseline doesn't excuse
+  [`uncovered`](#scenarios-no-task-names): in each open change with a task, name
+  every scenario's ID in a task
 
 It exits 0 when `sj doctor` and `sj spec validate` are clean, and 1 with the
 problems listed otherwise. Files left to review and untested scenarios don't
@@ -4325,8 +4428,14 @@ listed as `(kept)`.
 [Add a test gate to your OpenSpec project in 5 minutes](https://nabour-labs.github.io/specjutsu/guides/openspec.html)
 walks one change from `sj adopt` to a passing gate, with OpenSpec still in use.
 
-When specjutsu runs beside OpenSpec instead of replacing it, three things keep the
+When specjutsu runs beside OpenSpec instead of replacing it, four things keep the
 two in step:
+
+- **Name scenario IDs in the tasks.** The gate fails
+  [`uncovered`](#scenarios-no-task-names) for each scenario of an open change with a
+  task that no task names, changes opened before you adopted specjutsu included. A scenario
+  already on the base branch without an ID is only a warning, so run `sj ids --write` first.
+  Add the IDs to `tasks.md`, or mark a scenario `[keep]` if its behaviour already exists.
 
 - **Give a capability IDs before modifying it.** Run `sj ids --write <capability>`
   and commit it on its own. Otherwise a MODIFIED copy with an ID doesn't match its
@@ -4345,6 +4454,9 @@ two in step:
   edits in the same change. A scenario still
   [waiting for its code](#scenarios-merged-ahead-of-their-code) is the exception: mark it
   `[keep]` if its behaviour already exists, and approve the change again if it was approved.
+
+With `spec_root = "openspec"` in `specjutsu.toml` and `openspec/config.yaml` present, the
+[`unarchived`](#finished-changes-that-arent-archived) fix line names `openspec archive`.
 
 ## Roadmap
 

@@ -8,7 +8,9 @@ use anyhow::{Context, Result};
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use serde_json::Value as Json;
 
-use crate::config::{default_spec_root, is_helper_dir, Config, Package, Runner, Suite, SCHEMA};
+use crate::config::{
+    default_spec_root, is_helper_dir, Config, Package, Runner, Suite, LEGACY_SPEC_ROOT, SCHEMA,
+};
 
 /// Default vitest/jest test files.
 const JS_TESTS: &str = "**/*.{test,spec}.{ts,tsx,js,jsx,mts,cts}";
@@ -243,6 +245,8 @@ pub fn detect(root: &Path) -> Result<Detected> {
         config: Config {
             schema: SCHEMA,
             spec_root: default_spec_root(root),
+            // The written file holds the `spec_root` key.
+            spec_root_names_openspec: default_spec_root(root) == LEGACY_SPEC_ROOT,
             mode: Default::default(),
             non_source: tools
                 .iter()
@@ -260,6 +264,7 @@ pub fn detect(root: &Path) -> Result<Detected> {
             orchestrate: Default::default(),
             overlap: Default::default(),
             gate_unarchived: Default::default(),
+            gate_uncovered: Default::default(),
             shared: None,
         },
         notes,

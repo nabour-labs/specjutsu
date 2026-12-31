@@ -324,9 +324,101 @@ fn mig_005_a_failed_import_removes_nothing() {
         .assert()
         .code(2)
         .stderr(predicate::str::contains(
-            "openspec/specs/001-chrome-ai-agent/spec.md",
+            "already imported: 001-chrome-ai-agent",
         ));
     assert_eq!(status(&repo), "");
+}
+
+/// A target that no earlier import wrote: the import itself refuses to overwrite it.
+#[test]
+fn mig_005_an_existing_target_fails_the_import_and_removes_nothing() {
+    let repo = speckit_repo();
+    repo.write("openspec/principles.md", "ours\n");
+    repo.commit("existing principles");
+    migrate(repo.path(), &["--from", "speckit", "--write"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains(
+            "would overwrite openspec/principles.md",
+        ));
+    for kept in [
+        ".specify/memory/constitution.md",
+        "specs/001-chrome-ai-agent/spec.md",
+    ] {
+        assert!(repo.path().join(kept).is_file(), "{kept}");
+    }
+    assert_eq!(read(&repo, "openspec/principles.md"), "ours\n");
+    assert_eq!(status(&repo), "");
+}
+
+/// A committed Spec Kit project whose two unfinished features `sj import speckit --write`
+/// has converted into `specjutsu/`, with the result committed.
+fn imported_speckit_repo() -> support::Repo {
+    let repo = support::Repo::with_lib("");
+    repo.write("specjutsu.toml", "schema = 1\nspec_root = \"specjutsu\"\n");
+    for (folder, title, when, then) in [
+        (
+            "001-token-expiry",
+            "Token expiry",
+            "it is checked at 200",
+            "it is expired",
+        ),
+        (
+            "002-refresh",
+            "Refresh",
+            "it is refreshed",
+            "a new one is issued",
+        ),
+    ] {
+        repo.write(
+            &format!("specs/{folder}/spec.md"),
+            &format!(
+                "# Feature Specification: {title}\n\n\
+                 **Created**: 2026-09-27\n\n\
+                 ## User Scenarios & Testing\n\n\
+                 ### User Story 1 - {title} (Priority: P1)\n\n\
+                 Tokens.\n\n\
+                 **Acceptance Scenarios**:\n\n\
+                 1. **Given** a token, **When** {when}, **Then** {then}\n"
+            ),
+        );
+        repo.write(&format!("specs/{folder}/tasks.md"), "- [ ] T001 Tokens\n");
+    }
+    repo.write(".specify/memory/constitution.md", "# Constitution\n");
+    repo.commit("spec kit project");
+    Command::cargo_bin("sj")
+        .unwrap()
+        .args(["import", "speckit", "--write", "--root"])
+        .arg(repo.path())
+        .assert()
+        .success();
+    for folder in ["001-token-expiry", "002-refresh"] {
+        let change = repo.path().join("specjutsu/changes").join(folder);
+        assert!(change.join("tasks.md").is_file(), "{folder}");
+    }
+    repo.commit("import");
+    repo
+}
+
+#[test]
+fn mig_029_migrating_after_an_import_says_what_to_do() {
+    let repo = imported_speckit_repo();
+    let error = "sj: already imported: 001-token-expiry, 002-refresh; sj migrate converts \
+                 and removes Spec Kit in one step, so after sj import speckit remove \
+                 .specify/ and the feature folders yourself";
+    for args in [
+        &["--from", "speckit", "--write"][..],
+        &["--from", "speckit"][..],
+    ] {
+        let run = migrate(repo.path(), args).assert().code(2);
+        let out = String::from_utf8(run.get_output().stdout.clone()).unwrap();
+        let err = String::from_utf8(run.get_output().stderr.clone()).unwrap();
+        assert!(err.lines().any(|l| l == error), "{args:?}:\n{err}");
+        for line in out.lines().chain(err.lines()) {
+            assert!(!line.contains("would overwrite"), "{args:?}: {line}");
+        }
+        assert_eq!(status(&repo), "", "{args:?}");
+    }
 }
 
 #[test]

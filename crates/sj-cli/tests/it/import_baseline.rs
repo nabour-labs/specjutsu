@@ -317,3 +317,47 @@ fn imp_050_a_re_import_is_refused() {
     output(repo.path(), &["--write", "--force", "--baseline"]);
     assert_eq!(baseline(&repo), "gap PORTAL-001\n");
 }
+
+/// A repository whose one feature was imported with `--write`, and committed.
+fn imported_before(folder: &str, open_tasks: bool) -> Repo {
+    let repo = Repo::with_lib("");
+    feature(&repo, folder, 1);
+    if open_tasks {
+        tasks(&repo, folder, "- [ ] T001 Ship it\n");
+    }
+    repo.commit("spec kit project");
+    output(repo.path(), &["--write"]);
+    repo.commit("import");
+    repo
+}
+
+/// Without `--force`, a new finished feature beside one imported before doesn't let the
+/// baseline be written: the import is refused, naming `existing`.
+fn refused_without_force(folder: &str, open_tasks: bool, existing: &str) {
+    let repo = imported_before(folder, open_tasks);
+    feature(&repo, "003-billing", 1);
+    repo.commit("a new feature");
+    assert_eq!(status(&repo), "", "{existing}");
+
+    let err = refused(repo.path(), &["--write", "--baseline"]);
+    assert!(err.contains(existing), "{existing}: {err}");
+    assert_eq!(status(&repo), "", "{existing}");
+    assert!(!repo.path().join(BASELINE).exists(), "{existing}");
+    for converted in ["openspec/specs/003-billing", "openspec/changes/003-billing"] {
+        assert!(!repo.path().join(converted).exists(), "{converted}");
+    }
+}
+
+#[test]
+fn imp_050_a_finished_re_import_is_refused_without_force() {
+    refused_without_force("001-portal", false, "openspec/specs/001-portal/spec.md");
+}
+
+#[test]
+fn imp_050_an_open_re_import_is_refused_without_force() {
+    refused_without_force(
+        "002-history",
+        true,
+        "openspec/changes/002-history/specs/002-history/spec.md",
+    );
+}
