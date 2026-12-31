@@ -930,10 +930,6 @@ counting as red. `sj adopt` writes `setup` from the nearest lockfile (`pnpm inst
 on old code at all, such as end-to-end tests against a deployed API, says so (a `cargo` suite
 takes `skip` too):
 
-A package can have several suites of one runner, such as end-to-end tests against a deployed
-API beside ones that run anywhere. Each test [follows the suite whose globs matched its
-file](#suites-of-one-runner), so give each suite its own settings.
-
 ```toml
 [[package.suite]]
 runner = "vitest"
@@ -947,6 +943,10 @@ tests = ["apps/app/e2e/**"]
 red_on_base = "skip"
 reason = "needs staging API"
 ```
+
+A package can have several suites of one runner, such as end-to-end tests against a deployed
+API beside ones that run anywhere. Each test [follows the suite whose globs matched its
+file](#suites-of-one-runner), so give each suite its own settings.
 
 A new test in a skipped suite fails as `unverifiable CHAT-002 sends a message
 (needs staging API)` unless the gate runs with `--allow-unverifiable` or the suite
@@ -967,7 +967,7 @@ allow_unverifiable = true
 ```
 
 The gate then lists the suite's `unverifiable` lines as warnings. The tests must still run
-and pass on the pull request. The key is refused on a suite that isn't `skip`, on a `cargo`
+and pass on the pull request. The key is refused on a suite that isn't `skip` and on a `cargo`
 suite. It covers the tests of the suite that sets it, so a second `playwright` suite in the
 package needs its own.
 
@@ -989,14 +989,13 @@ setting for a package's suites of a runner only when all of these hold:
   one by the merge base's `specjutsu.toml` too.
 
 When one fails, none of those suites is honoured, and the gate reports
-`allow-unverifiable-added <package>:<runner>`, which `--allow-unverifiable` doesn't excuse,
-and `sj verify` reports the same line by the same rule. The setting changes nothing else in
-`sj verify`, which still wants a red run of each new test: record it with `sj test <ID>`
-where the suite can run.
-To turn it on for a suite, to add a glob, or to move test files into an accepting suite, declare a `config` exemption, such as the commit trailer
-`Specjutsu-Exempt: config — browser tests need staging`; the line is then a warning. Older
-`sj` releases refuse a `specjutsu.toml` with this key, so upgrade everyone, CI included,
-before you add it.
+`allow-unverifiable-added <package>:<runner>`, which `--allow-unverifiable` doesn't excuse, and
+`sj verify` reports the same line by the same rule. The setting changes nothing else in `sj
+verify`, which still wants a red run of each new test: record it with `sj test <ID>` where the
+suite can run. To turn it on for a suite, to add a glob, or to move test files into an
+accepting suite, declare a `config` exemption, such as the commit trailer `Specjutsu-Exempt:
+config — browser tests need staging`; the line is then a warning. Older `sj` releases refuse a
+`specjutsu.toml` with this key, so upgrade everyone, CI included, before you add it.
 
 Infrastructure scenarios rarely need a skipped suite. A scenario about deployed
 resources ("the uploads bucket blocks all public access") is proven by the synthesized
@@ -2691,8 +2690,8 @@ use its `command`, `env` and `coverage`, and `sj gate` its `red_on_base`, `reaso
 so repeat a setting on each suite that needs it. `sj test <package>:<runner>` runs every suite
 of that runner. A command that reports the whole package also runs the sibling suites' tests;
 those results carry no scenario ID, and each test's ID comes from its own suite's run. Cargo
-is the exception: `cargo` suites run as one workspace with one `env`, and differ only in
-`red_on_base`, `reason` and `coverage`.
+is the exception: `cargo` suites run as one workspace, and `sj test`, `sj gate` and `sj verify`
+give them one shared `env`. `sj coverage map` uses only the owning suite's `env`.
 
 A `cargo` suite takes `env` too:
 
@@ -2707,7 +2706,8 @@ One `cargo test` run can cover the whole workspace, so all `cargo` suites share 
 Cargo build and test run of `sj test`, `sj gate` and `sj verify` gets the variables of them all.
 Two `cargo` suites that give one variable different values make `specjutsu.toml` an error
 (exit 2). The gate's red-on-base and replayed runs keep their own build folders, whatever
-`CARGO_TARGET_DIR` says there.
+`CARGO_TARGET_DIR` says there. `sj coverage map` doesn't share them: a suite's `coverage`
+command gets only that suite's own `env`.
 
 Each run appends one line per test to `.specjutsu/ledger/runs.jsonl`
 (gitignored, local only). Each line holds the run ID, the time, the git tree hash

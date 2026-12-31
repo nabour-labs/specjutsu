@@ -35,9 +35,10 @@ All notable changes are recorded here. The format follows
   `red_on_base`, `reason` and `setup`. Repeat any of `command`, `env`, `setup`, `coverage` and
   `red_on_base` (with its `reason`) that the second suite relied on the first for. This applies
   to `cargo` suites' `red_on_base` and `coverage` too: repeat `coverage` on a second `cargo`
-  suite, or its tests are left out of the coverage map. `sj test <package>:<runner>` runs every
-  suite of that runner, and where a command reports the whole package, a sibling suite's tests
-  in that report carry no scenario ID (#324).
+  suite, or its tests are left out of the coverage map, and repeat the `env` that command
+  needs, as `sj coverage map` uses only the owning suite's `env`. `sj test <package>:<runner>`
+  runs every suite of that runner, and where a command reports the whole package, a sibling
+  suite's tests in that report carry no scenario ID (#324).
 - **BREAKING:** `sj gate` fails with `uncovered <ID> (<change>)` when a change open in the spec
   root has at least one task and a scenario no task names, including changes already on the base
   branch. Name the ID in a task, or set `[gate] uncovered = "warn"`; mode `advisory` only warns.
