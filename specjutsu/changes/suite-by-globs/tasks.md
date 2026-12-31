@@ -16,3 +16,7 @@ Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
 ## 4. Docs
 Files: README.md, CHANGELOG.md, site/**
 - [x] 4.1 Describe per-suite routing and fix README.md (`allow_unverifiable` refusal and honouring rules, the `# one suite` example), site/manual.html (both rules, the `allow-unverifiable-added` row, "or one suite"), the unreleased #273 changelog entry, and add a changelog entry (no-scenario: docs)
+
+## 5. Cached results
+Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
+- [ ] 5.1 sj verify reuses only records that carry the scenario ID (LOOP-277)
