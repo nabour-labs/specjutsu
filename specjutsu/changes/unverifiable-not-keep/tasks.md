@@ -2,7 +2,7 @@
 
 ## 1. Evidence for accepted unverifiable tests
 Files: crates/sj-core/**, crates/sj-cli/tests/**
-- [ ] 1.1 Report a scenario with an accepted unverifiable test as `unverifiable`, not `green:keep` or `green:linked` (GATE-271..275, GATE-277)
+- [x] 1.1 Report a scenario with an accepted unverifiable test as `unverifiable`, not `green:keep` or `green:linked` (GATE-271..275, GATE-277)
 
 ## 2. Docs
 Files: README.md, site/**, CHANGELOG.md
