@@ -1,5 +1,5 @@
-//! GATE-288..294 and GATE-297 (specjutsu/changes/suite-by-globs): with several suites of one
-//! runner in a package, each test belongs to the suite whose globs hold it.
+//! GATE-288..298 (specjutsu/changes/suite-by-globs): with several suites of one runner in a
+//! package, each test belongs to the suite whose globs hold it.
 //!
 //! A shell script committed as `tools/pw.sh` stands in for Playwright (Unix only). Each suite's
 //! `command` passes it the suite's tag. It logs `run <tag> <STAGE> <buggy|fixed> <folder>
@@ -81,6 +81,11 @@ const E2E: &str = "apps/app/e2e/**";
 const SMOKE: &str = "apps/app/smoke/**";
 const SKIP: &str = "red_on_base = \"skip\"\nreason = \"needs staging\"\n";
 const ASSERT: &str = "red_on_base = \"assert\"\n";
+/// A skipped suite whose `unverifiable` lines are warnings.
+const ACCEPTING: &str =
+    "red_on_base = \"skip\"\nreason = \"needs staging\"\nallow_unverifiable = true\n";
+
+const ADDED_LINE: &str = "allow-unverifiable-added apps/app:playwright";
 
 const E2E_TEST: &str =
     "// spec: CHAT-002\ntest(\"shows a sent message\", async () => { expect(send()).toBe('sent') })\n";
@@ -95,6 +100,15 @@ fn suite(tag: &str, tests: &str, extra: &str) -> String {
     )
 }
 
+/// The project file: `apps/app` with `suites`.
+fn config(suites: &[String]) -> String {
+    format!(
+        "schema = 1\nspec_root = \"openspec\"\n\n[[package]]\npath = \"apps/app\"\n\
+         sources = [\"apps/app/src/**\"]\n{}",
+        suites.concat()
+    )
+}
+
 /// A repo whose `main` has `apps/app` with `suites`, on a branch whose change `chat` adds the
 /// scenarios `ids`.
 #[cfg(unix)]
@@ -103,14 +117,7 @@ fn app(suites: &[String], ids: &[&str]) -> Repo {
         dir: tempfile::tempdir().unwrap(),
     };
     repo.git(&["init", "-q", "-b", "main"]);
-    repo.write(
-        "specjutsu.toml",
-        &format!(
-            "schema = 1\nspec_root = \"openspec\"\n\n[[package]]\npath = \"apps/app\"\n\
-             sources = [\"apps/app/src/**\"]\n{}",
-            suites.concat()
-        ),
-    );
+    repo.write("specjutsu.toml", &config(suites));
     repo.write("tools/pw.sh", FAKE);
     repo.write("openspec/specs/.gitkeep", "");
     repo.write("apps/app/src/chat.ts", "export const send = () => {}\n");
@@ -439,4 +446,73 @@ fn gate_297_a_replayed_test_runs_with_its_own_suites_command() {
         "{report:#}"
     );
     assert_eq!(code, Some(0), "{report:#}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_295_a_second_suite_can_accept() {
+    let repo = e2e_and_smoke(SKIP, ACCEPTING);
+    let out = tempfile::tempdir().unwrap();
+    let (code, report) = gate(&repo, &out.path().join("calls.log"), &[]);
+
+    assert_eq!(
+        failures(&report),
+        ["unverifiable CHAT-002 shows a sent message (needs staging)"],
+        "{report:#}"
+    );
+    let smoke = serde_json::json!("unverifiable CHAT-003 sends from smoke (needs staging)");
+    assert!(
+        report["warnings"].as_array().unwrap().contains(&smoke),
+        "{report:#}"
+    );
+    assert_eq!(code, Some(1), "{report:#}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_296_moving_test_files_into_an_accepting_suite_is_new() {
+    let wide = suite("e2e", "apps/app/**/*.spec.ts", ACCEPTING);
+    // The second suite lacks the setting whether it runs on base or skips it.
+    for second in ["", SKIP] {
+        let repo = app(
+            &[wide.clone(), suite("smoke", SMOKE, second)],
+            &["CHAT-003"],
+        );
+        repo.write("specjutsu.toml", &config(std::slice::from_ref(&wide)));
+        green(
+            &repo,
+            "send",
+            &[("apps/app/smoke/ping.spec.ts", SMOKE_TEST)],
+        );
+        let out = tempfile::tempdir().unwrap();
+        let (code, report) = gate(&repo, &out.path().join("calls.log"), &[]);
+
+        assert!(
+            failures(&report).contains(&ADDED_LINE),
+            "second suite {second:?}: {report:#}"
+        );
+        assert_eq!(code, Some(1), "second suite {second:?}: {report:#}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_298_turning_the_setting_on_for_another_suite_is_new() {
+    let first = suite("e2e", E2E, ACCEPTING);
+    let repo = app(&[first.clone(), suite("smoke", SMOKE, SKIP)], &["CHAT-002"]);
+    repo.write(
+        "specjutsu.toml",
+        &config(&[first, suite("smoke", SMOKE, ACCEPTING)]),
+    );
+    green(&repo, "send", &[("apps/app/e2e/chat.spec.ts", E2E_TEST)]);
+    let out = tempfile::tempdir().unwrap();
+    let (code, report) = gate(&repo, &out.path().join("calls.log"), &[]);
+
+    let failures = failures(&report);
+    assert!(failures.contains(&ADDED_LINE), "{report:#}");
+    assert!(
+        failures.contains(&"unverifiable CHAT-002 shows a sent message (needs staging)"),
+        "{report:#}"
+    );
+    assert_eq!(code, Some(1), "{report:#}");
 }
