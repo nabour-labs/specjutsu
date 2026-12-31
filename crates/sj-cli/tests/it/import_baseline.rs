@@ -276,21 +276,21 @@ fn imp_049_with_nothing_to_add_the_file_is_left_alone() {
     }
 }
 
-/// A repository whose one feature was imported with `--write`, and committed.
-fn imported(folder: &str, open_tasks: bool) -> Repo {
-    let repo = Repo::with_lib("");
-    feature(&repo, folder, 1);
-    if open_tasks {
-        tasks(&repo, folder, "- [ ] T001 Ship it\n");
-    }
-    repo.commit("spec kit project");
-    output(repo.path(), &["--write"]);
-    repo.commit("import");
-    repo
-}
-
 #[test]
 fn imp_050_a_re_import_is_refused() {
+    /// A repository whose one feature was imported with `--write`, and committed.
+    fn imported(folder: &str, open_tasks: bool) -> Repo {
+        let repo = Repo::with_lib("");
+        feature(&repo, folder, 1);
+        if open_tasks {
+            tasks(&repo, folder, "- [ ] T001 Ship it\n");
+        }
+        repo.commit("spec kit project");
+        output(repo.path(), &["--write"]);
+        repo.commit("import");
+        repo
+    }
+
     let finished = imported("001-portal", false);
     let unfinished = imported("002-history", true);
     let since_finished = imported("002-history", true);
@@ -318,10 +318,23 @@ fn imp_050_a_re_import_is_refused() {
     assert_eq!(baseline(&repo), "gap PORTAL-001\n");
 }
 
+/// A repository whose one feature was imported with `--write`, and committed.
+fn imported_before(folder: &str, open_tasks: bool) -> Repo {
+    let repo = Repo::with_lib("");
+    feature(&repo, folder, 1);
+    if open_tasks {
+        tasks(&repo, folder, "- [ ] T001 Ship it\n");
+    }
+    repo.commit("spec kit project");
+    output(repo.path(), &["--write"]);
+    repo.commit("import");
+    repo
+}
+
 /// Without `--force`, a new finished feature beside one imported before doesn't let the
 /// baseline be written: the import is refused, naming `existing`.
 fn refused_without_force(folder: &str, open_tasks: bool, existing: &str) {
-    let repo = imported(folder, open_tasks);
+    let repo = imported_before(folder, open_tasks);
     feature(&repo, "003-billing", 1);
     repo.commit("a new feature");
     assert_eq!(status(&repo), "", "{existing}");
