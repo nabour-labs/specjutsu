@@ -299,8 +299,8 @@ jobs:
 
 Every PR gets one comment, updated on each push, listing the scenarios the change
 touches, the evidence for each (`red:assert`, `red:compile`, `green:linked`,
-`unverifiable`, `untested`, `green-on-base`, …) and how to fix what fails. The Action is listed on the GitHub
-Marketplace as [specjutsu gate](https://github.com/marketplace/actions/specjutsu-gate). See [The GitHub Action](#the-github-action).
+`unverifiable`, `untested`, `green-on-base`, …) and how to fix what fails. The Action is
+listed on the GitHub Marketplace as [specjutsu gate](https://github.com/marketplace/actions/specjutsu-gate). See [The GitHub Action](#the-github-action).
 
 **No specs yet?** Start with `command: audit`. It needs no setup and catches the ways
 an agent makes checks pass without doing the work: deleted, skipped or focused
@@ -968,7 +968,7 @@ A test that is accepted as unverifiable, by this setting or by `--allow-unverifi
 ran on the old code, so it proves nothing there. A scenario with one is never `green:keep` or
 `green:linked`. Unless another of its tests is red on base, it isn't listed in `proven`: the
 PR comment shows its evidence as `unverifiable`, and a passing run counts it, as in
-`gate: pass — no scenario proven; 1 unverifiable` or
+`gate: pass — no scenario proven; 1 unverifiable` or, when another scenario is proven,
 `gate: pass — 1 scenario proven (1 red:assert); 1 unverifiable`.
 
 A pull request can't switch this on for itself without saying so. The gate honours the
