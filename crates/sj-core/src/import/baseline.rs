@@ -24,14 +24,16 @@ pub struct Counts {
     pub entries: usize,
 }
 
-/// Read the baseline, the tests and the specs. A feature imported before is refused: its
-/// scenarios would get new IDs, and the tests linked to the old ones would pass as orphans.
+/// Read the baseline, the tests and the specs. A feature that already has a spec is refused,
+/// with or without `--force`: an edited scenario can get a new ID, and the tests linked to the
+/// old one would pass as orphans.
 pub fn before(root: &Path, spec_root: &Path, config: &Config, plan: &Plan) -> Result<Before> {
-    for f in &plan.features {
-        let specs = Path::new("specs").join(&f.name).join("spec.md");
+    let converted = plan.features.iter().map(|f| &f.name);
+    for name in converted.chain(plan.skipped.iter().map(|s| &s.name)) {
+        let specs = Path::new("specs").join(name).join("spec.md");
         let existing = [
             spec_root.join(&specs),
-            spec_root.join("changes").join(&f.name).join(&specs),
+            spec_root.join("changes").join(name).join(&specs),
         ]
         .into_iter()
         .find(|p| p.exists());
