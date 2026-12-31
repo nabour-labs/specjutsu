@@ -2884,7 +2884,8 @@ takes `--json`, except `sj task done`.
   line under it as `sj verify` prints it, except for a
   [waiting](#scenarios-merged-ahead-of-their-code) scenario the branch hasn't taken on, whose
   line is `fix: add or change a test for it, then run sj gate --base <base> to prove it on the
-  base code, or mark it [keep] if its behaviour is unchanged`. It also
+  base code, or mark it [keep] if its behaviour is unchanged` (with a
+  [skipped suite](#how-the-gate-works), `run sj test <ID> …` takes the gate's place). It also
   refuses a FOR ALL scenario whose tests are all example tests, even after
   red-before-green: `not-property <ID> <test>`, as `sj verify` prints it. In
   `guided` and `advisory` modes it checks the box and prints the same lines as
@@ -2978,6 +2979,14 @@ takes `--json`, except `sj task done`.
   the same text, without `fix: `, as the problem's `hint`. There is no `fix:` line when
   there is no merge-base or it is HEAD, since the gate has nothing to compare against.
 
+  For a waiting scenario the branch hasn't taken on, such as a modified one that only its old
+  test covers, the gate has nothing to prove yet, so `sj task done` prints this line instead:
+
+  ```
+  unproven MATH-002 (no red run recorded)
+          fix: add or change a test for it, then run sj gate --base main to prove it on the base code, or mark it [keep] if its behaviour is unchanged
+  ```
+
   The gate can't prove a scenario when every test of it is in a
   [`red_on_base = "skip"`](#how-the-gate-works) suite, or one is in such a suite without an
   `allow_unverifiable = true` the gate honours. Both commands then send you to `sj test`
@@ -2992,14 +3001,6 @@ takes `--json`, except `sj task done`.
   comes before `run sj test`. The two `sj test` runs satisfy `sj verify`, but `sj gate` still
   fails such a scenario as `unverifiable` unless its skipped suites accept that or the gate
   runs with `--allow-unverifiable`.
-
-  For a waiting scenario the branch hasn't taken on, such as a modified one that only its old
-  test covers, the gate has nothing to prove yet, so `sj task done` prints this line instead:
-
-  ```
-  unproven MATH-002 (no red run recorded)
-          fix: add or change a test for it, then run sj gate --base main to prove it on the base code, or mark it [keep] if its behaviour is unchanged
-  ```
 
   #### Feat commits without a red commit
 
