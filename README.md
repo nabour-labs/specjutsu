@@ -299,8 +299,8 @@ jobs:
 
 Every PR gets one comment, updated on each push, listing the scenarios the change
 touches, the evidence for each (`red:assert`, `red:compile`, `green:linked`,
-`untested`, `green-on-base`, …) and how to fix what fails. The Action is listed on the GitHub
-Marketplace as [specjutsu gate](https://github.com/marketplace/actions/specjutsu-gate). See [The GitHub Action](#the-github-action).
+`unverifiable`, `untested`, `green-on-base`, …) and how to fix what fails. The Action is
+listed on the GitHub Marketplace as [specjutsu gate](https://github.com/marketplace/actions/specjutsu-gate). See [The GitHub Action](#the-github-action).
 
 **No specs yet?** Start with `command: audit`. It needs no setup and catches the ways
 an agent makes checks pass without doing the work: deleted, skipped or focused
@@ -967,6 +967,13 @@ and pass on the pull request. The key is refused on a suite that isn't `skip`, o
 suite, and on any but a package's first suite of a runner, which sets the policy for all of
 them.
 
+A test that is accepted as unverifiable, by this setting or by `--allow-unverifiable`, never
+ran on the old code, so it proves nothing there. A scenario with one is never `green:keep` or
+`green:linked`. Unless another of its tests is red on base, it isn't listed in `proven`: the
+PR comment shows its evidence as `unverifiable`, and a passing run counts it, as in
+`gate: pass — no scenario proven; 1 unverifiable` or, when another scenario is proven,
+`gate: pass — 1 scenario proven (1 red:assert); 1 unverifiable`.
+
 A pull request can't switch this on for itself without saying so. The gate honours the
 setting only when the merge base already has it for the same package and runner and the
 change adds no test glob to that package's suites of the runner. Otherwise it reports
@@ -1015,7 +1022,8 @@ A scenario that already existed but gains its first test in the change is
 **implemented**, and is gated like an added one, with one exception: when its tests
 pass on base and at head, the behaviour predates the change and the test only links
 to it. The gate passes it as `green:linked` instead of failing it as
-`green-on-base`. `--json` lists it in `proven` with `"red": "green:linked"`, and
+`green-on-base`, unless one of them is [accepted as unverifiable](#how-the-gate-works).
+`--json` lists it in `proven` with `"red": "green:linked"`, and
 `--format markdown` lists it under **Linked existing behaviour**, and the pass line
 counts it, as in `gate: pass — 1 scenario proven (1 green:linked)`. When one of its
 tests fails on base, that failure proves it instead, and its other tests may pass there.
@@ -2312,6 +2320,9 @@ PAY-013's test must do the opposite: pass on base and at head. The gate records
 it as `green:keep`, and fails with `keep-red-on-base` when the test fails on
 base (it describes new behaviour, so drop the marker) or `keep-broken` when the
 change breaks it. The PR comment lists kept scenarios under **Kept behaviour**.
+A kept scenario with a test
+[accepted as unverifiable](#how-the-gate-works) isn't `green:keep` or listed there, since that
+test never ran on base.
 
 The marker says what one change must not alter, so `sj spec archive` removes it. When the
 change is archived in the same pull request, the gate reads the marker from the archived

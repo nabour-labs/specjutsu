@@ -42,6 +42,10 @@ All notable changes are recorded here. The format follows
   `unarchived` fix line of `sj gate` and `sj verify` names `openspec archive <change>` first.
 
 ### Fixed
+- `sj gate` no longer reports a scenario as `green:keep` or `green:linked` when one of its tests
+  was accepted as unverifiable and so never ran on base. With no test red on base, the scenario
+  isn't listed in `proven`, the PR comment shows `unverifiable`, and the pass line counts it, as
+  in `gate: pass — no scenario proven; 1 unverifiable`. Pass or fail is unchanged (#321).
 - `sj gate` now honours `red_on_base = "skip"` on a `cargo` suite: it no longer runs that suite's
   tests on base, and reports each added, modified or implemented scenario tested there as
   `unverifiable <ID> <test> (<reason>)`. A project with the setting that passed before now fails on
