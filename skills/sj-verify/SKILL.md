@@ -31,8 +31,8 @@ sj verify            # every open change; or: sj verify <change>
   or narrows a THEN clause is that OK for a `weakened-test` trailer on its test naming
   where the clause went, and for no other trailer.
 - **`awaiting-gate <ID>`** is normal between a change's tasks: leave it until every task is
-  checked, run the `fix:` gate command once. `verify: awaiting gate` is not done. For
-  `(red run's tree is gone)`, commit and run it now. If the gate says `green-on-base`, fix
+  checked, follow its `fix:` line once. `verify: awaiting gate` is not done. For
+  `(red run's tree is gone)`, commit and follow it now. If the gate says `green-on-base`, fix
   the test, never the ledger.
 - **`unproven` for a scenario whose behaviour didn't change** (often one reworded under
   MODIFIED) can't fail first: mark it `[keep]` (`#### Scenario: SEL-001 [keep] …`), and it

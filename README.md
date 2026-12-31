@@ -2884,7 +2884,8 @@ takes `--json`, except `sj task done`.
   line under it as `sj verify` prints it, except for a
   [waiting](#scenarios-merged-ahead-of-their-code) scenario the branch hasn't taken on, whose
   line is `fix: add or change a test for it, then run sj gate --base <base> to prove it on the
-  base code, or mark it [keep] if its behaviour is unchanged`. It also
+  base code, or mark it [keep] if its behaviour is unchanged` (with a
+  [skipped suite](#how-the-gate-works), `run sj test <ID> …` takes the gate's place). It also
   refuses a FOR ALL scenario whose tests are all example tests, even after
   red-before-green: `not-property <ID> <test>`, as `sj verify` prints it. In
   `guided` and `advisory` modes it checks the box and prints the same lines as
@@ -2985,6 +2986,21 @@ takes `--json`, except `sj task done`.
   unproven MATH-002 (no red run recorded)
           fix: add or change a test for it, then run sj gate --base main to prove it on the base code, or mark it [keep] if its behaviour is unchanged
   ```
+
+  The gate can't prove a scenario when every test of it is in a
+  [`red_on_base = "skip"`](#how-the-gate-works) suite, or one is in such a suite without an
+  `allow_unverifiable = true` the gate honours. Both commands then send you to `sj test`
+  instead, under `unproven` and `awaiting-gate` lines:
+
+  ```
+  unproven AUTH-006 (no red run recorded)
+          fix: sj gate doesn't run this on base (red_on_base = "skip"): run sj test AUTH-006 where the suite can run, once without your source change for a red run and once with it, or mark it [keep] if its behaviour is unchanged
+  ```
+
+  For a waiting scenario the branch hasn't taken on, `add or change a test for it, then `
+  comes before `run sj test`. The two `sj test` runs satisfy `sj verify`, but `sj gate` still
+  fails such a scenario as `unverifiable` unless its skipped suites accept that or the gate
+  runs with `--allow-unverifiable`.
 
   #### Feat commits without a red commit
 
