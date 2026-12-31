@@ -20,6 +20,10 @@ All notable changes are recorded here. The format follows
   scenarios on the pull request that imports them (#271).
 
 ### Fixed
+- `sj gate` no longer reports a scenario as `green:keep` or `green:linked` when one of its tests
+  was accepted as unverifiable and so never ran on base. With no test red on base, the scenario
+  isn't listed in `proven`, the PR comment shows `unverifiable`, and the pass line counts it, as
+  in `gate: pass — no scenario proven; 1 unverifiable`. Pass or fail is unchanged (#321).
 - In a linked worktree, a git hook that runs `sj` at the top of the work tree no longer judges
   the wrong files with `--root` for a subfolder, or in the installed block for a project in a
   subfolder, and reads that project's shared specs without `unset GIT_DIR`. A hook that changes
