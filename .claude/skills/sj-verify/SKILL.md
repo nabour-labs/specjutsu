@@ -33,8 +33,8 @@ sj verify            # every open change; or: sj verify <change>
   or narrows a THEN clause is that OK for a `weakened-test` trailer on its test naming
   where the clause went, and for no other trailer.
 - **`awaiting-gate <ID>`** is normal between a change's tasks: leave it until every task is
-  checked, run the `fix:` gate command once. `verify: awaiting gate` is not done. For
-  `(red run's tree is gone)`, commit and run it now. If the gate says `green-on-base`, fix
+  checked, follow its `fix:` line once. `verify: awaiting gate` is not done. For
+  `(red run's tree is gone)`, commit and follow it now. If the gate says `green-on-base`, fix
   the test, never the ledger.
 - **`unproven` for a scenario whose behaviour didn't change** (often one reworded under
   MODIFIED) can't fail first: mark it `[keep]` (`#### Scenario: SEL-001 [keep] …`), and it
@@ -60,4 +60,4 @@ A subagent's report is not evidence. "DONE, all tests pass" is a claim. Look at 
 
 Stop and run `sj verify` before writing "done" with no output from this turn, committing
 or opening a PR with no verify since the last edit, or reporting only the lines that passed.
-<!-- specjutsu:generated 6a148da6ce396ce3 -->
+<!-- specjutsu:generated 75447f159eb8234c -->

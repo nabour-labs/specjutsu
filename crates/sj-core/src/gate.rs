@@ -958,6 +958,49 @@ pub fn allow_unverifiable_rules(
     r
 }
 
+/// Whether the gate accepts an unverifiable test of this skipped suite: it has
+/// `allow_unverifiable`, on the merge base too or with a `config` exemption (GATE-256/258).
+fn accepts_unverifiable(
+    pkg: &Package,
+    suite: &Suite,
+    added: &BTreeSet<String>,
+    exemptions: &[Exemption],
+) -> bool {
+    suite.allow_unverifiable
+        && (adopts_config(exemptions) || !added.contains(&suite_label(pkg, suite)))
+}
+
+/// Scenarios the gate can't prove because of a `red_on_base = "skip"` suite: a test of theirs
+/// is in one that doesn't accept unverifiable, or all their tests are in one (LOOP-270..273).
+pub fn unprovable_when_skipped(config: &Config, prep: &Prepared) -> BTreeSet<String> {
+    prep.report
+        .mapped
+        .iter()
+        .filter(|m| {
+            // Per test: `None` when the gate runs it on base, else whether it is accepted.
+            let skipped: Vec<Option<bool>> = m
+                .tests
+                .iter()
+                .map(|t| {
+                    let (pi, si) = suite_of(config, t.package.as_deref(), t.suite)?;
+                    let (pkg, s) = (&config.packages[pi], &config.packages[pi].suites[si]);
+                    (s.red_on_base == RedOnBase::Skip).then(|| {
+                        accepts_unverifiable(
+                            pkg,
+                            s,
+                            &prep.allow_unverifiable_added,
+                            &prep.exemptions,
+                        )
+                    })
+                })
+                .collect();
+            skipped.contains(&Some(false))
+                || (!skipped.is_empty() && skipped.iter().all(Option::is_some))
+        })
+        .map(|m| m.id.clone())
+        .collect()
+}
+
 fn suite_label(pkg: &Package, suite: &Suite) -> String {
     format!("{}:{}", pkg.path, suite.runner.as_str())
 }
@@ -1942,11 +1985,12 @@ pub fn run(opts: &Options) -> Result<GateReport> {
                     let key = (id.clone(), t.name.clone());
                     base.insert(key.clone(), Red::Unverifiable);
                     reasons.insert(key.clone(), s.reason.clone().unwrap_or_default());
-                    if s.allow_unverifiable
-                        && (adopts_config(&exemptions)
-                            || !allow_unverifiable_added
-                                .contains(&suite_label(&config.packages[pi], s)))
-                    {
+                    if accepts_unverifiable(
+                        &config.packages[pi],
+                        s,
+                        &allow_unverifiable_added,
+                        &exemptions,
+                    ) {
                         accepted.insert(key);
                     } else {
                         refused.insert(key);

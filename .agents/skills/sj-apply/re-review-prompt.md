@@ -25,8 +25,8 @@ git show <commits>
 sj verify <change>
 ```
 
-An `awaiting-gate` line from `sj verify` is not a finding: the gate proves it before the final
-review.
+An `awaiting-gate` line from `sj verify` is not a finding: it is expected until the change's last
+task is checked.
 
 Read only the commits listed under **New commits**: the brief names this task's own
 commits, so other tasks' commits stay out of this review, except to look for other cases of a
@@ -56,4 +56,4 @@ The first line is `APPROVED` or `CHANGES_REQUESTED`. Then one line per earlier f
 new one.
 
 Earlier findings, as the reviewer wrote them:
-<!-- specjutsu:generated 02bb238a1ee27c0c -->
+<!-- specjutsu:generated c96d1bb2acfb6928 -->

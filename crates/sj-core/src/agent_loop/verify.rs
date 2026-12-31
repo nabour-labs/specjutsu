@@ -501,6 +501,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     let keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
     // Without a classification there is no merge-base to compare red runs with (LOOP-080).
     let source = classified.map(|_| BaseSource::of(root, &prep));
+    let skipped = gate::unprovable_when_skipped(&config, &prep);
     for id in &passing {
         if let Some(why) =
             why_unproven_against_base(&ledger, &keep, classified, source.as_ref(), id)?
@@ -513,7 +514,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                 (&mut r.problems, "unproven")
             };
             list.push(Problem {
-                hint: fix_hint(&ledger, classified, &base, id, false),
+                hint: fix_hint(&ledger, classified, &base, id, false, skipped.contains(id)),
                 ..problem(kind, Some(id), format!("{kind} {id} ({why})"))
             });
         }
