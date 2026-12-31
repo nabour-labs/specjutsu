@@ -114,7 +114,7 @@ pub(super) fn check(
             }
             for t in &m.tests {
                 let file = test_key(t).0;
-                let Some(at) = suite_of(config, t.package.as_deref(), t.suite) else {
+                let Some(at) = suite_of(config, t.package.as_deref(), t.suite_index) else {
                     continue;
                 };
                 if config.packages[at.0].suites[at.1].red_on_base == RedOnBase::Skip {
@@ -153,7 +153,7 @@ pub(super) fn check(
                 at,
                 traced: tests
                     .iter()
-                    .filter(|t| suite_of(config, t.package.as_deref(), t.suite) == Some(at))
+                    .filter(|t| suite_of(config, t.package.as_deref(), t.suite_index) == Some(at))
                     .cloned()
                     .collect(),
                 jobs,

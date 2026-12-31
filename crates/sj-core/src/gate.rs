@@ -1800,7 +1800,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         for t in &m.tests {
             if is_cargo(t) {
                 let key = (m.id.clone(), t.name.clone());
-                if let Some((pi, si)) = suite_of(&config, t.package.as_deref(), t.suite) {
+                if let Some((pi, si)) = suite_of(&config, t.package.as_deref(), t.suite_index) {
                     let s = &config.packages[pi].suites[si];
                     match s.red_on_base {
                         RedOnBase::Skip => {
@@ -1816,7 +1816,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
                 cargo_jobs.push((m.id.clone(), t.name.clone(), rel(&t.file)));
                 continue;
             }
-            let Some(at) = suite_of(&config, t.package.as_deref(), t.suite) else {
+            let Some(at) = suite_of(&config, t.package.as_deref(), t.suite_index) else {
                 continue;
             };
             if let Some(full) = scan
@@ -1832,11 +1832,11 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         }
     }
     let traced_in = |(pi, si): (usize, usize)| -> Vec<testscan::TestFn> {
-        let (pkg, s) = (&config.packages[pi], &config.packages[pi].suites[si]);
+        let pkg = &config.packages[pi];
         scan.tests
             .iter()
             .filter(|t| {
-                t.package.as_deref() == Some(pkg.path.as_str()) && t.suite == Some(s.runner)
+                t.package.as_deref() == Some(pkg.path.as_str()) && t.suite_index == Some(si)
             })
             .cloned()
             .collect()
@@ -2408,14 +2408,10 @@ pub fn merge_audit(gate: &mut GateReport, audit: &crate::audit::AuditReport) {
 fn suite_of(
     config: &Config,
     package: Option<&str>,
-    runner: Option<Runner>,
+    suite_index: Option<usize>,
 ) -> Option<(usize, usize)> {
-    let (package, runner) = (package?, runner?);
+    let (package, si) = (package?, suite_index?);
     let pi = config.packages.iter().position(|p| p.path == package)?;
-    let si = config.packages[pi]
-        .suites
-        .iter()
-        .position(|s| s.runner == runner)?;
     Some((pi, si))
 }
 

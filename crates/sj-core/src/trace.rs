@@ -17,6 +17,9 @@ pub struct TestRef {
     pub line: usize,
     pub package: Option<String>,
     pub suite: Option<Runner>,
+    /// See [`TestFn::suite_index`].
+    #[serde(skip)]
+    pub suite_index: Option<usize>,
     pub skipped: bool,
     /// A property test (see [`TestFn::property`]).
     pub property: bool,
@@ -233,6 +236,7 @@ pub fn build_report_knowing(
             line: t.line,
             package: t.package.clone(),
             suite: t.suite,
+            suite_index: t.suite_index,
             skipped: t.skipped,
             property: t.property,
         };
