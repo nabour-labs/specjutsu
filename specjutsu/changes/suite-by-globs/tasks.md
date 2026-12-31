@@ -15,4 +15,4 @@ Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
 
 ## 4. Docs
 Files: README.md, CHANGELOG.md, site/**
-- [ ] 4.1 Describe per-suite routing and fix README.md (`allow_unverifiable` refusal and honouring rules, the `# one suite` example), site/manual.html (both rules, the `allow-unverifiable-added` row, "or one suite"), the unreleased #273 changelog entry, and add a changelog entry (no-scenario: docs)
+- [x] 4.1 Describe per-suite routing and fix README.md (`allow_unverifiable` refusal and honouring rules, the `# one suite` example), site/manual.html (both rules, the `allow-unverifiable-added` row, "or one suite"), the unreleased #273 changelog entry, and add a changelog entry (no-scenario: docs)
