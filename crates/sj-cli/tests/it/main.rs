@@ -55,6 +55,7 @@ mod gate_reworded;
 mod gate_setup_once;
 mod gate_submodules;
 mod gate_suite_drift;
+mod gate_suite_globs;
 mod gate_test_drift;
 mod gate_unarchived;
 mod gate_uncovered;
