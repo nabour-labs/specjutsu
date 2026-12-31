@@ -661,3 +661,19 @@ fn gate_287_giving_the_scenarios_of_an_open_change_their_ids_takes_nothing_on() 
     assert!(v["changes"].get("MATH-001").is_none(), "{v:#}");
     assert!(v["changes"].get("MATH-002").is_none(), "{v:#}");
 }
+
+#[test]
+fn gate_287_a_scenario_without_an_id_on_the_merge_base_is_never_waiting() {
+    // The task on `main` already names the ID the scenario only gets on `feature`.
+    let repo = open_on_main(ADD, ADDS_NO_ID, Some(ONE_TASK));
+    repo.write(
+        "openspec/changes/add-math/specs/math/spec.md",
+        &format!("## ADDED Requirements\n\n{}", requirement(ADDS)),
+    );
+    repo.write("tests/math.rs", ADD_TEST);
+    repo.commit("test: add");
+
+    let v = gate(&repo);
+    assert_passes(&v);
+    assert_eq!(proven_red(&v, "MATH-001"), "green:linked", "{v:#}");
+}
