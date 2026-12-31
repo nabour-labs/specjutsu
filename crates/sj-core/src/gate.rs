@@ -1786,6 +1786,8 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     // Target tests, by the suite that runs them: (package index, suite index) → (ID, test).
     let mut by_suite: BTreeMap<(usize, usize), Vec<(String, testscan::TestFn)>> = BTreeMap::new();
     let mut cargo_jobs: Vec<(String, String, String)> = Vec::new();
+    // Cargo target tests in a `red_on_base = "skip"` suite, and its reason (GATE-276).
+    let mut cargo_skipped: Vec<((String, String), String)> = Vec::new();
     // Target tests in a `red_on_base = "assert"` suite (GATE-061).
     let mut assert_only = BTreeSet::new();
     let rel = |p: &Path| -> String {
@@ -1797,10 +1799,19 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     for m in report.mapped.iter().filter(|m| targets.contains(&&m.id)) {
         for t in &m.tests {
             if is_cargo(t) {
-                if suite_of(&config, t.package.as_deref(), t.suite).is_some_and(|(pi, si)| {
-                    config.packages[pi].suites[si].red_on_base == RedOnBase::Assert
-                }) {
-                    assert_only.insert((m.id.clone(), t.name.clone()));
+                let key = (m.id.clone(), t.name.clone());
+                if let Some((pi, si)) = suite_of(&config, t.package.as_deref(), t.suite) {
+                    let s = &config.packages[pi].suites[si];
+                    match s.red_on_base {
+                        RedOnBase::Skip => {
+                            cargo_skipped.push((key, s.reason.clone().unwrap_or_default()));
+                            continue;
+                        }
+                        RedOnBase::Assert => {
+                            assert_only.insert(key);
+                        }
+                        RedOnBase::Run => {}
+                    }
                 }
                 cargo_jobs.push((m.id.clone(), t.name.clone(), rel(&t.file)));
                 continue;
@@ -1896,6 +1907,12 @@ pub fn run(opts: &Options) -> Result<GateReport> {
                 base.insert((id.clone(), name.clone()), Red::Unverifiable);
                 refused.insert((id.clone(), name.clone()));
             }
+        }
+        // `allow_unverifiable` is refused on cargo suites, so none of these is accepted.
+        for (key, reason) in cargo_skipped {
+            base.insert(key.clone(), Red::Unverifiable);
+            reasons.insert(key.clone(), reason);
+            refused.insert(key);
         }
         let mut suite_jobs = Vec::new();
         for (&(pi, si), jobs) in &by_suite {

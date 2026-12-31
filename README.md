@@ -927,7 +927,8 @@ writes no report at all, because its runner couldn't start, also exits 2 rather 
 counting as red. `sj adopt` writes `setup` from the nearest lockfile (`pnpm install
 --frozen-lockfile`, `npm ci`, `yarn install --frozen-lockfile`, `bun install
 --frozen-lockfile`, `uv sync --frozen`) and notes suites it found none for. A suite that can't run
-on old code at all, such as end-to-end tests against a deployed API, says so:
+on old code at all, such as end-to-end tests against a deployed API, says so (a `cargo` suite
+takes `skip` too):
 
 ```toml
 [[package.suite]]

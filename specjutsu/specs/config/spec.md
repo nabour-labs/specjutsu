@@ -609,8 +609,7 @@ suites' packages, when two `cargo` suites give one `env` variable different valu
 ### Requirement: A skipped suite can declare allow_unverifiable
 A `[[package.suite]]` with `red_on_base = "skip"` SHALL accept a boolean `allow_unverifiable`,
 false when left out, and `sj` SHALL keep it when it writes the config back. `sj` SHALL refuse the
-key, whatever its value, on a suite whose `red_on_base` is not `skip`, on a `cargo` suite, which
-always runs on base, and on a suite that follows another of the same runner in its package, since
+key, whatever its value, on a suite whose `red_on_base` is not `skip`, on a `cargo` suite, and on a suite that follows another of the same runner in its package, since
 the first one sets the policy for all of them.
 
 #### Scenario: CONF-111 A skipped suite declares allow_unverifiable
@@ -624,7 +623,7 @@ the first one sets the policy for all of them.
 
 #### Scenario: CONF-113 allow_unverifiable on a cargo suite is refused
 - **WHEN** a `cargo` suite declares `red_on_base = "skip"`, a `reason` and `allow_unverifiable = true`
-- **THEN** loading fails naming `cargo` and ``` `allow_unverifiable` is not for cargo suites, which always run on base ```
+- **THEN** loading fails naming `cargo` and ``` `allow_unverifiable` is not supported on cargo suites ```
 
 #### Scenario: CONF-114 allow_unverifiable on a second suite of a runner is refused
 - **WHEN** package `web` has two `playwright` suites and only the second declares `red_on_base = "skip"`, a `reason` and `allow_unverifiable = true`
