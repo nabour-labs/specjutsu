@@ -982,7 +982,7 @@ pub fn unprovable_when_skipped(config: &Config, prep: &Prepared) -> BTreeSet<Str
                 .tests
                 .iter()
                 .map(|t| {
-                    let (pi, si) = suite_of(config, t.package.as_deref(), t.suite)?;
+                    let (pi, si) = suite_of(config, t.package.as_deref(), t.suite_index)?;
                     let (pkg, s) = (&config.packages[pi], &config.packages[pi].suites[si]);
                     (s.red_on_base == RedOnBase::Skip).then(|| {
                         accepts_unverifiable(
