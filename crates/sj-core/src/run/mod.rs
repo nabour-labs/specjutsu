@@ -27,7 +27,7 @@ pub enum Scope {
     Scenario(String),
     /// A configured package path (every suite in it), or otherwise one Cargo package by name.
     Package(String),
-    /// One suite: `<package>:<runner>`.
+    /// Every suite of one runner in a package: `<package>:<runner>`.
     Suite {
         package: String,
         runner: String,
