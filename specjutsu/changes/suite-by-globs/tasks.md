@@ -2,7 +2,7 @@
 
 ## 1. The gate follows the matched suite
 Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
-- [ ] 1.1 The scan records each test's suite and the gate uses it (GATE-288..294, GATE-297)
+- [x] 1.1 The scan records each test's suite and the gate uses it (GATE-288..294, GATE-297)
 
 ## 2. sj test and coverage map
 Files: crates/sj-core/src/**, crates/sj-core/tests/**, crates/sj-cli/tests/**
