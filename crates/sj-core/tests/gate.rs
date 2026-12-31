@@ -459,6 +459,116 @@ fn gate_061_a_cargo_assert_suite_rejects_a_compile_red() {
 }
 
 #[test]
+fn gate_276_a_cargo_suite_that_skips_red_on_base_is_unverifiable() {
+    const CONFIG: &str = "schema = 1\n\n[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
+        [[package.suite]]\nrunner = \"cargo\"\ntests = [\"src/**\", \"tests/**\"]\n\
+        red_on_base = \"skip\"\nreason = \"needs staging\"\n";
+    const UNVERIFIABLE: &str = "unverifiable MATH-001 math_001_adds (needs staging)";
+
+    let repo = Repo::with_lib(ADD_BUG);
+    repo.write(
+        "specjutsu.toml",
+        &format!(
+            "{CONFIG}\n[[package]]\npath = \"other\"\nsources = [\"other/src/**\"]\n\n\
+             [[package.suite]]\nrunner = \"cargo\"\ntests = [\"other/tests/**\"]\n"
+        ),
+    );
+    repo.write(
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n\
+         [workspace]\nmembers = [\"other\"]\n",
+    );
+    repo.write(
+        "other/Cargo.toml",
+        "[package]\nname = \"other\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    );
+    repo.write(
+        "other/src/lib.rs",
+        "pub fn mul(a: i32, b: i32) -> i32 { a + b }\n",
+    );
+    repo.commit("config");
+    repo.branch("feature");
+    repo.add_change(
+        "fix-math",
+        &[
+            ("MATH-001", "Add numbers"),
+            ("MATH-002", "Multiply numbers"),
+        ],
+    );
+    // MATH-001's test logs the sum it sees each time it runs: 4 at head, 0 on base.
+    let log = tempfile::tempdir().unwrap();
+    let ran = log.path().join("ran");
+    repo.write(
+        "tests/math.rs",
+        &format!(
+            "use std::io::Write;\n\n#[test]\nfn math_001_adds() {{\n    \
+             let sum = demo::add(2, 2);\n    \
+             let mut log = std::fs::OpenOptions::new().create(true).append(true).open({ran:?}).unwrap();\n    \
+             writeln!(log, \"{{sum}}\").unwrap();\n    \
+             assert_eq!(sum, 4);\n}}\n"
+        ),
+    );
+    repo.write(
+        "other/tests/mul.rs",
+        "#[test]\nfn math_002_multiplies() { assert_eq!(other::mul(2, 3), 6); }\n",
+    );
+    repo.write("src/lib.rs", ADD_OK);
+    repo.write(
+        "other/src/lib.rs",
+        "pub fn mul(a: i32, b: i32) -> i32 { a * b }\n",
+    );
+    repo.commit("feat(MATH-001, MATH-002): green");
+
+    let r = run(&opts(&repo)).unwrap();
+    assert!(
+        r.proven
+            .iter()
+            .any(|p| p.id == "MATH-002" && p.red == Red::Assert),
+        "{:?}",
+        r.proven
+    );
+    assert!(!r.pass, "{:?}", r.warnings);
+    assert_eq!(r.failures, [UNVERIFIABLE]);
+    // One run, at head: none on base.
+    assert_eq!(std::fs::read_to_string(&ran).unwrap(), "4\n");
+
+    let mut o = opts(&repo);
+    o.allow_unverifiable = true;
+    let r = run(&o).unwrap();
+    assert!(r.pass, "{:?}", r.failures);
+    assert!(
+        r.warnings.contains(&UNVERIFIABLE.to_string()),
+        "{:?}",
+        r.warnings
+    );
+
+    repo.write("src/lib.rs", ADD_BUG);
+    repo.commit("break add");
+    let r = run(&o).unwrap();
+    assert!(!r.pass);
+    assert!(
+        has(&r.failures, "failing MATH-001 math_001_adds"),
+        "{:?}",
+        r.failures
+    );
+
+    // An inline test in a skipped suite reports the suite's reason, not the advice to move it.
+    let repo = Repo::with_lib(ADD_BUG);
+    repo.write("specjutsu.toml", CONFIG);
+    repo.commit("config");
+    repo.branch("feature");
+    repo.add_change("fix-add", &[("MATH-001", "Add numbers")]);
+    repo.write(
+        "src/lib.rs",
+        &format!("{ADD_OK}\n#[cfg(test)]\nmod t {{\n    #[test]\n    fn math_001_adds() {{ assert_eq!(super::add(2, 2), 4); }}\n}}\n"),
+    );
+    repo.commit("feat(MATH-001): green");
+    let r = run(&opts(&repo)).unwrap();
+    assert!(!r.pass);
+    assert_eq!(r.failures, [UNVERIFIABLE]);
+}
+
+#[test]
 fn gate_010_only_test_files_are_overlaid_and_head_is_untouched() {
     let repo = Repo::with_lib(ADD_BUG);
     repo.branch("feature");

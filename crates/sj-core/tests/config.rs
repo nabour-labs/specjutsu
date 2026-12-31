@@ -362,7 +362,7 @@ fn conf_113_allow_unverifiable_on_a_cargo_suite_is_refused() {
         )]));
         assert!(e.contains("cargo"), "{e}");
         assert!(
-            e.contains("`allow_unverifiable` is not for cargo suites, which always run on base"),
+            e.contains("`allow_unverifiable` is not supported on cargo suites"),
             "{e}"
         );
     }
