@@ -4043,11 +4043,11 @@ commit with the trailer: Specjutsu-Exempt: config — adopt trace baseline
 
 - **The gate still fails** on a finished feature's untested scenario, as
   `untested <ID>`: a scenario the branch adds needs a test, listed or not.
-- **A feature already imported is skipped**, as without `--baseline`, and the gaps
-  of its scenarios are not added.
-- **A forced re-import is refused.** An edited scenario would get a new ID, and
-  its broken test links would be accepted, so `--baseline --force` exits 2 when a
-  feature it converts already has a spec.
+- **A re-import is refused.** A re-import can give an edited scenario a new ID, and
+  its broken test links would be accepted, so `--write --baseline` exits 2, with or
+  without `--force`, when a feature already has a spec from an earlier import. Use
+  `--baseline` for a first import; record later debt with
+  [`sj trace --write-baseline`](#trace-baseline).
 - It exits 2 and writes nothing without `--write`, when the existing baseline
   can't be parsed, or when a test file or the shared specs can't be read.
 - `--json` adds `"baseline": {"added": N, "entries": M}`.
@@ -4127,6 +4127,9 @@ IDs defined more than once: 0
 A skipped feature whose `spec.md` is byte for byte the one imported prints
 `skipped <folder> (already imported)`. An import made before `speckit-spec.txt` existed is
 reported as changed since. `--json` lists only the features not skipped.
+
+With [`--baseline`](#importing-spec-kit) the import refuses instead of skipping: it exits 2 and
+writes nothing when an imported feature has a spec.
 
 `--force` converts imported features again and overwrites the converted files, including an edited
 `tasks.md`, `spec.md` and `principles.md`. A scenario keeps its ID when its GIVEN, WHEN and THEN
