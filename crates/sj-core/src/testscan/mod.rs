@@ -23,7 +23,7 @@ use serde::Serialize;
 
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 
-use crate::config::{Config, Package, Runner};
+use crate::config::{Config, Package, Runner, Suite};
 
 /// A test found in source.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -44,6 +44,9 @@ pub struct TestFn {
     pub package: Option<String>,
     /// Suite runner, when found through the project config.
     pub suite: Option<Runner>,
+    /// Index of the suite in its package, which tells apart suites of one runner.
+    #[serde(skip)]
+    pub suite_index: Option<usize>,
     /// Last line of the test (closing brace, closing paren, or last indented line), 1-based.
     #[serde(skip)]
     pub end_line: usize,
@@ -632,6 +635,18 @@ pub fn is_test_file(root: &Path, config: &Config, rel: &str) -> Result<bool> {
     Ok(!in_skipped_dir(rel) && matches!(Placer::new(root, config)?.place(rel), Place::Test(..)))
 }
 
+/// The suite of `config` that the test file at the root-relative `rel` belongs to, if any.
+pub(crate) fn suite_placer<'c>(
+    root: &Path,
+    config: &'c Config,
+) -> Result<impl Fn(&str) -> Option<&'c Suite> + 'c> {
+    let placer = Placer::new(root, config)?;
+    Ok(move |rel: &str| match placer.place(rel) {
+        Place::Test(idx, si, ..) => Some(&config.packages[idx].suites[si]),
+        _ => None,
+    })
+}
+
 /// Walk `root` once and scan every file that a suite of its owning package matches.
 ///
 /// A file belongs to the package with the longest matching path. Within that package, the suite
@@ -683,7 +698,7 @@ pub fn suite_files(
             continue;
         }
         let rel = relative(root, entry.path());
-        if matches!(placer.place(&rel), Place::Test(i, r, _)
+        if matches!(placer.place(&rel), Place::Test(i, _, r, _)
             if r == runner && config.packages[i].path == package)
         {
             files.insert(rel);
@@ -738,7 +753,7 @@ pub fn generic_patterns(
     Ok(paths
         .iter()
         .filter_map(|rel| match placer.place(rel) {
-            Place::Test(_, _, Reader::Generic(pattern)) => Some((rel.clone(), pattern.clone())),
+            Place::Test(.., Reader::Generic(pattern)) => Some((rel.clone(), pattern.clone())),
             _ => None,
         })
         .collect())
@@ -748,7 +763,7 @@ enum Place<'a> {
     None,
     /// A file of package `idx` with no suite; counts towards `unsuited` when it is a source.
     Source(usize),
-    Test(usize, Runner, Reader<'a>),
+    Test(usize, usize, Runner, Reader<'a>),
 }
 
 /// How a test file is read: a built-in language reader, or the generic reader with a pattern.
@@ -821,7 +836,7 @@ impl<'a> Placer<'a> {
                 Place::None
             };
         }
-        let Some(suite) = pick_suite(&self.suites[idx], rel) else {
+        let Some((si, suite)) = pick_suite(&self.suites[idx], rel) else {
             return Place::None;
         };
         let runner = suite.runner;
@@ -839,15 +854,15 @@ impl<'a> Placer<'a> {
                 Some("ts" | "tsx" | "js" | "jsx" | "mts" | "cts" | "mjs" | "cjs") => scan_js,
                 _ => {
                     let pattern = suite.pattern.as_ref().unwrap_or_else(|| default_pattern());
-                    return Place::Test(idx, runner, Reader::Generic(pattern));
+                    return Place::Test(idx, si, runner, Reader::Generic(pattern));
                 }
             },
         };
-        Place::Test(idx, runner, Reader::Builtin(builtin))
+        Place::Test(idx, si, runner, Reader::Builtin(builtin))
     }
 
     fn scan(&self, rel: &str, content: &str) -> Vec<TestFn> {
-        let Place::Test(idx, runner, reader) = self.place(rel) else {
+        let Place::Test(idx, si, runner, reader) = self.place(rel) else {
             return Vec::new();
         };
         let pkg = &self.config.packages[idx];
@@ -860,19 +875,21 @@ impl<'a> Placer<'a> {
         .map(|mut t| {
             t.package = Some(pkg.path.clone());
             t.suite = Some(runner);
+            t.suite_index = Some(si);
             t
         })
         .collect()
     }
 }
 
-fn pick_suite<'s>(suites: &'s [SuiteGlobs], rel: &str) -> Option<&'s SuiteGlobs> {
-    let mut best: Option<(usize, &SuiteGlobs)> = None;
-    for s in suites {
+/// The suite `rel` belongs to, with its index in `suites`.
+fn pick_suite<'s>(suites: &'s [SuiteGlobs], rel: &str) -> Option<(usize, &'s SuiteGlobs)> {
+    let mut best: Option<(usize, (usize, &SuiteGlobs))> = None;
+    for (si, s) in suites.iter().enumerate() {
         let longest = s.set.matches(rel).into_iter().map(|i| s.prefixes[i]).max();
         if let Some(len) = longest {
             if best.map_or(true, |(b, _)| len > b) {
-                best = Some((len, s));
+                best = Some((len, (si, s)));
             }
         }
     }

@@ -228,3 +228,57 @@ fn drift_014_keep_an_edit_makes_the_map_out_of_date() {
     p.map();
     assert_eq!(p.runs(), 4);
 }
+
+/// specjutsu/changes/suite-by-globs: two cargo suites whose coverage commands log their own
+/// name and the tests they were given. AUTH-003's only test is in the first, AUTH-004's in
+/// the second.
+#[test]
+fn drift_015_a_second_suite_s_coverage_command_maps_its_tests() {
+    let p = Project::new(&[
+        ("AUTH-003", lcov("src/auth.rs", &[(10, 30)])),
+        ("AUTH-004", lcov("src/auth.rs", &[(40, 55)])),
+    ]);
+    let r = p.dir.path();
+    let suite = |name: &str| {
+        let copy = if cfg!(windows) {
+            format!(
+                "copy /Y lcov\\{{tests}}.lcov {{lcov}} >NUL && echo {name} {{tests}}>> \"{}\"",
+                p.log.display()
+            )
+        } else {
+            format!(
+                "cp lcov/{{tests}}.lcov {{lcov}} && echo {name} {{tests}} >> '{}'",
+                p.log.display()
+            )
+        };
+        format!(
+            "[[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/{name}/**/*.rs\"]\ncoverage = '''{copy}'''\n"
+        )
+    };
+    write(
+        r,
+        "specjutsu.toml",
+        &format!(
+            "schema = 1\n\n[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n{}\n{}",
+            suite("first"),
+            suite("second")
+        ),
+    );
+    std::fs::remove_file(r.join("tests/cov.rs")).unwrap();
+    for (dir, id, n) in [("first", "AUTH-003", 0), ("second", "AUTH-004", 1)] {
+        write(
+            r,
+            &format!("tests/{dir}/cov.rs"),
+            &format!("// spec: {id}\n#[test]\nfn t_{n}() {{ assert!(true); }}\n"),
+        );
+    }
+    git(r, &["add", "-A"]);
+    git(r, &["commit", "-qm", "two suites"]);
+
+    p.map();
+
+    let log = std::fs::read_to_string(&p.log).unwrap();
+    let mut runs: Vec<&str> = log.lines().map(str::trim).collect();
+    runs.sort();
+    assert_eq!(runs, ["first t_0", "second t_1"]);
+}

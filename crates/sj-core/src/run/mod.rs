@@ -27,7 +27,7 @@ pub enum Scope {
     Scenario(String),
     /// A configured package path (every suite in it), or otherwise one Cargo package by name.
     Package(String),
-    /// One suite: `<package>:<runner>`.
+    /// Every suite of one runner in a package: `<package>:<runner>`.
     Suite {
         package: String,
         runner: String,
@@ -507,14 +507,21 @@ pub fn run_tests_limited(
             let Some(pi) = config.packages.iter().position(|x| &x.path == package) else {
                 bail!("no package `{package}` in specjutsu.toml");
             };
-            let Some(si) = config.packages[pi]
-                .suites
-                .iter()
-                .position(|s| s.runner.as_str() == runner)
-            else {
+            let mut found = false;
+            for (pi, si) in suites_of(pi) {
+                let kind = config.packages[pi].suites[si].runner;
+                if kind.as_str() == runner {
+                    found = true;
+                    plans.push((pi, si, suite::Pick::All, Some(Scope::All)));
+                    // Cargo runs the workspace, so once covers every Cargo suite.
+                    if kind == Runner::Cargo {
+                        break;
+                    }
+                }
+            }
+            if !found {
                 bail!("package `{package}` has no `{runner}` suite");
-            };
-            plans.push((pi, si, suite::Pick::All, Some(Scope::All)));
+            }
         }
         Scope::Affected(a) => {
             for pi in 0..config.packages.len() {
@@ -538,11 +545,16 @@ pub fn run_tests_limited(
                 let Some(pi) = config.packages.iter().position(|x| &x.path == pkg) else {
                     continue;
                 };
-                let Some(si) = config.packages[pi]
-                    .suites
-                    .iter()
-                    .position(|s| s.runner == runner)
-                else {
+                // Cargo runs the workspace, so a package's Cargo suites share one run.
+                let si = if runner == Runner::Cargo {
+                    config.packages[pi]
+                        .suites
+                        .iter()
+                        .position(|s| s.runner == runner)
+                } else {
+                    t.suite_index
+                };
+                let Some(si) = si else {
                     continue;
                 };
                 if let Some(full) = scan
@@ -604,7 +616,7 @@ pub fn run_tests_limited(
             .tests
             .iter()
             .filter(|t| {
-                t.package.as_deref() == Some(pkg.path.as_str()) && t.suite == Some(s.runner)
+                t.package.as_deref() == Some(pkg.path.as_str()) && t.suite_index == Some(si)
             })
             .cloned()
             .collect();
