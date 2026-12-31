@@ -170,8 +170,9 @@ impl SameTree<'_> {
 /// file and name; a Cargo record carries only the libtest path, so it matches by name, and a
 /// scenario run of Cargo test binaries gives it only the IDs of the scenarios with a test of
 /// that name in the scenario's own test files (RUN-052), so a same-named test in another file
-/// can't stand in. A skipped or ignored linked test never has a passed record, so its
-/// scenario is never reused.
+/// can't stand in. A matched record must also carry `id`: a sibling suite's command that reports
+/// more than its own files gives such a result no ID (LOOP-277). A skipped or ignored linked
+/// test never has a passed record, so its scenario is never reused.
 fn reusable_run<'a>(
     records: &'a [ledger::Record],
     id: &str,
@@ -215,7 +216,11 @@ fn reusable_run<'a>(
                     )
             }
         };
-        let rec = in_run.iter().rev().copied().find(|r| matches(r))?;
+        let rec = in_run
+            .iter()
+            .rev()
+            .copied()
+            .find(|r| matches(r) && r.ids.iter().any(|i| i == id))?;
         if rec.result != ledger::LedgerResult::Passed {
             return None;
         }
