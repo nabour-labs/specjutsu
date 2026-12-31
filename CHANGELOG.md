@@ -38,7 +38,8 @@ All notable changes are recorded here. The format follows
   suite, or its tests are left out of the coverage map, and repeat the `env` that command
   needs, as `sj coverage map` uses only the owning suite's `env`. `sj test <package>:<runner>`
   runs every suite of that runner, and where a command reports the whole package, a sibling
-  suite's tests in that report carry no scenario ID (#324).
+  suite's tests in that report carry no scenario ID, so `sj verify` never reuses them as a
+  scenario's passing run (#324).
 - **BREAKING:** `sj gate` fails with `uncovered <ID> (<change>)` when a change open in the spec
   root has at least one task and a scenario no task names, including changes already on the base
   branch. Name the ID in a task, or set `[gate] uncovered = "warn"`; mode `advisory` only warns.
