@@ -11,7 +11,7 @@ use sj_runners::cargo::{
     cargo_test, cargo_test_failures, cargo_workspace_root, Failures, Outcome, Run, TestResult,
 };
 
-use crate::config::{Config, RedOnBase, Runner};
+use crate::config::{Config, Package, RedOnBase, Runner, Suite};
 use crate::git::{Git, Tree};
 use crate::run::suite::{self, JoinedOutcome, Pick};
 use crate::spec::{self, base_spec_root, under_root, Fingerprint};
@@ -154,6 +154,11 @@ pub struct Input {
     /// Base results keyed by (scenario ID, test fn name).
     pub base: BTreeMap<(String, String), Red>,
     pub allow_unverifiable: bool,
+    /// Target tests whose `unverifiable` line is a warning, keyed like `base`: every skipped
+    /// suite holding one has an honoured `allow_unverifiable = true` (GATE-256/258).
+    pub accepted: BTreeSet<(String, String)>,
+    /// [`Prepared::allow_unverifiable_added`].
+    pub allow_unverifiable_added: BTreeSet<String>,
     /// Spec root relative to the repository root, forward slashes.
     pub spec_root: String,
     /// Scenarios without an ID whose text is new at head: `<name> (<file>:<line>)`.
@@ -712,7 +717,7 @@ pub fn evaluate(input: &Input) -> GateReport {
                             "unverifiable {what} (inline test; move it to tests/ so it can run on base)"
                         ),
                     };
-                    if input.allow_unverifiable {
+                    if input.allow_unverifiable || input.accepted.contains(&key) {
                         r.warnings.push(msg);
                     } else {
                         ok = false;
@@ -785,6 +790,9 @@ pub fn evaluate(input: &Input) -> GateReport {
     r.failures.extend(rules.failures);
     r.warnings.extend(rules.warnings);
     let baseline = rules.baseline;
+    let accepting = allow_unverifiable_rules(&input.allow_unverifiable_added, &input.exemptions);
+    r.failures.extend(accepting.failures);
+    r.warnings.extend(accepting.warnings);
 
     // Unchanged gaps only warn; those the baseline lists are counted once (GATE-050).
     let mut known_gaps = 0;
@@ -890,7 +898,7 @@ pub fn baseline_rules(
         baseline: base.clone(),
         ..BaselineRules::default()
     };
-    let adopt = exemptions.iter().any(|e| e.kind == "config");
+    let adopt = adopts_config(exemptions);
     for e in added {
         let msg = format!("baseline-added {e}");
         if adopt {
@@ -907,6 +915,77 @@ pub fn baseline_rules(
         .cloned()
         .collect();
     r
+}
+
+fn adopts_config(exemptions: &[Exemption]) -> bool {
+    exemptions.iter().any(|e| e.kind == "config")
+}
+
+/// What `allow_unverifiable` settings new on the branch make of it, shared by the gate and
+/// `sj verify`.
+#[derive(Debug, Clone, Default)]
+pub struct AllowUnverifiableRules {
+    /// `allow-unverifiable-added <suite>` lines without a `config` exemption.
+    pub failures: Vec<String>,
+    /// `allow-unverifiable-added <suite>` lines a `config` exemption honours.
+    pub warnings: Vec<String>,
+}
+
+/// GATE-259/260: a suite added at head counts only with a `config` exemption.
+pub fn allow_unverifiable_rules(
+    added: &BTreeSet<String>,
+    exemptions: &[Exemption],
+) -> AllowUnverifiableRules {
+    let lines = added
+        .iter()
+        .map(|suite| format!("allow-unverifiable-added {suite}"))
+        .collect();
+    let mut r = AllowUnverifiableRules::default();
+    if adopts_config(exemptions) {
+        r.warnings = lines;
+    } else {
+        r.failures = lines;
+    }
+    r
+}
+
+fn suite_label(pkg: &Package, suite: &Suite) -> String {
+    format!("{}:{}", pkg.path, suite.runner.as_str())
+}
+
+/// Suites with `allow_unverifiable` at head that the merge base doesn't accept the same way:
+/// its suite of that package and runner lacks the setting, or head's suites of the runner
+/// have a test glob base's don't (GATE-261..264).
+fn allow_unverifiable_added(head: &Config, base: Option<&Config>) -> BTreeSet<String> {
+    // `None` stands for the runner's default globs, those of a suite without `tests`.
+    let globs = |pkg: &Package, runner: Runner| -> BTreeSet<Option<String>> {
+        pkg.suites
+            .iter()
+            .filter(|s| s.runner == runner)
+            .flat_map(|s| {
+                let defaults = s.tests.is_empty().then_some(None);
+                s.tests.iter().cloned().map(Some).chain(defaults)
+            })
+            .collect()
+    };
+    let mut added = BTreeSet::new();
+    for pkg in &head.packages {
+        for s in pkg.suites.iter().filter(|s| s.allow_unverifiable) {
+            let honoured = base
+                .and_then(|c| c.packages.iter().find(|p| p.path == pkg.path))
+                .is_some_and(|p| {
+                    p.suites
+                        .iter()
+                        .find(|b| b.runner == s.runner)
+                        .is_some_and(|b| b.allow_unverifiable)
+                        && globs(pkg, s.runner).is_subset(&globs(p, s.runner))
+                });
+            if !honoured {
+                added.insert(suite_label(pkg, s));
+            }
+        }
+    }
+    added
 }
 
 fn plural(n: usize, word: &str) -> String {
@@ -1162,6 +1241,9 @@ pub struct Prepared {
     pub baseline: Baseline,
     /// Entries of the head baseline that the base baseline doesn't list.
     pub baseline_added: BTreeSet<BaselineEntry>,
+    /// Suites (`<package>:<runner>`) whose `allow_unverifiable` the merge base doesn't have;
+    /// honoured only with a `config` exemption (GATE-259/260).
+    pub allow_unverifiable_added: BTreeSet<String>,
     /// IDs of `[keep]` scenarios at head, by the change's version of each (GATE-039), including
     /// those a change archived since the merge base marks (GATE-079).
     pub keep: BTreeSet<String>,
@@ -1252,6 +1334,12 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
             base_texts.insert(t);
         }
     }
+    // A base config that is missing or unreadable honours nothing (GATE-264).
+    let base_config = base_tree
+        .show(crate::config::FILE)
+        .ok()
+        .and_then(|text| Config::parse(&text).ok());
+    let allow_unverifiable_added = allow_unverifiable_added(config, base_config.as_ref());
     let head_spec_root = root.join(spec_root_rel);
     let head_baseline_path = head_spec_root.join(BASELINE_FILE);
     let baseline_added = if head_baseline_path.is_file() {
@@ -1479,6 +1567,7 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         exemptions,
         baseline,
         baseline_added,
+        allow_unverifiable_added,
         keep,
         property,
         untouched,
@@ -1649,6 +1738,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         exemptions,
         baseline,
         baseline_added,
+        allow_unverifiable_added,
         keep,
         property,
         untouched,
@@ -1780,10 +1870,14 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     let mut base_messages = BTreeMap::new();
     let mut changed_helpers = Vec::new();
     let mut reasons = BTreeMap::new();
+    let mut accepted = BTreeSet::new();
+    // Keys some skipped suite or unbuildable cargo test holds without accepting.
+    let mut refused = BTreeSet::new();
     if red_runs {
         for (id, name, file) in &cargo_jobs {
             if cargo_target(root, file).is_none() {
                 base.insert((id.clone(), name.clone()), Red::Unverifiable);
+                refused.insert((id.clone(), name.clone()));
             }
         }
         let mut suite_jobs = Vec::new();
@@ -1793,7 +1887,16 @@ pub fn run(opts: &Options) -> Result<GateReport> {
                 for (id, t) in jobs {
                     let key = (id.clone(), t.name.clone());
                     base.insert(key.clone(), Red::Unverifiable);
-                    reasons.insert(key, s.reason.clone().unwrap_or_default());
+                    reasons.insert(key.clone(), s.reason.clone().unwrap_or_default());
+                    if s.allow_unverifiable
+                        && (adopts_config(&exemptions)
+                            || !allow_unverifiable_added
+                                .contains(&suite_label(&config.packages[pi], s)))
+                    {
+                        accepted.insert(key);
+                    } else {
+                        refused.insert(key);
+                    }
                 }
             } else {
                 if s.red_on_base == RedOnBase::Assert {
@@ -1842,11 +1945,14 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         if !verifiable.is_empty() || !suite_jobs.is_empty() {
             let (results, messages, why) =
                 run_on_base(&git, root, &config, &mb, &overlay, &verifiable, &suite_jobs)?;
+            // A base run's own `unverifiable` is never accepted.
+            refused.extend(results.keys().cloned());
             base.extend(results);
             reasons.extend(why);
             base_messages = messages;
         }
     }
+    accepted.retain(|key| !refused.contains(key));
 
     let input = Input {
         changes,
@@ -1857,6 +1963,8 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         head_run,
         base,
         allow_unverifiable: opts.allow_unverifiable,
+        accepted,
+        allow_unverifiable_added,
         spec_root,
         unidentified,
         unidentified_known,

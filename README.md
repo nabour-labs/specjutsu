@@ -610,7 +610,7 @@ sj init --agents auto    # install for every agent the repo already has files fo
 sj update           # regenerate installed adapters; hand-edited files are kept
 sj update --dry-run # print what update would write, keep or remove; change nothing
 sj completions zsh  # print a shell completion script (bash, zsh, fish, powershell, elvish)
-sj import speckit   # preview converting Spec Kit's specs/NNN-*/ features; --write converts, --specs <dir> reads another folder, --history imports new ones as finished
+sj import speckit   # preview converting Spec Kit's specs/NNN-*/ features; --write converts, --specs <dir> reads another folder, --history imports new ones as finished, --write --baseline also records the untested debt
 sj migrate --from openspec --diff  # preview replacing OpenSpec, with each file's diff
 sj migrate --undo   # put back what the last sj migrate --write changed
 ```
@@ -944,9 +944,39 @@ reason = "needs staging API"
 ```
 
 A new test in a skipped suite fails as `unverifiable CHAT-002 sends a message
-(needs staging API)` unless the gate runs with `--allow-unverifiable`. Its head run
-is never skipped. A test file that fails to load on base, for example because it
-imports a function that doesn't exist yet, counts as `red:compile`.
+(needs staging API)` unless the gate runs with `--allow-unverifiable` or the suite
+accepts such tests. Its head run is never skipped. A test file that fails to load on
+base, for example because it imports a function that doesn't exist yet, counts as
+`red:compile`.
+
+If your CI can run a skipped suite on the pull request but never on the old code, set
+`allow_unverifiable = true` beside `red_on_base = "skip"`:
+
+```toml
+[[package.suite]]
+runner = "playwright"
+tests = ["apps/app/e2e/**"]
+red_on_base = "skip"
+reason = "needs staging API"
+allow_unverifiable = true
+```
+
+The gate then lists the suite's `unverifiable` lines as warnings. The tests must still run
+and pass on the pull request. The key is refused on a suite that isn't `skip`, on a `cargo`
+suite, and on any but a package's first suite of a runner, which sets the policy for all of
+them.
+
+A pull request can't switch this on for itself without saying so. The gate honours the
+setting only when the merge base already has it for the same package and runner and the
+change adds no test glob to that package's suites of the runner. Otherwise it reports
+`allow-unverifiable-added <package>:<runner>`, which `--allow-unverifiable` doesn't excuse,
+and `sj verify` reports the same line by the same rule. The setting changes nothing else in
+`sj verify`, which still wants a red run of each new test: record it with `sj test <ID>`
+where the suite can run.
+To turn it on, or to add a glob, declare a `config` exemption, such as the commit trailer
+`Specjutsu-Exempt: config — browser tests need staging`; the line is then a warning. Older
+`sj` releases refuse a `specjutsu.toml` with this key, so upgrade everyone, CI included,
+before you add it.
 
 Infrastructure scenarios rarely need a skipped suite. A scenario about deployed
 resources ("the uploads bucket blocks all public access") is proven by the synthesized
@@ -1184,7 +1214,10 @@ leaves it:
   can't hide its own orphans. With a `config` exemption they are honoured and listed
   as `baseline-added <entry>` warnings, for the reviewer to see.
 
-So the first baseline lands in its own commit, with a `config` exemption:
+So the first baseline needs a `config` exemption. It can land in its own commit, as
+below, or in the commit of a Spec Kit import with
+[`sj import speckit --write --baseline`](#importing-spec-kit) (there the gate still
+fails `untested` for finished features):
 
 ```bash
 sj trace --write-baseline
@@ -2873,7 +2906,9 @@ takes `--json`, except `sj task done`.
   tried by itself as in [`sj spec validate`](#writing-and-archiving-changes), but even when
   the delta has another error; open tasks don't count), and the gate's unspecified-change, exemption and trace baseline rules against the merge-base:
   orphans the base's baseline lists aren't problems, and entries the branch adds
-  without a `config` exemption are `baseline-added <entry>` problems. Red-on-base
+  without a `config` exemption are `baseline-added <entry>` problems, and an
+  [`allow_unverifiable`](#how-the-gate-works) setting the gate wouldn't honour from the merge base is an
+  `allow-unverifiable-added <package>:<runner>` problem (a warning with the exemption). Red-on-base
   stays in the gate: verify never runs the base code, but accepts the proof `sj gate`
   [recorded](#test-runs-and-the-evidence-ledger). It also compares each change with its
   approval (`spec-changed`, `unapproved`; see [Approving a change](#approving-a-change)). It prints `verify: ok` or one line per problem, and exits 1 when
@@ -3909,9 +3944,16 @@ other agents named.
 
 A git hook should run `sj` from the top of the work tree, where git starts it, with or without
 `--root`. In a linked worktree git also gives the hook `GIT_DIR`, and then takes the folder git
-runs in for that top; started at the top, `sj` ignores it. A hook that changes folder before it
-runs `sj` has to run `unset GIT_DIR` first: without it `sj` judges the wrong files, can pass a
-commit or push it should block, and can't read [shared specs](#shared-specs).
+runs in for that top; started at the top, `sj` ignores it. With `GIT_WORK_TREE` set, as by
+`git --work-tree=<dir> commit`, the hook can get relative paths. `sj` reads a relative `GIT_DIR`
+and `GIT_WORK_TREE` from the folder it starts in, but only when git finds that git directory there
+by itself, so a work tree with no `.git` whose git directory is named with `--git-dir` is not
+covered.
+
+For a project in a subfolder, use `--root` instead of changing folder. A hook that changes folder
+before it runs `sj` has to run `unset GIT_DIR` first, and that isn't enough when git also set
+`GIT_WORK_TREE`. Otherwise `sj` judges the wrong files, can pass a commit or push it should block,
+and can't read [shared specs](#shared-specs).
 
 The block runs `sj hook git commit-msg "$1"`, which checks every staged path
 (`git diff --cached`), deletions and renames included, each in the project whose
@@ -3978,12 +4020,36 @@ sj import speckit --write   # convert the features not imported yet
 sj import speckit --write --force   # convert imported features again, overwriting
 sj import speckit --specs docs/specs   # read the features from docs/specs/ instead of specs/
 sj import speckit --history # as finished, those not imported yet; add --force for the others
+sj import speckit --write --baseline   # convert and accept the untested debt in trace-baseline.txt
 ```
 
 The features are the `NNN-<name>/` folders in `specs/`. If yours are elsewhere,
 name that folder with `--specs <dir>`, relative to `--root` or absolute. A folder
 that doesn't exist, or has no `NNN-<name>/spec.md` directly in it, exits 2 and
 writes nothing.
+
+`--write --baseline` also adds to `<spec_root>/trace-baseline.txt` (see
+[Trace baseline](#trace-baseline)) a `gap` line for each scenario of a finished
+feature it imported that has no test, and an `orphan` line for every test that
+names a scenario no spec defines. Run [`sj adopt`](#quickstart) first, so tests
+are found and tested scenarios aren't listed. Lines already in the file are kept.
+Unfinished features' gaps, and gaps of specs you already had, are not added. It
+says what it added and which commit trailer to use:
+
+```text
+baseline: 5 entries added, 5 in total → specjutsu/trace-baseline.txt
+commit with the trailer: Specjutsu-Exempt: config — adopt trace baseline
+```
+
+- **The gate still fails** on a finished feature's untested scenario, as
+  `untested <ID>`: a scenario the branch adds needs a test, listed or not.
+- **A re-import is refused.** It would renumber the scenarios and accept the
+  broken test links, so `--baseline` exits 2 when an imported feature already has
+  a spec, with or without `--force`.
+- It exits 2 and writes nothing without `--write`, when the existing baseline
+  can't be parsed, or when a test file or the shared specs can't be read.
+- `--json` adds `"baseline": {"added": N, "entries": M}`.
+- `sj migrate --from speckit` doesn't take the flag.
 
 The text output, with or without `--write`, ends with a summary of what was read
 and what wasn't:

@@ -76,6 +76,7 @@ mod hook_worktree;
 mod ids_cmd;
 mod ids_rebase;
 mod ids_reserve;
+mod import_baseline;
 mod import_cmd;
 mod init_cmd;
 mod init_models;

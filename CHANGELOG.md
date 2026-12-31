@@ -12,6 +12,17 @@ All notable changes are recorded here. The format follows
 - `sj import speckit --write` that leaves an open change ends with a `hint` line saying what that
   change still needs before the gate enforces it.
 - `sj gate` prints a `fix:` line under an `unidentified` failure.
+- A suite with `red_on_base = "skip"` can set `allow_unverifiable = true`: `sj gate` then lists
+  its new tests' `unverifiable` lines as warnings instead of failing. Their head run is still
+  required. `sj gate` honours the setting only when the merge base already has it for that
+  package and runner and the change adds no test glob to that package's suites of the runner,
+  or when the change declares a `config` exemption; otherwise it reports
+  `allow-unverifiable-added <package>:<runner>`, and `sj verify` reports the same line. Older
+  `sj` releases refuse a `specjutsu.toml` with the key (#273).
+- `sj import speckit --write --baseline` adds the untested scenarios of the finished features it
+  imported, and every orphan test, to `trace-baseline.txt`, keeping the lines already there. It
+  exits 2 without `--write` or on a re-import. The gate still fails `untested` for those
+  scenarios on the pull request that imports them (#271).
 
 ### Changed
 - **BREAKING:** `sj gate` fails with `uncovered <ID> (<change>)` when a change open in the spec
@@ -34,7 +45,14 @@ All notable changes are recorded here. The format follows
 - In a linked worktree, a git hook that runs `sj` at the top of the work tree no longer judges
   the wrong files with `--root` for a subfolder, or in the installed block for a project in a
   subfolder, and reads that project's shared specs without `unset GIT_DIR`. A hook that changes
-  folder before it runs `sj` still needs `unset GIT_DIR`.
+  folder before it runs `sj` still needs `unset GIT_DIR`, which isn't enough when git also set
+  `GIT_WORK_TREE`: use `--root` instead of changing folder.
+- A git hook run at the top of the work tree with a relative `GIT_WORK_TREE`, as from
+  `git --work-tree=. commit`, no longer lets an unproven commit through, or judges files outside
+  the project as its own, with `--root` for a subfolder. `sj` now reads a relative `GIT_DIR` and
+  `GIT_WORK_TREE` from the folder it starts in, but only when git finds that git directory there
+  by itself, so a work tree with no `.git` whose git directory is named with `--git-dir` is not
+  covered.
 - `sj spec validate` no longer fails with `task names no scenario` on every task of an unfinished
   feature right after a Spec Kit import. `sj import speckit` and `sj migrate --from speckit` list
   those tasks in the change's `legacy-tasks.txt`, and validate skips a task whose text is a line of

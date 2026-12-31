@@ -1305,6 +1305,7 @@ fn skill_030_deploy_only_behaviour_goes_in_a_skipped_suite() {
         "put its test in a suite with `red_on_base = \"skip\"` and a `reason`",
         "reports a new test there as `unverifiable` unless it runs with `--allow-unverifiable`",
         "run `sj test <id>` where the deployment is reachable",
+        "a change that adds `allow_unverifiable = true` to the suite needs a `config` exemption",
     ] {
         assert!(
             section.contains(want),
