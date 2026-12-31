@@ -1320,7 +1320,8 @@ pub struct Prepared {
     pub baseline: Baseline,
     /// Entries of the head baseline that the base baseline doesn't list.
     pub baseline_added: BTreeSet<BaselineEntry>,
-    /// Suites (`<package>:<runner>`) whose `allow_unverifiable` the merge base doesn't have;
+    /// Suites (`<package>:<runner>`) whose `allow_unverifiable` the merge base doesn't accept
+    /// the same way;
     /// honoured only with a `config` exemption (GATE-259/260).
     pub allow_unverifiable_added: BTreeSet<String>,
     /// IDs of `[keep]` scenarios at head, by the change's version of each (GATE-039), including
