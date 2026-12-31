@@ -16,8 +16,16 @@ them. Run `cargo build -p specjutsu` before `sj update` so it sees the new text.
 
 Files: crates/sj-core/src/agent_loop/**, crates/sj-cli/tests/it/**
 
-- [ ] 1.1 Send a scenario the gate can't prove for a skipped suite to `sj test` (LOOP-060..063, LOOP-270..272)
+- [ ] 1.1 Send a scenario the gate can't prove for a skipped suite to `sj test` (LOOP-060..063, LOOP-270..276)
 
 ## 2. Docs
 
-- [ ] 2.1 Describe the hint in the README and add a CHANGELOG entry (no-scenario: docs)
+Files: README.md, CHANGELOG.md, site/manual.html
+
+- [ ] 2.1 Describe the hint in the README and manual, say `sj gate` still fails such a scenario as `unverifiable` without `allow_unverifiable`, and add a CHANGELOG entry (no-scenario: docs)
+
+## 3. Skill
+
+Files: crates/sj-adapters/assets/skills/sj-verify/**, skills/sj-verify/**, .claude/skills/sj-verify/**, .agents/skills/sj-verify/**, crates/sj-adapters/assets/skills/sj-apply/**, skills/sj-apply/**, .claude/skills/sj-apply/**, .agents/skills/sj-apply/**
+
+- [ ] 3.1 Have sj-verify follow the `fix:` line of `awaiting-gate` instead of calling it a gate command, and have the sj-apply review prompts say the same (no-scenario: docs)

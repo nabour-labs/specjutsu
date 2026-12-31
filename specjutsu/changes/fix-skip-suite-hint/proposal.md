@@ -14,6 +14,8 @@ Size: small
   That holds when every test of the scenario is in a skipped suite, or one is in a skipped suite
   without `allow_unverifiable = true`.
 - Other scenarios keep the gate hint.
+- Out of scope: the `fix:` line under `unspecified change` and the `awaiting-gate` label don't
+  consider skipped suites either. Issue 322 is about the hint under an unproven scenario.
 
 ## Capabilities
 
@@ -25,4 +27,4 @@ Size: small
 
 ## Impact
 
-`crates/sj-core/src/agent_loop/` (`fix_hint` and its callers), the README.
+`crates/sj-core/src/agent_loop/` (`fix_hint` and its callers), the README, the manual and the `sj-verify` skill.
