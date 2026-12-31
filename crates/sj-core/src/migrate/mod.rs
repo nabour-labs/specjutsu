@@ -263,7 +263,16 @@ pub fn plan_with(root: &Path, tools: &[Tool], today: &str, speckit: SpecKit) -> 
             None => root.join("specs"),
         };
         let history = speckit.history;
-        let import = speckit::plan_from(root, &specs, &spec_root, prefixes, today, history)?;
+        // Migrate removes the features it converts, so it can't finish an earlier import.
+        let imported = speckit::already_imported(&specs, &spec_root)?;
+        if !imported.is_empty() {
+            bail!(
+                "already imported: {}; sj migrate converts and removes Spec Kit in one step, \
+                 so after sj import speckit remove .specify/ and the feature folders yourself",
+                imported.join(", ")
+            );
+        }
+        let import = speckit::plan_from(root, &specs, &spec_root, prefixes, today, history, false)?;
         if !specify.is_dir() && import.features.is_empty() {
             bail!("--from speckit: no .specify/ or specs/NNN-<name>/ folders found");
         }

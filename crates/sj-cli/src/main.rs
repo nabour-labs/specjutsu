@@ -590,14 +590,15 @@ enum ImportCommand {
         /// Folder holding the `NNN-<name>/` features, relative to --root or absolute (default: specs).
         #[arg(long, value_name = "DIR")]
         specs: Option<PathBuf>,
-        /// Import every feature as finished: current specs plus an archived change, whatever its
-        /// status and tasks say.
+        /// Import every feature not imported yet as finished (with --force, the others too):
+        /// current specs plus an archived change, whatever its status and tasks say.
         #[arg(long)]
         history: bool,
         /// Write the files (default: print the plan).
         #[arg(long)]
         write: bool,
-        /// Overwrite targets that already exist.
+        /// Convert already imported features again, overwriting the converted files, including
+        /// an edited tasks.md and principles.md.
         #[arg(long)]
         force: bool,
         /// Add the gaps of finished features and every orphan test to
@@ -2804,7 +2805,7 @@ fn import_speckit_cmd(
         Some(dir) => speckit::specs_folder(&root, dir)?,
         None => root.join("specs"),
     };
-    let plan = speckit::plan_from(&root, &specs, &spec_root, prefixes, &today, history)?;
+    let plan = speckit::plan_from(&root, &specs, &spec_root, prefixes, &today, history, !force)?;
     let before = baseline
         .then(|| debt::before(&root, &spec_root, &config, &plan))
         .transpose()?;
@@ -2853,6 +2854,14 @@ fn import_speckit_cmd(
             println!("gap {g} (no scenario)");
         }
     }
+    for s in &plan.skipped {
+        let changed = if s.changed {
+            "; its spec.md changed since"
+        } else {
+            ""
+        };
+        println!("skipped {} (already imported{changed})", s.name);
+    }
     if let Some(p) = &plan.principles {
         if let Content::Copy(src) = &p.content {
             println!("principles {} → {}", rel(src, &root), rel(&p.path, &root));
@@ -2874,6 +2883,13 @@ fn import_speckit_cmd(
         None => {}
     }
     print_import_summary(&plan, &root);
+    // Only what this write converted: a skipped feature's change was hinted when it was written.
+    if write && plan.features.iter().any(|f| !f.finished) {
+        println!(
+            "hint    in each open change, name every scenario's ID in a task of tasks.md, \
+             and give each gap a scenario or delete its requirement; sj verify lists what is left"
+        );
+    }
     Ok(ExitCode::SUCCESS)
 }
 

@@ -7,6 +7,11 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+- `[gate] uncovered` in `specjutsu.toml`: `"fail"` (default) or `"warn"`. An older `sj` refuses a
+  file that has it, so upgrade CI first.
+- `sj import speckit --write` that leaves an open change ends with a `hint` line saying what that
+  change still needs before the gate enforces it.
+- `sj gate` prints a `fix:` line under an `unidentified` failure.
 - A suite with `red_on_base = "skip"` can set `allow_unverifiable = true`: `sj gate` then lists
   its new tests' `unverifiable` lines as warnings instead of failing. Their head run is still
   required. `sj gate` honours the setting only when the merge base already has it for that
@@ -16,10 +21,29 @@ All notable changes are recorded here. The format follows
   `sj` releases refuse a `specjutsu.toml` with the key (#273).
 - `sj import speckit --write --baseline` adds the untested scenarios of the finished features it
   imported, and every orphan test, to `trace-baseline.txt`, keeping the lines already there. It
-  exits 2 without `--write` or on a re-import. The gate still fails `untested` for those
-  scenarios on the pull request that imports them (#271).
+  exits 2 without `--write`, or, with or without `--force`, when a feature already has a spec
+  from an earlier import, as a re-import can give an edited scenario a new ID: use it for a
+  first import, and record later debt with `sj trace --write-baseline`. The gate still fails
+  `untested` for those scenarios on the pull request that imports them (#271).
+
+### Changed
+- **BREAKING:** `sj gate` fails with `uncovered <ID> (<change>)` when a change open in the spec
+  root has at least one task and a scenario no task names, including changes already on the base
+  branch. Name the ID in a task, or set `[gate] uncovered = "warn"`; mode `advisory` only warns.
+  A scenario copied unchanged into a MODIFIED requirement needs naming too, unless it is
+  `[keep]`. `legacy-tasks.txt` and the trace baseline don't excuse it.
+- `sj import speckit` skips features already imported and prints
+  `skipped <name> (already imported)`, adding `its spec.md changed since` when it did, and keeps
+  an existing `principles.md`. Without `--baseline`, it no longer exits 2 with `already exist(s)`, and `--json` lists
+  only the features not skipped.
+- `sj migrate --from speckit` after `sj import speckit` still changes nothing, but now says which
+  features are imported and to remove Spec Kit by hand, in the dry run too.
+- When `specjutsu.toml` sets `spec_root = "openspec"` and `openspec/config.yaml` exists, the
+  `unarchived` fix line of `sj gate` and `sj verify` names `openspec archive <change>` first.
 
 ### Fixed
+- `sj import speckit --force` keeps the ID of a scenario whose GIVEN, WHEN and THEN lines are
+  unchanged, so its tests stay linked. It still overwrites the converted files, edits included.
 - In a linked worktree, a git hook that runs `sj` at the top of the work tree no longer judges
   the wrong files with `--root` for a subfolder, or in the installed block for a project in a
   subfolder, and reads that project's shared specs without `unset GIT_DIR`. A hook that changes
@@ -36,7 +60,8 @@ All notable changes are recorded here. The format follows
   those tasks in the change's `legacy-tasks.txt`, and validate skips a task whose text is a line of
   it, so they no longer stop `sj spec approve` or `sj spec archive`. New or reworded tasks are still
   reported. An unfinished feature that holds its own `legacy-tasks.txt` stops the import with
-  exit 2. A project imported earlier gets no list unless it is imported again (#268).
+  exit 2. A project imported earlier gets no list unless it is imported again with `--force`
+  (#268).
 
 ## [0.11.0] - 2026-12-30
 

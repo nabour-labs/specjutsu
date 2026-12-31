@@ -1,6 +1,7 @@
-//! CONF scenarios from specjutsu/changes/report-unarchived-change: the `[gate]` table.
+//! CONF scenarios from specjutsu/changes/report-unarchived-change and
+//! specjutsu/changes/adoption-fixes: the `[gate]` table.
 
-use sj_core::config::{self, Config, Unarchived};
+use sj_core::config::{self, Config, Unarchived, Uncovered};
 
 fn load_text(text: &str) -> anyhow::Result<Config> {
     let dir = tempfile::tempdir().unwrap();
@@ -51,4 +52,36 @@ fn conf_091_a_bad_gate_value_or_key_is_refused() {
         err.contains("gate.archive"),
         "the error for `archive = \"warn\"` does not name gate.archive: {err}"
     );
+}
+
+// spec: CONF-115
+#[test]
+fn conf_115_the_uncovered_setting_is_read_and_defaults_to_fail() {
+    let warn = load_gate("uncovered = \"warn\"").unwrap();
+    assert_eq!(warn.gate_uncovered, Uncovered::Warn);
+
+    let fail = load_gate("uncovered = \"fail\"").unwrap();
+    assert_eq!(fail.gate_uncovered, Uncovered::Fail);
+
+    let unarchived_only = load_gate("unarchived = \"warn\"").unwrap();
+    assert_eq!(unarchived_only.gate_uncovered, Uncovered::Fail);
+    assert_eq!(unarchived_only.gate_unarchived, Unarchived::Warn);
+
+    let absent = load_text("schema = 1\n").unwrap();
+    assert_eq!(absent.gate_uncovered, Uncovered::Fail);
+}
+
+// spec: CONF-116
+#[test]
+fn conf_116_a_bad_uncovered_value_is_refused() {
+    for line in ["uncovered = \"off\"", "uncovered = true"] {
+        let err = match load_gate(line) {
+            Ok(_) => panic!("`{line}` loaded without an error"),
+            Err(e) => format!("{e:#}"),
+        };
+        assert!(
+            err.contains("gate.uncovered must be \"fail\" or \"warn\""),
+            "the error for `{line}` is not the expected one: {err}"
+        );
+    }
 }
