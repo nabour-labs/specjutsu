@@ -127,6 +127,7 @@ mod test_pattern_config;
 mod test_polyglot;
 mod test_report_files;
 mod test_slow;
+mod test_suite_globs;
 mod test_vitest_edges;
 mod trace_baseline;
 mod trace_generic;
