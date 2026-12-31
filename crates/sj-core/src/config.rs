@@ -904,13 +904,6 @@ impl Config {
                     if red_on_base != RedOnBase::Skip {
                         bail!("{what}: `allow_unverifiable` is only for red_on_base = \"skip\"");
                     }
-                    if suites.iter().any(|x| x.runner == runner) {
-                        bail!(
-                            "{what}: `allow_unverifiable` belongs on the first {} suite of the \
-                             package",
-                            s.runner
-                        );
-                    }
                 }
                 suites.push(Suite {
                     runner,

@@ -962,34 +962,53 @@ fn suite_label(pkg: &Package, suite: &Suite) -> String {
     format!("{}:{}", pkg.path, suite.runner.as_str())
 }
 
-/// Suites with `allow_unverifiable` at head that the merge base doesn't accept the same way:
-/// its suite of that package and runner lacks the setting, or head's suites of the runner
-/// have a test glob base's don't (GATE-261..264).
-fn allow_unverifiable_added(head: &Config, base: Option<&Config>) -> BTreeSet<String> {
+/// The pairs with `allow_unverifiable` at head that the merge base doesn't accept the same way:
+/// head's suites of the runner have a test glob base's don't, head's accepting ones have a glob
+/// no accepting base suite of the pair has, or head places a test file in an accepting suite
+/// that base doesn't (GATE-261..264, GATE-295, GATE-296, GATE-298).
+fn allow_unverifiable_added(
+    root: &Path,
+    head: &Config,
+    base: Option<&Config>,
+    tests: &[testscan::TestFn],
+) -> BTreeSet<String> {
     // `None` stands for the runner's default globs, those of a suite without `tests`.
-    let globs = |pkg: &Package, runner: Runner| -> BTreeSet<Option<String>> {
+    let globs = |pkg: &Package, runner: Runner, accepting_only: bool| -> BTreeSet<Option<String>> {
         pkg.suites
             .iter()
-            .filter(|s| s.runner == runner)
+            .filter(|s| s.runner == runner && (s.allow_unverifiable || !accepting_only))
             .flat_map(|s| {
                 let defaults = s.tests.is_empty().then_some(None);
                 s.tests.iter().cloned().map(Some).chain(defaults)
             })
             .collect()
     };
+    let base_suite = base.and_then(|c| testscan::suite_placer(root, c).ok());
     let mut added = BTreeSet::new();
     for pkg in &head.packages {
-        for s in pkg.suites.iter().filter(|s| s.allow_unverifiable) {
-            let honoured = base
+        for (si, s) in pkg.suites.iter().enumerate() {
+            if !s.allow_unverifiable {
+                continue;
+            }
+            let same_globs = base
                 .and_then(|c| c.packages.iter().find(|p| p.path == pkg.path))
                 .is_some_and(|p| {
-                    p.suites
-                        .iter()
-                        .find(|b| b.runner == s.runner)
-                        .is_some_and(|b| b.allow_unverifiable)
-                        && globs(pkg, s.runner).is_subset(&globs(p, s.runner))
+                    globs(pkg, s.runner, false).is_subset(&globs(p, s.runner, false))
+                        && globs(pkg, s.runner, true).is_subset(&globs(p, s.runner, true))
                 });
-            if !honoured {
+            let same_files = tests
+                .iter()
+                .filter(|t| {
+                    t.package.as_deref() == Some(pkg.path.as_str()) && t.suite_index == Some(si)
+                })
+                .all(|t| {
+                    let rel = t.file.to_string_lossy().replace('\\', "/");
+                    base_suite
+                        .as_ref()
+                        .and_then(|place| place(&rel))
+                        .is_some_and(|b| b.allow_unverifiable)
+                });
+            if !(same_globs && same_files) {
                 added.insert(suite_label(pkg, s));
             }
         }
@@ -1356,7 +1375,6 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         .show(crate::config::FILE)
         .ok()
         .and_then(|text| Config::parse(&text).ok());
-    let allow_unverifiable_added = allow_unverifiable_added(config, base_config.as_ref());
     let head_spec_root = root.join(spec_root_rel);
     let head_baseline_path = head_spec_root.join(BASELINE_FILE);
     let baseline_added = if head_baseline_path.is_file() {
@@ -1501,6 +1519,8 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
 
     let scenarios = loaded.scenarios();
     let scan = testscan::scan_project(root, config)?;
+    let allow_unverifiable_added =
+        allow_unverifiable_added(root, config, base_config.as_ref(), &scan.tests);
     let report = trace::build_report_knowing(&scenarios, &loaded.unowned, &scan.tests);
     let property = spec::property_ids(&scenarios);
 

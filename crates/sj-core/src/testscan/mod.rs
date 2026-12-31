@@ -23,7 +23,7 @@ use serde::Serialize;
 
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 
-use crate::config::{Config, Package, Runner};
+use crate::config::{Config, Package, Runner, Suite};
 
 /// A test found in source.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -633,6 +633,18 @@ fn in_skipped_dir(rel: &str) -> bool {
 /// Whether [`scan_project`] would scan the root-relative, `/`-separated `rel` for tests.
 pub fn is_test_file(root: &Path, config: &Config, rel: &str) -> Result<bool> {
     Ok(!in_skipped_dir(rel) && matches!(Placer::new(root, config)?.place(rel), Place::Test(..)))
+}
+
+/// The suite of `config` that the test file at the root-relative `rel` belongs to, if any.
+pub(crate) fn suite_placer<'c>(
+    root: &Path,
+    config: &'c Config,
+) -> Result<impl Fn(&str) -> Option<&'c Suite> + 'c> {
+    let placer = Placer::new(root, config)?;
+    Ok(move |rel: &str| match placer.place(rel) {
+        Place::Test(idx, si, ..) => Some(&config.packages[idx].suites[si]),
+        _ => None,
+    })
 }
 
 /// Walk `root` once and scan every file that a suite of its owning package matches.
