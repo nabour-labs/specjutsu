@@ -33,7 +33,7 @@ impl Waiting {
 /// with no checked task naming them, in a change that isn't finished. `specs` are the local spec
 /// root's files there as (path, content), and `tasks` each open change's tasks there. A scenario
 /// with no ID there is taken from `head_texts` (ID to text at head), by its text (GATE-286); it is
-/// added, and never waiting (GATE-287).
+/// never waiting (GATE-287), and added or modified like any other (GATE-283).
 pub(super) fn on_base(
     base_root: &str,
     specs: &[(String, String)],
@@ -101,7 +101,12 @@ pub(super) fn on_base(
                     continue;
                 }
                 for (id, _) in head_texts.iter().filter(|(_, t)| **t == text) {
-                    found.push((id.to_string(), Change::Added, false));
+                    let change = if current.iter().any(|f| f.id == *id) {
+                        Change::Modified
+                    } else {
+                        Change::Added
+                    };
+                    found.push((id.to_string(), change, false));
                 }
             }
         }
