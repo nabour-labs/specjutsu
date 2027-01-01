@@ -574,7 +574,7 @@ sj trace --json     # machine-readable
 sj trace --write-baseline  # record today's gaps and orphans; later runs list only new ones
 sj gate --base origin/main   # CI: changed scenarios tested, red on base, green on head
 sj test             # run the tests; print failures and slow tests only; record the run
-sj test GATE-004    # run only the tests mapped to one scenario (or pass a package name)
+sj test GATE-004    # run only the tests mapped to one scenario (or pass a package)
 sj test --affected  # only what the branch's changes could break
 sj ledger           # per scenario: latest result, red-before-green proven or not
 sj gain             # bytes sj printed vs the raw output it replaced, per command
@@ -2665,6 +2665,12 @@ sj test apps/app:playwright  # every suite of one runner in a package
 sj test --affected         # what the branch's changes could break
 ```
 
+In a `cargo` suite, a package path or `<package>:cargo` runs only the workspace members in that
+package, not the members that depend on them. A member belongs to the package with the longest
+path holding its folder, among the packages that have a `cargo` suite. The run is listed as
+`<package>:cargo`. A package with a `cargo` suite and no member in it exits 2, and so does a
+`<package>:<runner>` that `specjutsu.toml` doesn't have. Any other scope is a Cargo package name.
+
 `sj test --affected` takes the files changed since the merge-base (committed or not)
 and runs, in a Cargo suite, the workspace members that hold one plus the members that
 depend on them (the whole workspace when the root `Cargo.toml`, `Cargo.lock`, a
@@ -2701,7 +2707,8 @@ of that runner. A command that reports the whole package also runs the sibling s
 those results carry no scenario ID, and each test's ID comes from its own suite's run. Cargo
 is the exception: `cargo` suites run as one workspace, and `sj test`, `sj gate`, `sj verify` and
 `sj coverage map` give them one shared `env`. One `sj test` runs Cargo at most once, however
-many `cargo` suites there are, in one package or several. Beside another runner's suites, it
+many `cargo` suites there are, in one package or several. A package scope lists that run under its
+own package. Otherwise, beside another runner's suites, it
 lists that run as one suite, named after the first package in `specjutsu.toml` whose `cargo`
 suite the scope selects (`--affected` selects them all once any member is affected), so a
 failing test of a later package appears under that name.
