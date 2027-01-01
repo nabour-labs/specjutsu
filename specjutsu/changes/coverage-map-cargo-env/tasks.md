@@ -2,7 +2,7 @@
 
 ## 1. Coverage map
 Files: crates/sj-core/src/drift.rs, crates/sj-cli/tests/it/**
-- [ ] 1.1 Give a cargo suite's coverage command the shared cargo env (DRIFT-016)
+- [x] 1.1 Give a cargo suite's coverage command the shared cargo env (DRIFT-016)
 
 ## 2. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
