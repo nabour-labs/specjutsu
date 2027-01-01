@@ -20,7 +20,9 @@ All notable changes are recorded here. The format follows
   at the merge base, and every test file it puts in an accepting suite is in an accepting one
   by the merge base's `specjutsu.toml` too, or when the change declares a `config` exemption;
   otherwise it reports `allow-unverifiable-added <package>:<runner>`, and `sj verify` reports
-  the same line. Older `sj` releases refuse a `specjutsu.toml` with the key (#273).
+  the same line. A suite without `tests` has its runner's default glob, Playwright's from
+  `testDir` in `playwright.config`, read on each side from its own, so changing `testDir` adds a
+  glob. Older `sj` releases refuse a `specjutsu.toml` with the key (#273).
 - `sj import speckit --write --baseline` adds the untested scenarios of the finished features it
   imported, and every orphan test, to `trace-baseline.txt`, keeping the lines already there. It
   exits 2 without `--write`, or, with or without `--force`, when a feature already has a spec
@@ -45,11 +47,14 @@ All notable changes are recorded here. The format follows
   `red_on_base`, `reason` and `setup`. Repeat any of `command`, `env`, `setup`, `coverage` and
   `red_on_base` (with its `reason`) that the second suite relied on the first for. This applies
   to `cargo` suites' `red_on_base` and `coverage` too: repeat `coverage` on a second `cargo`
-  suite, or its tests are left out of the coverage map, and repeat the `env` that command
-  needs, as `sj coverage map` uses only the owning suite's `env`. `sj test <package>:<runner>`
-  runs every suite of that runner, and where a command reports the whole package, a sibling
-  suite's tests in that report carry no scenario ID, so `sj verify` never reuses them as a
-  scenario's passing run (#324).
+  suite, or its tests are left out of the coverage map. `sj test <package>:<runner>` runs every
+  suite of that runner, and where a command reports the whole package, a sibling suite's tests
+  in that report carry no scenario ID, so `sj verify` never reuses them as a scenario's passing
+  run (#324).
+- `sj coverage map` gives a `cargo` suite's `coverage` command the `env` of every `cargo` suite,
+  as `sj test`, `sj gate` and `sj verify` do for their Cargo runs. A variable another `cargo`
+  suite sets now reaches that command, over the one `sj` inherited. Suites of other runners
+  still get only their own `env`.
 - **BREAKING:** `sj gate` fails with `uncovered <ID> (<change>)` when a change open in the spec
   root has at least one task and a scenario no task names, including changes already on the base
   branch. Name the ID in a task, or set `[gate] uncovered = "warn"`; mode `advisory` only warns.
@@ -65,6 +70,12 @@ All notable changes are recorded here. The format follows
   `unarchived` fix line of `sj gate` and `sj verify` names `openspec archive <change>` first.
 
 ### Fixed
+- `sj test` runs Cargo once, however many `cargo` suites `specjutsu.toml` has. In a project that
+  also had another runner's suite, an unscoped or package run with two `cargo` suites, a
+  scenario with tests in two packages and `--affected` ran each test once per suite and counted
+  it again. The run is now listed as one `<package>:cargo` suite, named after the first package
+  the scope selects, so the other packages' entries are gone from `--json` `suites` and
+  `not_run`.
 - `sj verify` and `sj task done` no longer tell you to run `sj gate` for a scenario the gate
   can't prove because of a `red_on_base = "skip"` suite: the `fix:` line says to record red with
   `sj test <ID>` where the suite can run.

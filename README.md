@@ -988,7 +988,16 @@ setting for a package's suites of a runner only when all of these hold:
 - every test file the change's `specjutsu.toml` puts in an accepting suite is in an accepting
   one by the merge base's `specjutsu.toml` too.
 
-When one fails, none of those suites is honoured, and the gate reports
+A suite without `tests` counts as having its runner's default glob, which is compared only with
+the default globs on the merge base. Playwright's comes from `testDir` in the package's
+`playwright.config`, and each side reads its own, following a symbolic link: changing
+`testDir` under an accepting suite adds a test glob, and so does writing the default out as
+`tests`. The merge base can't follow a link that leaves the repository or goes into a
+submodule, and uses `e2e` there, so give such a suite `tests`. A Windows checkout with
+`core.symlinks=false` writes a linked config as a text file, so a local run there can report
+the line on an unchanged config.
+
+When one of these conditions fails, none of those suites is honoured, and the gate reports
 `allow-unverifiable-added <package>:<runner>`, which `--allow-unverifiable` doesn't excuse, and
 `sj verify` reports the same line by the same rule. The setting changes nothing else in `sj
 verify`, which still wants a red run of each new test: record it with `sj test <ID>` where the
@@ -2726,8 +2735,12 @@ use its `command`, `env` and `coverage`, and `sj gate` its `red_on_base`, `reaso
 so repeat a setting on each suite that needs it. `sj test <package>:<runner>` runs every suite
 of that runner. A command that reports the whole package also runs the sibling suites' tests;
 those results carry no scenario ID, and each test's ID comes from its own suite's run. Cargo
-is the exception: `cargo` suites run as one workspace, and `sj test`, `sj gate` and `sj verify`
-give them one shared `env`. `sj coverage map` uses only the owning suite's `env`.
+is the exception: `cargo` suites run as one workspace, and `sj test`, `sj gate`, `sj verify` and
+`sj coverage map` give them one shared `env`. One `sj test` runs Cargo at most once, however
+many `cargo` suites there are, in one package or several. Beside another runner's suites, it
+lists that run as one suite, named after the first package in `specjutsu.toml` whose `cargo`
+suite the scope selects (`--affected` selects them all once any member is affected), so a
+failing test of a later package appears under that name.
 
 A `cargo` suite takes `env` too:
 
@@ -2739,11 +2752,11 @@ env = { GREETING = "hi" }
 ```
 
 One `cargo test` run can cover the whole workspace, so all `cargo` suites share one `env`: every
-Cargo build and test run of `sj test`, `sj gate` and `sj verify` gets the variables of them all.
-Two `cargo` suites that give one variable different values make `specjutsu.toml` an error
-(exit 2). The gate's red-on-base and replayed runs keep their own build folders, whatever
-`CARGO_TARGET_DIR` says there. `sj coverage map` doesn't share them: a suite's `coverage`
-command gets only that suite's own `env`.
+Cargo build and test run of `sj test`, `sj gate` and `sj verify`, and every `cargo` suite's
+`coverage` command in `sj coverage map`, gets the variables of them all. Two `cargo` suites that
+give one variable different values make `specjutsu.toml` an error (exit 2). The gate's
+red-on-base and replayed runs keep their own build folders, whatever `CARGO_TARGET_DIR` says
+there.
 
 Each run appends one line per test to `.specjutsu/ledger/runs.jsonl`
 (gitignored, local only). Each line holds the run ID, the time, the git tree hash

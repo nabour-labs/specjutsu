@@ -1,5 +1,5 @@
 //! RUN-093..097 (specjutsu/changes/suite-by-globs): `sj test` with several suites of one runner
-//! in a package.
+//! in a package. RUN-098..101 (specjutsu/changes/one-cargo-run): one `sj test` runs Cargo once.
 //!
 //! A shell script committed under `tools/` stands in for Vitest or Playwright (Unix only). Each
 //! suite's `command` runs it, and it logs one line per run to `FAKE_LOG`.
@@ -241,5 +241,153 @@ exit $code
         results,
         [("failed", vec![]), ("passed", vec!["CHAT-002"])],
         "{report:#}"
+    );
+}
+
+/// A `vitest` command for a suite with no test files: it writes an empty report.
+#[cfg(unix)]
+const NO_TESTS: &str = r#"for a in "$@"; do
+  case "$a" in --outputFile.junit=*) out="${a#--outputFile.junit=}" ;; esac
+done
+printf '<testsuites></testsuites>' > "$out"
+"#;
+
+/// The `web` package of a project: a `vitest` suite with no test files, run by `NO_TESTS`.
+#[cfg(unix)]
+fn add_empty_vitest_suite(repo: &Repo) {
+    let toml = std::fs::read_to_string(repo.path().join("specjutsu.toml")).unwrap();
+    repo.write(
+        "specjutsu.toml",
+        &toml.replace(
+            "tests = [\"web/src/**/*.test.ts\"]\n",
+            "tests = [\"web/src/**/*.test.ts\"]\ncommand = \"sh ../tools/vitest.sh\"\n",
+        ),
+    );
+    repo.write("tools/vitest.sh", NO_TESTS);
+    repo.write("web/src/.gitkeep", "");
+}
+
+#[cfg(unix)]
+#[test]
+fn run_098_two_cargo_suites_of_a_package_run_cargo_once_with_no_scope_or_the_package() {
+    let repo = two_cargo_suites();
+    add_empty_vitest_suite(&repo);
+    let out = tempfile::tempdir().unwrap();
+
+    for args in [&[][..], &["."][..]] {
+        sj_test(&repo, &out.path().join("calls.log"), args)
+            .success()
+            .stdout(predicate::str::starts_with("test: pass — 2 passed\n"));
+    }
+}
+
+/// A Cargo workspace of members `x` and `y`, neither depending on the other, each a package with
+/// a `cargo` suite holding one passing test of MATH-001, in a project that also has a `vitest`
+/// suite with no test files. Committed on `main`.
+#[cfg(unix)]
+fn cargo_suites_of_two_packages() -> Repo {
+    let repo = Repo::with_lib("");
+    std::fs::remove_file(repo.path().join("src/lib.rs")).unwrap();
+    repo.write(
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"x\", \"y\"]\nresolver = \"2\"\n",
+    );
+    let package = |path: &str, sources: &str, runner: &str, tests: &str| {
+        format!(
+            "\n[[package]]\npath = \"{path}\"\nsources = [\"{sources}\"]\n{}",
+            suite(runner, tests, "")
+        )
+    };
+    repo.write(
+        "specjutsu.toml",
+        &format!(
+            "schema = 1\nspec_root = \"openspec\"\n{}{}{}",
+            package("x", "x/src/**", "cargo", "x/tests/*.rs"),
+            package("y", "y/src/**", "cargo", "y/tests/*.rs"),
+            package("web", "web/src/**", "vitest", "web/src/**/*.test.ts"),
+        ),
+    );
+    add_empty_vitest_suite(&repo);
+    repo.write(
+        "openspec/specs/math/spec.md",
+        "## Requirements\n\n### Requirement: Math\nThe system SHALL do math.\n\n\
+         #### Scenario: MATH-001 Answer\n- **WHEN** x\n- **THEN** y\n",
+    );
+    for name in ["x", "y"] {
+        repo.write(
+            &format!("{name}/Cargo.toml"),
+            &format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
+        );
+        repo.write(
+            &format!("{name}/src/lib.rs"),
+            "pub fn answer() -> i32 { 2 }\n",
+        );
+        repo.write(
+            &format!("{name}/tests/t.rs"),
+            &format!(
+                "#[test]\nfn math_001_answers_in_{name}() {{\n    \
+                 assert_eq!({name}::answer(), 2);\n}}\n"
+            ),
+        );
+    }
+    repo.commit("two members");
+    repo
+}
+
+/// Runs `sj test <args> --json`, which passes, and returns `passed` and the names in `suites`
+/// that are `cargo` suites.
+#[cfg(unix)]
+fn passed_and_cargo_suites(repo: &Repo, args: &[&str]) -> (u64, Vec<String>) {
+    let out = tempfile::tempdir().unwrap();
+    let args = [args, &["--json"]].concat();
+    let assert = sj_test(repo, &out.path().join("calls.log"), &args).success();
+    let report: serde_json::Value = serde_json::from_slice(&assert.get_output().stdout).unwrap();
+    let cargo = report["suites"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .filter(|name| name.ends_with(":cargo"))
+        .map(String::from)
+        .collect();
+    (report["passed"].as_u64().unwrap(), cargo)
+}
+
+#[cfg(unix)]
+#[test]
+fn run_099_cargo_suites_of_two_packages_run_cargo_once() {
+    let repo = cargo_suites_of_two_packages();
+
+    assert_eq!(
+        passed_and_cargo_suites(&repo, &[]),
+        (2, vec!["x:cargo".to_string()])
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn run_100_a_scenario_with_tests_in_two_packages_runs_cargo_once() {
+    let repo = cargo_suites_of_two_packages();
+
+    assert_eq!(
+        passed_and_cargo_suites(&repo, &["MATH-001"]),
+        (2, vec!["x:cargo".to_string()])
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn run_101_an_affected_run_runs_cargo_once() {
+    let repo = cargo_suites_of_two_packages();
+    repo.branch("feature");
+    // Only `y/src/lib.rs` changed since the merge-base.
+    repo.write(
+        "y/src/lib.rs",
+        "pub fn answer() -> i32 { 2 }\npub fn other() {}\n",
+    );
+
+    assert_eq!(
+        passed_and_cargo_suites(&repo, &["--affected"]),
+        (1, vec!["x:cargo".to_string()])
     );
 }

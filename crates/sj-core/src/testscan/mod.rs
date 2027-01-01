@@ -635,12 +635,13 @@ pub fn is_test_file(root: &Path, config: &Config, rel: &str) -> Result<bool> {
     Ok(!in_skipped_dir(rel) && matches!(Placer::new(root, config)?.place(rel), Place::Test(..)))
 }
 
-/// The suite of `config` that the test file at the root-relative `rel` belongs to, if any.
+/// The suite of `config` that the test file at the root-relative `rel` belongs to, if any, with
+/// `playwright_config` giving the text of a package's `playwright.config`.
 pub(crate) fn suite_placer<'c>(
-    root: &Path,
     config: &'c Config,
+    playwright_config: impl Fn(&Package) -> Option<String>,
 ) -> Result<impl Fn(&str) -> Option<&'c Suite> + 'c> {
-    let placer = Placer::new(root, config)?;
+    let placer = Placer::with(config, playwright_config)?;
     Ok(move |rel: &str| match placer.place(rel) {
         Place::Test(idx, si, ..) => Some(&config.packages[idx].suites[si]),
         _ => None,
@@ -780,14 +781,22 @@ struct Placer<'a> {
 }
 
 impl<'a> Placer<'a> {
+    /// The placer of the checkout at `root`.
     fn new(root: &Path, config: &'a Config) -> Result<Placer<'a>> {
+        Self::with(config, |p| checkout_playwright_config(root, p))
+    }
+
+    fn with(
+        config: &'a Config,
+        playwright_config: impl Fn(&Package) -> Option<String>,
+    ) -> Result<Placer<'a>> {
         let mut suites: Vec<Vec<SuiteGlobs>> = Vec::with_capacity(config.packages.len());
         let mut sources: Vec<GlobSet> = Vec::with_capacity(config.packages.len());
         for p in &config.packages {
             let mut v = Vec::new();
             for s in &p.suites {
                 let globs = if s.tests.is_empty() {
-                    default_globs(root, p, s.runner)
+                    default_globs(p, s.runner, || playwright_config(p))
                 } else {
                     s.tests.clone()
                 };
@@ -896,8 +905,18 @@ fn pick_suite<'s>(suites: &'s [SuiteGlobs], rel: &str) -> Option<(usize, &'s Sui
     best.map(|(_, s)| s)
 }
 
+/// The text of the package's `playwright.config` in the checkout at `root`.
+pub(crate) fn checkout_playwright_config(root: &Path, pkg: &Package) -> Option<String> {
+    crate::adopt::config_file(root, &pkg.path, "playwright.config")
+        .and_then(|f| std::fs::read_to_string(f).ok())
+}
+
 /// A runner's default test globs under a package, relative to the repository root.
-fn default_globs(root: &Path, pkg: &Package, runner: Runner) -> Vec<String> {
+pub(crate) fn default_globs(
+    pkg: &Package,
+    runner: Runner,
+    playwright_config: impl FnOnce() -> Option<String>,
+) -> Vec<String> {
     let under = |g: &str| {
         if pkg.path == "." {
             g.to_string()
@@ -912,8 +931,7 @@ fn default_globs(root: &Path, pkg: &Package, runner: Runner) -> Vec<String> {
         Runner::Vitest | Runner::Jest => vec![under("**/*.{test,spec}.{ts,tsx,js,jsx,mts,cts}")],
         Runner::Pytest => vec![under("**/test_*.py"), under("**/*_test.py")],
         Runner::Playwright => {
-            let test_dir = crate::adopt::config_file(root, &pkg.path, "playwright.config")
-                .and_then(|f| std::fs::read_to_string(f).ok())
+            let test_dir = playwright_config()
                 .and_then(|t| crate::adopt::playwright_test_dir(&t))
                 .unwrap_or_else(|| "e2e".into());
             vec![under(&format!("{test_dir}/**/*.spec.ts"))]
