@@ -24,8 +24,7 @@ be **waiting for its code** when that `tasks.md` has an unchecked task naming it
 
 A scenario that such a change holds without an ID on the merge base SHALL be unfinished too, under
 the ID it has at head, when its text without the ID is the same at head, the merge base's `specs/`
-has no scenario with that text, and the change isn't finished there. It is never waiting, and it
-is classified as **added** once taken on.
+has no scenario with that text, and the change isn't finished there. It is never waiting.
 
 `sj gate` and `sj verify` SHALL classify an unfinished scenario as **added** when the merge base's
 `specs/` lacks its ID, otherwise as **modified**, once the branch takes it on while it still
