@@ -297,6 +297,40 @@ fn build_failed(id: &str) -> Problem {
     )
 }
 
+/// The IDs of the scenarios in `specs/` that have an ID of one of `changes`' deltas, or the
+/// name and steps of one of their scenarios, ignoring the ID and `[keep]`.
+fn in_specs(spec_root: &Path, changes: &[authoring::Change]) -> Result<Vec<String>> {
+    if changes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let unmarked = |text: String| {
+        let marker = format!("[{}] ", crate::spec::KEEP);
+        text.strip_prefix(&marker)
+            .map(str::to_string)
+            .unwrap_or(text)
+    };
+    let mut delta_ids = BTreeSet::new();
+    let mut delta_texts = BTreeSet::new();
+    for c in changes {
+        for file in authoring::spec_files(&c.dir.join("specs"))? {
+            for (s, text) in crate::spec::scenario_texts(&file, &authoring::read(&file)?) {
+                delta_ids.extend(s.id);
+                delta_texts.insert(unmarked(text));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for file in authoring::spec_files(&spec_root.join("specs"))? {
+        for (s, text) in crate::spec::scenario_texts(&file, &authoring::read(&file)?) {
+            let Some(id) = s.id else { continue };
+            if delta_ids.contains(&id) || delta_texts.contains(&unmarked(text)) {
+                out.push(id);
+            }
+        }
+    }
+    Ok(out)
+}
+
 fn rel(path: &Path, root: &Path) -> String {
     path.strip_prefix(root)
         .unwrap_or(path)
@@ -326,13 +360,28 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
         None => bail!("no commits yet: commit first, or pass --base <ref>"),
     };
     let config = crate::config::load(root)?;
-    let changes = match &opts.change {
-        Some(name) => vec![authoring::find_change(&spec_root, name)?],
-        None => authoring::open_changes(&spec_root)?,
-    };
     let loaded = crate::spec::load_with_shared(root, &spec_root, &config)?;
     let shared = loaded.shared_ids();
     let scenarios = loaded.scenarios();
+    let prep = gate::prepare(root, &opts.spec_root, &config, &base)?;
+    // An open change of the name wins over one the branch archived (LOOP-281, LOOP-282).
+    let mut archived = gate::archived_on_branch(&spec_root, &prep.base_archived)?;
+    let changes = match &opts.change {
+        Some(name) => match authoring::find_change(&spec_root, name) {
+            Ok(open) => {
+                archived.clear();
+                vec![open]
+            }
+            Err(e) => {
+                archived.retain(|c| &c.name == name);
+                if archived.is_empty() {
+                    return Err(e);
+                }
+                Vec::new()
+            }
+        },
+        None => authoring::open_changes(&spec_root)?,
+    };
     let mut ids: Vec<String> = Vec::new();
     for c in &changes {
         for id in targets_with_shared(c, &shared)? {
@@ -341,7 +390,21 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
             }
         }
     }
-    let prep = gate::prepare(root, &opts.spec_root, &config, &base)?;
+    // LOOP-278..285: of a change the branch archived, only the added and modified scenarios.
+    let archived_ids: Vec<String> = in_specs(&spec_root, &archived)?
+        .into_iter()
+        .filter(|id| {
+            matches!(
+                prep.changes.get(id),
+                Some(gate::Change::Added | gate::Change::Modified)
+            )
+        })
+        .collect();
+    for id in &archived_ids {
+        if !ids.contains(id) {
+            ids.push(id.clone());
+        }
+    }
     let mut r = VerifyReport {
         notes,
         ..VerifyReport::default()
@@ -503,7 +566,14 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
 
     // Evidence, read after the runs above were recorded.
     let ledger = Ledger::load(root)?;
-    let keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
+    let mut keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
+    // `sj spec archive` drops `[keep]` from `specs/`; the gate still counts it (LOOP-283).
+    keep.extend(
+        archived_ids
+            .iter()
+            .filter(|id| prep.keep.contains(*id))
+            .cloned(),
+    );
     // Without a classification there is no merge-base to compare red runs with (LOOP-080).
     let source = classified.map(|_| BaseSource::of(root, &prep));
     let skipped = gate::unprovable_when_skipped(&config, &prep);

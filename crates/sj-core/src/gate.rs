@@ -2492,7 +2492,7 @@ pub fn merge_uncovered(
 
 /// The changes in `spec_root`'s `changes/archive/` whose folder isn't in `base_archived`, in
 /// folder order, each named without its `YYYY-MM-DD-` prefix (GATE-191).
-fn archived_on_branch(
+pub(crate) fn archived_on_branch(
     spec_root: &Path,
     base_archived: &BTreeSet<String>,
 ) -> Result<Vec<crate::authoring::Change>> {
