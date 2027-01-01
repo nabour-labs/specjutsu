@@ -70,6 +70,11 @@ All notable changes are recorded here. The format follows
   `unarchived` fix line of `sj gate` and `sj verify` names `openspec archive <change>` first.
 
 ### Fixed
+- `sj gate` keeps each test's base result apart by its file, so same-named tests of one scenario
+  in different files no longer stand for each other: a skipped test's `unverifiable` line or a
+  green-on-base or weakened test is no longer hidden by another's result, and a new test isn't
+  counted as untouched because a same-named one is. A branch that passed only because of a
+  shared name now fails.
 - **Behaviour change:** `sj test <package path>` and `sj test <package>:cargo` run only the
   Cargo workspace members in that package, so they run less than before. They used to run the
   whole workspace, or fail to build for a subfolder path. A package with a `cargo` suite and no

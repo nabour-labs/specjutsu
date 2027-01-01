@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use sj_core::gate::{
     classify, evaluate, expand_ids, history, parse_exemptions, run, Change, Classifier, Exemption,
-    Input, Options, Red,
+    Input, Options, Red, TestKey,
 };
 use sj_core::spec::{fingerprints, Scenario};
 use sj_core::trace::{Mapped, Orphan, Report, TestRef};
@@ -50,6 +50,12 @@ fn mapped(id: &str, test: &str) -> Mapped {
     }
 }
 
+/// The key of the test `tref(name)` of scenario `id`.
+fn key(id: &str, name: &str) -> TestKey {
+    let file = tref(name).file.to_string_lossy().into_owned();
+    (id.into(), file, name.into())
+}
+
 fn head(results: &[(&str, Outcome)]) -> Option<Run> {
     Some(Run {
         success: results.iter().all(|(_, o)| *o != Outcome::Failed),
@@ -68,7 +74,7 @@ fn added_and_proven(id: &str, test: &str) -> Input {
     i.changes.insert(id.into(), Change::Added);
     i.trace.mapped.push(mapped(id, test));
     i.head_run = head(&[(&format!("tests::{test}"), Outcome::Passed)]);
-    i.base.insert((id.into(), test.into()), Red::Assert);
+    i.base.insert(key(id, test), Red::Assert);
     i
 }
 
@@ -363,10 +369,8 @@ fn gate_018_pass_summary_counts_red_kinds() {
         ("math_001_adds", Outcome::Passed),
         ("math_002_multiplies", Outcome::Passed),
     ]);
-    i.base.insert(
-        ("MATH-002".into(), "math_002_multiplies".into()),
-        Red::Compile,
-    );
+    i.base
+        .insert(key("MATH-002", "math_002_multiplies"), Red::Compile);
     let r = evaluate(&i);
     assert_eq!(
         r.summary,
@@ -664,10 +668,9 @@ fn gate_023_an_implemented_scenario_with_a_red_test_is_proven_by_it() {
         ("tests::math_001_adds", Outcome::Passed),
         ("tests::math_001_adds_zero", Outcome::Passed),
     ]);
+    i.base.insert(key("MATH-001", "math_001_adds"), Red::Assert);
     i.base
-        .insert(("MATH-001".into(), "math_001_adds".into()), Red::Assert);
-    i.base
-        .insert(("MATH-001".into(), "math_001_adds_zero".into()), Red::Green);
+        .insert(key("MATH-001", "math_001_adds_zero"), Red::Green);
     i.changed_files = vec!["src/lib.rs".into()];
     let r = evaluate(&i);
     assert!(r.pass, "{:?}", r.failures);

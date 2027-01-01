@@ -1371,3 +1371,422 @@ fn gate_277_the_pass_line_counts_proven_and_unverifiable_scenarios_together() {
         "gate: pass — 1 scenario proven (1 red:assert); 1 unverifiable\n",
     ));
 }
+
+// GATE-304..309 (gate-skipped-unverifiable): same-named tests of one scenario each have their
+// own base result.
+
+/// A fake `pnpm` whose Playwright run passes `sends a message`, and whose vitest run reports
+/// each `it("<name>", ...)` line of the package's `src/*.test.ts` files: it passes when the
+/// source beside the file (`x.ts` for `x.test.ts`) holds the line's `toContain('<text>')`, and
+/// otherwise fails its assertion.
+#[cfg(unix)]
+const PNPM_EACH_TEST: &str = r#"#!/bin/sh
+[ "$1" = install ] && exit 0
+if [ "$2" = playwright ]; then
+  printf '<testsuites><testsuite name="e2e"><testcase classname="e2e/chat.spec.ts" name="sends a message"/></testsuite></testsuites>' > "$PLAYWRIGHT_JUNIT_OUTPUT_NAME"
+  exit 0
+fi
+out=""
+for a in "$@"; do
+  case "$a" in --outputFile.junit=*) out="${a#--outputFile.junit=}" ;; esac
+done
+body=""
+code=0
+for f in src/*.test.ts; do
+  [ -f "$f" ] || continue
+  while IFS= read -r line; do
+    case "$line" in 'it("'*) ;; *) continue ;; esac
+    name=${line#it(\"}
+    name=${name%%\"*}
+    want=${line#*toContain(\'}
+    want=${want%%\'*}
+    case_="<testcase classname=\"$f\" name=\"$name\""
+    if grep -qF -- "$want" "${f%.test.ts}.ts"; then
+      body="$body$case_/>"
+    else
+      body="$body$case_><failure message=\"AssertionError: expected source to contain $want\"/></testcase>"
+      code=1
+    fi
+  done < "$f"
+done
+printf '<testsuites><testsuite name="vitest">%s</testsuite></testsuites>' "$body" > "$out"
+exit $code
+"#;
+
+/// Two running Vitest suites, `apps/api` listed first.
+#[cfg(unix)]
+const TWO_VITEST: &str = "schema = 1\n\
+    \n[[package]]\npath = \"apps/api\"\nsources = [\"apps/api/src/**\"]\n\n\
+    [[package.suite]]\nrunner = \"vitest\"\ntests = [\"apps/api/src/**/*.test.ts\"]\n\
+    \n[[package]]\npath = \"apps/app\"\nsources = [\"apps/app/src/**\"]\n\n\
+    [[package.suite]]\nrunner = \"vitest\"\ntests = [\"apps/app/src/**/*.test.ts\"]\n";
+
+#[cfg(unix)]
+const API_CHAT: &str = "apps/api/src/chat.ts";
+#[cfg(unix)]
+const APP_CHAT: &str = "apps/app/src/chat.ts";
+#[cfg(unix)]
+const API_CHAT_TEST: &str = "apps/api/src/chat.test.ts";
+#[cfg(unix)]
+const APP_CHAT_TEST: &str = "apps/app/src/chat.test.ts";
+
+/// A `chat.ts` whose `send` returns `result`.
+#[cfg(unix)]
+fn send_returns(result: &str) -> String {
+    format!("export const send = () => '{result}'\n")
+}
+
+/// CHAT-002's Vitest test `sends a message`, which expects `send` to return `want`.
+#[cfg(unix)]
+fn sends_a_message(want: &str) -> String {
+    format!(
+        "import {{ send }} from './chat'\n\n// spec: CHAT-002\n\
+         it(\"sends a message\", () => {{ expect(send()).toContain('{want}') }})\n"
+    )
+}
+
+/// A repository built with `config`, with `files` committed on `main`, on branch `feature`.
+#[cfg(unix)]
+fn repo_on_base(config: &str, files: &[(&str, &str)]) -> Repo {
+    let repo = repo_with(config, BUGGY, false);
+    repo.git(&["checkout", "-q", "main"]);
+    for (path, content) in files {
+        write(repo.path(), path, content);
+    }
+    repo.commit("base files");
+    repo.git(&["checkout", "-q", "-B", "feature"]);
+    repo
+}
+
+/// Adds scenario CHAT-002 to the specs.
+#[cfg(unix)]
+fn add_chat_002_spec(repo: &Repo) {
+    write(
+        repo.path(),
+        "openspec/specs/auth/spec.md",
+        &format!("{BASE_SPEC}{CHAT_002}"),
+    );
+}
+
+/// The two Vitest suites, whose `send` returns `api` and `app` on base and `sent` at head,
+/// after a change that adds CHAT-002 with a test `sends a message` in each.
+#[cfg(unix)]
+fn two_vitest_chat(api: &str, app: &str) -> Repo {
+    let repo = repo_on_base(
+        TWO_VITEST,
+        &[
+            (API_CHAT, &send_returns(api)),
+            (APP_CHAT, &send_returns(app)),
+        ],
+    );
+    add_chat_002_spec(&repo);
+    for path in [API_CHAT, APP_CHAT] {
+        write(repo.path(), path, &send_returns("sent"));
+    }
+    for path in [API_CHAT_TEST, APP_CHAT_TEST] {
+        write(repo.path(), path, &sends_a_message("sent"));
+    }
+    repo.commit("CHAT-002");
+    repo
+}
+
+/// How many lines of `out` are exactly `line`.
+#[cfg(unix)]
+fn count(out: &str, line: &str) -> usize {
+    out.lines().filter(|l| *l == line).count()
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_304_a_running_suite_s_result_doesn_t_replace_a_skipped_test_s() {
+    // `send` returns `base` in the Vitest suite on the merge base, whose config is `config`.
+    let chat = |config: &str, base: &str| {
+        let repo = repo_on_base(config, &[(API_CHAT, &send_returns(base))]);
+        add_chat_002_spec(&repo);
+        write(repo.path(), API_CHAT, &send_returns("sent"));
+        write(repo.path(), API_CHAT_TEST, &sends_a_message("sent"));
+        write(repo.path(), "apps/app/e2e/chat.spec.ts", CHAT_SPEC_TS);
+        repo.commit("CHAT-002");
+        gate_text(&repo, PNPM_EACH_TEST)
+    };
+    let fail = format!("fail    {CHAT_LINE}");
+
+    // The Vitest test fails its assertion on base.
+    let (code, out) = chat(CONFIG, "");
+    assert_eq!(code, Some(1), "{out}");
+    assert_eq!(count(&out, &fail), 1, "{out}");
+
+    // It passes on base instead: a line for each test.
+    let (code, out) = chat(CONFIG, "sent");
+    assert_eq!(code, Some(1), "{out}");
+    assert_eq!(
+        count(&out, "fail    green-on-base CHAT-002 sends a message"),
+        1,
+        "{out}"
+    );
+    assert_eq!(count(&out, &fail), 1, "{out}");
+
+    // It fails on base, and the merge base's Playwright suite accepts.
+    let (code, out) = chat(&accepting_config(), "");
+    assert_eq!(code, Some(0), "{out}");
+    assert_eq!(
+        out.lines().next(),
+        Some("gate: pass — 1 scenario proven (1 red:assert)"),
+        "{out}"
+    );
+    assert_eq!(count(&out, &format!("warn    {CHAT_LINE}")), 1, "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_305_keep_same_named_tests_that_all_fail_on_base_prove_the_scenario() {
+    let repo = two_vitest_chat("", "");
+    let (code, out) = gate_text(&repo, PNPM_EACH_TEST);
+    assert_eq!(code, Some(0), "{out}");
+    assert_eq!(
+        out.lines().next(),
+        Some("gate: pass — 1 scenario proven (1 red:assert)"),
+        "{out}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_306_a_same_named_passing_test_doesn_t_hide_a_weakened_one() {
+    let repo = repo_on_base(
+        TWO_VITEST,
+        &[(API_CHAT, &send_returns("")), (APP_CHAT, &send_returns(""))],
+    );
+    add_chat_002_spec(&repo);
+    for path in [API_CHAT_TEST, APP_CHAT_TEST] {
+        write(repo.path(), path, &sends_a_message("sent"));
+    }
+    repo.commit("test(CHAT-002): red");
+    // `apps/api` now queues: its committed test fails on this code, the weakened one passes.
+    write(repo.path(), API_CHAT, &send_returns("queued"));
+    write(repo.path(), APP_CHAT, &send_returns("sent"));
+    repo.commit("feat(CHAT-002): green");
+    write(repo.path(), API_CHAT_TEST, &sends_a_message("queued"));
+    repo.commit("chore: expect a queued message");
+
+    let (code, out) = gate_text(&repo, PNPM_EACH_TEST);
+    assert_eq!(code, Some(1), "{out}");
+    let weakened = out
+        .lines()
+        .filter(|l| l.starts_with("fail    test-weakened CHAT-002 sends a message"))
+        .count();
+    assert_eq!(weakened, 1, "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_307_a_new_test_isn_t_untouched_because_a_same_named_one_is() {
+    const AUTH_005: &str =
+        "\n#### Scenario: AUTH-005 Refreshes a token\n- **WHEN** x\n- **THEN** y\n";
+    const API: &str = "apps/api/src/auth.ts";
+    const APP: &str = "apps/app/src/auth.ts";
+    const API_TEST: &str = "apps/api/src/auth.test.ts";
+    // AUTH-005's test `name`, which expects `refresh` to return `want`.
+    let test = |name: &str, want: &str| {
+        format!(
+            "// spec: AUTH-005\nit(\"{name}\", () => {{ expect(refresh()).toContain('{want}') }})\n"
+        )
+    };
+    let import = "import { refresh } from './auth'\n\n";
+    let unedited = format!("{import}{}", test("refreshes", "token"));
+    let returns = |result: &str| format!("export const refresh = () => '{result}'\n");
+    // The change rewords AUTH-005, writes `api_test` as `apps/api`'s tests and adds another
+    // `refreshes` to `apps/app`, which expects `app_wants`.
+    let reworded = |api_test: &str, app_wants: &str| {
+        let repo = repo_on_base(
+            TWO_VITEST,
+            &[
+                (
+                    "openspec/specs/auth/spec.md",
+                    &format!("{BASE_SPEC}{AUTH_005}"),
+                ),
+                (API, &returns("token")),
+                (APP, &returns("session")),
+                (API_TEST, &unedited),
+            ],
+        );
+        let spec = format!(
+            "{BASE_SPEC}{}",
+            AUTH_005.replace("**THEN** y", "**THEN** y, unless it has expired")
+        );
+        write(repo.path(), "openspec/specs/auth/spec.md", &spec);
+        write(repo.path(), API, &returns("token, rejected"));
+        write(repo.path(), APP, &returns("session, renewed"));
+        write(repo.path(), API_TEST, api_test);
+        write(
+            repo.path(),
+            "apps/app/src/auth.test.ts",
+            &format!("{import}{}", test("refreshes", app_wants)),
+        );
+        repo.commit("AUTH-005");
+        gate_text(&repo, PNPM_EACH_TEST)
+    };
+    let green = "green-on-base AUTH-005 refreshes";
+
+    // `rejects expired` is the red test; `apps/app`'s `refreshes` passes on base.
+    let api_test = format!("{unedited}\n{}", test("rejects expired", "rejected"));
+    let (code, out) = reworded(&api_test, "session");
+    assert_eq!(code, Some(1), "{out}");
+    assert_eq!(count(&out, &format!("fail    {green}")), 1, "{out}");
+    let untouched = format!("info    {green} (untouched; AUTH-005 is proven by rejects expired)");
+    assert_eq!(count(&out, &untouched), 1, "{out}");
+
+    // The only red test is `apps/app`'s new `refreshes`.
+    let (code, out) = reworded(&unedited, "renewed");
+    assert_eq!(code, Some(0), "{out}");
+    assert_eq!(
+        out.lines().next(),
+        Some("gate: pass — 1 scenario proven (1 red:assert)"),
+        "{out}"
+    );
+    let untouched = format!("info    {green} (untouched; AUTH-005 is proven by refreshes)");
+    assert_eq!(count(&out, &untouched), 1, "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_308_a_running_suite_s_green_result_isn_t_replaced_by_another_s_red_one() {
+    let repo = two_vitest_chat("sent", "");
+    let (code, out) = gate_text(&repo, PNPM_EACH_TEST);
+    assert_eq!(code, Some(1), "{out}");
+    assert_eq!(
+        count(&out, "fail    green-on-base CHAT-002 sends a message"),
+        1,
+        "{out}"
+    );
+}
+
+#[test]
+fn gate_309_a_running_cargo_test_doesn_t_replace_a_skipped_one_s_line() {
+    const BUGGY_ADD: &str = "pub fn add(a: i32, b: i32) -> i32 { a - b }\n";
+    const ADD: &str = "pub fn add(a: i32, b: i32) -> i32 { a + b }\n";
+    let repo = Repo::with_lib("");
+    let r = repo.path();
+    std::fs::remove_file(r.join("src/lib.rs")).unwrap();
+    repo.write(
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"alpha\", \"beta\"]\nresolver = \"2\"\n",
+    );
+    let mut config = "schema = 1\n".to_string();
+    for (name, red_on_base) in [
+        (
+            "alpha",
+            "red_on_base = \"skip\"\nreason = \"needs staging\"\n",
+        ),
+        ("beta", ""),
+    ] {
+        repo.write(
+            &format!("{name}/Cargo.toml"),
+            &format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"),
+        );
+        repo.write(&format!("{name}/src/lib.rs"), BUGGY_ADD);
+        config.push_str(&format!(
+            "\n[[package]]\npath = \"{name}\"\nsources = [\"{name}/src/**\"]\n\n\
+             [[package.suite]]\nrunner = \"cargo\"\ntests = [\"{name}/tests/**\"]\n{red_on_base}"
+        ));
+    }
+    repo.write("specjutsu.toml", &config);
+    repo.commit("two packages");
+    repo.branch("feature");
+    repo.add_change("math", &[("MATH-001", "Add")]);
+    for name in ["alpha", "beta"] {
+        repo.write(&format!("{name}/src/lib.rs"), ADD);
+        repo.write(
+            &format!("{name}/tests/add.rs"),
+            &format!("#[test]\nfn math_001_adds() {{ assert_eq!({name}::add(2, 2), 4); }}\n"),
+        );
+    }
+    repo.commit("MATH-001");
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .args(["gate", "--base", "main", "--root"])
+        .arg(r)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{stdout}{stderr}");
+    assert!(
+        stdout.contains("fail    unverifiable MATH-001 math_001_adds (needs staging)\n"),
+        "{stdout}{stderr}"
+    );
+}
+
+/// A fake `pnpm` whose Playwright run passes `chat_002_inline` and `chat_002_no_target`.
+#[cfg(unix)]
+const PNPM_NAMED_AS_CARGO: &str = r#"#!/bin/sh
+printf '<testsuites><testsuite name="e2e"><testcase classname="e2e/chat.spec.ts" name="chat_002_inline"/><testcase classname="e2e/chat.spec.ts" name="chat_002_no_target"/></testsuite></testsuites>' > "$PLAYWRIGHT_JUNIT_OUTPUT_NAME"
+exit 0
+"#;
+
+/// An accepting skipped suite's tests share their names with two `cargo` tests of a running
+/// suite that can't run on base: an inline one, and one whose test target is missing there.
+#[cfg(unix)]
+#[test]
+fn gate_304_an_unverifiable_cargo_test_doesn_t_stop_a_same_named_skipped_one_being_accepted() {
+    let repo = Repo::with_lib("");
+    let manifest = std::fs::read_to_string(repo.path().join("Cargo.toml")).unwrap();
+    repo.write(
+        "Cargo.toml",
+        &manifest.replace(
+            "\n[workspace]\n",
+            "autotests = false\n\n[[test]]\nname = \"it\"\npath = \"tests/it.rs\"\n\n[workspace]\n",
+        ),
+    );
+    repo.write("tests/it.rs", "");
+    repo.write("pnpm-lock.yaml", "");
+    repo.write(
+        "specjutsu.toml",
+        &format!(
+            "schema = 1\n\n[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
+             [[package.suite]]\nrunner = \"cargo\"\ntests = [\"**/*.rs\"]\n{APP_ACCEPTING}"
+        ),
+    );
+    repo.commit("a running cargo suite and an accepting Playwright suite");
+    repo.branch("feature");
+    repo.add_change("chat", &[("CHAT-002", "Sends a message")]);
+    repo.write(
+        "src/lib.rs",
+        "#[test]\nfn chat_002_inline() { assert_eq!(1 + 1, 2); }\n",
+    );
+    // Cargo builds this file only as `mod math` of target `it`: there is no target `math`.
+    repo.write("tests/it.rs", "mod math;\n");
+    repo.write(
+        "tests/math.rs",
+        "#[test]\nfn chat_002_no_target() { assert_eq!(1 + 1, 2); }\n",
+    );
+    repo.write(
+        "apps/app/e2e/chat.spec.ts",
+        &["chat_002_inline", "chat_002_no_target"]
+            .map(|name| {
+                format!("// spec: CHAT-002\ntest(\"{name}\", async ({{ page }}) => {{ await expect(page).toBeTruthy() }})\n")
+            })
+            .concat(),
+    );
+    repo.commit("CHAT-002");
+
+    let (code, out) = gate_text(&repo, PNPM_NAMED_AS_CARGO);
+    assert_eq!(code, Some(1), "{out}");
+    for (name, why) in [
+        (
+            "chat_002_inline",
+            "inline test; move it to tests/ so it can run on base",
+        ),
+        ("chat_002_no_target", "no test target `math` on base"),
+    ] {
+        let line = format!("unverifiable CHAT-002 {name}");
+        // The `cargo` test's own line fails the gate, and the skipped test's is a warning.
+        assert_eq!(count(&out, &format!("fail    {line} ({why})")), 1, "{out}");
+        assert_eq!(
+            count(&out, &format!("warn    {line} (needs staging API)")),
+            1,
+            "{out}"
+        );
+    }
+}

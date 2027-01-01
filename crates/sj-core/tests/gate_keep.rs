@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use sj_core::authoring::archive::{self, archive};
 use sj_core::ci::render_markdown;
-use sj_core::gate::{evaluate, run, Change, GateReport, Input, Options, Red};
+use sj_core::gate::{evaluate, run, Change, GateReport, Input, Options, Red, TestKey};
 use sj_core::trace::{Mapped, Report, TestRef};
 use sj_runners::cargo::{Outcome, Run, TestResult};
 use support::Repo;
@@ -20,6 +20,12 @@ fn tref(name: &str) -> TestRef {
         line: 1,
         ..TestRef::default()
     }
+}
+
+/// The key of the test `tref(name)` of scenario `id`.
+fn key(id: &str, name: &str) -> TestKey {
+    let file = tref(name).file.to_string_lossy().into_owned();
+    (id.into(), file, name.into())
 }
 
 fn head(results: &[(&str, Outcome)]) -> Option<Run> {
@@ -51,7 +57,7 @@ fn keep_input(base: Red, at_head: Outcome) -> Input {
         tests: vec![tref("pay_012_small_refunds")],
     });
     i.head_run = head(&[("tests::pay_012_small_refunds", at_head)]);
-    i.base = BTreeMap::from([(("PAY-012".into(), "pay_012_small_refunds".into()), base)]);
+    i.base = BTreeMap::from([(key("PAY-012", "pay_012_small_refunds"), base)]);
     i
 }
 
@@ -144,10 +150,8 @@ fn gate_043_keep_evidence_in_json_and_markdown() {
         ("tests::pay_012_small_refunds", Outcome::Passed),
         ("tests::pay_013_rounds_half_up", Outcome::Passed),
     ]);
-    i.base.insert(
-        ("PAY-013".into(), "pay_013_rounds_half_up".into()),
-        Red::Assert,
-    );
+    i.base
+        .insert(key("PAY-013", "pay_013_rounds_half_up"), Red::Assert);
     let r = evaluate(&i);
     assert!(r.pass, "{:?}", r.failures);
     let json = serde_json::to_value(&r).unwrap();
