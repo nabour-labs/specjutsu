@@ -513,10 +513,6 @@ pub fn run_tests_limited(
                 if kind.as_str() == runner {
                     found = true;
                     plans.push((pi, si, suite::Pick::All, Some(Scope::All)));
-                    // Cargo runs the workspace, so once covers every Cargo suite.
-                    if kind == Runner::Cargo {
-                        break;
-                    }
                 }
             }
             if !found {
@@ -570,6 +566,12 @@ pub fn run_tests_limited(
             }
         }
     }
+    // One Cargo run covers the whole scope, so keep only the first Cargo plan.
+    let mut cargo_planned = false;
+    plans.retain(|&(pi, si, ..)| {
+        config.packages[pi].suites[si].runner != Runner::Cargo
+            || !std::mem::replace(&mut cargo_planned, true)
+    });
 
     let mut run = TestRun::default();
     // No suite lost a test's result: its runner succeeded, or every selected test reported.
