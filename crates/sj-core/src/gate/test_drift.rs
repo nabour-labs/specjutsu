@@ -201,7 +201,7 @@ pub(super) fn check(
             format!("test-drift can't be checked for {}", ids.join(", "))
         })?;
         let short = &commit[..7];
-        for ((id, name), red) in results {
+        for ((id, _, name), red) in results {
             let (kind, what, hint) = match red {
                 Red::Assert => (
                     "test-weakened",
