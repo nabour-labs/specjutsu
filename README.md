@@ -1116,6 +1116,13 @@ auth_005_rejects_expired)`. Everything else still fails as `green-on-base`: an e
 or newly linked test that passes on base, a modified scenario whose tests all pass on
 base, and any test of an added scenario that passes on base.
 
+Each `green-on-base` failure has a `fix:` line, and the PR comment shows the same sentence:
+
+```text
+fail    green-on-base MATH-002 math_002_muls
+        fix: the test passes on the base code: make it check the new behaviour, or mark MATH-002 [keep] if its behaviour is unchanged
+```
+
 A change whose scenarios differ from its `approval` fails as `spec-changed`, with the
 `mode` rules and lines of [Approving a change](#approving-a-change), whether it is open at
 head or archived on the branch.
@@ -1144,7 +1151,8 @@ on the merge base lacks its ID) or **modified** once your branch takes it on:
 The first two apply whether or not a task on the merge base named the scenario, so you can name
 its ID, do the work and tick the task in one branch. They apply too when the scenario had no ID
 there and your branch gives it one: it is matched by its name and steps, which must be unchanged
-and not in `specs/`.
+and not in `specs/`. An archive takes such a scenario on only under an ID that `specs/` has at
+head. Another open change's scenario with the same name and steps is not taken on with it.
 
 Its tests must then fail on base: one that passes there is `green-on-base`, never
 `green:linked`, and with no test at all it is `untested`. The exception is a modified one: an
@@ -1163,8 +1171,11 @@ unproven MATH-001 (no red run recorded)
         fix: run sj gate --base main to prove it on the base code, or mark it [keep] if its behaviour is unchanged
 ```
 
-`sj verify` reads only open changes, so once the branch archives a change, it no longer reports
-that change's scenarios. The gate still does.
+Once the branch archives a change, `sj verify` still checks its added and modified scenarios. It
+finds them in `specs/` by ID, or by name and steps, and counts one as `[keep]` when the gate does.
+`sj verify <change>` accepts the archived change's name. Verify doesn't check the change's other
+scenarios, or a [shared scenario](#shared-specs) that only a task of an archived change names.
+The gate still fails that shared one.
 
 An untested scenario stays a `gap` warning, not a failure, when:
 
@@ -2989,7 +3000,8 @@ takes `--json`, except `sj task done`.
   number of orphan tests and of archived changes. It fits in 40 lines, cutting
   long lists with `… +N more`. It reads files and the ledger only, and never
   runs tests.
-- **`sj verify [<change>]`** is the local check before a PR. It runs the
+- **`sj verify [<change>]`** is the local check before a PR. `<change>` is an open change, or
+  one the branch archived; with none, it checks every such change. It runs the
   change's scenario tests (recording them), and reports untested and failing
   scenarios, [lost test results](#test-runs-and-the-evidence-ledger) (`lost <name>  <ID>`),
   scenarios whose tests didn't run (`not-run <ID>`, when a suite ran
@@ -3044,8 +3056,11 @@ takes `--json`, except `sj task done`.
   only adds such a test and edits `src/lib.rs` gets `unspecified change`. A scenario
   [unfinished on the merge base](#scenarios-merged-ahead-of-their-code) that the branch takes on
   is judged as added or modified instead. `sj task done` judges a waiting one so even before
-  that, since it is about to check the task. `sj verify` reads only open changes, so it doesn't
-  report the scenarios of a change the branch has archived; the gate does. On the
+  that, since it is about to check the task. For a change the branch has archived, `sj verify`
+  checks its added and modified scenarios, found in `specs/` by ID or by name and steps, and
+  counts one as `[keep]` when the gate does. It doesn't check the change's other scenarios, or a
+  [shared scenario](#shared-specs) that only a task of an archived change names; the gate still
+  fails that one. On the
   default branch itself (the merge-base is HEAD), with no merge-base, or when
   `sj task done` can't classify, every scenario needs a red run.
 
