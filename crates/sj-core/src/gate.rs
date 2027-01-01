@@ -1578,12 +1578,16 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
     }
     // GATE-246: a scenario merged ahead of its code is added or modified once taken on. So is
     // one no task named there, once a task is ticked or its change archived (GATE-278).
-    let mut unfinished = waiting::on_base(
-        &base_root,
-        &base_specs[..local_specs],
-        &base_tasks,
-        &head_text,
-    );
+    // The IDs the branch gave their text: one that had it anywhere on the merge base, shared
+    // specs included, is not what a scenario without an ID there got (GATE-249).
+    let had: BTreeSet<(&str, &str)> = base_fps
+        .iter()
+        .map(|f| (f.id.as_str(), f.text.as_str()))
+        .collect();
+    let mut given = head_text.clone();
+    given.retain(|id, text| !had.contains(&(*id, *text)));
+    let mut unfinished =
+        waiting::on_base(&base_root, &base_specs[..local_specs], &base_tasks, &given);
     unfinished.retain(|id, _| changes.get(id).is_some_and(|c| *c != Change::Removed));
     let taken_on = waiting::Head {
         root,

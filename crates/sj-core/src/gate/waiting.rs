@@ -32,13 +32,14 @@ impl Waiting {
 /// The unfinished scenarios of the merge base: those an open change adds, or really modifies,
 /// with no checked task naming them, in a change that isn't finished. `specs` are the local spec
 /// root's files there as (path, content), and `tasks` each open change's tasks there. A scenario
-/// with no ID there is taken from `head_texts` (ID to text at head), by its text (GATE-286); it is
-/// never waiting (GATE-287), and added or modified like any other (GATE-283).
+/// with no ID there is taken from `given_texts`, by its text (GATE-286): the text at head of each
+/// ID that didn't have it on the merge base. It is never waiting (GATE-287), and added or
+/// modified like any other (GATE-283).
 pub(super) fn on_base(
     base_root: &str,
     specs: &[(String, String)],
     tasks: &BTreeMap<String, Vec<Task>>,
-    head_texts: &BTreeMap<&str, &str>,
+    given_texts: &BTreeMap<&str, &str>,
 ) -> BTreeMap<String, Waiting> {
     let specs_dir = under_root(base_root, "specs/");
     let changes_dir = under_root(base_root, "changes/");
@@ -100,7 +101,7 @@ pub(super) fn on_base(
                 if s.id.is_some() || current_texts.contains(&text) {
                     continue;
                 }
-                for (id, _) in head_texts.iter().filter(|(_, t)| **t == text) {
+                for (id, _) in given_texts.iter().filter(|(_, t)| **t == text) {
                     let change = if current.iter().any(|f| f.id == *id) {
                         Change::Modified
                     } else {
