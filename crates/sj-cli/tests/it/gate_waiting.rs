@@ -979,9 +979,14 @@ fn gate_313_a_scenario_given_its_id_after_the_archive_is_still_taken_on() {
 
 /// `sj` with `args` prints `untested MATH-001` and exits 1.
 fn assert_reports_untested(repo: &Repo, args: &[&str]) {
-    let (code, stdout) = run(repo, args);
-    assert!(stdout.lines().any(|l| l == "untested MATH-001"), "{stdout}");
-    assert_eq!(code, Some(1), "{stdout}");
+    let out = sj(repo, args).output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stdout.lines().any(|l| l == "untested MATH-001"),
+        "{stdout}{stderr}"
+    );
+    assert_eq!(out.status.code(), Some(1), "{stdout}{stderr}");
 }
 
 /// `sj verify` prints `verify: ok` and exits 0.
