@@ -2040,14 +2040,13 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     let mut changed_helpers = Vec::new();
     let mut reasons = BTreeMap::new();
     let mut accepted = BTreeSet::new();
-    // (ID, name) of each unverifiable test that isn't accepted: it refuses a same-named
-    // accepted one (GATE-258).
+    // (ID, name) of each skipped suite's test that isn't accepted: it refuses a same-named
+    // accepted one (GATE-258). A test run on base has its own key, so is never in `accepted`.
     let mut refused = BTreeSet::new();
     if red_runs {
         for (id, name, file) in &cargo_jobs {
             if cargo_target(root, file).is_none() {
                 base.insert(result_key(id, file, name), Red::Unverifiable);
-                refused.insert((id.clone(), name.clone()));
             }
         }
         // `allow_unverifiable` is refused on cargo suites, so none of these is accepted.
@@ -2122,13 +2121,6 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         if !verifiable.is_empty() || !suite_jobs.is_empty() {
             let (results, messages, why) =
                 run_on_base(&git, root, &config, &mb, &overlay, &verifiable, &suite_jobs)?;
-            // A base run's own `unverifiable` is never accepted.
-            refused.extend(
-                results
-                    .iter()
-                    .filter(|(_, red)| **red == Red::Unverifiable)
-                    .map(|((id, _, name), _)| (id.clone(), name.clone())),
-            );
             base.extend(results);
             reasons.extend(why);
             base_messages = messages;
