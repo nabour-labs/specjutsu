@@ -5,6 +5,8 @@
 //! an archive takes on a scenario that no task named on the merge base too.
 //! LOOP-268, LOOP-269 (specjutsu/changes/prove-ticked-scenarios): `sj verify` and `sj task done`
 //! judge such a scenario as the gate does.
+//! GATE-310, GATE-311, GATE-313 (specjutsu/changes/gate-follow-ups): an archive takes on a
+//! text-matched ID only for its own change.
 
 use crate::approved;
 use crate::support;
@@ -852,4 +854,92 @@ fn gate_287_a_scenario_without_an_id_on_the_merge_base_is_never_waiting() {
     let v = gate(&repo);
     assert_passes(&v);
     assert_eq!(proven_red(&v, "MATH-001"), "green:linked", "{v:#}");
+}
+
+/// The branch of GATE-310 before its archive. In guided mode, `main` holds `add-math` and
+/// `more-math`, which add the same scenario without an ID. `feature` gives them MATH-001 and
+/// MATH-003, checks a task of `add-math` naming MATH-001, names MATH-003 in an unchecked task of
+/// `more-math`, and adds `add` and a test of MATH-001.
+fn twin_changes() -> Repo {
+    let repo = guided_project(NO_ADD);
+    for change in ["add-math", "more-math"] {
+        write_change(&repo, change, "ADDED", ADDS_NO_ID, Some(ONE_UNNAMED));
+    }
+    repo.commit("spec: add-math and more-math");
+    repo.branch("feature");
+
+    write_change(&repo, "add-math", "ADDED", ADDS, None);
+    edit_task(
+        &repo,
+        "add-math",
+        "- [ ] 1.1 Add",
+        "- [x] 1.1 Add (MATH-001)",
+    );
+    let copy = ADDS.replace("MATH-001", "MATH-003");
+    write_change(&repo, "more-math", "ADDED", &copy, None);
+    edit_task(
+        &repo,
+        "more-math",
+        "- [ ] 1.1 Add",
+        "- [ ] 1.1 Add (MATH-003)",
+    );
+    repo.write("src/lib.rs", ADD);
+    repo.write("tests/math.rs", ADD_TEST);
+    repo.commit("feat: add");
+    repo
+}
+
+#[test]
+fn gate_310_archiving_one_of_two_changes_with_the_same_scenario_takes_on_only_its_own() {
+    let repo = twin_changes();
+    archive_add_math(&repo, &[]);
+
+    let v = gate(&repo);
+    assert_passes(&v);
+    assert_eq!(proven_red(&v, "MATH-001"), "red:compile", "{v:#}");
+    let failures = v["failures"].as_array().unwrap();
+    assert!(
+        !failures
+            .iter()
+            .any(|f| f.as_str().unwrap().contains("MATH-003")),
+        "{v:#}"
+    );
+}
+
+#[test]
+fn gate_311_each_of_two_changes_with_the_same_scenario_is_held_to_its_own_tick() {
+    let repo = twin_changes();
+    check_task(&repo, "more-math");
+    repo.commit("chore: close task 1.1 of more-math");
+
+    let v = gate(&repo);
+    assert_fails_with(&v, "untested MATH-003");
+    let failures = v["failures"].as_array().unwrap();
+    assert!(!failures.iter().any(|f| f == "untested MATH-001"), "{v:#}");
+}
+
+#[test]
+fn gate_313_a_scenario_given_its_id_after_the_archive_is_still_taken_on() {
+    let repo = open_on_main(NO_ADD, ADDS_NO_ID, Some(ONE_UNNAMED));
+    check_task(&repo, "add-math");
+    archive_add_math(&repo, &["--force"]);
+    sj(&repo, &["ids", "--write"]).assert().success();
+    repo.commit("chore: give the scenario its ID");
+
+    // MATH-001 is in the specs only: the archived change's copy still has no ID.
+    let specs = std::fs::read_to_string(repo.path().join(SPEC)).unwrap();
+    assert!(specs.contains("MATH-001 Adds two numbers"), "{specs}");
+    let archive = repo.path().join("openspec/changes/archive");
+    let archived = std::fs::read_dir(&archive)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path()
+        .join("specs/math/spec.md");
+    let archived = std::fs::read_to_string(archived).unwrap();
+    assert!(!archived.contains("MATH-001"), "{archived}");
+
+    let v = gate(&repo);
+    assert_fails_with(&v, "untested MATH-001");
 }
