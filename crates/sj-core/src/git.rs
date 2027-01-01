@@ -17,6 +17,14 @@ pub struct Commit {
     pub body: String,
 }
 
+/// What [`Git::show_followed`] finds at a path.
+pub enum Followed {
+    File(String),
+    /// A link that leaves the tree.
+    Outside,
+    Missing,
+}
+
 /// `git`, run in `root` with the environment `sj` has: in a hook, the one git set for the
 /// repository the hook runs in. Read anything else through [`Git::submodule`] or
 /// [`Git::checkout`], or git answers for that repository instead.
@@ -437,6 +445,22 @@ impl Git {
     pub fn show(&self, rev: &str, path: &str) -> Result<String> {
         // `./`: git reads `<rev>:<path>` from the repository's top otherwise.
         self.run(&["show", &format!("{rev}:./{path}")])
+    }
+
+    /// The file at `path`, relative to the root, in `rev`'s tree, with symbolic links followed
+    /// within that tree.
+    pub fn show_followed(&self, rev: &str, path: &str) -> Result<Followed> {
+        // `--follow-symlinks` reads paths from the repository's top.
+        let name = format!("{rev}:{}{path}\n", self.prefix()?);
+        let out = self.run_stdin(&["cat-file", "--batch", "--follow-symlinks"], &name)?;
+        // `<id> <type> <size>` and the contents, or `symlink <size>` and a target outside the
+        // tree, or another line saying there is no file.
+        let (header, body) = out.split_once('\n').unwrap_or((&out, ""));
+        Ok(match header.split(' ').collect::<Vec<_>>()[..] {
+            ["symlink", _] => Followed::Outside,
+            [_, "blob", _] => Followed::File(body.strip_suffix('\n').unwrap_or(body).to_string()),
+            _ => Followed::Missing,
+        })
     }
 
     /// A reader of the files of `rev` under the root.

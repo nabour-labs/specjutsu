@@ -988,7 +988,16 @@ setting for a package's suites of a runner only when all of these hold:
 - every test file the change's `specjutsu.toml` puts in an accepting suite is in an accepting
   one by the merge base's `specjutsu.toml` too.
 
-When one fails, none of those suites is honoured, and the gate reports
+A suite without `tests` counts as having its runner's default glob, which is compared only with
+the default globs on the merge base. Playwright's comes from `testDir` in the package's
+`playwright.config`, and each side reads its own, following a symbolic link: changing
+`testDir` under an accepting suite adds a test glob, and so does writing the default out as
+`tests`. The merge base can't follow a link that leaves the repository or goes into a
+submodule, and uses `e2e` there, so give such a suite `tests`. A Windows checkout with
+`core.symlinks=false` writes a linked config as a text file, so a local run there can report
+the line on an unchanged config.
+
+When one of these conditions fails, none of those suites is honoured, and the gate reports
 `allow-unverifiable-added <package>:<runner>`, which `--allow-unverifiable` doesn't excuse, and
 `sj verify` reports the same line by the same rule. The setting changes nothing else in `sj
 verify`, which still wants a red run of each new test: record it with `sj test <ID>` where the
