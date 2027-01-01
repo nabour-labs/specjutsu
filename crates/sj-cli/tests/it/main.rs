@@ -123,6 +123,7 @@ mod test_affected;
 mod test_cmd;
 mod test_lost;
 mod test_module_targets;
+mod test_package_scope;
 mod test_pattern_config;
 mod test_polyglot;
 mod test_report_files;

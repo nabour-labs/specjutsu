@@ -143,7 +143,8 @@ enum Command {
     },
     /// Run the tests (all, one package, or one scenario's); print failures only; record the run.
     Test {
-        /// A scenario ID (e.g. GATE-004) or a Cargo package name. Omit to run everything.
+        /// A scenario ID (e.g. GATE-004), a package path from specjutsu.toml, `<path>:<runner>`
+        /// for one runner's suites in it, or a Cargo package name. Omit to run everything.
         scope: Option<String>,
         #[arg(long, default_value = ".")]
         root: PathBuf,

@@ -104,11 +104,44 @@ fn in_package(file: &str, path: &str) -> bool {
     path.is_empty() || path == "." || file.starts_with(&format!("{path}/"))
 }
 
-/// The members holding a changed file and every member that depends on one of them.
-fn cargo_pick(root: &Path, changed: &[String]) -> Result<CargoPick> {
-    if changed.iter().any(|f| is_root_build_file(f)) {
-        return Ok(CargoPick::Workspace);
+/// The names of the members in the package at `path`, or `None` when `config` lists no Cargo
+/// suite there. A member is in the deepest package with a Cargo suite that holds its folder.
+pub(super) fn package_members(
+    root: &Path,
+    config: &Config,
+    path: &str,
+) -> Result<Option<BTreeSet<String>>> {
+    let cargo: Vec<&str> = config
+        .packages
+        .iter()
+        .filter(|p| p.suites.iter().any(|s| s.runner == Runner::Cargo))
+        .map(|p| p.path.as_str())
+        .collect();
+    if !cargo.contains(&path) {
+        return Ok(None);
     }
+    Ok(Some(
+        members(root)?
+            .into_iter()
+            .filter(|(_, (dir, _))| {
+                cargo
+                    .iter()
+                    .filter(|p| crate::config::owns(p, dir))
+                    // `.` is the shallowest, though it is as long as a one-letter folder.
+                    .max_by_key(|p| if **p == "." { 0 } else { p.len() })
+                    == Some(&path)
+            })
+            .map(|(name, _)| name)
+            .collect(),
+    ))
+}
+
+/// A workspace member: its folder relative to the root, `/`-separated, and the names of its
+/// member path dependencies.
+type Member = (String, Vec<String>);
+
+/// The Cargo workspace members under `root`, by name.
+fn members(root: &Path) -> Result<BTreeMap<String, Member>> {
     let out = std::process::Command::new("cargo")
         .args(["metadata", "--no-deps", "--format-version", "1"])
         .current_dir(root)
@@ -122,15 +155,14 @@ fn cargo_pick(root: &Path, changed: &[String]) -> Result<CargoPick> {
     }
     let meta: serde_json::Value = serde_json::from_slice(&out.stdout)?;
     let root_abs = std::fs::canonicalize(root)?;
-    // Member name → (folder relative to the root, `/`-separated, names of member path deps).
-    let mut members: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
+    let mut members = BTreeMap::new();
     for p in meta["packages"].as_array().into_iter().flatten() {
         let (Some(name), Some(manifest)) = (p["name"].as_str(), p["manifest_path"].as_str()) else {
             continue;
         };
         let dir = Path::new(manifest).parent().unwrap_or(Path::new(""));
         let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-        // A member outside the root holds none of the changed files.
+        // A member outside the root holds no changed file and is in no package.
         let Ok(rel) = dir.strip_prefix(&root_abs) else {
             continue;
         };
@@ -144,6 +176,15 @@ fn cargo_pick(root: &Path, changed: &[String]) -> Result<CargoPick> {
             .collect();
         members.insert(name.to_string(), (rel, deps));
     }
+    Ok(members)
+}
+
+/// The members holding a changed file and every member that depends on one of them.
+fn cargo_pick(root: &Path, changed: &[String]) -> Result<CargoPick> {
+    if changed.iter().any(|f| is_root_build_file(f)) {
+        return Ok(CargoPick::Workspace);
+    }
+    let members = members(root)?;
 
     // Each changed file belongs to the member with the deepest folder holding it.
     let mut picked: BTreeSet<String> = BTreeSet::new();

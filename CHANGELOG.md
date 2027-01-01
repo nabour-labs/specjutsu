@@ -70,6 +70,10 @@ All notable changes are recorded here. The format follows
   `unarchived` fix line of `sj gate` and `sj verify` names `openspec archive <change>` first.
 
 ### Fixed
+- **Behaviour change:** `sj test <package path>` and `sj test <package>:cargo` run only the
+  Cargo workspace members in that package, so they run less than before. They used to run the
+  whole workspace, or fail to build for a subfolder path. A package with a `cargo` suite and no
+  member in it now exits 2, as does an unknown `<package>:<runner>` in a Cargo-only project.
 - `sj test` runs Cargo once, however many `cargo` suites `specjutsu.toml` has. In a project that
   also had another runner's suite, an unscoped or package run with two `cargo` suites, a
   scenario with tests in two packages and `--affected` ran each test once per suite and counted
