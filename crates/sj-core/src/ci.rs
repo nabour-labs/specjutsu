@@ -1,6 +1,6 @@
 //! PR-facing output: the gate as a markdown comment (CI-001..003).
 
-use crate::gate::{excluded_line, GateReport, Row};
+use crate::gate::{excluded_line, green_on_base_hint, GateReport, Row};
 
 /// First line of every gate comment; the action finds the comment to update by it.
 pub const GATE_MARKER: &str = "<!-- specjutsu:gate -->";
@@ -15,9 +15,7 @@ const FOOTER_ROOM: usize = 200;
 pub fn hint(row: &Row) -> String {
     match row.evidence.as_str() {
         "untested" => format!("add a test that names {}", row.id),
-        "green-on-base" => {
-            "the test passes without your change; make it assert the new behaviour".to_string()
-        }
+        "green-on-base" => green_on_base_hint(&row.id),
         "failing" => "make the test pass at head".to_string(),
         "not-run" => {
             "the runner did not report this test; check it compiles and is not ignored".to_string()
