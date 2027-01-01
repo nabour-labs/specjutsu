@@ -70,7 +70,10 @@ fn ci_002_failing_gate_lists_each_reason_with_a_fix_hint() {
     let r5 = row(&body, "AUTH-005");
     assert!(r5.contains("green-on-base"), "{r5}");
     assert!(
-        r5.contains("the test passes without your change; make it assert the new behaviour"),
+        r5.contains(
+            "the test passes on the base code: make it check the new behaviour, or mark \
+             AUTH-005 [keep] if its behaviour is unchanged"
+        ),
         "{r5}"
     );
 }

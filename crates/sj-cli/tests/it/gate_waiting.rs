@@ -268,6 +268,32 @@ fn gate_250_a_waiting_modified_scenario_must_fail_on_base() {
     assert_fails_with(&gate(&repo), "green-on-base MATH-002 math_002_muls");
 }
 
+const FIX_GREEN_ON_BASE: &str = "        fix: the test passes on the base code: make it check the \
+                                 new behaviour, or mark MATH-002 [keep] if its behaviour is \
+                                 unchanged";
+
+// spec: GATE-312
+#[test]
+fn gate_312_a_green_on_base_failure_has_a_fix_line_naming_keep() {
+    let repo = project(MUL);
+    repo.write(SPEC, &main_spec(MULS_5));
+    repo.write("tests/math.rs", MUL_TEST);
+    open_change(&repo, "triple", "MODIFIED", MULS_6, TRIPLE_TASKS);
+    repo.commit("spec: triple");
+    repo.branch("feature");
+    check_task(&repo, "triple");
+    repo.commit("chore: close task 1.1");
+
+    let (code, stdout) = run(&repo, &["gate", "--base", "main"]);
+    let lines: Vec<&str> = stdout.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == "fail    green-on-base MATH-002 math_002_muls")
+        .unwrap_or_else(|| panic!("no green-on-base line in:\n{stdout}"));
+    assert_eq!(lines.get(at + 1), Some(&FIX_GREEN_ON_BASE), "{stdout}");
+    assert_eq!(code, Some(1), "{stdout}");
+}
+
 #[test]
 fn gate_251_archiving_the_change_in_the_same_branch_still_takes_it_on() {
     let repo = waiting(NO_ADD, ONE_TASK);
