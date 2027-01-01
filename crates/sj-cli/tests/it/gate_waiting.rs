@@ -635,6 +635,50 @@ fn gate_283_a_modified_scenario_named_and_ticked_in_one_branch_must_fail_on_base
 }
 
 #[test]
+fn gate_283_a_modified_scenario_without_an_id_on_the_merge_base_is_modified() {
+    let repo = guided_project(MUL);
+    repo.write(SPEC, &main_spec(MULS_5));
+    // Passes with the code of `main` and with the code of `feature`.
+    repo.write(
+        "tests/math.rs",
+        "#[test]\nfn math_002_muls() {\n    assert_eq!(demo::mul(2, 2), 4);\n}\n",
+    );
+    write_change(
+        &repo,
+        "triple",
+        "MODIFIED",
+        &MULS_6.replace("MATH-002 ", ""),
+        Some("# Tasks\n\n- [ ] 1.1 Triple\n- [ ] 1.2 Docs (no-scenario: docs)\n"),
+    );
+    repo.commit("spec: triple");
+    repo.branch("feature");
+    repo.write(
+        "openspec/changes/triple/specs/math/spec.md",
+        &format!("## MODIFIED Requirements\n\n{}", requirement(MULS_6)),
+    );
+    edit_task(
+        &repo,
+        "triple",
+        "- [ ] 1.1 Triple",
+        "- [x] 1.1 Triple (MATH-002)",
+    );
+    repo.write(
+        "src/lib.rs",
+        "pub fn mul(a: i32, b: i32) -> i32 {\n    a * b\n}\n",
+    );
+    repo.write(
+        "tests/six.rs",
+        "#[test]\nfn math_002_six() {\n    assert_eq!(demo::mul(2, 3), 6);\n}\n",
+    );
+    repo.commit("feat: triple");
+
+    let v = gate(&repo);
+    assert_eq!(v["changes"]["MATH-002"], "modified", "{v:#}");
+    assert_eq!(proven_red(&v, "MATH-002"), "red:assert", "{v:#}");
+    assert_passes(&v);
+}
+
+#[test]
 fn gate_284_a_new_test_alone_does_not_take_on_a_scenario_no_task_named() {
     let repo = open_on_main(ADD, ADDS, Some(UNNAMED));
     edit_task(
