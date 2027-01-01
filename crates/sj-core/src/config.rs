@@ -1117,7 +1117,7 @@ fn list(items: &[String]) -> String {
     format!("[{}]", quoted.join(", "))
 }
 
-fn owns(pkg: &str, rel: &str) -> bool {
+pub(crate) fn owns(pkg: &str, rel: &str) -> bool {
     pkg == "." || rel == pkg || rel.strip_prefix(pkg).is_some_and(|r| r.starts_with('/'))
 }
 

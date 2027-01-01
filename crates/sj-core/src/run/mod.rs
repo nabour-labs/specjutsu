@@ -436,8 +436,9 @@ pub fn run_tests_limited(
         .iter()
         .flat_map(|p| &p.suites)
         .any(|s| s.runner != Runner::Cargo);
-    if !has_non_cargo {
-        // Cargo only: exactly today's behaviour.
+    // A package or suite scope is planned below, whatever the runners.
+    if !has_non_cargo && !matches!(scope, Scope::Package(_) | Scope::Suite { .. }) {
+        // Cargo only: one run of the whole scope.
         let (mut run, complete) = run_cargo(root, spec_root, scope, limit, &config.cargo_env())?;
         let name = config
             .packages
@@ -487,7 +488,8 @@ pub fn run_tests_limited(
         Scope::Package(p) => match config.packages.iter().position(|x| &x.path == p) {
             Some(pi) => {
                 for (pi, si) in suites_of(pi) {
-                    plans.push((pi, si, suite::Pick::All, Some(Scope::All)));
+                    let cargo = cargo_scope_of(root, &config, pi, si)?;
+                    plans.push((pi, si, suite::Pick::All, cargo));
                 }
             }
             None => {
@@ -512,7 +514,8 @@ pub fn run_tests_limited(
                 let kind = config.packages[pi].suites[si].runner;
                 if kind.as_str() == runner {
                     found = true;
-                    plans.push((pi, si, suite::Pick::All, Some(Scope::All)));
+                    let cargo = cargo_scope_of(root, &config, pi, si)?;
+                    plans.push((pi, si, suite::Pick::All, cargo));
                 }
             }
             if !found {
@@ -770,6 +773,29 @@ pub fn run_tests_limited(
     run.pass = !run.suites.is_empty() && run.suites.iter().all(|s| s.pass);
     run.whole = ran_whole(scope, run.pass && complete);
     Ok(run)
+}
+
+/// What suite `si` of package `pi` gives Cargo when its package is the scope: the package's
+/// members for a Cargo suite, an error when it holds none.
+fn cargo_scope_of(
+    root: &Path,
+    config: &crate::config::Config,
+    pi: usize,
+    si: usize,
+) -> Result<Option<Scope>> {
+    let pkg = &config.packages[pi];
+    // With no `Cargo.toml`, `run_cargo` reports that.
+    if pkg.suites[si].runner != Runner::Cargo || !root.join("Cargo.toml").is_file() {
+        return Ok(None);
+    }
+    match affected::package_members(root, config, &pkg.path)? {
+        // The selection `--affected` makes of named members.
+        Some(m) if !m.is_empty() => Ok(Some(Scope::Affected(affected::Affected {
+            cargo: affected::CargoPick::Members(m),
+            ..Default::default()
+        }))),
+        _ => bail!("package `{}` holds no Cargo member", pkg.path),
+    }
 }
 
 /// Whether a suite of a scenario run built but reported none of the mapped tests there as
