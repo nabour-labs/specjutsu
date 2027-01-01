@@ -1717,3 +1717,76 @@ fn gate_309_a_running_cargo_test_doesn_t_replace_a_skipped_one_s_line() {
         "{stdout}{stderr}"
     );
 }
+
+/// A fake `pnpm` whose Playwright run passes `chat_002_inline` and `chat_002_no_target`.
+#[cfg(unix)]
+const PNPM_NAMED_AS_CARGO: &str = r#"#!/bin/sh
+printf '<testsuites><testsuite name="e2e"><testcase classname="e2e/chat.spec.ts" name="chat_002_inline"/><testcase classname="e2e/chat.spec.ts" name="chat_002_no_target"/></testsuite></testsuites>' > "$PLAYWRIGHT_JUNIT_OUTPUT_NAME"
+exit 0
+"#;
+
+/// An accepting skipped suite's tests share their names with two `cargo` tests of a running
+/// suite that can't run on base: an inline one, and one whose test target is missing there.
+#[cfg(unix)]
+#[test]
+fn gate_304_an_unverifiable_cargo_test_doesn_t_stop_a_same_named_skipped_one_being_accepted() {
+    let repo = Repo::with_lib("");
+    let manifest = std::fs::read_to_string(repo.path().join("Cargo.toml")).unwrap();
+    repo.write(
+        "Cargo.toml",
+        &manifest.replace(
+            "\n[workspace]\n",
+            "autotests = false\n\n[[test]]\nname = \"it\"\npath = \"tests/it.rs\"\n\n[workspace]\n",
+        ),
+    );
+    repo.write("tests/it.rs", "");
+    repo.write("pnpm-lock.yaml", "");
+    repo.write(
+        "specjutsu.toml",
+        &format!(
+            "schema = 1\n\n[[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
+             [[package.suite]]\nrunner = \"cargo\"\ntests = [\"**/*.rs\"]\n{APP_ACCEPTING}"
+        ),
+    );
+    repo.commit("a running cargo suite and an accepting Playwright suite");
+    repo.branch("feature");
+    repo.add_change("chat", &[("CHAT-002", "Sends a message")]);
+    repo.write(
+        "src/lib.rs",
+        "#[test]\nfn chat_002_inline() { assert_eq!(1 + 1, 2); }\n",
+    );
+    // Cargo builds this file only as `mod math` of target `it`: there is no target `math`.
+    repo.write("tests/it.rs", "mod math;\n");
+    repo.write(
+        "tests/math.rs",
+        "#[test]\nfn chat_002_no_target() { assert_eq!(1 + 1, 2); }\n",
+    );
+    repo.write(
+        "apps/app/e2e/chat.spec.ts",
+        &["chat_002_inline", "chat_002_no_target"]
+            .map(|name| {
+                format!("// spec: CHAT-002\ntest(\"{name}\", async ({{ page }}) => {{ await expect(page).toBeTruthy() }})\n")
+            })
+            .concat(),
+    );
+    repo.commit("CHAT-002");
+
+    let (code, out) = gate_text(&repo, PNPM_NAMED_AS_CARGO);
+    assert_eq!(code, Some(1), "{out}");
+    for (name, why) in [
+        (
+            "chat_002_inline",
+            "inline test; move it to tests/ so it can run on base",
+        ),
+        ("chat_002_no_target", "no test target `math` on base"),
+    ] {
+        let line = format!("unverifiable CHAT-002 {name}");
+        // The `cargo` test's own line fails the gate, and the skipped test's is a warning.
+        assert_eq!(count(&out, &format!("fail    {line} ({why})")), 1, "{out}");
+        assert_eq!(
+            count(&out, &format!("warn    {line} (needs staging API)")),
+            1,
+            "{out}"
+        );
+    }
+}
