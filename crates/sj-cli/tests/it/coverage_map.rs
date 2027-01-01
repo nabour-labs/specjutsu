@@ -282,3 +282,72 @@ fn drift_015_a_second_suite_s_coverage_command_maps_its_tests() {
     runs.sort();
     assert_eq!(runs, ["first t_0", "second t_1"]);
 }
+
+/// specjutsu/changes/coverage-map-cargo-env: package `.` has a `cargo` and a `vitest` suite,
+/// neither with an `env`, and package `other` a `cargo` suite that sets `GREETING`. Each
+/// coverage command logs its suite's runner and the `GREETING` it got.
+#[test]
+fn drift_016_a_cargo_coverage_command_gets_another_cargo_suite_s_env() {
+    let p = Project::new(&[("AUTH-003", lcov("src/auth.rs", &[(10, 30)]))]);
+    let r = p.dir.path();
+    let coverage = |runner: &str| {
+        if cfg!(windows) {
+            format!(
+                "copy /Y lcov\\t_0.lcov {{lcov}} >NUL && echo {runner} %GREETING%>> \"{}\"",
+                p.log.display()
+            )
+        } else {
+            format!(
+                "cp lcov/t_0.lcov {{lcov}} && echo {runner} \"$GREETING\" >> '{}'",
+                p.log.display()
+            )
+        }
+    };
+    write(
+        r,
+        "specjutsu.toml",
+        &format!(
+            "schema = 1\n\n\
+             [[package]]\npath = \".\"\nsources = [\"src/**\"]\n\n\
+             [[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/**/*.rs\"]\ncoverage = '''{}'''\n\n\
+             [[package.suite]]\nrunner = \"vitest\"\ntests = [\"web/**/*.test.ts\"]\ncoverage = '''{}'''\n\n\
+             [[package]]\npath = \"other\"\nsources = [\"src/**\"]\n\n\
+             [[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/**/*.rs\"]\nenv = {{ GREETING = \"hi\" }}\n",
+            coverage("cargo"),
+            coverage("vitest"),
+        ),
+    );
+    write(r, "other/src/lib.rs", "// lib\n");
+    write(
+        r,
+        "openspec/specs/web/spec.md",
+        "## Requirements\n\n### Requirement: W\nThe system SHALL w.\n\n\
+         #### Scenario: WEB-001 Case\n- **WHEN** x\n- **THEN** y\n",
+    );
+    write(
+        r,
+        "web/cov.test.ts",
+        "// spec: WEB-001\ntest(\"greets\", () => {});\n",
+    );
+    git(r, &["add", "-A"]);
+    git(r, &["commit", "-qm", "a cargo and a vitest suite"]);
+
+    let out = Command::cargo_bin("sj")
+        .unwrap()
+        .env("GREETING", "outer")
+        .args(["coverage", "map", "--root"])
+        .arg(r)
+        .output()
+        .unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "{text}");
+
+    let log = std::fs::read_to_string(&p.log).unwrap();
+    let mut runs: Vec<&str> = log.lines().map(str::trim).collect();
+    runs.sort();
+    assert_eq!(runs, ["cargo hi", "vitest outer"]);
+}
