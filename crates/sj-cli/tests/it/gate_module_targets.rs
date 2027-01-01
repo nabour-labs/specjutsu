@@ -919,3 +919,71 @@ fn gate_318_an_integration_test_does_not_stand_in_for_a_unit_test_of_the_binary(
     repo.commit("feat(AUTH-004): green");
     assert_the_unit_test_keeps_its_own_result(&repo);
 }
+
+/// The GATE-320 change: `tests/a.rs` has `mod sub;` and `auth_005`, which holds AUTH-005's
+/// `works`, and `tests/sub/mod.rs` has a `works` linked to no scenario, whose body is `sub`.
+/// libtest prints `sub::works` before `tests::works` and `works` on one thread.
+fn with_a_file_module_namesake(auth_005: &str, sub: &str) -> Repo {
+    let a = format!("mod sub;\n\n{auth_005}");
+    let sub = format!("#[test]\nfn works() {{ {sub} }}\n");
+    auth_change(
+        ADD_BUG,
+        ADD_OK,
+        &[("AUTH-005", "Add")],
+        &[
+            // The gate records its proof only in a ledger git ignores.
+            (".gitignore", "target/\nCargo.lock\n.specjutsu/ledger/\n"),
+            ("tests/a.rs", &a),
+            ("tests/sub/mod.rs", &sub),
+        ],
+    )
+}
+
+#[test]
+fn gate_320_a_file_modules_passing_test_does_not_hide_the_target_files_failing_one() {
+    let repo = with_a_file_module_namesake(&works("AUTH-005", NEVER_HOLDS), HOLDS_AT_HEAD);
+    let (code, failures, out) = failures_of(sj_on_one_thread(), &repo);
+    assert_eq!(
+        (code, failures),
+        (Some(1), vec!["failing AUTH-005 works".to_string()]),
+        "{out}"
+    );
+}
+
+#[test]
+fn gate_320_a_file_modules_red_test_does_not_stand_in_for_one_green_on_base() {
+    let repo = with_a_file_module_namesake(&works("AUTH-005", ALWAYS_HOLDS), HOLDS_AT_HEAD);
+    let (code, failures, out) = failures_of(sj_on_one_thread(), &repo);
+    assert_eq!(
+        (code, failures),
+        (Some(1), vec!["green-on-base AUTH-005 works".to_string()]),
+        "{out}"
+    );
+}
+
+#[test]
+fn gate_320_the_ledger_records_the_target_files_test_not_the_file_modules() {
+    let repo = with_a_file_module_namesake(&works("AUTH-005", HOLDS_AT_HEAD), ALWAYS_HOLDS);
+    let (code, failures, out) = failures_of(sj_on_one_thread(), &repo);
+    assert_eq!((code, failures), (Some(0), Vec::<String>::new()), "{out}");
+    let ledger = std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl")).unwrap();
+    let passed: Vec<serde_json::Value> = ledger
+        .lines()
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .filter(|r| r["result"] == "passed" && r["ids"] == serde_json::json!(["AUTH-005"]))
+        .map(|r| r["test"].clone())
+        .collect();
+    assert_eq!(passed, vec![serde_json::json!("works")], "{ledger}");
+}
+
+#[test]
+fn gate_320_a_file_modules_test_does_not_hide_a_failing_inline_module_test() {
+    let inline = format!("mod tests {{\n{}}}\n", works("AUTH-005", NEVER_HOLDS));
+    let repo = with_a_file_module_namesake(&inline, HOLDS_AT_HEAD);
+    let (code, failures, out) = failures_of(sj_on_one_thread(), &repo);
+    assert_eq!(
+        (code, failures),
+        (Some(1), vec!["failing AUTH-005 works".to_string()]),
+        "{out}"
+    );
+}
