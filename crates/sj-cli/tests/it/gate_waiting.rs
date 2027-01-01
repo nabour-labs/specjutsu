@@ -1,6 +1,10 @@
 //! GATE-246..255, LOOP-262..264, ADAPT-138, ADAPT-139 (specjutsu/changes/spec-first-red): a
 //! scenario merged ahead of its code waits for it, and is proven as added or modified once a branch
 //! takes it on.
+//! GATE-278, GATE-279, GATE-281..287 (specjutsu/changes/prove-ticked-scenarios): a ticked task or
+//! an archive takes on a scenario that no task named on the merge base too.
+//! LOOP-268, LOOP-269 (specjutsu/changes/prove-ticked-scenarios): `sj verify` and `sj task done`
+//! judge such a scenario as the gate does.
 
 use crate::approved;
 use crate::support;
@@ -15,6 +19,8 @@ const CONFIG: &str = "schema = 1\nmode = \"strict\"\n\n[[package]]\npath = \".\"
 
 const NO_ADD: &str = "pub fn lib() {}\n";
 const ADD: &str = "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n";
+const ADD_AND_SUB: &str = "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n\
+                           pub fn sub(a: i32, b: i32) -> i32 {\n    a - b\n}\n";
 /// `mul(2, 3)` is 5.
 const MUL: &str = "pub fn mul(a: i32, b: i32) -> i32 {\n    a + b\n}\n";
 
@@ -25,6 +31,10 @@ const ADDS: &str =
     "#### Scenario: MATH-001 Adds two numbers\n- **WHEN** add(2, 3) is called\n- **THEN** it is 5\n";
 const ADDS_NO_ID: &str =
     "#### Scenario: Adds two numbers\n- **WHEN** add(2, 3) is called\n- **THEN** it is 5\n";
+const SUBS: &str =
+    "#### Scenario: MATH-002 Subtracts\n- **WHEN** sub(5, 3) is called\n- **THEN** it is 2\n";
+const SUBS_NO_ID: &str =
+    "#### Scenario: Subtracts\n- **WHEN** sub(5, 3) is called\n- **THEN** it is 2\n";
 const MULS_5: &str =
     "#### Scenario: MATH-002 Multiplies\n- **WHEN** mul(2, 3) is called\n- **THEN** it is 5\n";
 const MULS_6: &str =
@@ -62,8 +72,8 @@ fn project_with(config: &str, lib: &str) -> Repo {
 }
 
 /// Write the open change `name`, whose `section` (`ADDED` or `MODIFIED`) holds `scenario`, with
-/// `tasks` as its `tasks.md`, and approve it.
-fn open_change(repo: &Repo, name: &str, section: &str, scenario: &str, tasks: &str) {
+/// `tasks` as its `tasks.md` if given.
+fn write_change(repo: &Repo, name: &str, section: &str, scenario: &str, tasks: Option<&str>) {
     let dir = format!("openspec/changes/{name}");
     repo.write(
         &format!("{dir}/proposal.md"),
@@ -73,7 +83,14 @@ fn open_change(repo: &Repo, name: &str, section: &str, scenario: &str, tasks: &s
         &format!("{dir}/specs/math/spec.md"),
         &format!("## {section} Requirements\n\n{}", requirement(scenario)),
     );
-    repo.write(&format!("{dir}/tasks.md"), tasks);
+    if let Some(tasks) = tasks {
+        repo.write(&format!("{dir}/tasks.md"), tasks);
+    }
+}
+
+/// [`write_change`], then approve the change.
+fn open_change(repo: &Repo, name: &str, section: &str, scenario: &str, tasks: &str) {
+    write_change(repo, name, section, scenario, Some(tasks));
     approved::approve(repo.path(), name);
 }
 
@@ -190,6 +207,43 @@ fn gate_249_a_branch_that_leaves_a_waiting_change_alone_is_not_blocked() {
     let v = gate(&repo);
     assert_passes(&v);
     assert!(v["changes"].get("MATH-001").is_none(), "{v:#}");
+}
+
+#[test]
+fn gate_249_a_scenario_matched_by_text_does_not_take_on_another_changes_copy() {
+    // `add-math` has the scenario without an ID; `other` has the same text as CALC-001.
+    let repo = guided_project(NO_ADD);
+    write_change(&repo, "add-math", "ADDED", ADDS_NO_ID, Some(ONE_UNNAMED));
+    write_change(
+        &repo,
+        "other",
+        "ADDED",
+        &ADDS.replace("MATH-001", "CALC-001"),
+        Some("# Tasks\n\n- [ ] 1.1 Add (CALC-001)\n"),
+    );
+    repo.commit("spec: add-math and other");
+    repo.branch("feature");
+    repo.write(
+        "openspec/changes/add-math/specs/math/spec.md",
+        &format!("## ADDED Requirements\n\n{}", requirement(ADDS)),
+    );
+    repo.write("src/lib.rs", ADD);
+    repo.write("tests/math.rs", ADD_TEST);
+    edit_task(
+        &repo,
+        "add-math",
+        "- [ ] 1.1 Add",
+        "- [x] 1.1 Add (MATH-001)",
+    );
+    archive_add_math(&repo, &[]);
+
+    let v = gate(&repo);
+    let failures = v["failures"].as_array().unwrap();
+    assert!(!failures.iter().any(|f| f == "untested CALC-001"), "{v:#}");
+    assert!(v["changes"].get("CALC-001").is_none(), "{v:#}");
+    assert_eq!(v["changes"]["MATH-001"], "added", "{v:#}");
+    assert_eq!(proven_red(&v, "MATH-001"), "red:compile", "{v:#}");
+    assert_passes(&v);
 }
 
 #[test]
@@ -382,6 +436,57 @@ fn loop_263_task_done_refuses_a_waiting_modified_scenario_proven_only_by_its_old
     assert!(tasks.contains("- [ ] 1.1 Triple (MATH-002)"), "{tasks}");
 }
 
+/// The branch of LOOP-268 and LOOP-269: `main` holds the open change `add-math` adding MATH-001,
+/// whose only task names no scenario and is listed in `legacy-tasks.txt`; `feature` adds the code,
+/// then the test, which has only `passed` records in the ledger, then changes the task to `task`.
+fn task_named_after_the_code(task: &str) -> Repo {
+    let repo = project(NO_ADD);
+    write_change(&repo, "add-math", "ADDED", ADDS, Some(ONE_UNNAMED));
+    repo.write("openspec/changes/add-math/legacy-tasks.txt", "1.1 Add\n");
+    approved::approve(repo.path(), "add-math");
+    repo.commit("spec: add-math");
+    repo.branch("feature");
+    repo.write("src/lib.rs", ADD);
+    repo.commit("feat: add");
+    repo.write("tests/math.rs", ADD_TEST);
+    repo.commit("test: add");
+    sj(&repo, &["test", "MATH-001"]).assert().success();
+    let ledger = std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl")).unwrap();
+    assert!(ledger.contains("\"passed\""), "{ledger}");
+    assert!(!ledger.contains("failed"), "{ledger}");
+    edit_task(&repo, "add-math", "- [ ] 1.1 Add", task);
+    repo.commit("chore: name the scenario in task 1.1");
+    repo
+}
+
+const FIX_TAKEN_ON: &str = "        fix: run sj gate --base main to prove it on the base code, or \
+                            mark it [keep] if its behaviour is unchanged";
+
+#[test]
+fn loop_268_verify_reports_a_scenario_named_and_ticked_in_one_branch_with_no_red_run() {
+    let repo = task_named_after_the_code("- [x] 1.1 Add (MATH-001)");
+
+    let (code, stdout) = run(&repo, &["verify"]);
+    let lines: Vec<&str> = stdout.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == UNPROVEN)
+        .unwrap_or_else(|| panic!("no unproven line in:\n{stdout}"));
+    assert_eq!(lines.get(at + 1), Some(&FIX_TAKEN_ON), "{stdout}");
+    assert_eq!(code, Some(1), "{stdout}");
+}
+
+#[test]
+fn loop_269_task_done_accepts_a_scenario_no_task_named_on_the_merge_base_with_a_passing_run() {
+    let repo = task_named_after_the_code("- [ ] 1.1 Add (MATH-001)");
+
+    let (code, stdout) = run(&repo, &["task", "done", "add-math", "1.1"]);
+    assert_eq!(code, Some(0), "{stdout}");
+    let tasks =
+        std::fs::read_to_string(repo.path().join("openspec/changes/add-math/tasks.md")).unwrap();
+    assert!(tasks.contains("- [x] 1.1 Add (MATH-001)"), "{tasks}");
+}
+
 // LOOP-275 (specjutsu/changes/fix-skip-suite-hint).
 #[test]
 fn loop_275_a_waiting_scenario_of_a_skipped_suite_is_told_to_change_a_test_first() {
@@ -461,4 +566,290 @@ fn adapt_139_a_waiting_modified_scenario_blocks_source_edits_too() {
     repo.commit("docs: design");
 
     assert_blocked_for(&repo, "MATH-002");
+}
+
+/// [`project`] in guided mode, where an open change needs no approval.
+fn guided_project(lib: &str) -> Repo {
+    let repo = project(lib);
+    repo.write(
+        "specjutsu.toml",
+        &CONFIG.replace("\"strict\"", "\"guided\""),
+    );
+    repo.commit("config: guided");
+    repo
+}
+
+/// In guided mode, `main` holds the open change `add-math` adding `scenarios`, with `tasks` as
+/// its `tasks.md` if given; then `feature`.
+fn open_on_main(lib: &str, scenarios: &str, tasks: Option<&str>) -> Repo {
+    let repo = guided_project(lib);
+    write_change(&repo, "add-math", "ADDED", scenarios, tasks);
+    repo.commit("spec: add-math");
+    repo.branch("feature");
+    repo
+}
+
+/// Replace the task line `from` of `change` with `to` in its `tasks.md`.
+fn edit_task(repo: &Repo, change: &str, from: &str, to: &str) {
+    let path = format!("openspec/changes/{change}/tasks.md");
+    let tasks = std::fs::read_to_string(repo.path().join(&path)).unwrap();
+    assert!(tasks.lines().any(|l| l == from), "{tasks}");
+    repo.write(&path, &tasks.replace(from, to));
+}
+
+/// `sj spec archive add-math`, with `flags`, committed.
+fn archive_add_math(repo: &Repo, flags: &[&str]) {
+    let mut args = vec!["spec", "archive", "add-math"];
+    args.extend_from_slice(flags);
+    sj(repo, &args).assert().success();
+    repo.commit("spec: archive add-math");
+    assert!(!repo.path().join("openspec/changes/add-math").exists());
+}
+
+/// Whether a warning of the report starts with `prefix`.
+fn warns(v: &Value, prefix: &str) -> bool {
+    v["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|w| w.as_str().unwrap().starts_with(prefix))
+}
+
+/// A task that names no scenario, and one that needs none.
+const UNNAMED: &str = "# Tasks\n\n- [ ] 1.1 Add\n- [ ] 1.2 Docs (no-scenario: docs)\n";
+const ONE_UNNAMED: &str = "# Tasks\n\n- [ ] 1.1 Add\n";
+
+#[test]
+fn gate_278_naming_and_ticking_a_task_in_one_branch_without_a_test_fails() {
+    let repo = open_on_main(NO_ADD, ADDS, Some(UNNAMED));
+    edit_task(
+        &repo,
+        "add-math",
+        "- [ ] 1.1 Add",
+        "- [x] 1.1 Add (MATH-001)",
+    );
+    repo.commit("chore: close task 1.1");
+
+    let v = gate(&repo);
+    assert_fails_with(&v, "untested MATH-001");
+    assert_eq!(v["changes"]["MATH-001"], "added", "{v:#}");
+}
+
+#[test]
+fn gate_279_naming_ticking_and_archiving_in_one_branch_fails_an_untested_scenario() {
+    let repo = project(NO_ADD);
+    write_change(
+        &repo,
+        "add-math",
+        "ADDED",
+        &format!("{ADDS}\n{SUBS}"),
+        Some("# Tasks\n\n- [ ] T001 Build it\n"),
+    );
+    repo.write(
+        "openspec/changes/add-math/legacy-tasks.txt",
+        "T001 Build it\n",
+    );
+    approved::approve(repo.path(), "add-math");
+    repo.commit("spec: add-math");
+    repo.branch("feature");
+    repo.write("src/lib.rs", ADD_AND_SUB);
+    repo.write("tests/math.rs", ADD_TEST);
+    edit_task(
+        &repo,
+        "add-math",
+        "- [ ] T001 Build it",
+        "- [x] T001 Build it (MATH-001, MATH-002)",
+    );
+    archive_add_math(&repo, &[]);
+
+    let v = gate(&repo);
+    assert_fails_with(&v, "untested MATH-002");
+    assert!(!warns(&v, "gap MATH-002"), "{v:#}");
+    assert_eq!(v["changes"]["MATH-001"], "added", "{v:#}");
+    assert_eq!(proven_red(&v, "MATH-001"), "red:compile", "{v:#}");
+}
+
+#[test]
+fn gate_281_archiving_a_change_whose_tasks_name_no_scenario_takes_its_scenarios_on() {
+    let repo = open_on_main(NO_ADD, ADDS, Some(ONE_UNNAMED));
+    archive_add_math(&repo, &["--force"]);
+
+    assert_fails_with(&gate(&repo), "untested MATH-001");
+}
+
+#[test]
+fn gate_282_archiving_a_change_with_no_tasks_file_takes_its_scenarios_on() {
+    let repo = open_on_main(NO_ADD, ADDS, None);
+    archive_add_math(&repo, &["--force"]);
+
+    assert_fails_with(&gate(&repo), "untested MATH-001");
+}
+
+#[test]
+fn gate_283_a_modified_scenario_named_and_ticked_in_one_branch_must_fail_on_base() {
+    let repo = guided_project(MUL);
+    repo.write(SPEC, &main_spec(MULS_5));
+    repo.write("tests/math.rs", MUL_TEST);
+    write_change(
+        &repo,
+        "triple",
+        "MODIFIED",
+        MULS_6,
+        Some("# Tasks\n\n- [ ] 1.1 Triple\n- [ ] 1.2 Docs (no-scenario: docs)\n"),
+    );
+    repo.commit("spec: triple");
+    repo.branch("feature");
+    edit_task(
+        &repo,
+        "triple",
+        "- [ ] 1.1 Triple",
+        "- [x] 1.1 Triple (MATH-002)",
+    );
+    repo.commit("chore: close task 1.1");
+
+    assert_fails_with(&gate(&repo), "green-on-base MATH-002 math_002_muls");
+}
+
+/// Linked to the `[keep]` GATE-287, not GATE-283: this passes on the base code too, and guards
+/// the class of a scenario matched by its text.
+#[test]
+fn gate_287_a_modified_scenario_without_an_id_on_the_merge_base_is_modified() {
+    let repo = guided_project(MUL);
+    repo.write(SPEC, &main_spec(MULS_5));
+    // Passes with the code of `main` and with the code of `feature`.
+    repo.write(
+        "tests/math.rs",
+        "#[test]\nfn math_002_muls() {\n    assert_eq!(demo::mul(2, 2), 4);\n}\n",
+    );
+    write_change(
+        &repo,
+        "triple",
+        "MODIFIED",
+        &MULS_6.replace("MATH-002 ", ""),
+        Some("# Tasks\n\n- [ ] 1.1 Triple\n- [ ] 1.2 Docs (no-scenario: docs)\n"),
+    );
+    repo.commit("spec: triple");
+    repo.branch("feature");
+    repo.write(
+        "openspec/changes/triple/specs/math/spec.md",
+        &format!("## MODIFIED Requirements\n\n{}", requirement(MULS_6)),
+    );
+    edit_task(
+        &repo,
+        "triple",
+        "- [ ] 1.1 Triple",
+        "- [x] 1.1 Triple (MATH-002)",
+    );
+    repo.write(
+        "src/lib.rs",
+        "pub fn mul(a: i32, b: i32) -> i32 {\n    a * b\n}\n",
+    );
+    repo.write(
+        "tests/six.rs",
+        "#[test]\nfn math_002_six() {\n    assert_eq!(demo::mul(2, 3), 6);\n}\n",
+    );
+    repo.commit("feat: triple");
+
+    let v = gate(&repo);
+    assert_eq!(v["changes"]["MATH-002"], "modified", "{v:#}");
+    assert_eq!(proven_red(&v, "MATH-002"), "red:assert", "{v:#}");
+    assert_passes(&v);
+}
+
+#[test]
+fn gate_284_a_new_test_alone_does_not_take_on_a_scenario_no_task_named() {
+    let repo = open_on_main(ADD, ADDS, Some(UNNAMED));
+    edit_task(
+        &repo,
+        "add-math",
+        "- [ ] 1.1 Add",
+        "- [ ] 1.1 Add (MATH-001)",
+    );
+    repo.write("tests/math.rs", ADD_TEST);
+    repo.commit("test: add");
+
+    let v = gate(&repo);
+    assert_passes(&v);
+    assert_eq!(proven_red(&v, "MATH-001"), "green:linked", "{v:#}");
+}
+
+#[test]
+fn gate_285_archiving_a_change_that_was_finished_on_the_merge_base_takes_nothing_on() {
+    let repo = open_on_main(ADD, ADDS, Some("# Tasks\n\n- [x] 1.1 Add\n"));
+    archive_add_math(&repo, &["--force"]);
+
+    let v = gate(&repo);
+    assert_passes(&v);
+    let warnings = v["warnings"].as_array().unwrap();
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w == "gap MATH-001 Adds two numbers"),
+        "{v:#}"
+    );
+    assert!(v["changes"].get("MATH-001").is_none(), "{v:#}");
+}
+
+/// The change of GATE-286: two scenarios without an ID, one task, and neither function.
+fn unidentified_on_main() -> Repo {
+    open_on_main(
+        NO_ADD,
+        &format!("{ADDS_NO_ID}\n{SUBS_NO_ID}"),
+        Some(ONE_UNNAMED),
+    )
+}
+
+/// Give the scenarios of [`unidentified_on_main`] the IDs MATH-001 and MATH-002, and change its
+/// task to `task`.
+fn give_ids(repo: &Repo, task: &str) {
+    repo.write(
+        "openspec/changes/add-math/specs/math/spec.md",
+        &format!(
+            "## ADDED Requirements\n\n{}",
+            requirement(&format!("{ADDS}\n{SUBS}"))
+        ),
+    );
+    edit_task(repo, "add-math", "- [ ] 1.1 Add", task);
+}
+
+#[test]
+fn gate_286_a_scenario_given_its_id_named_and_ticked_in_one_branch_must_be_proven() {
+    let repo = unidentified_on_main();
+    give_ids(&repo, "- [x] 1.1 Add (MATH-001, MATH-002)");
+    repo.write("src/lib.rs", ADD_AND_SUB);
+    repo.write("tests/math.rs", ADD_TEST);
+    archive_add_math(&repo, &[]);
+
+    let v = gate(&repo);
+    assert_fails_with(&v, "untested MATH-002");
+    assert_eq!(v["changes"]["MATH-001"], "added", "{v:#}");
+}
+
+#[test]
+fn gate_287_giving_the_scenarios_of_an_open_change_their_ids_takes_nothing_on() {
+    let repo = unidentified_on_main();
+    give_ids(&repo, "- [ ] 1.1 Add (MATH-001, MATH-002)");
+    repo.commit("chore: give the scenarios their IDs");
+
+    let v = gate(&repo);
+    assert_passes(&v);
+    assert!(v["changes"].get("MATH-001").is_none(), "{v:#}");
+    assert!(v["changes"].get("MATH-002").is_none(), "{v:#}");
+}
+
+/// Linked to the `[keep]` GATE-287: passes on the base code too, and guards "never waiting".
+#[test]
+fn gate_287_a_scenario_without_an_id_on_the_merge_base_is_never_waiting() {
+    // The task on `main` already names the ID the scenario only gets on `feature`.
+    let repo = open_on_main(ADD, ADDS_NO_ID, Some(ONE_TASK));
+    repo.write(
+        "openspec/changes/add-math/specs/math/spec.md",
+        &format!("## ADDED Requirements\n\n{}", requirement(ADDS)),
+    );
+    repo.write("tests/math.rs", ADD_TEST);
+    repo.commit("test: add");
+
+    let v = gate(&repo);
+    assert_passes(&v);
+    assert_eq!(proven_red(&v, "MATH-001"), "green:linked", "{v:#}");
 }
