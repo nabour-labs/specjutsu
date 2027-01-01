@@ -1151,8 +1151,9 @@ on the merge base lacks its ID) or **modified** once your branch takes it on:
 The first two apply whether or not a task on the merge base named the scenario, so you can name
 its ID, do the work and tick the task in one branch. They apply too when the scenario had no ID
 there and your branch gives it one: it is matched by its name and steps, which must be unchanged
-and not in `specs/`. An archive takes such a scenario on only under an ID that `specs/` has at
-head. Another open change's scenario with the same name and steps is not taken on with it.
+and not in `specs/` on the merge base. An archive takes such a scenario on only under an ID that
+`specs/` has at head. Another open change's scenario with the same name and steps is not taken
+on with it.
 
 Its tests must then fail on base: one that passes there is `green-on-base`, never
 `green:linked`, and with no test at all it is `untested`. The exception is a modified one: an
