@@ -2690,8 +2690,8 @@ use its `command`, `env` and `coverage`, and `sj gate` its `red_on_base`, `reaso
 so repeat a setting on each suite that needs it. `sj test <package>:<runner>` runs every suite
 of that runner. A command that reports the whole package also runs the sibling suites' tests;
 those results carry no scenario ID, and each test's ID comes from its own suite's run. Cargo
-is the exception: `cargo` suites run as one workspace, and `sj test`, `sj gate` and `sj verify`
-give them one shared `env`. `sj coverage map` uses only the owning suite's `env`.
+is the exception: `cargo` suites run as one workspace, and `sj test`, `sj gate`, `sj verify` and
+`sj coverage map` give them one shared `env`.
 
 A `cargo` suite takes `env` too:
 
@@ -2703,11 +2703,11 @@ env = { GREETING = "hi" }
 ```
 
 One `cargo test` run can cover the whole workspace, so all `cargo` suites share one `env`: every
-Cargo build and test run of `sj test`, `sj gate` and `sj verify` gets the variables of them all.
-Two `cargo` suites that give one variable different values make `specjutsu.toml` an error
-(exit 2). The gate's red-on-base and replayed runs keep their own build folders, whatever
-`CARGO_TARGET_DIR` says there. `sj coverage map` doesn't share them: a suite's `coverage`
-command gets only that suite's own `env`.
+Cargo build and test run of `sj test`, `sj gate` and `sj verify`, and every `cargo` suite's
+`coverage` command in `sj coverage map`, gets the variables of them all. Two `cargo` suites that
+give one variable different values make `specjutsu.toml` an error (exit 2). The gate's
+red-on-base and replayed runs keep their own build folders, whatever `CARGO_TARGET_DIR` says
+there.
 
 Each run appends one line per test to `.specjutsu/ledger/runs.jsonl`
 (gitignored, local only). Each line holds the run ID, the time, the git tree hash

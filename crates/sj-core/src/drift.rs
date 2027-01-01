@@ -171,6 +171,7 @@ pub fn build_map(root: &Path, spec_root: &Path) -> Result<MapOutcome> {
         }
     }
     let config = crate::config::load(root)?;
+    let cargo_env = config.cargo_env();
     let scenarios = crate::spec::load_scenarios(&root.join(spec_root))?;
     let scan = crate::testscan::scan_project(root, &config)?;
     let report = crate::trace::build_report(&scenarios, &scan.tests);
@@ -203,9 +204,14 @@ pub fn build_map(root: &Path, spec_root: &Path) -> Result<MapOutcome> {
             let command = cmd
                 .replace("{lcov}", &out_path.to_string_lossy())
                 .replace("{tests}", &tests_arg(suite.runner, &pkg_dir, root, &tests));
+            // Cargo runs share one env, so a cargo coverage command gets all of it (DRIFT-016).
+            let env = match suite.runner {
+                Runner::Cargo => &cargo_env,
+                _ => &suite.env,
+            };
             let status = crate::run::suite::shell(&command)
                 .current_dir(&pkg_dir)
-                .envs(&suite.env)
+                .envs(env)
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
