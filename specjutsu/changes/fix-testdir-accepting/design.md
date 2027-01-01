@@ -30,3 +30,6 @@ files by both configs. A suite without `tests` is the `None` glob in the compari
   changing its `tests` does.
 - A link that leaves the repository can't be read at the merge base, which then uses `e2e`.
   When head's `testDir` differs, the suite counts as new: give it `tests`.
+- A Windows checkout with `core.symlinks=false` writes a linked config as a text file. Head then
+  reads `e2e` while the merge base follows the link, so a local run can report the line on an
+  unchanged config.

@@ -20,5 +20,5 @@ that only edits `testDir` can add a test that never ran on the old code and pass
 
 ## Impact
 
-`crates/sj-core/src/gate.rs`, `crates/sj-core/src/testscan/mod.rs`, their CLI tests, README and
-CHANGELOG. No new flag, config key or public API.
+`crates/sj-core/src/gate.rs`, `crates/sj-core/src/testscan/mod.rs`, their CLI tests, README,
+`site/manual.html` and CHANGELOG. No new flag, config key or public API.
