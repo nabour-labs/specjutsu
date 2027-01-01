@@ -32,7 +32,8 @@ impl Waiting {
 /// The unfinished scenarios of the merge base: those an open change adds, or really modifies,
 /// with no checked task naming them, in a change that isn't finished. `specs` are the local spec
 /// root's files there as (path, content), and `tasks` each open change's tasks there. A scenario
-/// with no ID there is taken from `head_texts` (ID to text at head), by its text (GATE-286).
+/// with no ID there is taken from `head_texts` (ID to text at head), by its text (GATE-286); it is
+/// added, and never waiting (GATE-287).
 pub(super) fn on_base(
     base_root: &str,
     specs: &[(String, String)],
@@ -83,11 +84,14 @@ pub(super) fn on_base(
         };
         let (done, open) = (ids(done), ids(open));
         let changed = classify(&current, &delta);
-        let mut found: Vec<(String, Change)> = Vec::new();
+        // The last field: a task naming the ID can make it waiting, as it had that ID here.
+        let mut found: Vec<(String, Change, bool)> = Vec::new();
         for f in &delta {
             match changed.get(&f.id) {
                 Some(Change::Added) if unidentified.contains(&f.text) => {}
-                Some(c @ (Change::Added | Change::Modified)) => found.push((f.id.clone(), *c)),
+                Some(c @ (Change::Added | Change::Modified)) => {
+                    found.push((f.id.clone(), *c, true))
+                }
                 _ => {}
             }
         }
@@ -97,20 +101,15 @@ pub(super) fn on_base(
                     continue;
                 }
                 for (id, _) in head_texts.iter().filter(|(_, t)| **t == text) {
-                    let change = if current.iter().any(|f| f.id == *id) {
-                        Change::Modified
-                    } else {
-                        Change::Added
-                    };
-                    found.push((id.to_string(), change));
+                    found.push((id.to_string(), Change::Added, false));
                 }
             }
         }
-        for (id, change) in found {
+        for (id, change, can_wait) in found {
             if done.contains(&id) {
                 continue;
             }
-            let waits = open.contains(&id);
+            let waits = can_wait && open.contains(&id);
             let w = out.entry(id).or_insert_with(|| Waiting {
                 change,
                 held: Vec::new(),
