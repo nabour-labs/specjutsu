@@ -935,6 +935,11 @@ fn gate_310_archiving_one_of_two_changes_with_the_same_scenario_takes_on_only_it
 #[test]
 fn gate_311_each_of_two_changes_with_the_same_scenario_is_held_to_its_own_tick() {
     let repo = twin_changes();
+    // Before `more-math` has a tick of its own, that of `add-math` must not take on MATH-003.
+    let v = gate(&repo);
+    let failures = v["failures"].as_array().unwrap();
+    assert!(!failures.iter().any(|f| f == "untested MATH-003"), "{v:#}");
+
     check_task(&repo, "more-math");
     repo.commit("chore: close task 1.1 of more-math");
 
