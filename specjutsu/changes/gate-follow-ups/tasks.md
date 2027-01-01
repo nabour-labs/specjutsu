@@ -9,4 +9,4 @@ Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/authoring/**, crates
 
 ## 3. Docs
 Files: README.md, site/manual.html, site/index.html, CHANGELOG.md
-- [ ] 3.1 README, manual and changelog (no-scenario: docs)
+- [x] 3.1 README, manual and changelog (no-scenario: docs)
