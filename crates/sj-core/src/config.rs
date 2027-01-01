@@ -899,20 +899,10 @@ impl Config {
                 }
                 if s.allow_unverifiable.is_some() {
                     if runner == Runner::Cargo {
-                        bail!(
-                            "{what}: `allow_unverifiable` is not for cargo suites, which always \
-                             run on base"
-                        );
+                        bail!("{what}: `allow_unverifiable` is not supported on cargo suites");
                     }
                     if red_on_base != RedOnBase::Skip {
                         bail!("{what}: `allow_unverifiable` is only for red_on_base = \"skip\"");
-                    }
-                    if suites.iter().any(|x| x.runner == runner) {
-                        bail!(
-                            "{what}: `allow_unverifiable` belongs on the first {} suite of the \
-                             package",
-                            s.runner
-                        );
                     }
                 }
                 suites.push(Suite {

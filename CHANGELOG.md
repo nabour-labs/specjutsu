@@ -14,11 +14,13 @@ All notable changes are recorded here. The format follows
 - `sj gate` prints a `fix:` line under an `unidentified` failure.
 - A suite with `red_on_base = "skip"` can set `allow_unverifiable = true`: `sj gate` then lists
   its new tests' `unverifiable` lines as warnings instead of failing. Their head run is still
-  required. `sj gate` honours the setting only when the merge base already has it for that
-  package and runner and the change adds no test glob to that package's suites of the runner,
-  or when the change declares a `config` exemption; otherwise it reports
-  `allow-unverifiable-added <package>:<runner>`, and `sj verify` reports the same line. Older
-  `sj` releases refuse a `specjutsu.toml` with the key (#273).
+  required. The setting covers the tests of the suite that has it, and is refused on a `cargo`
+  suite. `sj gate` honours it for a package's suites of a runner only when the change adds no
+  test glob to them, every test glob of an accepting suite is a test glob of an accepting one
+  at the merge base, and every test file it puts in an accepting suite is in an accepting one
+  by the merge base's `specjutsu.toml` too, or when the change declares a `config` exemption;
+  otherwise it reports `allow-unverifiable-added <package>:<runner>`, and `sj verify` reports
+  the same line. Older `sj` releases refuse a `specjutsu.toml` with the key (#273).
 - `sj import speckit --write --baseline` adds the untested scenarios of the finished features it
   imported, and every orphan test, to `trace-baseline.txt`, keeping the lines already there. It
   exits 2 without `--write`, or, with or without `--force`, when a feature already has a spec
@@ -37,6 +39,17 @@ All notable changes are recorded here. The format follows
   when the behaviour already exists. Once the box is ticked, `sj verify` reports `unproven` when
   the ledger has only passing runs, until `sj gate --base <base>` records the red run. A new test
   alone still takes on only a scenario waiting for its code.
+- **BREAKING:** where a package has several suites of one runner, each test now follows the
+  suite whose `tests` globs matched its file, not the first suite listed: `sj test`, `sj gate`
+  and `sj coverage map` use its `command`, `env` and `coverage`, and `sj gate` its
+  `red_on_base`, `reason` and `setup`. Repeat any of `command`, `env`, `setup`, `coverage` and
+  `red_on_base` (with its `reason`) that the second suite relied on the first for. This applies
+  to `cargo` suites' `red_on_base` and `coverage` too: repeat `coverage` on a second `cargo`
+  suite, or its tests are left out of the coverage map, and repeat the `env` that command
+  needs, as `sj coverage map` uses only the owning suite's `env`. `sj test <package>:<runner>`
+  runs every suite of that runner, and where a command reports the whole package, a sibling
+  suite's tests in that report carry no scenario ID, so `sj verify` never reuses them as a
+  scenario's passing run (#324).
 - **BREAKING:** `sj gate` fails with `uncovered <ID> (<change>)` when a change open in the spec
   root has at least one task and a scenario no task names, including changes already on the base
   branch. Name the ID in a task, or set `[gate] uncovered = "warn"`; mode `advisory` only warns.
@@ -52,6 +65,18 @@ All notable changes are recorded here. The format follows
   `unarchived` fix line of `sj gate` and `sj verify` names `openspec archive <change>` first.
 
 ### Fixed
+- `sj verify` and `sj task done` no longer tell you to run `sj gate` for a scenario the gate
+  can't prove because of a `red_on_base = "skip"` suite: the `fix:` line says to record red with
+  `sj test <ID>` where the suite can run.
+- `sj gate` no longer reports a scenario as `green:keep` or `green:linked` when one of its tests
+  was accepted as unverifiable and so never ran on base. With no test red on base, the scenario
+  isn't listed in `proven`, the PR comment shows `unverifiable`, and the pass line counts it, as
+  in `gate: pass — no scenario proven; 1 unverifiable`. Pass or fail is unchanged (#321).
+- `sj gate` now honours `red_on_base = "skip"` on a `cargo` suite: it no longer runs that suite's
+  tests on base, and reports each added, modified or implemented scenario tested there as
+  `unverifiable <ID> <test> (<reason>)`. A project with the setting that passed before now fails on
+  such a scenario unless the gate runs with `--allow-unverifiable`. `allow_unverifiable` is still
+  refused on a `cargo` suite, with a new message (#323).
 - `sj import speckit --force` keeps the ID of a scenario whose GIVEN, WHEN and THEN lines are
   unchanged, so its tests stay linked. It still overwrites the converted files, edits included.
 - In a linked worktree, a git hook that runs `sj` at the top of the work tree no longer judges

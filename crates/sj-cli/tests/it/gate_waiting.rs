@@ -59,9 +59,14 @@ fn main_spec(scenario: &str) -> String {
 
 /// A project on `main` in strict mode with `src/lib.rs` = `lib` and no change.
 fn project(lib: &str) -> Repo {
+    project_with(CONFIG, lib)
+}
+
+/// [`project`] with `config` as `specjutsu.toml`.
+fn project_with(config: &str, lib: &str) -> Repo {
     let repo = Repo::with_lib(lib);
     repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
-    repo.write("specjutsu.toml", CONFIG);
+    repo.write("specjutsu.toml", config);
     repo.commit("config");
     repo
 }
@@ -353,7 +358,12 @@ const DESIGN: &str = "openspec/changes/triple/design.md";
 /// `main` holds MATH-002 in `specs/` with a passing test, and the open change `triple` modifying
 /// it; then `feature`.
 fn waiting_modified() -> Repo {
-    let repo = project(MUL);
+    waiting_modified_with(CONFIG)
+}
+
+/// [`waiting_modified`] with `config` as `specjutsu.toml`.
+fn waiting_modified_with(config: &str) -> Repo {
+    let repo = project_with(config, MUL);
     repo.write(SPEC, &main_spec(MULS_5));
     repo.write("tests/math.rs", MUL_TEST);
     open_change(&repo, "triple", "MODIFIED", MULS_6, TRIPLE_TASKS);
@@ -438,6 +448,35 @@ fn loop_269_task_done_accepts_a_scenario_no_task_named_on_the_merge_base_with_a_
     let tasks =
         std::fs::read_to_string(repo.path().join("openspec/changes/add-math/tasks.md")).unwrap();
     assert!(tasks.contains("- [x] 1.1 Add (MATH-001)"), "{tasks}");
+}
+
+// LOOP-275 (specjutsu/changes/fix-skip-suite-hint).
+#[test]
+fn loop_275_a_waiting_scenario_of_a_skipped_suite_is_told_to_change_a_test_first() {
+    // CONFIG ends inside its one suite.
+    let skipped = format!("{CONFIG}red_on_base = \"skip\"\nreason = \"needs staging API\"\n");
+    let repo = waiting_modified_with(&skipped);
+    repo.write(
+        "src/lib.rs",
+        "pub fn mul(a: i32, b: i32) -> i32 {\n    b + a\n}\n",
+    );
+    repo.commit("refactor: mul");
+    sj(&repo, &["test", "MATH-002"]).assert().success();
+
+    let (code, stdout) = run(&repo, &["task", "done", "triple", "1.1"]);
+    let lines: Vec<&str> = stdout.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == "unproven MATH-002 (no red run recorded)")
+        .unwrap_or_else(|| panic!("no unproven line in:\n{stdout}"));
+    assert!(
+        lines.get(at + 1).is_some_and(|l| l.starts_with(
+            "        fix: sj gate doesn't run this on base (red_on_base = \"skip\"): add or \
+             change a test for it, then run sj test MATH-002 where the suite can run"
+        )),
+        "{stdout}"
+    );
+    assert_eq!(code, Some(1), "{stdout}");
 }
 
 /// The agent edits `src/lib.rs`: the pre-edit hook's answer.

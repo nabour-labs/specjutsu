@@ -245,7 +245,7 @@ For non-Cargo suites, the gate SHALL overlay on the base worktree every changed 
 - **THEN** AUTH-004 is recorded `red:compile`
 
 ### Requirement: Each suite declares its red-on-base policy
-A suite SHALL accept `red_on_base = "run"` (default), `red_on_base = "assert"`, or `red_on_base = "skip"` with a `reason`. In an `assert` suite, only an assertion failure on base SHALL count as red, and a target test that fails to compile or load on base SHALL fail the gate with `compile-red <ID> <test name> (suite requires an assertion failure on base)`. Target tests in a skipped suite SHALL be reported `unverifiable (<reason>)` and fail the gate unless it runs with `--allow-unverifiable` or the suite's `allow_unverifiable` is honoured. Head runs are never skipped.
+A suite SHALL accept `red_on_base = "run"` (default), `red_on_base = "assert"`, or `red_on_base = "skip"` with a `reason`. In an `assert` suite, only an assertion failure on base SHALL count as red, and a target test that fails to compile or load on base SHALL fail the gate with `compile-red <ID> <test name> (suite requires an assertion failure on base)`. Target tests in a skipped suite SHALL be reported `unverifiable (<reason>)` and fail the gate unless it runs with `--allow-unverifiable` or the suite's `allow_unverifiable` is honoured. These rules hold for every runner, `cargo` included: a skipped suite's tests are not run on base. Head runs are never skipped.
 
 #### Scenario: GATE-034 An e2e suite that skips red-on-base is unverifiable
 - **WHEN** the Playwright suite declares `red_on_base = "skip"`, `reason = "needs staging API"`, and CHAT-002's only test is in it
@@ -255,6 +255,12 @@ A suite SHALL accept `red_on_base = "run"` (default), `red_on_base = "assert"`, 
 #### Scenario: GATE-061 An assert suite rejects a compile red
 - **WHEN** the vitest suite of `apps/api` declares `red_on_base = "assert"`, AUTH-004's test fails to load on base, and passes at head
 - **THEN** the gate fails with reason `compile-red AUTH-004 <test name> (suite requires an assertion failure on base)`
+
+#### Scenario: GATE-276 A cargo suite that skips red-on-base is unverifiable
+- **WHEN** a `cargo` suite declares `red_on_base = "skip"`, `reason = "needs staging"`, and MATH-001's only test `math_001_adds` is in it
+- **THEN** `sj gate` doesn't run the test on base and fails with `unverifiable MATH-001 math_001_adds (needs staging)`
+- **AND** with `--allow-unverifiable` it passes with that line as a warning, provided the test passes at head
+- **AND** MATH-002, tested in another package's `cargo` suite without `skip`, still runs on base and is proven `red:assert`
 
 ### Requirement: Implementation files come from package source globs
 When `specjutsu.toml` declares a package with non-empty `sources`, the unspecified-change rule SHALL treat a changed file owned by that package as an implementation file only when it matches those globs. A file owned by no package, or by a package with empty `sources`, SHALL be classified by the built-in rule. A top-level `non_source` list of globs SHALL extend the built-in non-source list, and files matching a suite's `tests` or `support` globs SHALL never be implementation files.
@@ -1281,10 +1287,14 @@ of its target tests as a warning instead of a failure, without `--allow-unverifi
 are never skipped, and tests of other suites are unaffected: a scenario's test name found in more
 than one skipped suite is a warning only when every one of them accepts.
 
-The first suite of a package and runner sets that pair's policy, on base and on head. The gate
+Each suite sets the policy of its own tests, on base and on head. The gate
 SHALL honour the setting from the head config only when the merge base's `specjutsu.toml` has it
-for the same package path and runner, and head adds no test glob to that package's suites of that
-runner; removing a glob keeps it. A merge base with no
+for a suite of the same package path and runner, head adds no test glob to that package's suites
+of that runner, every test glob of an accepting suite of the pair at head is a test glob of an
+accepting one at the merge base, and every test file that head places in an accepting suite of the pair is placed in
+an accepting one by the merge base's `specjutsu.toml` too; removing a glob that moves no such file
+keeps it. These conditions hold or fail for the pair as a whole: when one fails, no suite of the
+pair is honoured. A merge base with no
 `specjutsu.toml`, or one `sj` can't parse, honours nothing. A setting that isn't honoured this
 way SHALL fail the gate with `allow-unverifiable-added <package>:<runner>`, and its tests'
 `unverifiable` lines stay failures unless the gate runs with `--allow-unverifiable`, which never
@@ -1329,6 +1339,18 @@ that line is a warning.
 - **WHEN** the merge base's `specjutsu.toml` has `red_on_base = "sometimes"`, and the change fixes it and sets `allow_unverifiable = true` on the Playwright suite
 - **THEN** the gate fails with `allow-unverifiable-added apps/app:playwright`, not with a configuration error
 - **AND** it does the same when the merge base has no `specjutsu.toml`
+
+#### Scenario: GATE-295 A second suite can accept
+- **WHEN** the merge base has two skipped `playwright` suites in `apps/app` and only the second has `allow_unverifiable = true`, and the change adds a passing test to each
+- **THEN** the second suite's `unverifiable` line is a warning, and the first suite's is a failure
+
+#### Scenario: GATE-296 Moving test files into an accepting suite is new
+- **WHEN** the merge base's accepting `playwright` suite has `tests = ["apps/app/**/*.spec.ts"]` and a second suite without the setting has `tests = ["apps/app/smoke/**"]`, and the change removes the second suite and has a test under `apps/app/smoke/`, with no exemption
+- **THEN** the gate fails with `allow-unverifiable-added apps/app:playwright`
+
+#### Scenario: GATE-298 Turning the setting on for another suite is new
+- **WHEN** the merge base has two skipped `playwright` suites in `apps/app`, only the first with `allow_unverifiable = true` and no test file under the second's globs, and the change turns it on for the second too and adds a passing test to the first, with no exemption
+- **THEN** the gate fails with `allow-unverifiable-added apps/app:playwright`, and the first suite's `unverifiable` line is a failure
 
 ### Requirement: A scenario of an open change that no task names fails the gate
 For each change open in the spec root at head whose `tasks.md` holds at least one task,
@@ -1385,3 +1407,71 @@ Under each `unidentified` failure `sj gate` SHALL print the fix line
   `        fix: give the scenario an ID in its heading; sj ids --write does it for this project's own specs`
 - **AND** after `sj ids --write` is run and committed, the gate prints no line containing
   `unidentified`
+
+### Requirement: An accepted unverifiable test is not evidence
+When an evidence test of a scenario is unverifiable on base and accepted, the gate SHALL NOT
+report the scenario as `green:keep` or `green:linked`. A passing scenario with such a test and no
+evidence test that is red on base SHALL NOT be listed in `proven`; the pass line SHALL count it
+as unverifiable, and the PR comment SHALL show its evidence as `unverifiable` in the scenario
+table, with no fix hint and not under `Kept behaviour`.
+
+#### Scenario: GATE-271 A skipped suite's accepted keep test is not green:keep
+- **WHEN** the merge base's Playwright suite has `red_on_base = "skip"` and `allow_unverifiable = true`, the change adds `[keep]` scenario CHAT-002 with its only test in that suite, the test passes at head, and `sj gate` runs
+- **THEN** it prints `gate: pass — no scenario proven; 1 unverifiable` and the `warn    unverifiable CHAT-002 …` line, and `proven` in the JSON output doesn't list CHAT-002
+- **AND** it prints the same pass line when CHAT-002 is not `[keep]`
+
+#### Scenario: GATE-272 One unverifiable test is enough to lose green:keep
+- **WHEN** `[keep]` scenario PAY-012 has one test that passes on base and at head and one unverifiable test that passes at head, and the gate runs with `--allow-unverifiable`
+- **THEN** the gate passes, `proven` doesn't list PAY-012, its evidence is `unverifiable`, and the pass line is `gate: pass — no scenario proven; 1 unverifiable`
+
+#### Scenario: GATE-273 An accepted unverifiable test is not green:linked
+- **WHEN** an implemented scenario has one test that passes on base and at head and one accepted unverifiable test that passes at head
+- **THEN** the gate passes, `proven` doesn't list it, and its evidence is `unverifiable`, not `green:linked`
+
+#### Scenario: GATE-274 The PR comment doesn't list an unverifiable keep scenario as kept
+- **WHEN** `sj gate --format markdown` reports `[keep]` scenario CHAT-002 whose only test is accepted as unverifiable
+- **THEN** the scenario table has a CHAT-002 row with evidence `unverifiable` and an empty fix column, and there is no `Kept behaviour` heading
+- **AND** the row reads the same, and never `green (exempt)`, when CHAT-002 is not `[keep]`
+
+#### Scenario: GATE-275 A red test still proves a scenario with an unverifiable one
+- **WHEN** a scenario has one test that fails an assertion on base and passes at head, and one accepted unverifiable test that passes at head
+- **THEN** the gate passes it as `red:assert` with the pass line `gate: pass — 1 scenario proven (1 red:assert)`
+
+#### Scenario: GATE-277 The pass line counts proven and unverifiable scenarios together
+- **WHEN** one added scenario has a test that fails an assertion on base and passes at head, a different added scenario has only an accepted unverifiable test that passes at head, and the gate runs
+- **THEN** the pass line is `gate: pass — 1 scenario proven (1 red:assert); 1 unverifiable`
+
+### Requirement: A test follows the suite whose globs matched it
+Where a package has several suites of one runner, a test file SHALL belong to the suite whose matching `tests` glob has the longest fixed prefix, and on a tie to the one listed first. The gate SHALL give each test that suite's `red_on_base` and `reason`, on head, on base and in the test-drift replay. A non-Cargo suite's tests SHALL also run with that suite's `command` and `env` (a command that reports the whole package may also run a sibling suite's tests), after its `setup` in a base worktree, where a `setup` still runs once per folder and command. Cargo suites SHALL still run as one workspace with one environment.
+
+#### Scenario: GATE-288 skip on a second suite is honoured
+- **WHEN** package `apps/app` has a `playwright` suite for `apps/app/e2e/**` and a second one for `apps/app/smoke/**` with `red_on_base = "skip"` and `reason = "needs staging"`, the change adds a passing test to each, and `sj gate` runs
+- **THEN** the `smoke` test is `unverifiable (needs staging)`, and the `e2e` test is run on base
+
+#### Scenario: GATE-289 skip on a first suite doesn't cover the second's tests
+- **WHEN** the suites of GATE-288 have the `skip` on the `e2e` suite instead
+- **THEN** only the `e2e` test is `unverifiable`, and the `smoke` test is run on base
+
+#### Scenario: GATE-290 assert on a second suite is honoured
+- **WHEN** only the second suite has `red_on_base = "assert"`, and its new test fails to load on base
+- **THEN** the gate fails with `compile-red <ID> <test name> (suite requires an assertion failure on base)` for that test
+
+#### Scenario: GATE-291 Each test runs with its own suite's command, env and setup
+- **WHEN** two `playwright` suites of one package set different `command`, `env` and `setup` values, the change adds a test to the second only, and `sj gate` runs
+- **THEN** its head and base runs use the second suite's `command` and `env`, and the base worktree runs the second suite's `setup`
+
+#### Scenario: GATE-292 The more specific glob wins
+- **WHEN** the first suite's `tests` is `apps/app/**/*.spec.ts`, the second's is `apps/app/smoke/**` with `red_on_base = "skip"`, and the change adds a test under `apps/app/smoke/`
+- **THEN** that test is `unverifiable` with the second suite's reason
+
+#### Scenario: GATE-293 Two cargo suites each keep their policy
+- **WHEN** a package has two `cargo` suites with different `tests` globs, only the second is `skip`, and the change adds a test under each
+- **THEN** only the second suite's test is `unverifiable`
+
+#### Scenario: GATE-294 A skipped second suite's test is not replayed
+- **WHEN** a test in a skipped second suite is edited after its `test(ID)` commit, and `sj gate` runs
+- **THEN** the test-drift replay does not run that test
+
+#### Scenario: GATE-297 A replayed test runs with its own suite's command
+- **WHEN** a test in a second suite that isn't skipped, with its own `command`, is edited after its `test(ID)` commit, and `sj gate` runs
+- **THEN** the test-drift replay runs it with the second suite's `command`

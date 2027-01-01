@@ -283,12 +283,8 @@ pub fn build_map(root: &Path, spec_root: &Path) -> Result<MapOutcome> {
 
 /// The (package, suite) indexes of a traced test's suite.
 fn suite_index(config: &Config, t: &TestRef) -> Option<(usize, usize)> {
-    let pkg = t.package.as_deref()?;
+    let (pkg, si) = (t.package.as_deref()?, t.suite_index?);
     let pi = config.packages.iter().position(|p| p.path == pkg)?;
-    let si = config.packages[pi]
-        .suites
-        .iter()
-        .position(|s| Some(s.runner) == t.suite)?;
     Some((pi, si))
 }
 

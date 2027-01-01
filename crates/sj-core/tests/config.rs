@@ -362,29 +362,25 @@ fn conf_113_allow_unverifiable_on_a_cargo_suite_is_refused() {
         )]));
         assert!(e.contains("cargo"), "{e}");
         assert!(
-            e.contains("`allow_unverifiable` is not for cargo suites, which always run on base"),
+            e.contains("`allow_unverifiable` is not supported on cargo suites"),
             "{e}"
         );
     }
 }
 
 #[test]
-fn conf_114_allow_unverifiable_on_a_second_suite_of_a_runner_is_refused() {
-    for value in [true, false] {
-        let second = format!(
-            "runner = \"playwright\"\ntests = [\"web/smoke/**\"]\nred_on_base = \"skip\"\n\
-             reason = \"needs staging API\"\nallow_unverifiable = {value}\n"
-        );
-        let e = err_text(&web_suites(&[
-            "runner = \"playwright\"\ntests = [\"web/e2e/**\"]\n",
-            &second,
-        ]));
-        assert!(e.contains("web"), "{e}");
-        assert!(
-            e.contains("`allow_unverifiable` belongs on the first playwright suite of the package"),
-            "{e}"
-        );
-    }
+fn conf_114_a_second_suite_of_a_runner_can_declare_allow_unverifiable() {
+    let c = load_text(&web_suites(&[
+        "runner = \"playwright\"\ntests = [\"web/e2e/**\"]\n",
+        "runner = \"playwright\"\ntests = [\"web/smoke/**\"]\nred_on_base = \"skip\"\n\
+         reason = \"needs staging API\"\nallow_unverifiable = true\n",
+    ]))
+    .unwrap();
+    let [first, second] = &c.packages[0].suites[..] else {
+        panic!("two suites")
+    };
+    assert!(!first.allow_unverifiable);
+    assert!(second.allow_unverifiable);
 }
 
 #[test]

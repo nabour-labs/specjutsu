@@ -633,6 +633,8 @@ pub fn evaluate(input: &Input) -> GateReport {
         let mut ok = true;
         let mut weakest: Option<Red> = None;
         let mut green_on_base = false;
+        // An accepted unverifiable test: base never ran it, so nothing green stands for it.
+        let mut unverified = false;
         let failures_before = r.failures.len();
         for t in &m.tests {
             let head = if is_cargo(t) {
@@ -719,6 +721,7 @@ pub fn evaluate(input: &Input) -> GateReport {
                     };
                     if input.allow_unverifiable || input.accepted.contains(&key) {
                         r.warnings.push(msg);
+                        unverified = true;
                     } else {
                         ok = false;
                         r.failures.push(msg);
@@ -730,11 +733,11 @@ pub fn evaluate(input: &Input) -> GateReport {
                 }
             }
         }
-        if ok && keep && !skip_red {
+        if ok && keep && !skip_red && !unverified {
             weakest = Some(Red::Keep);
         }
         // Linked only when no test failed on base; a red-on-base test is the proof instead.
-        if ok && green_on_base && weakest.is_none() {
+        if ok && green_on_base && !unverified && weakest.is_none() {
             weakest = Some(Red::Linked);
         }
         let mut row_counterexample = None;
@@ -768,6 +771,7 @@ pub fn evaluate(input: &Input) -> GateReport {
             (None, Some(Red::Linked)) => "green:linked".to_string(),
             (None, Some(Red::Compile)) => "red:compile".to_string(),
             (None, Some(_)) => "red:assert".to_string(),
+            (None, None) if unverified => "unverifiable".to_string(),
             (None, None) => "green (exempt)".to_string(),
         };
         r.rows.push(Row {
@@ -866,7 +870,12 @@ pub fn evaluate(input: &Input) -> GateReport {
 
     r.pass = r.failures.is_empty();
     r.summary = if r.pass {
-        pass_summary(&r.proven)
+        let unverifiable = r
+            .rows
+            .iter()
+            .filter(|row| row.evidence == "unverifiable")
+            .count();
+        pass_summary(&r.proven, unverifiable)
     } else {
         format!("gate: fail — {}", plural(r.failures.len(), "problem"))
     };
@@ -949,38 +958,100 @@ pub fn allow_unverifiable_rules(
     r
 }
 
+/// Whether the gate accepts an unverifiable test of this skipped suite: it has
+/// `allow_unverifiable`, on the merge base too or with a `config` exemption (GATE-256/258).
+fn accepts_unverifiable(
+    pkg: &Package,
+    suite: &Suite,
+    added: &BTreeSet<String>,
+    exemptions: &[Exemption],
+) -> bool {
+    suite.allow_unverifiable
+        && (adopts_config(exemptions) || !added.contains(&suite_label(pkg, suite)))
+}
+
+/// Scenarios the gate can't prove because of a `red_on_base = "skip"` suite: a test of theirs
+/// is in one that doesn't accept unverifiable, or all their tests are in one (LOOP-270..273).
+pub fn unprovable_when_skipped(config: &Config, prep: &Prepared) -> BTreeSet<String> {
+    prep.report
+        .mapped
+        .iter()
+        .filter(|m| {
+            // Per test: `None` when the gate runs it on base, else whether it is accepted.
+            let skipped: Vec<Option<bool>> = m
+                .tests
+                .iter()
+                .map(|t| {
+                    let (pi, si) = suite_of(config, t.package.as_deref(), t.suite_index)?;
+                    let (pkg, s) = (&config.packages[pi], &config.packages[pi].suites[si]);
+                    (s.red_on_base == RedOnBase::Skip).then(|| {
+                        accepts_unverifiable(
+                            pkg,
+                            s,
+                            &prep.allow_unverifiable_added,
+                            &prep.exemptions,
+                        )
+                    })
+                })
+                .collect();
+            skipped.contains(&Some(false))
+                || (!skipped.is_empty() && skipped.iter().all(Option::is_some))
+        })
+        .map(|m| m.id.clone())
+        .collect()
+}
+
 fn suite_label(pkg: &Package, suite: &Suite) -> String {
     format!("{}:{}", pkg.path, suite.runner.as_str())
 }
 
-/// Suites with `allow_unverifiable` at head that the merge base doesn't accept the same way:
-/// its suite of that package and runner lacks the setting, or head's suites of the runner
-/// have a test glob base's don't (GATE-261..264).
-fn allow_unverifiable_added(head: &Config, base: Option<&Config>) -> BTreeSet<String> {
+/// The pairs with `allow_unverifiable` at head that the merge base doesn't accept the same way:
+/// head's suites of the runner have a test glob base's don't, head's accepting ones have a glob
+/// no accepting base suite of the pair has, or head places a test file in an accepting suite
+/// that base doesn't (GATE-261..264, GATE-295, GATE-296, GATE-298).
+fn allow_unverifiable_added(
+    root: &Path,
+    head: &Config,
+    base: Option<&Config>,
+    tests: &[testscan::TestFn],
+) -> BTreeSet<String> {
     // `None` stands for the runner's default globs, those of a suite without `tests`.
-    let globs = |pkg: &Package, runner: Runner| -> BTreeSet<Option<String>> {
+    let globs = |pkg: &Package, runner: Runner, accepting_only: bool| -> BTreeSet<Option<String>> {
         pkg.suites
             .iter()
-            .filter(|s| s.runner == runner)
+            .filter(|s| s.runner == runner && (s.allow_unverifiable || !accepting_only))
             .flat_map(|s| {
                 let defaults = s.tests.is_empty().then_some(None);
                 s.tests.iter().cloned().map(Some).chain(defaults)
             })
             .collect()
     };
+    let base_suite = base.and_then(|c| testscan::suite_placer(root, c).ok());
     let mut added = BTreeSet::new();
     for pkg in &head.packages {
-        for s in pkg.suites.iter().filter(|s| s.allow_unverifiable) {
-            let honoured = base
+        for (si, s) in pkg.suites.iter().enumerate() {
+            if !s.allow_unverifiable {
+                continue;
+            }
+            let same_globs = base
                 .and_then(|c| c.packages.iter().find(|p| p.path == pkg.path))
                 .is_some_and(|p| {
-                    p.suites
-                        .iter()
-                        .find(|b| b.runner == s.runner)
-                        .is_some_and(|b| b.allow_unverifiable)
-                        && globs(pkg, s.runner).is_subset(&globs(p, s.runner))
+                    globs(pkg, s.runner, false).is_subset(&globs(p, s.runner, false))
+                        && globs(pkg, s.runner, true).is_subset(&globs(p, s.runner, true))
                 });
-            if !honoured {
+            let same_files = tests
+                .iter()
+                .filter(|t| {
+                    t.package.as_deref() == Some(pkg.path.as_str()) && t.suite_index == Some(si)
+                })
+                .all(|t| {
+                    let rel = t.file.to_string_lossy().replace('\\', "/");
+                    base_suite
+                        .as_ref()
+                        .and_then(|place| place(&rel))
+                        .is_some_and(|b| b.allow_unverifiable)
+                });
+            if !(same_globs && same_files) {
                 added.insert(suite_label(pkg, s));
             }
         }
@@ -996,7 +1067,15 @@ fn plural(n: usize, word: &str) -> String {
     }
 }
 
-fn pass_summary(proven: &[Proven]) -> String {
+fn pass_summary(proven: &[Proven], unverifiable: usize) -> String {
+    let also = if unverifiable > 0 {
+        format!("; {unverifiable} unverifiable")
+    } else {
+        String::new()
+    };
+    if proven.is_empty() && unverifiable > 0 {
+        return format!("gate: pass — no scenario proven{also}");
+    }
     if proven.is_empty() {
         return "gate: pass — no changed scenarios to prove".to_string();
     }
@@ -1018,7 +1097,7 @@ fn pass_summary(proven: &[Proven]) -> String {
         counts.push_str(&format!("; {property} property"));
     }
     format!(
-        "gate: pass — {} proven ({counts})",
+        "gate: pass — {} proven ({counts}){also}",
         plural(proven.len(), "scenario")
     )
 }
@@ -1241,8 +1320,8 @@ pub struct Prepared {
     pub baseline: Baseline,
     /// Entries of the head baseline that the base baseline doesn't list.
     pub baseline_added: BTreeSet<BaselineEntry>,
-    /// Suites (`<package>:<runner>`) whose `allow_unverifiable` the merge base doesn't have;
-    /// honoured only with a `config` exemption (GATE-259/260).
+    /// Suites (`<package>:<runner>`) whose `allow_unverifiable` the merge base doesn't accept
+    /// the same way; honoured only with a `config` exemption (GATE-259/260).
     pub allow_unverifiable_added: BTreeSet<String>,
     /// IDs of `[keep]` scenarios at head, by the change's version of each (GATE-039), including
     /// those a change archived since the merge base marks (GATE-079).
@@ -1339,7 +1418,6 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
         .show(crate::config::FILE)
         .ok()
         .and_then(|text| Config::parse(&text).ok());
-    let allow_unverifiable_added = allow_unverifiable_added(config, base_config.as_ref());
     let head_spec_root = root.join(spec_root_rel);
     let head_baseline_path = head_spec_root.join(BASELINE_FILE);
     let baseline_added = if head_baseline_path.is_file() {
@@ -1484,6 +1562,8 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
 
     let scenarios = loaded.scenarios();
     let scan = testscan::scan_project(root, config)?;
+    let allow_unverifiable_added =
+        allow_unverifiable_added(root, config, base_config.as_ref(), &scan.tests);
     let report = trace::build_report_knowing(&scenarios, &loaded.unowned, &scan.tests);
     let property = spec::property_ids(&scenarios);
 
@@ -1779,6 +1859,8 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     // Target tests, by the suite that runs them: (package index, suite index) → (ID, test).
     let mut by_suite: BTreeMap<(usize, usize), Vec<(String, testscan::TestFn)>> = BTreeMap::new();
     let mut cargo_jobs: Vec<(String, String, String)> = Vec::new();
+    // Cargo target tests in a `red_on_base = "skip"` suite, and its reason (GATE-276).
+    let mut cargo_skipped: Vec<((String, String), String)> = Vec::new();
     // Target tests in a `red_on_base = "assert"` suite (GATE-061).
     let mut assert_only = BTreeSet::new();
     let rel = |p: &Path| -> String {
@@ -1790,15 +1872,24 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     for m in report.mapped.iter().filter(|m| targets.contains(&&m.id)) {
         for t in &m.tests {
             if is_cargo(t) {
-                if suite_of(&config, t.package.as_deref(), t.suite).is_some_and(|(pi, si)| {
-                    config.packages[pi].suites[si].red_on_base == RedOnBase::Assert
-                }) {
-                    assert_only.insert((m.id.clone(), t.name.clone()));
+                let key = (m.id.clone(), t.name.clone());
+                if let Some((pi, si)) = suite_of(&config, t.package.as_deref(), t.suite_index) {
+                    let s = &config.packages[pi].suites[si];
+                    match s.red_on_base {
+                        RedOnBase::Skip => {
+                            cargo_skipped.push((key, s.reason.clone().unwrap_or_default()));
+                            continue;
+                        }
+                        RedOnBase::Assert => {
+                            assert_only.insert(key);
+                        }
+                        RedOnBase::Run => {}
+                    }
                 }
                 cargo_jobs.push((m.id.clone(), t.name.clone(), rel(&t.file)));
                 continue;
             }
-            let Some(at) = suite_of(&config, t.package.as_deref(), t.suite) else {
+            let Some(at) = suite_of(&config, t.package.as_deref(), t.suite_index) else {
                 continue;
             };
             if let Some(full) = scan
@@ -1814,11 +1905,11 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         }
     }
     let traced_in = |(pi, si): (usize, usize)| -> Vec<testscan::TestFn> {
-        let (pkg, s) = (&config.packages[pi], &config.packages[pi].suites[si]);
+        let pkg = &config.packages[pi];
         scan.tests
             .iter()
             .filter(|t| {
-                t.package.as_deref() == Some(pkg.path.as_str()) && t.suite == Some(s.runner)
+                t.package.as_deref() == Some(pkg.path.as_str()) && t.suite_index == Some(si)
             })
             .cloned()
             .collect()
@@ -1890,6 +1981,12 @@ pub fn run(opts: &Options) -> Result<GateReport> {
                 refused.insert((id.clone(), name.clone()));
             }
         }
+        // `allow_unverifiable` is refused on cargo suites, so none of these is accepted.
+        for (key, reason) in cargo_skipped {
+            base.insert(key.clone(), Red::Unverifiable);
+            reasons.insert(key.clone(), reason);
+            refused.insert(key);
+        }
         let mut suite_jobs = Vec::new();
         for (&(pi, si), jobs) in &by_suite {
             let s = &config.packages[pi].suites[si];
@@ -1898,11 +1995,12 @@ pub fn run(opts: &Options) -> Result<GateReport> {
                     let key = (id.clone(), t.name.clone());
                     base.insert(key.clone(), Red::Unverifiable);
                     reasons.insert(key.clone(), s.reason.clone().unwrap_or_default());
-                    if s.allow_unverifiable
-                        && (adopts_config(&exemptions)
-                            || !allow_unverifiable_added
-                                .contains(&suite_label(&config.packages[pi], s)))
-                    {
+                    if accepts_unverifiable(
+                        &config.packages[pi],
+                        s,
+                        &allow_unverifiable_added,
+                        &exemptions,
+                    ) {
                         accepted.insert(key);
                     } else {
                         refused.insert(key);
@@ -2384,14 +2482,10 @@ pub fn merge_audit(gate: &mut GateReport, audit: &crate::audit::AuditReport) {
 fn suite_of(
     config: &Config,
     package: Option<&str>,
-    runner: Option<Runner>,
+    suite_index: Option<usize>,
 ) -> Option<(usize, usize)> {
-    let (package, runner) = (package?, runner?);
+    let (package, si) = (package?, suite_index?);
     let pi = config.packages.iter().position(|p| p.path == package)?;
-    let si = config.packages[pi]
-        .suites
-        .iter()
-        .position(|s| s.runner == runner)?;
     Some((pi, si))
 }
 

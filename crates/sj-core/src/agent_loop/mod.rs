@@ -327,7 +327,12 @@ pub type Classified = (
 );
 
 /// What [`classify_with_source`] returns.
-pub type Compared = (Classified, Option<BaseSource>, BTreeSet<String>);
+pub type Compared = (
+    Classified,
+    Option<BaseSource>,
+    BTreeSet<String>,
+    BTreeSet<String>,
+);
 
 /// Each scenario's change against the merge-base with the default branch (never `--base`), as
 /// the gate sees it, except that every waiting scenario (GATE-246) is added or modified, taken on
@@ -340,8 +345,9 @@ pub fn classify_against_base(root: &Path, spec_root: &Path) -> Result<Classified
 
 /// [`classify_against_base`], with the [`BaseSource`] its classification judges red runs by
 /// (LOOP-086). A test file that can't be read is an [`Unreadable`](crate::testscan::Unreadable)
-/// error, also when there is no base to compare with (LOOP-237, ADAPT-132). The last value holds
-/// the waiting scenarios the branch hasn't taken on.
+/// error, also when there is no base to compare with (LOOP-237, ADAPT-132). The last two values
+/// hold the waiting scenarios the branch hasn't taken on, and
+/// [`unprovable_when_skipped`](crate::gate::unprovable_when_skipped).
 pub fn classify_with_source(root: &Path, spec_root: &Path) -> Result<Compared> {
     let classified = compare_with_base(root, spec_root);
     // Only a comparison that got as far as a report has scanned the tests.
@@ -359,7 +365,7 @@ pub fn classify_with_source(root: &Path, spec_root: &Path) -> Result<Compared> {
 
 fn compare_with_base(root: &Path, spec_root: &Path) -> Result<Compared> {
     let Some(base) = default_base(root, None) else {
-        return Ok(((None, None), None, BTreeSet::new()));
+        return Ok(((None, None), None, BTreeSet::new(), BTreeSet::new()));
     };
     let config = crate::config::load(root)?;
     let rel = spec_root.strip_prefix(root).unwrap_or(spec_root);
@@ -369,7 +375,8 @@ fn compare_with_base(root: &Path, spec_root: &Path) -> Result<Compared> {
         changes.extend(prep.waiting.clone());
     }
     let source = changes.as_ref().map(|_| BaseSource::of(root, &prep));
-    Ok(((changes, Some(prep.report)), source, prep.untaken))
+    let skipped = crate::gate::unprovable_when_skipped(&config, &prep);
+    Ok(((changes, Some(prep.report)), source, prep.untaken, skipped))
 }
 
 /// `not-property` lines for `id` when it is a FOR ALL scenario whose tests are all example
@@ -431,13 +438,15 @@ pub fn why_unproven_against_base(
 /// Only when its latest result is passed and `changes`, the merge-base classification, exists: without
 /// a merge-base, or when it is HEAD, the gate has nothing to compare against (LOOP-061..063).
 /// `untaken` marks a waiting scenario the branch hasn't taken on: the gate proves it only once a
-/// test for it is new or edited (LOOP-263).
+/// test for it is new or edited (LOOP-263). `skipped` marks one the gate can't prove for a
+/// skipped suite, which only `sj test` can (LOOP-270).
 pub fn fix_hint(
     ledger: &Ledger,
     changes: Option<&BTreeMap<String, crate::gate::Change>>,
     base: &str,
     id: &str,
     untaken: bool,
+    skipped: bool,
 ) -> Option<String> {
     let green = ledger
         .status(id)
@@ -448,10 +457,16 @@ pub fn fix_hint(
         ""
     };
     (changes.is_some() && green).then(|| {
-        format!(
-            "{first}run sj gate --base {base} to prove it on the base code, or mark it [keep] if its \
-             behaviour is unchanged"
-        )
+        let how = if skipped {
+            format!(
+                "sj gate doesn't run this on base (red_on_base = \"skip\"): {first}run sj test {id} \
+                 where the suite can run, once without your source change for a red run and once \
+                 with it"
+            )
+        } else {
+            format!("{first}run sj gate --base {base} to prove it on the base code")
+        };
+        format!("{how}, or mark it [keep] if its behaviour is unchanged")
     })
 }
 

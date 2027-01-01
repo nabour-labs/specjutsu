@@ -299,8 +299,8 @@ jobs:
 
 Every PR gets one comment, updated on each push, listing the scenarios the change
 touches, the evidence for each (`red:assert`, `red:compile`, `green:linked`,
-`untested`, `green-on-base`, …) and how to fix what fails. The Action is listed on the GitHub
-Marketplace as [specjutsu gate](https://github.com/marketplace/actions/specjutsu-gate). See [The GitHub Action](#the-github-action).
+`unverifiable`, `untested`, `green-on-base`, …) and how to fix what fails. The Action is
+listed on the GitHub Marketplace as [specjutsu gate](https://github.com/marketplace/actions/specjutsu-gate). See [The GitHub Action](#the-github-action).
 
 **No specs yet?** Start with `command: audit`. It needs no setup and catches the ways
 an agent makes checks pass without doing the work: deleted, skipped or focused
@@ -927,7 +927,8 @@ writes no report at all, because its runner couldn't start, also exits 2 rather 
 counting as red. `sj adopt` writes `setup` from the nearest lockfile (`pnpm install
 --frozen-lockfile`, `npm ci`, `yarn install --frozen-lockfile`, `bun install
 --frozen-lockfile`, `uv sync --frozen`) and notes suites it found none for. A suite that can't run
-on old code at all, such as end-to-end tests against a deployed API, says so:
+on old code at all, such as end-to-end tests against a deployed API, says so (a `cargo` suite
+takes `skip` too):
 
 ```toml
 [[package.suite]]
@@ -942,6 +943,10 @@ tests = ["apps/app/e2e/**"]
 red_on_base = "skip"
 reason = "needs staging API"
 ```
+
+A package can have several suites of one runner, such as end-to-end tests against a deployed
+API beside ones that run anywhere. Each test [follows the suite whose globs matched its
+file](#suites-of-one-runner), so give each suite its own settings.
 
 A new test in a skipped suite fails as `unverifiable CHAT-002 sends a message
 (needs staging API)` unless the gate runs with `--allow-unverifiable` or the suite
@@ -962,21 +967,35 @@ allow_unverifiable = true
 ```
 
 The gate then lists the suite's `unverifiable` lines as warnings. The tests must still run
-and pass on the pull request. The key is refused on a suite that isn't `skip`, on a `cargo`
-suite, and on any but a package's first suite of a runner, which sets the policy for all of
-them.
+and pass on the pull request. The key is refused on a suite that isn't `skip` and on a `cargo`
+suite. It covers the tests of the suite that sets it, so a second `playwright` suite in the
+package needs its own.
+
+A test that is accepted as unverifiable, by this setting or by `--allow-unverifiable`, never
+ran on the old code, so it proves nothing there. A scenario with one is never `green:keep` or
+`green:linked`. Unless another of its tests is red on base, it isn't listed in `proven`: the
+PR comment shows its evidence as `unverifiable`, and a passing run counts it, as in
+`gate: pass — no scenario proven; 1 unverifiable` or, when another scenario is proven,
+`gate: pass — 1 scenario proven (1 red:assert); 1 unverifiable`.
 
 A pull request can't switch this on for itself without saying so. The gate honours the
-setting only when the merge base already has it for the same package and runner and the
-change adds no test glob to that package's suites of the runner. Otherwise it reports
-`allow-unverifiable-added <package>:<runner>`, which `--allow-unverifiable` doesn't excuse,
-and `sj verify` reports the same line by the same rule. The setting changes nothing else in
-`sj verify`, which still wants a red run of each new test: record it with `sj test <ID>`
-where the suite can run.
-To turn it on, or to add a glob, declare a `config` exemption, such as the commit trailer
-`Specjutsu-Exempt: config — browser tests need staging`; the line is then a warning. Older
-`sj` releases refuse a `specjutsu.toml` with this key, so upgrade everyone, CI included,
-before you add it.
+setting for a package's suites of a runner only when all of these hold:
+
+- the change adds no test glob to that package's suites of the runner;
+- every test glob of an accepting suite (one with the setting) is a test glob of an accepting
+  suite of that package and runner at the merge base, so the merge base already has the
+  setting;
+- every test file the change's `specjutsu.toml` puts in an accepting suite is in an accepting
+  one by the merge base's `specjutsu.toml` too.
+
+When one fails, none of those suites is honoured, and the gate reports
+`allow-unverifiable-added <package>:<runner>`, which `--allow-unverifiable` doesn't excuse, and
+`sj verify` reports the same line by the same rule. The setting changes nothing else in `sj
+verify`, which still wants a red run of each new test: record it with `sj test <ID>` where the
+suite can run. To turn it on for a suite, to add a glob, or to move test files into an
+accepting suite, declare a `config` exemption, such as the commit trailer `Specjutsu-Exempt:
+config — browser tests need staging`; the line is then a warning. Older `sj` releases refuse a
+`specjutsu.toml` with this key, so upgrade everyone, CI included, before you add it.
 
 Infrastructure scenarios rarely need a skipped suite. A scenario about deployed
 resources ("the uploads bucket blocks all public access") is proven by the synthesized
@@ -1014,7 +1033,8 @@ A scenario that already existed but gains its first test in the change is
 **implemented**, and is gated like an added one, with one exception: when its tests
 pass on base and at head, the behaviour predates the change and the test only links
 to it. The gate passes it as `green:linked` instead of failing it as
-`green-on-base`. `--json` lists it in `proven` with `"red": "green:linked"`, and
+`green-on-base`, unless one of them is [accepted as unverifiable](#how-the-gate-works).
+`--json` lists it in `proven` with `"red": "green:linked"`, and
 `--format markdown` lists it under **Linked existing behaviour**, and the pass line
 counts it, as in `gate: pass — 1 scenario proven (1 green:linked)`. When one of its
 tests fails on base, that failure proves it instead, and its other tests may pass there.
@@ -1527,7 +1547,9 @@ shared_threshold = 0.5  # share of scenarios above which a line is shared
 
 Each suite that takes part declares a `coverage` command. `{lcov}` is the LCOV
 file to write and `{tests}` the scenario's tests in the runner's own syntax
-(test names for cargo, files for vitest and Jest, `file::name` for pytest):
+(test names for cargo, files for vitest and Jest, `file::name` for pytest). A test is mapped
+with the `coverage` of [its own suite](#suites-of-one-runner), so a second suite of a runner,
+`cargo` included, needs its own `coverage`, or its tests are left out of the map:
 
 ```toml
 [[package.suite]]
@@ -2347,6 +2369,9 @@ PAY-013's test must do the opposite: pass on base and at head. The gate records
 it as `green:keep`, and fails with `keep-red-on-base` when the test fails on
 base (it describes new behaviour, so drop the marker) or `keep-broken` when the
 change breaks it. The PR comment lists kept scenarios under **Kept behaviour**.
+A kept scenario with a test
+[accepted as unverifiable](#how-the-gate-works) isn't `green:keep` or listed there, since that
+test never ran on base.
 
 The marker says what one change must not alter, so `sj spec archive` removes it. When the
 change is archived in the same pull request, the gate reads the marker from the archived
@@ -2663,7 +2688,7 @@ Scopes work across runners:
 sj test                    # every suite
 sj test AUTH-003           # only the tests linked to AUTH-003, in every suite that has one
 sj test apps/api           # every suite in a package
-sj test apps/app:playwright  # one suite
+sj test apps/app:playwright  # every suite of one runner in a package
 sj test --affected         # what the branch's changes could break
 ```
 
@@ -2692,6 +2717,18 @@ exits without a report is a build failure, shown with the last lines of its
 output, and so is a test file that fails to load. `sj test` never installs
 anything. With more than one suite, the summary names the suites that failed.
 
+<a id="suites-of-one-runner"></a>**Several suites of one runner.** A package can list two
+suites of one runner with different `tests` globs. A test file belongs to the suite whose
+matching glob has the longest fixed prefix (the part before the first wildcard), and on a tie to
+the one listed first. Its tests follow that suite: `sj test`, `sj gate` and `sj coverage map`
+use its `command`, `env` and `coverage`, and `sj gate` its `red_on_base`, `reason` and `setup`
+(a `setup` still runs once per folder and command). Nothing is inherited from the first suite,
+so repeat a setting on each suite that needs it. `sj test <package>:<runner>` runs every suite
+of that runner. A command that reports the whole package also runs the sibling suites' tests;
+those results carry no scenario ID, and each test's ID comes from its own suite's run. Cargo
+is the exception: `cargo` suites run as one workspace, and `sj test`, `sj gate` and `sj verify`
+give them one shared `env`. `sj coverage map` uses only the owning suite's `env`.
+
 A `cargo` suite takes `env` too:
 
 ```toml
@@ -2705,7 +2742,8 @@ One `cargo test` run can cover the whole workspace, so all `cargo` suites share 
 Cargo build and test run of `sj test`, `sj gate` and `sj verify` gets the variables of them all.
 Two `cargo` suites that give one variable different values make `specjutsu.toml` an error
 (exit 2). The gate's red-on-base and replayed runs keep their own build folders, whatever
-`CARGO_TARGET_DIR` says there.
+`CARGO_TARGET_DIR` says there. `sj coverage map` doesn't share them: a suite's `coverage`
+command gets only that suite's own `env`.
 
 Each run appends one line per test to `.specjutsu/ledger/runs.jsonl`
 (gitignored, local only). Each line holds the run ID, the time, the git tree hash
@@ -2908,7 +2946,8 @@ takes `--json`, except `sj task done`.
   line under it as `sj verify` prints it, except for a
   [waiting](#scenarios-merged-ahead-of-their-code) scenario the branch hasn't taken on, whose
   line is `fix: add or change a test for it, then run sj gate --base <base> to prove it on the
-  base code, or mark it [keep] if its behaviour is unchanged`. It also
+  base code, or mark it [keep] if its behaviour is unchanged` (with a
+  [skipped suite](#how-the-gate-works), `run sj test <ID> …` takes the gate's place). It also
   refuses a FOR ALL scenario whose tests are all example tests, even after
   red-before-green: `not-property <ID> <test>`, as `sj verify` prints it. In
   `guided` and `advisory` modes it checks the box and prints the same lines as
@@ -3010,6 +3049,21 @@ takes `--json`, except `sj task done`.
   unproven MATH-002 (no red run recorded)
           fix: add or change a test for it, then run sj gate --base main to prove it on the base code, or mark it [keep] if its behaviour is unchanged
   ```
+
+  The gate can't prove a scenario when every test of it is in a
+  [`red_on_base = "skip"`](#how-the-gate-works) suite, or one is in such a suite without an
+  `allow_unverifiable = true` the gate honours. Both commands then send you to `sj test`
+  instead, under `unproven` and `awaiting-gate` lines:
+
+  ```
+  unproven AUTH-006 (no red run recorded)
+          fix: sj gate doesn't run this on base (red_on_base = "skip"): run sj test AUTH-006 where the suite can run, once without your source change for a red run and once with it, or mark it [keep] if its behaviour is unchanged
+  ```
+
+  For a waiting scenario the branch hasn't taken on, `add or change a test for it, then `
+  comes before `run sj test`. The two `sj test` runs satisfy `sj verify`, but `sj gate` still
+  fails such a scenario as `unverifiable` unless its skipped suites accept that or the gate
+  runs with `--allow-unverifiable`.
 
   #### Feat commits without a red commit
 

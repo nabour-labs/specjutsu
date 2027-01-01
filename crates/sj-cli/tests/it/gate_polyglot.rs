@@ -1144,3 +1144,230 @@ fn loop_266_a_config_exemption_makes_the_added_setting_a_warning() {
         "{stdout}{stderr}"
     );
 }
+
+// GATE-271..275 and GATE-277 (unverifiable-not-keep): an accepted unverifiable test is no
+// evidence.
+
+/// Adds CHAT-002, `[keep]` or not, with its only test in the Playwright suite, and commits.
+#[cfg(unix)]
+fn add_chat_002_marked(repo: &Repo, keep: bool) {
+    let chat = if keep {
+        CHAT_002.replace("CHAT-002 ", "CHAT-002 [keep] ")
+    } else {
+        CHAT_002.to_string()
+    };
+    let r = repo.path();
+    write(
+        r,
+        "openspec/specs/auth/spec.md",
+        &format!("{BASE_SPEC}{chat}"),
+    );
+    write(r, "apps/app/e2e/chat.spec.ts", CHAT_SPEC_TS);
+    repo.commit("CHAT-002");
+}
+
+/// The IDs the report's `proven` lists.
+#[cfg(unix)]
+fn proven_ids(report: &serde_json::Value) -> Vec<&str> {
+    report["proven"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_str().unwrap())
+        .collect()
+}
+
+/// The markdown table rows of scenario `id`.
+#[cfg(unix)]
+fn table_rows<'a>(md: &'a str, id: &str) -> Vec<&'a str> {
+    let start = format!("| {id} |");
+    md.lines().filter(|l| l.starts_with(&start)).collect()
+}
+
+#[cfg(unix)]
+const NONE_PROVEN_ONE_UNVERIFIABLE: &str = "gate: pass — no scenario proven; 1 unverifiable";
+
+#[cfg(unix)]
+#[test]
+fn gate_271_an_accepted_keep_test_of_a_skipped_suite_is_not_green_keep() {
+    for keep in [true, false] {
+        let repo = repo_with(&accepting_config(), BUGGY, false);
+        add_chat_002_marked(&repo, keep);
+
+        let (code, out) = gate_text(&repo, PNPM_SKIPPED);
+        assert_eq!(code, Some(0), "keep = {keep}: {out}");
+        assert_eq!(
+            out.lines().next(),
+            Some(NONE_PROVEN_ONE_UNVERIFIABLE),
+            "keep = {keep}: {out}"
+        );
+        assert!(
+            out.contains(&format!("warn    {CHAT_LINE}")),
+            "keep = {keep}: {out}"
+        );
+
+        let (code, report) = gate_json(&repo, PNPM_SKIPPED);
+        assert_eq!(code, Some(0), "keep = {keep}: {report:#}");
+        assert!(
+            !proven_ids(&report).contains(&"CHAT-002"),
+            "keep = {keep}: {report:#}"
+        );
+    }
+}
+
+/// Two tests for `id`: one in the Vitest suite, which the fake `pnpm` passes on base and at
+/// head, and one in the skipped Playwright suite.
+#[cfg(unix)]
+fn add_two_tests_for(repo: &Repo, id: &str) {
+    let r = repo.path();
+    write(
+        r,
+        "apps/api/src/auth.test.ts",
+        &format!("// spec: {id}\nit(\"refreshes\", () => {{ expect(1).toBe(1) }})\n"),
+    );
+    write(
+        r,
+        "apps/app/e2e/chat.spec.ts",
+        &CHAT_SPEC_TS.replace("CHAT-002", id),
+    );
+    repo.commit("tests");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_272_one_unverifiable_test_is_enough_to_lose_green_keep() {
+    let repo = repo();
+    write(
+        repo.path(),
+        "openspec/specs/auth/spec.md",
+        &format!(
+            "{BASE_SPEC}\n#### Scenario: PAY-012 [keep] Keeps the total\n\
+             - **WHEN** x\n- **THEN** y\n"
+        ),
+    );
+    add_two_tests_for(&repo, "PAY-012");
+    let flag = "--allow-unverifiable";
+
+    let out = gate_output(&repo, PNPM_SKIPPED, &[flag, "--json"]);
+    let report: serde_json::Value =
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
+    assert_eq!(out.status.code(), Some(0), "{report:#}");
+    assert_eq!(report["pass"], true, "{report:#}");
+    assert!(!proven_ids(&report).contains(&"PAY-012"), "{report:#}");
+    assert_eq!(
+        report["summary"], NONE_PROVEN_ONE_UNVERIFIABLE,
+        "{report:#}"
+    );
+
+    let out = gate_output(&repo, PNPM_SKIPPED, &[flag, "--format", "markdown"]);
+    let md = String::from_utf8(out.stdout).unwrap();
+    let rows = table_rows(&md, "PAY-012");
+    assert_eq!(rows.len(), 1, "{md}");
+    assert!(rows[0].starts_with("| PAY-012 | unverifiable |"), "{md}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_273_an_accepted_unverifiable_test_is_not_green_linked() {
+    let repo = repo_with(&accepting_config(), BUGGY, false);
+    repo.git(&["checkout", "-q", "main"]);
+    write(
+        repo.path(),
+        "openspec/specs/staff/spec.md",
+        "## Requirements\n\n### Requirement: Staff\nThe system SHALL list staff.\n\n\
+         #### Scenario: STAFF-063 Lists admins\n- **WHEN** x\n- **THEN** y\n",
+    );
+    repo.commit("STAFF-063 spec");
+    repo.git(&["checkout", "-q", "-B", "feature"]);
+    add_two_tests_for(&repo, "STAFF-063");
+
+    let (code, report) = gate_json(&repo, PNPM_SKIPPED);
+    assert_eq!(code, Some(0), "{report:#}");
+    assert_eq!(report["pass"], true, "{report:#}");
+    assert!(!proven_ids(&report).contains(&"STAFF-063"), "{report:#}");
+
+    let out = gate_output(&repo, PNPM_SKIPPED, &["--format", "markdown"]);
+    let md = String::from_utf8(out.stdout).unwrap();
+    let rows = table_rows(&md, "STAFF-063");
+    assert_eq!(rows.len(), 1, "{md}");
+    assert!(rows[0].starts_with("| STAFF-063 | unverifiable |"), "{md}");
+    assert!(!md.contains("green:linked"), "{md}");
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_274_the_pr_comment_does_not_list_an_unverifiable_keep_scenario_as_kept() {
+    for keep in [true, false] {
+        let repo = repo_with(&accepting_config(), BUGGY, false);
+        add_chat_002_marked(&repo, keep);
+
+        let out = gate_output(&repo, PNPM_SKIPPED, &["--format", "markdown"]);
+        let code = out.status.code();
+        let md = String::from_utf8(out.stdout).unwrap();
+        assert_eq!(code, Some(0), "keep = {keep}: {md}");
+        // Evidence `unverifiable`, and an empty fix column.
+        assert_eq!(
+            table_rows(&md, "CHAT-002"),
+            vec!["| CHAT-002 | unverifiable | `sends a message` |  |"],
+            "keep = {keep}: {md}"
+        );
+        assert!(!md.contains("Kept behaviour"), "keep = {keep}: {md}");
+        assert!(!md.contains("green (exempt)"), "keep = {keep}: {md}");
+    }
+}
+
+/// Writes AUTH-004's Vitest test, which fails its assertion on base, and the fix.
+#[cfg(unix)]
+fn write_red_auth_004(repo: &Repo) {
+    write(repo.path(), "apps/api/src/auth.test.ts", TEST);
+    write(repo.path(), "apps/api/src/auth.ts", FIXED);
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_275_a_red_test_still_proves_a_scenario_with_an_unverifiable_one() {
+    let repo = repo_with(&accepting_config(), BUGGY, false);
+    write(
+        repo.path(),
+        "openspec/specs/auth/spec.md",
+        &format!("{BASE_SPEC}{AUTH_004}"),
+    );
+    write_red_auth_004(&repo);
+    write(
+        repo.path(),
+        "apps/app/e2e/chat.spec.ts",
+        &CHAT_SPEC_TS.replace("CHAT-002", "AUTH-004"),
+    );
+    repo.commit("AUTH-004");
+
+    let bin = tempfile::tempdir().unwrap();
+    let (mut cmd, _) = gate(&repo, &bin);
+    cmd.assert()
+        .success()
+        .stdout(predicate::str::starts_with(
+            "gate: pass — 1 scenario proven (1 red:assert)\n",
+        ))
+        .stdout(predicate::str::contains(
+            "warn    unverifiable AUTH-004 sends a message (needs staging API)",
+        ));
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_277_the_pass_line_counts_proven_and_unverifiable_scenarios_together() {
+    let repo = repo_with(&accepting_config(), BUGGY, false);
+    write(
+        repo.path(),
+        "openspec/specs/auth/spec.md",
+        &format!("{BASE_SPEC}{AUTH_004}{CHAT_002}"),
+    );
+    write_red_auth_004(&repo);
+    write(repo.path(), "apps/app/e2e/chat.spec.ts", CHAT_SPEC_TS);
+    repo.commit("AUTH-004, CHAT-002");
+
+    let bin = tempfile::tempdir().unwrap();
+    let (mut cmd, _) = gate(&repo, &bin);
+    cmd.assert().success().stdout(predicate::str::starts_with(
+        "gate: pass — 1 scenario proven (1 red:assert); 1 unverifiable\n",
+    ));
+}

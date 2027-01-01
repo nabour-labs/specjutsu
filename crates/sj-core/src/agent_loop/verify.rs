@@ -170,8 +170,9 @@ impl SameTree<'_> {
 /// file and name; a Cargo record carries only the libtest path, so it matches by name, and a
 /// scenario run of Cargo test binaries gives it only the IDs of the scenarios with a test of
 /// that name in the scenario's own test files (RUN-052), so a same-named test in another file
-/// can't stand in. A skipped or ignored linked test never has a passed record, so its
-/// scenario is never reused.
+/// can't stand in. A matched record must also carry `id`: a sibling suite's command that reports
+/// more than its own files gives such a result no ID (LOOP-277). A skipped or ignored linked
+/// test never has a passed record, so its scenario is never reused.
 fn reusable_run<'a>(
     records: &'a [ledger::Record],
     id: &str,
@@ -215,7 +216,11 @@ fn reusable_run<'a>(
                     )
             }
         };
-        let rec = in_run.iter().rev().copied().find(|r| matches(r))?;
+        let rec = in_run
+            .iter()
+            .rev()
+            .copied()
+            .find(|r| matches(r) && r.ids.iter().any(|i| i == id))?;
         if rec.result != ledger::LedgerResult::Passed {
             return None;
         }
@@ -501,6 +506,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
     let keep = crate::spec::marked_ids(&scenarios, |s| s.keep);
     // Without a classification there is no merge-base to compare red runs with (LOOP-080).
     let source = classified.map(|_| BaseSource::of(root, &prep));
+    let skipped = gate::unprovable_when_skipped(&config, &prep);
     for id in &passing {
         if let Some(why) =
             why_unproven_against_base(&ledger, &keep, classified, source.as_ref(), id)?
@@ -513,7 +519,7 @@ pub fn verify(opts: &Options) -> Result<VerifyReport> {
                 (&mut r.problems, "unproven")
             };
             list.push(Problem {
-                hint: fix_hint(&ledger, classified, &base, id, false),
+                hint: fix_hint(&ledger, classified, &base, id, false, skipped.contains(id)),
                 ..problem(kind, Some(id), format!("{kind} {id} ({why})"))
             });
         }
