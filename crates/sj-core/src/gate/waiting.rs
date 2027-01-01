@@ -17,8 +17,8 @@ use crate::trace::Report;
 pub(super) struct Waiting {
     /// `Added` when the merge base's `specs/` lacks its ID, otherwise `Modified`.
     pub change: Change,
-    /// The open changes it is unfinished in.
-    held: Vec<String>,
+    /// The open changes it is unfinished in, each with whether only its text credits it there.
+    held: Vec<(String, bool)>,
     /// Those of `held` with an unchecked task naming it: the changes it waits in.
     by: Vec<String>,
 }
@@ -121,7 +121,7 @@ pub(super) fn on_base(
                 held: Vec::new(),
                 by: Vec::new(),
             });
-            w.held.push(name.to_string());
+            w.held.push((name.to_string(), !can_wait));
             if waits {
                 w.by.push(name.to_string());
             }
@@ -188,6 +188,7 @@ pub(super) struct Head<'a> {
 impl Head<'_> {
     /// The IDs of `unfinished` the branch takes on: a checked task of their change names them or
     /// it archived that change, or, for a waiting one, a test linked to them is new or edited.
+    /// An archive takes on a text-matched ID only when `specs/` has it (GATE-310).
     pub(super) fn taken_on(
         &self,
         unfinished: &BTreeMap<String, Waiting>,
@@ -195,13 +196,20 @@ impl Head<'_> {
         let changes = self.spec_root.join("changes");
         let mut contents: BTreeMap<PathBuf, Option<String>> = BTreeMap::new();
         let mut out = BTreeSet::new();
+        let mut in_specs = BTreeSet::new();
+        for file in spec::discover_spec_files(self.spec_root)? {
+            if file.starts_with(self.spec_root.join("specs")) {
+                let content = std::fs::read_to_string(file)?;
+                in_specs.extend(spec::fingerprints(&content).into_iter().map(|f| f.id));
+            }
+        }
         for (id, w) in unfinished {
-            for name in &w.held {
+            for (name, by_text) in &w.held {
                 let tasks = authoring::tasks(&changes.join(name).join("tasks.md"))?;
                 let archived = authoring::find_archived_change(self.spec_root, name)?
                     .and_then(|c| Some(c.dir.file_name()?.to_string_lossy().into_owned()))
                     .is_some_and(|dir| !self.base_archived.contains(&dir));
-                if archived
+                if (archived && (!by_text || in_specs.contains(id)))
                     || tasks
                         .iter()
                         .any(|t| t.done && blocks::task_ids(&t.text).contains(id))

@@ -411,7 +411,8 @@ pub struct GateReport {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub excluded: Vec<String>,
     /// How to fix a failure or a warning, keyed by its line in `failures` or `warnings`: audit
-    /// failures (AUDIT-025), `unspecified change` (GATE-090) and `unarchived` (GATE-194).
+    /// failures (AUDIT-025), `unspecified change` (GATE-090), `unarchived` (GATE-194)
+    /// and `green-on-base` (GATE-312).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub fixes: BTreeMap<String, Fix>,
     pub proven: Vec<Proven>,
@@ -428,6 +429,14 @@ pub struct Fix {
     pub hint: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub allow: String,
+}
+
+/// The fix for a `green-on-base` failure, in the gate and its PR comment (GATE-312, CI-002).
+pub(crate) fn green_on_base_hint(id: &str) -> String {
+    format!(
+        "the test passes on the base code: make it check the new behaviour, or mark {id} [keep] \
+         if its behaviour is unchanged"
+    )
 }
 
 /// A changed scenario's evidence: `untested`, the first failure kind of its tests (e.g.
@@ -720,7 +729,15 @@ pub fn evaluate(input: &Input) -> GateReport {
                 }
                 Some(Red::Green) => {
                     ok = false;
-                    r.failures.push(format!("green-on-base {what}"));
+                    let failure = format!("green-on-base {what}");
+                    r.fixes.insert(
+                        failure.clone(),
+                        Fix {
+                            hint: green_on_base_hint(id),
+                            allow: String::new(),
+                        },
+                    );
+                    r.failures.push(failure);
                 }
                 Some(Red::Unverifiable) => {
                     let msg = match input.reasons.get(&key) {
@@ -2483,7 +2500,7 @@ pub fn merge_uncovered(
 
 /// The changes in `spec_root`'s `changes/archive/` whose folder isn't in `base_archived`, in
 /// folder order, each named without its `YYYY-MM-DD-` prefix (GATE-191).
-fn archived_on_branch(
+pub(crate) fn archived_on_branch(
     spec_root: &Path,
     base_archived: &BTreeSet<String>,
 ) -> Result<Vec<crate::authoring::Change>> {
