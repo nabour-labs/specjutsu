@@ -673,8 +673,10 @@ fn gate_283_a_modified_scenario_named_and_ticked_in_one_branch_must_fail_on_base
     assert_fails_with(&gate(&repo), "green-on-base MATH-002 math_002_muls");
 }
 
+/// Linked to the `[keep]` GATE-287, not GATE-283: this passes on the base code too, and guards
+/// the class of a scenario matched by its text.
 #[test]
-fn gate_283_a_modified_scenario_without_an_id_on_the_merge_base_is_modified() {
+fn gate_287_a_modified_scenario_without_an_id_on_the_merge_base_is_modified() {
     let repo = guided_project(MUL);
     repo.write(SPEC, &main_spec(MULS_5));
     // Passes with the code of `main` and with the code of `feature`.
