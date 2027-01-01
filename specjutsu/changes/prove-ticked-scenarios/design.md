@@ -118,6 +118,13 @@ Why the on-base condition exists, and what each part protects:
 - [The change of an open pull request in this repository is added by its own branch, so the rule
   can't be seen on this change's own gate run] → The integration tests build the base and the
   branch in temporary repositories.
+- [Known limit: two open changes on the merge base each hold a scenario with no ID and the same
+  name and steps, and one branch gives both their IDs but ticks or archives only one change. The
+  text match credits both IDs to the change that was taken on, so the other change's scenario
+  fails `untested` too. The final review found it in its last round] → It needs identical
+  scenarios in two open changes and errs towards asking for a test, never towards letting one
+  through. Telling the copies apart means reading each change's own delta at head, archived
+  folder included; it is a follow-up.
 
 ## Principles
 
