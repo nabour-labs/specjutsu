@@ -210,6 +210,43 @@ fn gate_249_a_branch_that_leaves_a_waiting_change_alone_is_not_blocked() {
 }
 
 #[test]
+fn gate_249_a_scenario_matched_by_text_does_not_take_on_another_changes_copy() {
+    // `add-math` has the scenario without an ID; `other` has the same text as CALC-001.
+    let repo = guided_project(NO_ADD);
+    write_change(&repo, "add-math", "ADDED", ADDS_NO_ID, Some(ONE_UNNAMED));
+    write_change(
+        &repo,
+        "other",
+        "ADDED",
+        &ADDS.replace("MATH-001", "CALC-001"),
+        Some("# Tasks\n\n- [ ] 1.1 Add (CALC-001)\n"),
+    );
+    repo.commit("spec: add-math and other");
+    repo.branch("feature");
+    repo.write(
+        "openspec/changes/add-math/specs/math/spec.md",
+        &format!("## ADDED Requirements\n\n{}", requirement(ADDS)),
+    );
+    repo.write("src/lib.rs", ADD);
+    repo.write("tests/math.rs", ADD_TEST);
+    edit_task(
+        &repo,
+        "add-math",
+        "- [ ] 1.1 Add",
+        "- [x] 1.1 Add (MATH-001)",
+    );
+    archive_add_math(&repo, &[]);
+
+    let v = gate(&repo);
+    let failures = v["failures"].as_array().unwrap();
+    assert!(!failures.iter().any(|f| f == "untested CALC-001"), "{v:#}");
+    assert!(v["changes"].get("CALC-001").is_none(), "{v:#}");
+    assert_eq!(v["changes"]["MATH-001"], "added", "{v:#}");
+    assert_eq!(proven_red(&v, "MATH-001"), "red:compile", "{v:#}");
+    assert_passes(&v);
+}
+
+#[test]
 fn gate_250_a_waiting_modified_scenario_must_fail_on_base() {
     let repo = project(MUL);
     repo.write(SPEC, &main_spec(MULS_5));
@@ -800,6 +837,7 @@ fn gate_287_giving_the_scenarios_of_an_open_change_their_ids_takes_nothing_on() 
     assert!(v["changes"].get("MATH-002").is_none(), "{v:#}");
 }
 
+/// Linked to the `[keep]` GATE-287: passes on the base code too, and guards "never waiting".
 #[test]
 fn gate_287_a_scenario_without_an_id_on_the_merge_base_is_never_waiting() {
     // The task on `main` already names the ID the scenario only gets on `feature`.
