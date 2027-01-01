@@ -295,3 +295,22 @@ fn run_110_an_unknown_suite_scope_is_an_error_in_a_cargo_only_project() {
         assert_eq!(ran(&log), Vec::<String>::new(), "`{scope}` ran a test");
     }
 }
+
+#[test]
+fn a_member_name_that_is_also_a_package_with_no_suites_runs_that_member() {
+    let repo = workspace(
+        false,
+        &["core", "app"],
+        &format!("{}{}", package(".", &["cargo"]), package("core", &[])),
+    );
+    add_member(&repo, "core", "core", "");
+    add_member(&repo, "app", "app", "");
+    let out = tempfile::tempdir().unwrap();
+    let log = out.path().join("calls.log");
+
+    sj_test(&repo, &log, &["core"])
+        .success()
+        .stdout("test: pass — 1 passed\n");
+
+    assert_eq!(ran(&log), ["core"]);
+}
