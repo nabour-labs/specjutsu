@@ -18,7 +18,9 @@ All notable changes are recorded here. The format follows
   suite. `sj gate` honours it for a package's suites of a runner only when the change adds no
   test glob to them, every test glob of an accepting suite is a test glob of an accepting one
   at the merge base, and every test file it puts in an accepting suite is in an accepting one
-  by the merge base's `specjutsu.toml` too, or when the change declares a `config` exemption;
+  by the merge base's `specjutsu.toml` too, or when the change declares a `config` exemption. A
+  suite without `tests` has its runner's default glob, Playwright's from `testDir` in
+  `playwright.config`, read on each side from its own, so changing `testDir` adds a glob;
   otherwise it reports `allow-unverifiable-added <package>:<runner>`, and `sj verify` reports
   the same line. Older `sj` releases refuse a `specjutsu.toml` with the key (#273).
 - `sj import speckit --write --baseline` adds the untested scenarios of the finished features it
