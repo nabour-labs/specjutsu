@@ -1,6 +1,6 @@
 ## 1. Package scope
 Files: crates/sj-core/src/run/**, crates/sj-core/src/config.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/**, crates/sj-core/tests/**
-- [ ] 1.1 Map a package scope to its Cargo members and name the scope forms in `--help` (RUN-102..110, RUN-002..004)
+- [x] 1.1 Map a package scope to its Cargo members and name the scope forms in `--help` (RUN-102..110, RUN-002..004)
 
 ## 2. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
