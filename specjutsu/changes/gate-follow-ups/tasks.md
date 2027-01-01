@@ -5,7 +5,7 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/gate/**, crates/sj-core/sr
 
 ## 2. Verify
 Files: crates/sj-core/src/agent_loop/**, crates/sj-core/src/authoring/**, crates/sj-core/src/gate.rs, crates/sj-cli/src/main.rs, crates/sj-cli/tests/it/**
-- [ ] 2.1 Check the changes the branch archived (LOOP-278..285), and the `sj verify --help` text for `<change>`
+- [x] 2.1 Check the changes the branch archived (LOOP-278..285), and the `sj verify --help` text for `<change>`
 
 ## 3. Docs
 Files: README.md, site/manual.html, site/index.html, CHANGELOG.md
