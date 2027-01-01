@@ -485,7 +485,12 @@ pub fn run_tests_limited(
                 }
             }
         }
-        Scope::Package(p) => match config.packages.iter().position(|x| &x.path == p) {
+        // A package with no suites has nothing to plan: its path is read as a member name.
+        Scope::Package(p) => match config
+            .packages
+            .iter()
+            .position(|x| &x.path == p && !x.suites.is_empty())
+        {
             Some(pi) => {
                 for (pi, si) in suites_of(pi) {
                     let cargo = cargo_scope_of(root, &config, pi, si)?;
