@@ -20,7 +20,9 @@ All notable changes are recorded here. The format follows
   at the merge base, and every test file it puts in an accepting suite is in an accepting one
   by the merge base's `specjutsu.toml` too, or when the change declares a `config` exemption;
   otherwise it reports `allow-unverifiable-added <package>:<runner>`, and `sj verify` reports
-  the same line. Older `sj` releases refuse a `specjutsu.toml` with the key (#273).
+  the same line. A suite without `tests` has its runner's default glob, Playwright's from
+  `testDir` in `playwright.config`, read on each side from its own, so changing `testDir` adds a
+  glob. Older `sj` releases refuse a `specjutsu.toml` with the key (#273).
 - `sj import speckit --write --baseline` adds the untested scenarios of the finished features it
   imported, and every orphan test, to `trace-baseline.txt`, keeping the lines already there. It
   exits 2 without `--write`, or, with or without `--force`, when a feature already has a spec

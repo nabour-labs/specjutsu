@@ -1,5 +1,6 @@
 //! GATE-288..298 (specjutsu/changes/suite-by-globs): with several suites of one runner in a
-//! package, each test belongs to the suite whose globs hold it.
+//! package, each test belongs to the suite whose globs hold it. GATE-299..303
+//! (fix-testdir-accepting): each side reads its own `playwright.config` for default globs.
 //!
 //! A shell script committed as `tools/pw.sh` stands in for Playwright (Unix only). Each suite's
 //! `command` passes it the suite's tag. It logs `run <tag> <STAGE> <buggy|fixed> <folder>
@@ -113,6 +114,12 @@ fn config(suites: &[String]) -> String {
 /// scenarios `ids`.
 #[cfg(unix)]
 fn app(suites: &[String], ids: &[&str]) -> Repo {
+    app_on(suites, ids, |_| {})
+}
+
+/// Like `app`, with what `base` writes committed on `main` too. No `ids` opens no change.
+#[cfg(unix)]
+fn app_on(suites: &[String], ids: &[&str], base: impl FnOnce(&Repo)) -> Repo {
     let repo = Repo {
         dir: tempfile::tempdir().unwrap(),
     };
@@ -121,10 +128,13 @@ fn app(suites: &[String], ids: &[&str]) -> Repo {
     repo.write("tools/pw.sh", FAKE);
     repo.write("openspec/specs/.gitkeep", "");
     repo.write("apps/app/src/chat.ts", "export const send = () => {}\n");
+    base(&repo);
     repo.commit("base");
     repo.branch("feature");
-    let scenarios: Vec<(&str, &str)> = ids.iter().map(|id| (*id, "Sends")).collect();
-    repo.add_change("chat", &scenarios);
+    if !ids.is_empty() {
+        let scenarios: Vec<(&str, &str)> = ids.iter().map(|id| (*id, "Sends")).collect();
+        repo.add_change("chat", &scenarios);
+    }
     repo
 }
 
@@ -515,4 +525,140 @@ fn gate_298_turning_the_setting_on_for_another_suite_is_new() {
         "{report:#}"
     );
     assert_eq!(code, Some(1), "{report:#}");
+}
+
+const PW_CONFIG: &str = "apps/app/playwright.config.ts";
+const CHAT_SPEC: &str = "apps/app/smoke/chat.spec.ts";
+const CHAT_TEST: &str =
+    "// spec: CHAT-002\ntest(\"sends a message\", async () => { expect(send()).toBe('sent') })\n";
+const CHAT_LINE: &str = "unverifiable CHAT-002 sends a message (needs staging)";
+
+/// A `playwright` suite with no `tests`, run by the fake with `tag`, plus the lines of `extra`.
+fn bare_suite(tag: &str, extra: &str) -> String {
+    format!(
+        "\n[[package.suite]]\nrunner = \"playwright\"\ncommand = \"sh ../../tools/pw.sh {tag}\"\n{extra}"
+    )
+}
+
+/// A `playwright.config.ts` with `testDir`.
+fn test_dir(dir: &str) -> String {
+    format!("export default {{ testDir: \"{dir}\" }}\n")
+}
+
+/// `sj gate`'s exit code and report, with a log nothing reads.
+fn report_of(repo: &Repo) -> (Option<i32>, serde_json::Value) {
+    let out = tempfile::tempdir().unwrap();
+    gate(repo, &out.path().join("calls.log"), &[])
+}
+
+/// The gate failed with `allow-unverifiable-added apps/app:playwright`.
+fn assert_added(repo: &Repo) -> serde_json::Value {
+    let (code, report) = report_of(repo);
+    assert!(failures(&report).contains(&ADDED_LINE), "{report:#}");
+    assert_eq!(code, Some(1), "{report:#}");
+    report
+}
+
+/// The gate passed with no `allow-unverifiable-added` line, and CHAT-002's `unverifiable` line
+/// is a warning.
+fn assert_kept(repo: &Repo) {
+    let (code, report) = report_of(repo);
+    assert_eq!(code, Some(0), "{report:#}");
+    assert!(failures(&report).is_empty(), "{report:#}");
+    assert!(
+        !report.to_string().contains("allow-unverifiable-added"),
+        "{report:#}"
+    );
+    let line = serde_json::json!(CHAT_LINE);
+    assert!(
+        report["warnings"].as_array().unwrap().contains(&line),
+        "{report:#}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_299_a_new_test_dir_is_a_new_test_glob() {
+    let accepting = bare_suite("e2e", ACCEPTING);
+    let base = |repo: &Repo| repo.write(PW_CONFIG, &test_dir("./e2e"));
+
+    let repo = app_on(std::slice::from_ref(&accepting), &["CHAT-002"], base);
+    repo.write(PW_CONFIG, &test_dir("./smoke"));
+    green(&repo, "send", &[(CHAT_SPEC, CHAT_TEST)]);
+    let report = assert_added(&repo);
+    assert!(failures(&report).contains(&CHAT_LINE), "{report:#}");
+
+    // The change only sets `testDir`.
+    let repo = app_on(&[accepting], &[], base);
+    repo.write(PW_CONFIG, &test_dir("./smoke"));
+    repo.commit("testDir");
+    assert_added(&repo);
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_300_the_merge_base_places_files_by_its_own_test_dir() {
+    let wide = suite("e2e", "apps/app/**/*.spec.ts", ACCEPTING);
+    let repo = app_on(&[wide.clone(), bare_suite("smoke", "")], &[], |repo| {
+        repo.write(PW_CONFIG, &test_dir("./smoke"));
+        repo.write(
+            CHAT_SPEC,
+            "test(\"sends a message\", async () => { expect(send()).toBe('sent') })\n",
+        );
+    });
+    repo.write("specjutsu.toml", &config(&[wide]));
+    repo.write(PW_CONFIG, &test_dir("./e2e"));
+    repo.commit("one suite");
+
+    assert_added(&repo);
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_301_an_unchanged_test_dir_keeps_the_setting() {
+    let repo = app_on(&[bare_suite("e2e", ACCEPTING)], &["CHAT-002"], |repo| {
+        repo.write(PW_CONFIG, &test_dir("./smoke"))
+    });
+    repo.write(
+        PW_CONFIG,
+        "export default { testDir: \"./smoke\", timeout: 30000 }\n",
+    );
+    green(&repo, "send", &[(CHAT_SPEC, CHAT_TEST)]);
+
+    assert_kept(&repo);
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_302_writing_out_the_default_glob_is_new() {
+    let repo = app_on(&[bare_suite("e2e", ACCEPTING)], &[], |repo| {
+        repo.write(PW_CONFIG, "export default {}\n")
+    });
+    let written = suite("e2e", "apps/app/e2e/**/*.spec.ts", ACCEPTING);
+    repo.write("specjutsu.toml", &config(&[written]));
+    repo.commit("tests");
+
+    assert_added(&repo);
+}
+
+#[cfg(unix)]
+#[test]
+fn gate_303_a_linked_playwright_config_is_followed_at_the_merge_base() {
+    let accepting = bare_suite("e2e", ACCEPTING);
+    let base = |repo: &Repo| {
+        repo.write("playwright.shared.ts", &test_dir("./smoke"));
+        std::os::unix::fs::symlink("../../playwright.shared.ts", repo.path().join(PW_CONFIG))
+            .unwrap();
+    };
+
+    let repo = app_on(std::slice::from_ref(&accepting), &[], base);
+    // Removed first: writing through the link would change its target.
+    std::fs::remove_file(repo.path().join(PW_CONFIG)).unwrap();
+    repo.write(PW_CONFIG, &test_dir("./e2e"));
+    repo.commit("own config");
+    assert_added(&repo);
+
+    let repo = app_on(&[accepting], &["CHAT-002"], base);
+    green(&repo, "send", &[(CHAT_SPEC, CHAT_TEST)]);
+    assert_kept(&repo);
 }

@@ -12,7 +12,7 @@ use sj_runners::cargo::{
 };
 
 use crate::config::{Config, Package, RedOnBase, Runner, Suite};
-use crate::git::{Git, Tree};
+use crate::git::{Followed, Git, Tree};
 use crate::run::suite::{self, JoinedOutcome, Pick};
 use crate::spec::{self, base_spec_root, under_root, Fingerprint};
 use crate::testscan;
@@ -1008,25 +1008,38 @@ fn suite_label(pkg: &Package, suite: &Suite) -> String {
 /// The pairs with `allow_unverifiable` at head that the merge base doesn't accept the same way:
 /// head's suites of the runner have a test glob base's don't, head's accepting ones have a glob
 /// no accepting base suite of the pair has, or head places a test file in an accepting suite
-/// that base doesn't (GATE-261..264, GATE-295, GATE-296, GATE-298).
+/// that base doesn't (GATE-261..264, GATE-295, GATE-296, GATE-298). Each side's default globs
+/// come from its own `playwright.config`: the checkout at `root`, and `base_playwright`, the
+/// merge base's by package path (GATE-299..303).
 fn allow_unverifiable_added(
     root: &Path,
     head: &Config,
     base: Option<&Config>,
+    base_playwright: &BTreeMap<String, String>,
     tests: &[testscan::TestFn],
 ) -> BTreeSet<String> {
-    // `None` stands for the runner's default globs, those of a suite without `tests`.
-    let globs = |pkg: &Package, runner: Runner, accepting_only: bool| -> BTreeSet<Option<String>> {
+    let head_text = |p: &Package| testscan::checkout_playwright_config(root, p);
+    let base_text = |p: &Package| base_playwright.get(&p.path).cloned();
+    // Each glob, with whether it is a default one, that of a suite without `tests`.
+    let globs = |pkg: &Package,
+                 text: &dyn Fn(&Package) -> Option<String>,
+                 runner: Runner,
+                 accepting_only: bool|
+     -> BTreeSet<(bool, String)> {
         pkg.suites
             .iter()
             .filter(|s| s.runner == runner && (s.allow_unverifiable || !accepting_only))
             .flat_map(|s| {
-                let defaults = s.tests.is_empty().then_some(None);
-                s.tests.iter().cloned().map(Some).chain(defaults)
+                // One entry even for a runner with no default glob.
+                let defaults = s.tests.is_empty().then(|| {
+                    let found = testscan::default_globs(pkg, runner, || text(pkg));
+                    (true, found.join("\n"))
+                });
+                s.tests.iter().map(|g| (false, g.clone())).chain(defaults)
             })
             .collect()
     };
-    let base_suite = base.and_then(|c| testscan::suite_placer(root, c).ok());
+    let base_suite = base.and_then(|c| testscan::suite_placer(c, base_text).ok());
     let mut added = BTreeSet::new();
     for pkg in &head.packages {
         for (si, s) in pkg.suites.iter().enumerate() {
@@ -1036,8 +1049,10 @@ fn allow_unverifiable_added(
             let same_globs = base
                 .and_then(|c| c.packages.iter().find(|p| p.path == pkg.path))
                 .is_some_and(|p| {
-                    globs(pkg, s.runner, false).is_subset(&globs(p, s.runner, false))
-                        && globs(pkg, s.runner, true).is_subset(&globs(p, s.runner, true))
+                    [false, true].into_iter().all(|accepting| {
+                        globs(pkg, &head_text, s.runner, accepting)
+                            .is_subset(&globs(p, &base_text, s.runner, accepting))
+                    })
                 });
             let same_files = tests
                 .iter()
@@ -1057,6 +1072,36 @@ fn allow_unverifiable_added(
         }
     }
     added
+}
+
+/// The text of each package's `playwright.config` at `rev`, by package path, for the packages
+/// with a `playwright` suite that has no `tests`.
+fn playwright_configs_at(
+    git: &Git,
+    rev: &str,
+    config: &Config,
+) -> Result<BTreeMap<String, String>> {
+    let mut texts = BTreeMap::new();
+    for pkg in &config.packages {
+        if !pkg
+            .suites
+            .iter()
+            .any(|s| s.runner == Runner::Playwright && s.tests.is_empty())
+        {
+            continue;
+        }
+        for path in crate::adopt::config_paths(&pkg.path, "playwright.config") {
+            match git.show_followed(rev, &path)? {
+                Followed::Missing => continue,
+                Followed::Outside => {}
+                Followed::File(text) => {
+                    texts.insert(pkg.path.clone(), text);
+                }
+            }
+            break;
+        }
+    }
+    Ok(texts)
 }
 
 fn plural(n: usize, word: &str) -> String {
@@ -1562,8 +1607,17 @@ pub fn prepare(root: &Path, spec_root_rel: &Path, config: &Config, base: &str) -
 
     let scenarios = loaded.scenarios();
     let scan = testscan::scan_project(root, config)?;
-    let allow_unverifiable_added =
-        allow_unverifiable_added(root, config, base_config.as_ref(), &scan.tests);
+    let base_playwright = match &base_config {
+        Some(c) => playwright_configs_at(&git, &mb, c)?,
+        None => BTreeMap::new(),
+    };
+    let allow_unverifiable_added = allow_unverifiable_added(
+        root,
+        config,
+        base_config.as_ref(),
+        &base_playwright,
+        &scan.tests,
+    );
     let report = trace::build_report_knowing(&scenarios, &loaded.unowned, &scan.tests);
     let property = spec::property_ids(&scenarios);
 

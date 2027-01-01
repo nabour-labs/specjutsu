@@ -636,10 +636,16 @@ fn has_js_test_file(root: &Path, dir: &str) -> bool {
 }
 
 pub(crate) fn config_file(root: &Path, dir: &str, stem: &str) -> Option<std::path::PathBuf> {
+    config_paths(dir, stem)
+        .map(|p| root.join(p))
+        .find(|p| p.is_file())
+}
+
+/// The paths a `<stem>` config file of `dir` can have, relative to the root, first wins.
+pub(crate) fn config_paths<'a>(dir: &'a str, stem: &'a str) -> impl Iterator<Item = String> + 'a {
     CONFIG_EXTS
         .iter()
-        .map(|ext| root.join(join(dir, &format!("{stem}.{ext}"))))
-        .find(|p| p.is_file())
+        .map(move |ext| join(dir, &format!("{stem}.{ext}")))
 }
 
 /// Whether `name` is `vitest.<x>.config.<ext>` or `vitest.config.<x>.<ext>`, other than a
