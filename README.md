@@ -857,6 +857,10 @@ still run. A test is `unverifiable` instead when nothing shows it fails on the o
 its build breaks only because of another module or a shared helper, `main.rs` doesn't
 compile, or the test target doesn't exist on base.
 
+At head the gate runs `cargo test --workspace` once. A linked Cargo test whose function name
+another Cargo test shares then has its own test target run again, so such tests run twice and a
+namesake's result never stands for them.
+
 The gate fails closed. Any changed file counts as source, so it needs a scenario or an exemption,
 unless it is a test, a spec, documentation or media (`*.md`, `*.txt`, images), repository metadata
 (`.github/`, `.gitignore`, `LICENSE`), tool configuration (`specjutsu.toml` and the root agent

@@ -18,6 +18,7 @@ use crate::spec::{self, base_spec_root, under_root, Fingerprint};
 use crate::testscan;
 use crate::trace::{self, Baseline, BaselineEntry, Report, BASELINE_FILE};
 
+mod own_target;
 mod shared;
 mod test_drift;
 mod waiting;
@@ -173,6 +174,9 @@ pub struct Input {
     pub classifier: Classifier,
     /// Head results of non-Cargo tests, keyed by (repository-relative file, test name).
     pub head_other: BTreeMap<(String, String), Outcome>,
+    /// Head results of the Cargo tests whose own target ran again, keyed like `head_other`;
+    /// `None` is a test that run didn't report.
+    pub head_own: BTreeMap<(String, String), Option<TestResult>>,
     /// Failing non-Cargo results at head, as `<file>::<name>` (for the full-suite rules).
     pub head_failing: Vec<String>,
     /// Non-Cargo suites that failed to build at head: `<package>:<runner>`.
@@ -657,7 +661,7 @@ pub fn evaluate(input: &Input) -> GateReport {
         let failures_before = r.failures.len();
         for t in &m.tests {
             let head = if is_cargo(t) {
-                input.head_run.as_ref().and_then(|run| run.outcome(&t.name))
+                own_target::head_result(input, t).map(|r| r.outcome)
             } else {
                 input.head_other.get(&test_key(t)).copied()
             };
@@ -2007,6 +2011,17 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     } else {
         None
     };
+    let head_own = match &head_run {
+        Some(run) => own_target::run(
+            root,
+            &config.cargo_env(),
+            &report.mapped,
+            &targets,
+            &scan.tests,
+            run,
+        )?,
+        None => BTreeMap::new(),
+    };
     let mut head_other = BTreeMap::new();
     let mut head_failing = Vec::new();
     let mut head_build_failed = Vec::new();
@@ -2161,6 +2176,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         unidentified_known,
         classifier,
         head_other,
+        head_own,
         head_failing,
         head_build_failed,
         reasons,
@@ -2305,12 +2321,7 @@ fn record_proof(
         for t in &m.tests {
             // The test's result at head and its path as `sj test` records it.
             let (outcome, path) = if is_cargo(t) {
-                let suffix = format!("::{}", t.name);
-                let found = input.head_run.as_ref().and_then(|run| {
-                    run.results
-                        .iter()
-                        .find(|r| r.path == t.name || r.path.ends_with(&suffix))
-                });
+                let found = own_target::head_result(input, t);
                 (found.map(|r| r.outcome), found.map(|r| r.path.as_str()))
             } else {
                 let key = test_key(t);

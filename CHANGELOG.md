@@ -79,6 +79,9 @@ All notable changes are recorded here. The format follows
   `unarchived` fix line of `sj gate` and `sj verify` names `openspec archive <change>` first.
 
 ### Fixed
+- `sj gate` no longer takes a same-named test's result at head for a linked Cargo test: one whose
+  function name another Cargo test shares has its own test target run again, so such tests run
+  twice. A branch that passed only because of a shared name now fails.
 - When a branch archives a change, `sj gate`, `sj verify` and `sj drift` take on a scenario it
   held without an ID only under an ID that `specs/` has at head. Another open change's scenario
   with the same name and steps is no longer taken on with it; before, it was, and the gate
