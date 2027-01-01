@@ -9,7 +9,7 @@ that only edits `testDir` can add a test that never ran on the old code and pass
 ## What Changes
 
 - The merge base's default `playwright` glob comes from the merge base's `playwright.config`,
-  both when globs are compared and when test files are placed.
+  both when globs are compared and when test files are placed, following a symbolic link.
 - A changed `testDir` on a package's `playwright` suite without `tests`, where a suite of the
   pair accepts, now fails with `allow-unverifiable-added <package>:playwright` unless the change
   has a `config` exemption. `sj verify` reports the same line.

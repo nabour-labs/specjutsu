@@ -12,9 +12,12 @@ for a suite of the same package path and runner, head adds no test glob to that 
 of that runner, every test glob of an accepting suite of the pair at head is a test glob of an
 accepting one at the merge base, and every test file that head places in an accepting suite of the pair is placed in
 an accepting one by the merge base's `specjutsu.toml` too; removing a glob that moves no such file
-keeps it. A suite without `tests` has its runner's default globs, and a Playwright one takes
-them from the `testDir` of its own side's `playwright.config`: head's from the checkout, the
-merge base's from the merge base, both when globs are compared and when files are placed. These conditions hold or fail for the pair as a whole: when one fails, no suite of the
+keeps it. A suite without `tests`
+has its runner's default globs, which match only another suite's default globs, not ones written
+out in `tests`. A Playwright one takes them from the `testDir` of its own side's
+`playwright.config`, following a symbolic link: head's from the checkout, the merge base's from
+the merge base, both when globs are compared and when files are placed.
+These conditions hold or fail for the pair as a whole: when one fails, no suite of the
 pair is honoured. A merge base with no
 `specjutsu.toml`, or one `sj` can't parse, honours nothing. A setting that isn't honoured this
 way SHALL fail the gate with `allow-unverifiable-added <package>:<runner>`, and its tests'
@@ -81,3 +84,16 @@ that line is a warning.
 #### Scenario: GATE-300 The merge base places files by its own testDir
 - **WHEN** the merge base's accepting `playwright` suite of `apps/app` has `tests = ["apps/app/**/*.spec.ts"]`, a second `playwright` suite there has no `tests` and no `allow_unverifiable`, `testDir` is `./smoke` and `apps/app/smoke/chat.spec.ts` exists, and the change removes the second suite and sets `testDir: "./e2e"`, with no exemption
 - **THEN** the gate fails with `allow-unverifiable-added apps/app:playwright`
+
+#### Scenario: GATE-301 [keep] An unchanged testDir keeps the setting
+- **WHEN** the merge base's accepting `playwright` suite of `apps/app` has no `tests` and `testDir: "./smoke"`, and the change adds a `timeout` to `playwright.config.ts` and adds CHAT-002 with its only test in `apps/app/smoke/chat.spec.ts`, with no exemption
+- **THEN** the gate passes with no `allow-unverifiable-added` line, and CHAT-002's `unverifiable` line is a warning
+
+#### Scenario: GATE-302 [keep] Writing out the default glob is new
+- **WHEN** the merge base's accepting `playwright` suite of `apps/app` has no `tests` and no `testDir`, and the change gives it `tests = ["apps/app/e2e/**/*.spec.ts"]`, with no exemption
+- **THEN** the gate fails with `allow-unverifiable-added apps/app:playwright`
+
+#### Scenario: GATE-303 A linked playwright.config is followed at the merge base
+- **WHEN** the merge base's accepting `playwright` suite of `apps/app` has no `tests`, `apps/app/playwright.config.ts` is a symbolic link to `../../playwright.shared.ts` with `testDir: "./smoke"`, and the change replaces the link with a file that has `testDir: "./e2e"`, with no exemption
+- **THEN** the gate fails with `allow-unverifiable-added apps/app:playwright`
+- **AND** a change that leaves the link and its target alone and adds CHAT-002 with its only test in `apps/app/smoke/chat.spec.ts` passes with no `allow-unverifiable-added` line

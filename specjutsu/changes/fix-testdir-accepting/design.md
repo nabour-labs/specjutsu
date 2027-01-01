@@ -8,8 +8,6 @@ files by both configs. A suite without `tests` is the `None` glob in the compari
 
 - Goal: the merge base's side is judged by what the merge base says, `testDir` included.
 - Non-goal: other uses of the head config on the base tree (mapping tests, GATE-023).
-- Non-goal: a `playwright.config` that is a symbolic link. `sj` doesn't follow it at the merge
-  base, so it reads the default `e2e` there.
 
 ## Decisions
 
@@ -19,6 +17,9 @@ files by both configs. A suite without `tests` is the `None` glob in the compari
 - The comparison resolves a default glob to its value on each side, and still compares default
   globs only with default globs, so nothing but `testDir` changes the outcome. Rejected:
   comparing `testDir` alone, which misses a file that moves between suites.
+- A symbolic link at the merge base is followed within the merge base's tree, as the checkout
+  read follows it. Rejected: reading the link as no config, which would fail every pull request
+  of a project with a linked config, and miss the change that replaces the link.
 - A changed `testDir` is new even when no test file is under it yet, as an added glob is
   (GATE-261). Rejected: judging only the files present, which lets one pull request move
   `testDir` and the next add the test.
@@ -27,3 +28,5 @@ files by both configs. A suite without `tests` is the `None` glob in the compari
 
 - Renaming or narrowing `testDir` under an accepting suite now needs a `config` exemption, as
   changing its `tests` does.
+- A link that leaves the repository can't be read at the merge base, which then uses `e2e`.
+  When head's `testDir` differs, the suite counts as new: give it `tests`.
