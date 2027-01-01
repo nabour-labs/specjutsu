@@ -2000,7 +2000,10 @@ The gate treats a scenario that only gained an ID as unchanged, so the ID commit
 can land on its own: its scenarios show as `gap` warnings, not failures. Adding a
 test in the same change makes the scenario `implemented`: a test that fails on
 base proves it, and one that passes on base is `green:linked`, which covers no
-source change made alongside it. `sj gate --json` lists every scenario that isn't unchanged under
+source change made alongside it. The exception is a scenario that is
+[unfinished](#scenarios-merged-ahead-of-their-code) in an open change and that the branch
+takes on by ticking its task or archiving the change: its test must fail on base, or mark it
+`[keep]`. `sj gate --json` lists every scenario that isn't unchanged under
 `changes`.
 
 ### Short prefixes

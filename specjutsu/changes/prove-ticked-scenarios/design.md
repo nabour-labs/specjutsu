@@ -137,5 +137,7 @@ No deviation. For P6, the search for text the rule makes wrong found:
   they stay.
 - `README.md`'s "Name scenario IDs in the tasks" bullet also says a scenario with no ID on the
   base branch "is only a warning": task 2.1 (decision 7).
+- `README.md`'s `sj ids` section says a test added with an ID commit makes the scenario
+  `implemented`; it needs the exception for an unfinished scenario the branch takes on: task 2.1.
 - The skills and agent files don't describe the rule.
 - Nothing in `README.md` or `site/` says what `sj verify` reports after an archive.
