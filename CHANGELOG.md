@@ -34,9 +34,9 @@ All notable changes are recorded here. The format follows
   an ID there (it is then matched by its name and steps), so names, work and ticks can be in one
   branch. With no test it fails as `untested`, where it was a `gap` warning, and a test that
   passes on base fails as `green-on-base`, where it was `green:linked`; mark the scenario `[keep]`
-  when the behaviour already exists. Once the box is ticked, `sj verify` reports `unproven` when the ledger
-  has only passing runs, until `sj gate --base <base>` records the red run. A new test alone still takes on only a scenario
-  waiting for its code.
+  when the behaviour already exists. Once the box is ticked, `sj verify` reports `unproven` when
+  the ledger has only passing runs, until `sj gate --base <base>` records the red run. A new test
+  alone still takes on only a scenario waiting for its code.
 - **BREAKING:** `sj gate` fails with `uncovered <ID> (<change>)` when a change open in the spec
   root has at least one task and a scenario no task names, including changes already on the base
   branch. Name the ID in a task, or set `[gate] uncovered = "warn"`; mode `advisory` only warns.
