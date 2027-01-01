@@ -6,4 +6,4 @@ Files: crates/sj-core/src/run/**, crates/sj-cli/tests/**
 
 ## 2. Docs
 Files: README.md, CHANGELOG.md, site/**
-- [ ] 2.1 Say in README.md and site/manual.html that one `sj test` runs Cargo once for all `cargo` suites and names the one entry after the first selected package, and add a Fixed changelog entry (no-scenario: docs)
+- [x] 2.1 Say in README.md and site/manual.html that one `sj test` runs Cargo once for all `cargo` suites and names the one entry after the first selected package, and add a Fixed changelog entry (no-scenario: docs)
