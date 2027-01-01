@@ -7,5 +7,5 @@ Files: crates/sj-core/src/gate.rs, crates/sj-core/src/gate/**, crates/sj-core/sr
 
 ## 2. Docs
 Files: README.md, site/manual.html, site/guides/**, CHANGELOG.md
-- [ ] 2.1 README, manual and changelog: the two tiers, verify after the tick, and no advice to name IDs on the base branch first; every hit design.md lists (no-scenario: docs)
-- [ ] 2.2 The Dec 30 note in both guides (no-scenario: docs)
+- [x] 2.1 README, manual and changelog: the two tiers, verify after the tick, and no advice to name IDs on the base branch first; every hit design.md lists (no-scenario: docs)
+- [x] 2.2 The Dec 30 note in both guides (no-scenario: docs)
