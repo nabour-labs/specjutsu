@@ -27,6 +27,16 @@ All notable changes are recorded here. The format follows
   `untested` for those scenarios on the pull request that imports them (#271).
 
 ### Changed
+- **BREAKING:** a branch that ticks a task naming a scenario of an open change on the merge base,
+  or archives that change (`--force` included), now has to prove it: `sj gate` and `sj verify`
+  classify it as added or modified, unless a checked task there already named it or the change was
+  finished there. This holds whether or not a task on the merge base named the scenario, or it had
+  an ID there (it is then matched by its name and steps), so names, work and ticks can be in one
+  branch. With no test it fails as `untested`, where it was a `gap` warning, and a test that
+  passes on base fails as `green-on-base`, where it was `green:linked`; mark the scenario `[keep]`
+  when the behaviour already exists. Once the box is ticked, `sj verify` reports `unproven` until
+  `sj gate --base <base>` records the red run. A new test alone still takes on only a scenario
+  waiting for its code.
 - **BREAKING:** `sj gate` fails with `uncovered <ID> (<change>)` when a change open in the spec
   root has at least one task and a scenario no task names, including changes already on the base
   branch. Name the ID in a task, or set `[gate] uncovered = "warn"`; mode `advisory` only warns.
