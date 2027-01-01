@@ -60,6 +60,12 @@ All notable changes are recorded here. The format follows
   `unarchived` fix line of `sj gate` and `sj verify` names `openspec archive <change>` first.
 
 ### Fixed
+- `sj test` runs Cargo once, however many `cargo` suites `specjutsu.toml` has. In a project that
+  also had another runner's suite, an unscoped or package run with two `cargo` suites, a
+  scenario with tests in two packages and `--affected` ran each test once per suite and counted
+  it again. The run is now listed as one `<package>:cargo` suite, named after the first package
+  the scope selects, so the other packages' entries are gone from `--json` `suites` and
+  `not_run`.
 - `sj verify` and `sj task done` no longer tell you to run `sj gate` for a scenario the gate
   can't prove because of a `red_on_base = "skip"` suite: the `fix:` line says to record red with
   `sj test <ID>` where the suite can run.

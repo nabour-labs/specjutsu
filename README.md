@@ -2700,7 +2700,11 @@ so repeat a setting on each suite that needs it. `sj test <package>:<runner>` ru
 of that runner. A command that reports the whole package also runs the sibling suites' tests;
 those results carry no scenario ID, and each test's ID comes from its own suite's run. Cargo
 is the exception: `cargo` suites run as one workspace, and `sj test`, `sj gate`, `sj verify` and
-`sj coverage map` give them one shared `env`.
+`sj coverage map` give them one shared `env`. One `sj test` runs Cargo at most once, however
+many `cargo` suites there are, in one package or several. Beside another runner's suites, it
+lists that run as one suite, named after the first package in `specjutsu.toml` whose `cargo`
+suite the scope selects (`--affected` selects them all once any member is affected), so a
+failing test of a later package appears under that name.
 
 A `cargo` suite takes `env` too:
 
