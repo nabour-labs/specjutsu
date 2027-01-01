@@ -2,7 +2,7 @@
 
 ## 1. One Cargo run
 Files: crates/sj-core/src/run/**, crates/sj-cli/tests/**
-- [ ] 1.1 Plan at most one Cargo run per `sj test` (RUN-016, RUN-017, RUN-093..101)
+- [x] 1.1 Plan at most one Cargo run per `sj test` (RUN-016, RUN-017, RUN-093..101)
 
 ## 2. Docs
 Files: README.md, CHANGELOG.md, site/**
