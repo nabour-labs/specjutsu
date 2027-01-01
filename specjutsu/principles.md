@@ -128,6 +128,33 @@ entry is still under `## [Unreleased]`.
 **Why:** on #298, 0.10.0 was released while the change was open, and the merge put the entry under
 `## [0.10.0]` without a conflict (ab32e8bb).
 
+### P14. A rule added after the last plan review is reviewed before approval
+When a plan review's last round leads to a new rule, scenario or design decision, a fresh plan
+review reads that addition before the user is asked to approve, even when the rounds are used up.
+
+**Why:** on #338 the rule for scenarios with no ID on the merge base (GATE-286, GATE-287) was
+added after plan review round 2 and approved unreviewed (d62f48b1). Every later defect was in it:
+three fix cycles (ba682c27, 4e319387, 6597fe9b), a second approval (07f691da) and a known limit
+left open (c60f6494).
+
+### P15. A planned scenario's fixture runs on the current binary before the plan review
+Before the plan review, the author builds the fixture of each `[keep]` scenario, and of each
+scenario about a command the change doesn't edit, and runs its WHEN on the current `sj`. A
+`[keep]` one must already give its THEN; the other must fail for the reason the change removes.
+
+**Why:** on #338 GATE-280 expected `sj verify` to report an archived change's scenario, which
+verify never reads, so it was dropped, and GATE-284 and GATE-285 said "the gate passes", which
+was false in strict mode. Plan review round 1 found both by running them.
+
+### P16. A finding's regression test is linked to a scenario it can prove
+A test added for a review finding is run on the base code first. If it passes there, it is linked
+to a `[keep]` scenario of the same requirement; only a test that fails on base is linked to an
+added or modified scenario.
+
+**Why:** on #338 the regression test for a review finding was committed under GATE-283
+(ee2df6c1), the gate failed it as `green-on-base`, and it had to be relinked to GATE-287
+(f89a1c67).
+
 ## Amendments
 
 - 2026-12-20: added P1, P2 and P3 (from the orchestrator work's retro).
@@ -143,3 +170,4 @@ entry is still under `## [Unreleased]`.
 - 2026-12-24: added P10 and P11 (from the public-repo-census retro).
 - 2026-12-28: amended P6 to name and test removed behaviour (from the watch-whole-runs retro).
 - 2026-12-29: added P12 and P13 (from the join-report-files retro).
+- 2027-01-01: added P14, P15 and P16 (from the prove-ticked-scenarios retro).
