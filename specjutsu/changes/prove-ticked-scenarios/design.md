@@ -104,7 +104,9 @@ Why the on-base condition exists, and what each part protects:
 
 - [A repository with an open change on its default branch and passing tests for behaviour that
   already exists gets `green-on-base` where it had `green:linked`, once the branch ticks the
-  task] → The failure's existing fix line names `[keep]`, and the README section says so.
+  task] → The README, the manual and the changelog entry name `[keep]` as the answer, and so does
+  `sj verify`'s `unproven` fix line. The gate's own `green-on-base` line has no fix line; adding
+  one is new behaviour with its own scenario, a follow-up.
 - [`sj task done` accepts a scenario no task named on the merge base with only a passing run
   (LOOP-269). Once the box is ticked the scenario is `added`, so `sj verify` prints
   `unproven <ID> (no red run recorded)` (LOOP-268) where it accepted an `implemented` scenario
