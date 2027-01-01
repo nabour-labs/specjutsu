@@ -12,6 +12,10 @@ All notable changes are recorded here. The format follows
 - `sj import speckit --write` that leaves an open change ends with a `hint` line saying what that
   change still needs before the gate enforces it.
 - `sj gate` prints a `fix:` line under an `unidentified` failure.
+- `sj gate` prints a `fix:` line under each `green-on-base` failure, and the PR comment shows the
+  same sentence as that row's hint.
+- `sj verify <change>` accepts the name of a change the branch archived. It exited 2 with
+  `no open change` before.
 - A suite with `red_on_base = "skip"` can set `allow_unverifiable = true`: `sj gate` then lists
   its new tests' `unverifiable` lines as warnings instead of failing. Their head run is still
   required. The setting covers the tests of the suite that has it, and is refused on a `cargo`
@@ -31,6 +35,11 @@ All notable changes are recorded here. The format follows
   `untested` for those scenarios on the pull request that imports them (#271).
 
 ### Changed
+- **BREAKING:** `sj verify` also checks the added and modified scenarios of each change the
+  branch archived. A branch that printed `verify: ok` after an archive can now report `untested`,
+  a failing test or `unproven`. Other scenarios of an archived change are still not checked, nor
+  is a shared scenario that only a task of an archived change names. `sj gate` still checks that
+  one, and fails it when it has no test.
 - **BREAKING:** a branch that ticks a task naming a scenario of an open change on the merge base,
   or archives that change (`--force` included), now has to prove it: `sj gate` and `sj verify`
   classify it as added or modified, unless a checked task there already named it or the change was
@@ -70,6 +79,10 @@ All notable changes are recorded here. The format follows
   `unarchived` fix line of `sj gate` and `sj verify` names `openspec archive <change>` first.
 
 ### Fixed
+- When a branch archives a change, `sj gate`, `sj verify` and `sj drift` take on a scenario it
+  held without an ID only under an ID that `specs/` has at head. Another open change's scenario
+  with the same name and steps is no longer taken on with it; before, it was, and the gate
+  failed it as `untested`.
 - `sj gate` keeps each test's base result apart by its file, so same-named tests of one scenario
   in different files no longer stand for each other: a skipped test's `unverifiable` line or a
   green-on-base or weakened test is no longer hidden by another's result, and a new test isn't

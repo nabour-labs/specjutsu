@@ -363,7 +363,7 @@ enum Command {
     },
     /// Local check before a PR: the gate's checks without red-on-base.
     Verify {
-        /// Only this change (default: every open change).
+        /// Only this change, open or archived by the branch (default: every such change).
         change: Option<String>,
         #[command(flatten)]
         args: SpecArgs,
