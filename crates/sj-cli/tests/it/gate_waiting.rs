@@ -3,6 +3,8 @@
 //! takes it on.
 //! GATE-278, GATE-279, GATE-281..287 (specjutsu/changes/prove-ticked-scenarios): a ticked task or
 //! an archive takes on a scenario that no task named on the merge base too.
+//! LOOP-268, LOOP-269 (specjutsu/changes/prove-ticked-scenarios): `sj verify` and `sj task done`
+//! judge such a scenario as the gate does.
 
 use crate::approved;
 use crate::support;
@@ -385,6 +387,57 @@ fn loop_263_task_done_refuses_a_waiting_modified_scenario_proven_only_by_its_old
     let tasks =
         std::fs::read_to_string(repo.path().join("openspec/changes/triple/tasks.md")).unwrap();
     assert!(tasks.contains("- [ ] 1.1 Triple (MATH-002)"), "{tasks}");
+}
+
+/// The branch of LOOP-268 and LOOP-269: `main` holds the open change `add-math` adding MATH-001,
+/// whose only task names no scenario and is listed in `legacy-tasks.txt`; `feature` adds the code,
+/// then the test, which has only `passed` records in the ledger, then changes the task to `task`.
+fn task_named_after_the_code(task: &str) -> Repo {
+    let repo = project(NO_ADD);
+    write_change(&repo, "add-math", "ADDED", ADDS, Some(ONE_UNNAMED));
+    repo.write("openspec/changes/add-math/legacy-tasks.txt", "1.1 Add\n");
+    approved::approve(repo.path(), "add-math");
+    repo.commit("spec: add-math");
+    repo.branch("feature");
+    repo.write("src/lib.rs", ADD);
+    repo.commit("feat: add");
+    repo.write("tests/math.rs", ADD_TEST);
+    repo.commit("test: add");
+    sj(&repo, &["test", "MATH-001"]).assert().success();
+    let ledger = std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl")).unwrap();
+    assert!(ledger.contains("\"passed\""), "{ledger}");
+    assert!(!ledger.contains("failed"), "{ledger}");
+    edit_task(&repo, "add-math", "- [ ] 1.1 Add", task);
+    repo.commit("chore: name the scenario in task 1.1");
+    repo
+}
+
+const FIX_TAKEN_ON: &str = "        fix: run sj gate --base main to prove it on the base code, or \
+                            mark it [keep] if its behaviour is unchanged";
+
+#[test]
+fn loop_268_verify_reports_a_scenario_named_and_ticked_in_one_branch_with_no_red_run() {
+    let repo = task_named_after_the_code("- [x] 1.1 Add (MATH-001)");
+
+    let (code, stdout) = run(&repo, &["verify"]);
+    let lines: Vec<&str> = stdout.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == UNPROVEN)
+        .unwrap_or_else(|| panic!("no unproven line in:\n{stdout}"));
+    assert_eq!(lines.get(at + 1), Some(&FIX_TAKEN_ON), "{stdout}");
+    assert_eq!(code, Some(1), "{stdout}");
+}
+
+#[test]
+fn loop_269_task_done_accepts_a_scenario_no_task_named_on_the_merge_base_with_a_passing_run() {
+    let repo = task_named_after_the_code("- [ ] 1.1 Add (MATH-001)");
+
+    let (code, stdout) = run(&repo, &["task", "done", "add-math", "1.1"]);
+    assert_eq!(code, Some(0), "{stdout}");
+    let tasks =
+        std::fs::read_to_string(repo.path().join("openspec/changes/add-math/tasks.md")).unwrap();
+    assert!(tasks.contains("- [x] 1.1 Add (MATH-001)"), "{tasks}");
 }
 
 /// The agent edits `src/lib.rs`: the pre-edit hook's answer.
