@@ -195,6 +195,10 @@ A **waiting** scenario (GATE-246) is judged as added or modified instead. `sj ta
 judge every waiting scenario so, whether or not the branch has taken it on, since it is about to
 check off its task. `sj verify` does so once the branch takes it on.
 
+A scenario that is unfinished on the merge base but not waiting (GATE-246) SHALL be judged as added
+or modified by both only once the branch takes it on. Before that `sj task done` judges it by
+comparing base and head, as the gate would then.
+
 The tests of these scenarios SHALL still run in `sj verify`, and a failing one SHALL still be
 reported.
 
@@ -234,6 +238,14 @@ tell whether the gate will record it `green:linked` (GATE-060).
 #### Scenario: LOOP-264 Verify reports a taken-on waiting scenario with no red run
 - **WHEN** the branch of LOOP-262 has task 1.1 checked by hand and `sj verify` runs
 - **THEN** it prints `unproven MATH-001 (no red run recorded)` and exits 1
+
+#### Scenario: LOOP-268 Verify reports a scenario named and ticked in one branch with no red run
+- **WHEN** `main` holds open change `add-math` adding `MATH-001` with `- [ ] 1.1 Add`, which names no scenario, as its only task and no code, branch `feature` adds the code and then the test `math_001_adds`, which has only `passed` records in the ledger, changes the task to `- [x] 1.1 Add (MATH-001)`, and `sj verify` runs
+- **THEN** it prints `unproven MATH-001 (no red run recorded)` with `        fix: run sj gate --base main to prove it on the base code, or mark it [keep] if its behaviour is unchanged` under it, and exits 1
+
+#### Scenario: LOOP-269 Task done accepts a scenario no task named on the merge base with a passing run
+- **WHEN** mode is `strict`, `main` holds open change `add-math` adding `MATH-001` with `- [ ] 1.1 Add`, which names no scenario and is listed in the change's `legacy-tasks.txt`, as its only task and no code, branch `feature` adds the code and then the test `math_001_adds`, which has only `passed` records in the ledger, changes the task to `- [ ] 1.1 Add (MATH-001)`, and `sj task done add-math 1.1` runs
+- **THEN** it checks the box and exits 0
 
 ### Requirement: sj verify reports FOR ALL scenarios without a property test
 `sj verify [<change>]` SHALL report every added, modified or implemented FOR ALL scenario
