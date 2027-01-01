@@ -155,6 +155,15 @@ added or modified scenario.
 (ee2df6c1), the gate failed it as `green-on-base`, and it had to be relinked to GATE-287
 (f89a1c67).
 
+### P17. A bug fix lists every reader of the faulty data before it is sized
+When a fix changes how data is keyed, stored or read, the proposal names every place that reads or
+writes that data, and says for each whether it has the same bug. This is done before the fix is
+called small and before the plan review.
+
+**Why:** on #341 the fix for #329 was planned as small for one use of a (scenario ID, test name)
+key. The plan review found the test-drift replay and the untouched set using the same key, both
+with the same bug, so the scope went back to the user and the scenarios needed approval.
+
 ## Amendments
 
 - 2026-12-20: added P1, P2 and P3 (from the orchestrator work's retro).
@@ -171,3 +180,4 @@ added or modified scenario.
 - 2026-12-28: amended P6 to name and test removed behaviour (from the watch-whole-runs retro).
 - 2026-12-29: added P12 and P13 (from the join-report-files retro).
 - 2027-01-01: added P14, P15 and P16 (from the prove-ticked-scenarios retro).
+- 2027-01-01: added P17 (from the gate-skipped-unverifiable retro).
