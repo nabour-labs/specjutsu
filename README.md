@@ -1050,9 +1050,9 @@ tests fails on base, that failure proves it instead, and its other tests may pas
 An implemented scenario whose tests all pass on base never counts as specifying a source
 change, even when a test then fails at head, so a change that also edits source still
 needs a scenario that is red on base, or an exemption, or it fails as
-`unspecified change`. A scenario that the change
-[takes on while it waits for its code](#scenarios-merged-ahead-of-their-code) is added or
-modified instead, so it gets no `green:linked`.
+`unspecified change`. A scenario that is
+[unfinished on the merge base](#scenarios-merged-ahead-of-their-code) and that the change takes
+on is added or modified instead, so it gets no `green:linked`.
 
 A test must also **keep proving what it proved when it was committed**. For each added
 or modified scenario, the gate finds the last commit on the branch whose subject is
@@ -1122,19 +1122,29 @@ head or archived on the branch.
 
 ### Scenarios merged ahead of their code
 
-A change's specs can reach the default branch before its code. Such a scenario is **waiting for
-its code** when, on the merge base, an open change adds it, or modifies it so that it differs
-from `specs/` (giving it only an ID doesn't count), and that change's `tasks.md` has an unchecked
-task naming its ID and no checked one. Only the local spec root's changes can hold one.
+A change's specs can reach the default branch before its code. Such a scenario is **unfinished
+on the merge base** when, there:
 
-The edit hooks and [`sj task done`](#the-agent-loop-1) require a red run for it at once, as for any
-added or modified scenario. `sj gate`, `sj verify` and `sj drift` classify it as **added** (when
-`specs/` on the merge base lacks its ID) or **modified** once your branch takes it on:
+- an open change adds it, or modifies it so that it differs from `specs/` (giving it only an ID
+  doesn't count);
+- no checked task of that change names it; and
+- the change isn't finished: its `tasks.md` is missing, holds no task or holds an unchecked one.
+
+An unfinished scenario is also **waiting for its code** when an unchecked task there names its
+ID. Only the local spec root's changes can hold one.
+
+`sj gate`, `sj verify` and `sj drift` classify an unfinished scenario as **added** (when `specs/`
+on the merge base lacks its ID) or **modified** once your branch takes it on:
 
 - a task of that change that names it is checked;
 - the branch archives that change, even with `sj spec archive --force`; or
-- a test linked to it is new or edited since the merge base (renaming it, or reformatting its
-  whitespace or the comments above it, doesn't count).
+- for a waiting scenario only, a test linked to it is new or edited since the merge base
+  (renaming it, or reformatting its whitespace or the comments above it, doesn't count).
+
+The first two apply whether or not a task on the merge base named the scenario, so you can name
+its ID, do the work and tick the task in one branch. They apply too when the scenario had no ID
+there and your branch gives it one: it is matched by its name and steps, which must be unchanged
+and not in `specs/`.
 
 Its tests must then fail on base: one that passes there is `green-on-base`, never
 `green:linked`, and with no test at all it is `untested`. The exception is a modified one: an
@@ -1143,19 +1153,41 @@ modified one whose tests didn't change is also `stale-test` in [`sj drift`](#spe
 the branch takes it on, these three compare it between base and head like any other scenario, so
 a pull request that leaves the change alone isn't classified as implementing it.
 
+The edit hooks and [`sj task done`](#the-agent-loop-1) require a red run for a waiting scenario at
+once, as for any added or modified one. For a scenario no task on the merge base named, they
+judge it like any other until the task is ticked. From then on `sj verify` asks for the red run,
+and when the ledger has only passing runs it says how to get one:
+
+```text
+unproven MATH-001 (no red run recorded)
+        fix: run sj gate --base main to prove it on the base code, or mark it [keep] if its behaviour is unchanged
+```
+
+`sj verify` reads only open changes, so once the branch archives a change, it no longer reports
+that change's scenarios. The gate still does.
+
+An untested scenario stays a `gap` warning, not a failure, when:
+
+- it is in `specs/` and no open change holds it, such as a finished feature that
+  [`sj import speckit`](#importing-spec-kit) wrote there, or an older archived change;
+- a task checked on the merge base already names it;
+- its change was finished on the merge base (at least one task, all checked), even if your
+  branch archives it; or
+- it is unfinished and your branch hasn't taken it on, as while its task is still open.
+
 If the code is already on the default branch and only the box was left unchecked, a later pull
-request can't just check it: that takes the scenario on, and its passing test is
+request that checks it, or archives the change, takes the scenario on, and its passing test is
 `green-on-base`. Mark the scenario `[keep]` in its change, and approve the change again if it
-was approved.
+was approved. The same goes for any unfinished scenario whose behaviour already exists.
 
 ### Scenarios no task names
 
-With no test, a scenario already on the base branch and left unchanged by your branch fails the
-gate as `untested` only if it is [waiting for its code](#scenarios-merged-ahead-of-their-code)
-there and your branch takes it on, for example by ticking its task. So for each change open in your spec root whose `tasks.md`
-has at least one task, the gate fails every scenario with an ID that no task names, the list
-[`sj spec check`](#writing-and-archiving-changes) gives. This includes changes already on the base
-branch:
+A scenario of an open change that is already on the base branch is held to a test once your branch
+[takes it on](#scenarios-merged-ahead-of-their-code), for example by ticking a task that names
+it. A tick can't take on a scenario that no task names. So for each change open in your spec root
+whose `tasks.md` has at least one task, the gate fails every scenario with an ID that no task
+names, the list [`sj spec check`](#writing-and-archiving-changes) gives. This includes changes
+already on the base branch:
 
 ```text
 gate: fail — 1 problem
@@ -1165,9 +1197,9 @@ warn    gap AUTH-001 Sign in
 warn    gap AUTH-002 Wrong password
 ```
 
-Waiting needs an unchecked task on the base branch that names the ID. So name the IDs on the base
-branch before the branch that ticks them, for example in a commit or pull request of their own.
-Named and ticked in one branch, an untested scenario stays a `gap` warning.
+Once a task names the ID, an untested scenario stays a `gap` warning while that task is open, and
+fails as `untested` when your branch ticks the task or archives the change. Naming, work and tick
+can all be in one branch; nothing has to reach the base branch first.
 
 - A scenario copied unchanged into a `## MODIFIED Requirements` block counts too: name it in a
   task, or mark it `[keep]`.
@@ -1505,8 +1537,9 @@ sj drift --base origin/main  # what the change did to code its scenarios own
 - `code-drift AUTH-003 src/auth.rs:15` means lines AUTH-003's tests run changed,
   but AUTH-003's spec and the files holding its tests did not.
 - `stale-test AUTH-002` means AUTH-002's spec text changed but none of its tests
-  did. This one needs no map. A modified scenario that
-  [waits for its code](#scenarios-merged-ahead-of-their-code) counts once the branch takes it on.
+  did. This one needs no map. A modified scenario that is
+  [unfinished on the merge base](#scenarios-merged-ahead-of-their-code) counts once the branch
+  takes it on.
 
 Lines that more than half of the mapped scenarios run (setup, `main`, shared
 helpers) are dropped from the map as shared, so they don't flag everything. A map
@@ -1998,7 +2031,10 @@ The gate treats a scenario that only gained an ID as unchanged, so the ID commit
 can land on its own: its scenarios show as `gap` warnings, not failures. Adding a
 test in the same change makes the scenario `implemented`: a test that fails on
 base proves it, and one that passes on base is `green:linked`, which covers no
-source change made alongside it. `sj gate --json` lists every scenario that isn't unchanged under
+source change made alongside it. The exception is a scenario that is
+[unfinished](#scenarios-merged-ahead-of-their-code) in an open change and that the branch
+takes on by ticking its task or archiving the change: its test must fail on base, or mark it
+`[keep]`. `sj gate --json` lists every scenario that isn't unchanged under
 `changes`.
 
 ### Short prefixes
@@ -2999,9 +3035,10 @@ takes `--json`, except `sj task done`.
   can't see the base run, an implemented scenario whose ledger shows no
   red-before-green doesn't count as covering a source change there: a change that
   only adds such a test and edits `src/lib.rs` gets `unspecified change`. A scenario
-  [waiting for its code](#scenarios-merged-ahead-of-their-code) is judged as added or
-  modified instead: by `sj task done` always, since it is about to check the task, and by
-  `sj verify` once the branch takes it on. On the
+  [unfinished on the merge base](#scenarios-merged-ahead-of-their-code) that the branch takes on
+  is judged as added or modified instead. `sj task done` judges a waiting one so even before
+  that, since it is about to check the task. `sj verify` reads only open changes, so it doesn't
+  report the scenarios of a change the branch has archived; the gate does. On the
   default branch itself (the merge-base is HEAD), with no merge-base, or when
   `sj task done` can't classify, every scenario needs a red run.
 
@@ -4489,9 +4526,11 @@ two in step:
 
 - **Name scenario IDs in the tasks.** The gate fails
   [`uncovered`](#scenarios-no-task-names) for each scenario of an open change with a
-  task that no task names, changes opened before you adopted specjutsu included. A scenario
-  already on the base branch without an ID is only a warning, so run `sj ids --write` first.
-  Add the IDs to `tasks.md`, or mark a scenario `[keep]` if its behaviour already exists.
+  task that no task names, changes opened before you adopted specjutsu included. A task can't
+  name a scenario without an ID, so run `sj ids --write` first, then add the IDs to `tasks.md`.
+  The branch that does the work can do both: once it ticks a task that names a scenario, or
+  archives the change, that scenario needs a test that failed on base. Mark it `[keep]` if its
+  behaviour already exists.
 
 - **Give a capability IDs before modifying it.** Run `sj ids --write <capability>`
   and commit it on its own. Otherwise a MODIFIED copy with an ID doesn't match its
@@ -4507,9 +4546,10 @@ two in step:
 - **Behaviour that already existed shows as `green:linked`.** A test added for an
   old scenario passes on base, so the gate links it instead of failing it, and
   `sj verify` and `sj task done` accept its passing run. It doesn't cover source
-  edits in the same change. A scenario still
-  [waiting for its code](#scenarios-merged-ahead-of-their-code) is the exception: mark it
-  `[keep]` if its behaviour already exists, and approve the change again if it was approved.
+  edits in the same change. A scenario that is
+  [unfinished](#scenarios-merged-ahead-of-their-code) in an open change is the exception: once
+  your branch takes it on, its passing test is `green-on-base`. Mark it `[keep]` if its behaviour
+  already exists, and approve the change again if it was approved.
 
 With `spec_root = "openspec"` in `specjutsu.toml` and `openspec/config.yaml` present, the
 [`unarchived`](#finished-changes-that-arent-archived) fix line names `openspec archive`.
