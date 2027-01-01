@@ -1175,7 +1175,7 @@ Once the branch archives a change, `sj verify` still checks its added and modifi
 finds them in `specs/` by ID, or by name and steps, and counts one as `[keep]` when the gate does.
 `sj verify <change>` accepts the archived change's name. Verify doesn't check the change's other
 scenarios, or a [shared scenario](#shared-specs) that only a task of an archived change names.
-The gate still fails that shared one.
+The gate still checks that shared one, and fails it when it has no test.
 
 An untested scenario stays a `gap` warning, not a failure, when:
 
@@ -3060,7 +3060,7 @@ takes `--json`, except `sj task done`.
   checks its added and modified scenarios, found in `specs/` by ID or by name and steps, and
   counts one as `[keep]` when the gate does. It doesn't check the change's other scenarios, or a
   [shared scenario](#shared-specs) that only a task of an archived change names; the gate still
-  fails that one. On the
+  checks that one, and fails it when it has no test. On the
   default branch itself (the merge-base is HEAD), with no merge-base, or when
   `sj task done` can't classify, every scenario needs a red run.
 

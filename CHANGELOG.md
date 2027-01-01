@@ -38,7 +38,8 @@ All notable changes are recorded here. The format follows
 - **BREAKING:** `sj verify` also checks the added and modified scenarios of each change the
   branch archived. A branch that printed `verify: ok` after an archive can now report `untested`,
   a failing test or `unproven`. Other scenarios of an archived change are still not checked, nor
-  is a shared scenario that only a task of an archived change names, which `sj gate` still fails.
+  is a shared scenario that only a task of an archived change names. `sj gate` still checks that
+  one, and fails it when it has no test.
 - **BREAKING:** a branch that ticks a task naming a scenario of an open change on the merge base,
   or archives that change (`--force` included), now has to prove it: `sj gate` and `sj verify`
   classify it as added or modified, unless a checked task there already named it or the change was
@@ -80,7 +81,8 @@ All notable changes are recorded here. The format follows
 ### Fixed
 - When a branch archives a change, `sj gate`, `sj verify` and `sj drift` take on a scenario it
   held without an ID only under an ID that `specs/` has at head. Another open change's scenario
-  with the same name and steps is no longer taken on, and failed as `untested`, with it.
+  with the same name and steps is no longer taken on with it; before, it was, and the gate
+  failed it as `untested`.
 - **Behaviour change:** `sj test <package path>` and `sj test <package>:cargo` run only the
   Cargo workspace members in that package, so they run less than before. They used to run the
   whole workspace, or fail to build for a subfolder path. A package with a `cargo` suite and no
