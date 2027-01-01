@@ -1,0 +1,29 @@
+## Context
+
+`allow_unverifiable_added` compares head's and the merge base's suites and places head's test
+files by both configs. A suite without `tests` is the `None` glob in the comparison, and
+`Placer` resolves it from the `playwright.config` in the checkout.
+
+## Goals / Non-Goals
+
+- Goal: the merge base's side is judged by what the merge base says, `testDir` included.
+- Non-goal: other uses of the head config on the base tree (mapping tests, GATE-023).
+- Non-goal: a `playwright.config` that is a symbolic link. `sj` doesn't follow it at the merge
+  base, so it reads the default `e2e` there.
+
+## Decisions
+
+- The placer takes the text of `playwright.config` from its caller: the checkout for head, the
+  merge base commit for the base placer. Rejected: failing on any edit of `playwright.config`,
+  which would ask for an exemption on edits that move no test, such as a reporter or a timeout.
+- The comparison resolves a default glob to its value on each side, and still compares default
+  globs only with default globs, so nothing but `testDir` changes the outcome. Rejected:
+  comparing `testDir` alone, which misses a file that moves between suites.
+- A changed `testDir` is new even when no test file is under it yet, as an added glob is
+  (GATE-261). Rejected: judging only the files present, which lets one pull request move
+  `testDir` and the next add the test.
+
+## Risks / Trade-offs
+
+- Renaming or narrowing `testDir` under an accepting suite now needs a `config` exemption, as
+  changing its `tests` does.
