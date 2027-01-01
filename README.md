@@ -2669,7 +2669,7 @@ In a `cargo` suite, a package path or `<package>:cargo` runs only the workspace 
 package, not the members that depend on them. A member belongs to the package with the longest
 path holding its folder, among the packages that have a `cargo` suite. The run is listed as
 `<package>:cargo`. A package with a `cargo` suite and no member in it exits 2, and so does a
-`<package>:<runner>` that `specjutsu.toml` doesn't have. Any other scope is a Cargo package name.
+`<package>:<runner>` that `specjutsu.toml` doesn't have. Any other scope, including the path of a package with no suites, is a Cargo package name.
 
 `sj test --affected` takes the files changed since the merge-base (committed or not)
 and runs, in a Cargo suite, the workspace members that hold one plus the members that
