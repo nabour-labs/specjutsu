@@ -4,4 +4,4 @@ Files: crates/sj-core/src/run/**, crates/sj-core/src/config.rs, crates/sj-cli/sr
 
 ## 2. Docs
 Files: README.md, site/manual.html, CHANGELOG.md
-- [ ] 2.1 Say what a package scope runs: the README scope examples and "Several suites of one runner", `sj test [scope]`, the suites text and the monorepo FAQ in the manual, and a CHANGELOG entry noting that a package scope runs less and an empty one exits 2 (no-scenario: docs)
+- [x] 2.1 Say what a package scope runs: the README scope examples and "Several suites of one runner", `sj test [scope]`, the suites text and the monorepo FAQ in the manual, and a CHANGELOG entry noting that a package scope runs less and an empty one exits 2 (no-scenario: docs)
