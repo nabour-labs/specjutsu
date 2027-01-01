@@ -7,6 +7,8 @@
 //! judge such a scenario as the gate does.
 //! GATE-310, GATE-311, GATE-313 (specjutsu/changes/gate-follow-ups): an archive takes on a
 //! text-matched ID only for its own change.
+//! LOOP-278..285 (specjutsu/changes/gate-follow-ups): `sj verify` checks the added and modified
+//! scenarios of a change the branch archived.
 
 use crate::approved;
 use crate::support;
@@ -973,4 +975,138 @@ fn gate_313_a_scenario_given_its_id_after_the_archive_is_still_taken_on() {
 
     let v = gate(&repo);
     assert_fails_with(&v, "untested MATH-001");
+}
+
+/// `sj` with `args` prints `untested MATH-001` and exits 1.
+fn assert_reports_untested(repo: &Repo, args: &[&str]) {
+    let (code, stdout) = run(repo, args);
+    assert!(stdout.lines().any(|l| l == "untested MATH-001"), "{stdout}");
+    assert_eq!(code, Some(1), "{stdout}");
+}
+
+/// `sj verify` prints `verify: ok` and exits 0.
+fn assert_verify_ok(repo: &Repo) {
+    let (code, stdout) = run(repo, &["verify"]);
+    assert!(stdout.lines().any(|l| l == "verify: ok"), "{stdout}");
+    assert_eq!(code, Some(0), "{stdout}");
+}
+
+/// The branch of LOOP-278 and LOOP-281: `main` holds the open change `add-math` adding MATH-001,
+/// with an unchecked task and no test; `feature` checks the task and archives the change.
+fn archived_without_a_test() -> Repo {
+    let repo = waiting(NO_ADD, ONE_TASK);
+    check_task(&repo, "add-math");
+    archive_add_math(&repo, &[]);
+    repo
+}
+
+#[test]
+fn loop_278_verify_reports_an_untested_scenario_of_a_change_the_branch_archived() {
+    let repo = archived_without_a_test();
+
+    assert_reports_untested(&repo, &["verify"]);
+}
+
+#[test]
+fn loop_279_verify_asks_for_the_red_run_of_an_archived_changes_scenario() {
+    let repo = task_named_after_the_code("- [x] 1.1 Add (MATH-001)");
+    archive_add_math(&repo, &["--force"]);
+
+    let (code, stdout) = run(&repo, &["verify"]);
+    let lines: Vec<&str> = stdout.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| *l == UNPROVEN)
+        .unwrap_or_else(|| panic!("no unproven line in:\n{stdout}"));
+    assert_eq!(lines.get(at + 1), Some(&FIX_TAKEN_ON), "{stdout}");
+    assert_eq!(code, Some(1), "{stdout}");
+}
+
+// spec: LOOP-280
+#[test]
+fn loop_280_verify_passes_after_archiving_a_change_finished_on_the_merge_base() {
+    let repo = open_on_main(ADD, ADDS, Some("# Tasks\n\n- [x] 1.1 Add\n"));
+    archive_add_math(&repo, &["--force"]);
+
+    assert_verify_ok(&repo);
+}
+
+#[test]
+fn loop_281_verify_accepts_the_name_of_a_change_the_branch_archived() {
+    let repo = archived_without_a_test();
+
+    assert_reports_untested(&repo, &["verify", "add-math"]);
+}
+
+// spec: LOOP-282
+#[test]
+fn loop_282_a_change_archived_on_the_merge_base_is_not_a_change_to_verify() {
+    let repo = guided_project(ADD);
+    write_change(&repo, "add-math", "ADDED", ADDS, Some(ONE_TASK));
+    repo.write("tests/math.rs", ADD_TEST);
+    check_task(&repo, "add-math");
+    repo.commit("feat: add");
+    archive_add_math(&repo, &[]);
+    repo.branch("feature");
+
+    let out = sj(&repo, &["verify", "add-math"]).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("no open change `add-math`"), "{stderr}");
+    assert_eq!(out.status.code(), Some(2), "{stderr}");
+}
+
+// spec: LOOP-283
+#[test]
+fn loop_283_a_kept_scenario_of_an_archived_change_needs_no_red_run() {
+    let kept = ADDS.replace("MATH-001", "MATH-001 [keep]");
+    let repo = project(ADD);
+    open_change(&repo, "add-math", "ADDED", &kept, ONE_TASK);
+    repo.commit("spec: add-math");
+    repo.branch("feature");
+    repo.write("tests/math.rs", ADD_TEST);
+    repo.commit("test: add");
+    sj(&repo, &["test", "MATH-001"]).assert().success();
+    let ledger = std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl")).unwrap();
+    assert!(ledger.contains("\"passed\""), "{ledger}");
+    assert!(!ledger.contains("failed"), "{ledger}");
+    check_task(&repo, "add-math");
+    archive_add_math(&repo, &[]);
+
+    assert_verify_ok(&repo);
+
+    // The fixture reaches the keep rule: without `[keep]` this test would need a red run.
+    let v = gate(&repo);
+    assert_passes(&v);
+    assert_eq!(v["changes"]["MATH-001"], "added", "{v:#}");
+    assert_eq!(proven_red(&v, "MATH-001"), "green:keep", "{v:#}");
+}
+
+#[test]
+fn loop_284_verify_checks_a_change_the_branch_created_and_archived() {
+    let repo = guided_project(NO_ADD);
+    repo.branch("feature");
+    write_change(
+        &repo,
+        "add-math",
+        "ADDED",
+        ADDS,
+        Some("# Tasks\n\n- [x] 1.1 Add (MATH-001)\n"),
+    );
+    repo.commit("spec: add-math");
+    archive_add_math(&repo, &["--force"]);
+
+    assert_reports_untested(&repo, &["verify"]);
+}
+
+#[test]
+fn loop_285_verify_checks_a_scenario_given_its_id_after_the_archive() {
+    let repo = open_on_main(NO_ADD, ADDS_NO_ID, Some(ONE_UNNAMED));
+    check_task(&repo, "add-math");
+    archive_add_math(&repo, &["--force"]);
+    sj(&repo, &["ids", "--write"]).assert().success();
+    repo.commit("chore: give the scenario its ID");
+    let specs = std::fs::read_to_string(repo.path().join(SPEC)).unwrap();
+    assert!(specs.contains("MATH-001 Adds two numbers"), "{specs}");
+
+    assert_reports_untested(&repo, &["verify"]);
 }
