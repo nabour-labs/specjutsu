@@ -669,9 +669,10 @@ fn two_packages(env: Option<&str>) -> Repo {
         repo.write(&format!("crates/{package}/src/lib.rs"), ADD_BUG);
         if let Some(env) = env {
             config.push_str(&format!(
-                "\n[[package]]\npath = \"crates/{package}\"\nsources = [\"src/**\"]\n\n\
-                 [[package.suite]]\nrunner = \"cargo\"\ntests = [\"tests/**/*.rs\"]\n\
-                 env = {env}\n"
+                "\n[[package]]\npath = \"crates/{package}\"\n\
+                 sources = [\"crates/{package}/src/**\"]\n\n\
+                 [[package.suite]]\nrunner = \"cargo\"\n\
+                 tests = [\"crates/{package}/tests/**/*.rs\"]\nenv = {env}\n"
             ));
         }
     }
@@ -707,7 +708,7 @@ fn gate_314_a_suite_target_dir_leaves_no_folder_inside_a_package() {
     let repo = two_packages(Some("{ CARGO_TARGET_DIR = \"suite-target\" }"));
     let mut sj = Command::cargo_bin("sj").unwrap();
     sj.env_remove("CARGO_TARGET_DIR");
-    let (_, out) = run_gate(sj, &repo);
+    let (code, failures, out) = failures_of(sj, &repo);
     // The suite's `env` reached the head run, which built at the project root.
     assert!(repo.path().join("suite-target/debug").is_dir(), "{out}");
     for package in ["crates/a", "crates/b"] {
@@ -716,6 +717,7 @@ fn gate_314_a_suite_target_dir_leaves_no_folder_inside_a_package() {
             "{package}: {out}"
         );
     }
+    assert_only_auth_005_fails_at_head((code, failures, out));
 }
 
 /// The GATE-319 change: AUTH-004's `works` at the root of `tests/a.rs`, AUTH-005's in `mod m`
