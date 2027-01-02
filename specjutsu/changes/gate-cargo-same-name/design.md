@@ -94,6 +94,10 @@ the file in output lines; changing how the workspace run is run or parsed.
   `#[cfg(feature = …)]` test, a target that doesn't build without the feature) ran in the
   workspace run and is `not-run` in its own. The fix for
   the user is a name of its own or a feature the package enables itself.
+- The Rust files outside the scan are found with the scan's own file walk, which skips
+  `target`, `fixtures/`, hidden folders and gitignored files. A namesake in a workspace member
+  under one of those is not seen. Any function of the name counts, a test or not, so a helper
+  function with a test's name makes that test's target run again.
 - A test function the scan doesn't see (one a macro generates) is not known as a namesake. If
   Cargo also doesn't run the linked test's own target, that namesake's single result is still
   taken. Two results of one name in the run are always caught.
