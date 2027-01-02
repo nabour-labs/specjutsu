@@ -113,8 +113,9 @@ pub(super) fn run(
 /// How often each function name is declared in the project's Rust files, wherever on a line,
 /// strings and comments left out. The workspace run runs the tests of members that
 /// `specjutsu.toml` doesn't list and of folders the scan skips, so only build output (a
-/// `CACHEDIR.TAG` folder, or `target` at the root) and `.git` are passed over. A file that can't
-/// be read is left out.
+/// `CACHEDIR.TAG` folder, or `target` at the root), `.git` and git checkouts below the root
+/// (a linked worktree holds a copy of every test) are passed over. A file that can't be read is
+/// left out.
 fn declarations(root: &Path) -> BTreeMap<String, usize> {
     static FN: OnceLock<Regex> = OnceLock::new();
     let re = FN.get_or_init(|| Regex::new(r"\bfn\s+(\w+)").unwrap());
@@ -126,6 +127,7 @@ fn declarations(root: &Path) -> BTreeMap<String, usize> {
                 || !e.file_type().is_some_and(|t| t.is_dir())
                 || !(name == ".git"
                     || (e.depth() == 1 && name == "target")
+                    || e.path().join(".git").exists()
                     || e.path().join("CACHEDIR.TAG").is_file())
         })
         .build();

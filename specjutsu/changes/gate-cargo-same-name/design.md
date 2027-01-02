@@ -95,7 +95,8 @@ the file in output lines; changing how the workspace run is run or parsed.
   workspace run and is `not-run` in its own. The fix for
   the user is a name of its own or a feature the package enables itself.
 - Namesakes the scan doesn't cover are found by searching every Rust file under the project root,
-  but build output (a folder holding `CACHEDIR.TAG`, or `target` at the root) and `.git`, for
+  but build output (a folder holding `CACHEDIR.TAG`, or `target` at the root), `.git` and git
+  checkouts below the root (so a submodule that is a workspace member is not seen), for
   `fn <name>` anywhere on a line, strings and comments blanked. Any function of the name counts,
   a test or not, so a helper function with a test's name makes that test's target run again. A
   test a macro generates, or a member outside the project root, is still not seen.
