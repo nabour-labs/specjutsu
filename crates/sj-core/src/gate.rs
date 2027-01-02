@@ -3151,7 +3151,7 @@ struct CargoTarget {
     /// The project-relative folder of the target's `main.rs`; unused when the file is the
     /// target itself.
     main_dir: String,
-    /// Where the file's child modules are as files; unused when the file is the target itself.
+    /// Where the file's child modules are as files.
     module_dir: PathBuf,
 }
 
@@ -3160,11 +3160,23 @@ impl CargoTarget {
     /// so a same-named test of another module never stands in for it (GATE-126).
     fn result<'a>(&self, run: &'a Run, name: &str) -> Option<&'a TestResult> {
         let suffix = format!("::{name}");
+        let is_file_module = |seg: &str| {
+            self.module_dir.join(format!("{seg}.rs")).is_file()
+                || self.module_dir.join(seg).join("mod.rs").is_file()
+        };
         let Some(module) = &self.module else {
-            return run
+            let mut named = run
                 .results
                 .iter()
-                .find(|r| r.path == name || r.path.ends_with(&suffix));
+                .filter(|r| r.path == name || r.path.ends_with(&suffix));
+            // A child module that is a file of its own is not the file's (GATE-320). With no
+            // other result the first still counts: none would read as red on base.
+            let own = named.clone().find(|r| {
+                !r.path
+                    .split_once("::")
+                    .is_some_and(|(seg, _)| is_file_module(seg))
+            });
+            return own.or_else(|| named.next());
         };
         let (prefix, exact) = match module.as_str() {
             "" => (String::new(), name.to_string()),
@@ -3175,10 +3187,6 @@ impl CargoTarget {
         }
         // A test in an inline module of the file, if only one can be it. A child module that
         // is a file of its own is not the file's.
-        let is_file_module = |seg: &str| {
-            self.module_dir.join(format!("{seg}.rs")).is_file()
-                || self.module_dir.join(seg).join("mod.rs").is_file()
-        };
         let mut inline = run.results.iter().filter(|r| {
             r.path.ends_with(&suffix)
                 && r.path.strip_prefix(&prefix).is_some_and(|rest| {
@@ -3239,7 +3247,7 @@ fn cargo_target(root: &Path, file: &str) -> Option<CargoTarget> {
             name,
             module: None,
             main_dir: String::new(),
-            module_dir: PathBuf::new(),
+            module_dir: root.join(file).parent()?.to_path_buf(),
         });
     }
     let rel = Path::new(stem).strip_prefix(main_dir).ok()?;
