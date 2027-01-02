@@ -18,6 +18,7 @@ use crate::spec::{self, base_spec_root, under_root, Fingerprint};
 use crate::testscan;
 use crate::trace::{self, Baseline, BaselineEntry, Report, BASELINE_FILE};
 
+mod own_target;
 mod shared;
 mod test_drift;
 mod waiting;
@@ -173,6 +174,9 @@ pub struct Input {
     pub classifier: Classifier,
     /// Head results of non-Cargo tests, keyed by (repository-relative file, test name).
     pub head_other: BTreeMap<(String, String), Outcome>,
+    /// Head results of the Cargo tests whose own target ran again, keyed like `head_other`;
+    /// `None` is a test that run didn't report.
+    pub head_own: BTreeMap<(String, String), Option<TestResult>>,
     /// Failing non-Cargo results at head, as `<file>::<name>` (for the full-suite rules).
     pub head_failing: Vec<String>,
     /// Non-Cargo suites that failed to build at head: `<package>:<runner>`.
@@ -657,7 +661,7 @@ pub fn evaluate(input: &Input) -> GateReport {
         let failures_before = r.failures.len();
         for t in &m.tests {
             let head = if is_cargo(t) {
-                input.head_run.as_ref().and_then(|run| run.outcome(&t.name))
+                own_target::head_result(input, t).map(|r| r.outcome)
             } else {
                 input.head_other.get(&test_key(t)).copied()
             };
@@ -2007,6 +2011,10 @@ pub fn run(opts: &Options) -> Result<GateReport> {
     } else {
         None
     };
+    let head_own = match &head_run {
+        Some(run) => own_target::run(root, &config, &report.mapped, &targets, &scan.tests, run)?,
+        None => BTreeMap::new(),
+    };
     let mut head_other = BTreeMap::new();
     let mut head_failing = Vec::new();
     let mut head_build_failed = Vec::new();
@@ -2161,6 +2169,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         unidentified_known,
         classifier,
         head_other,
+        head_own,
         head_failing,
         head_build_failed,
         reasons,
@@ -2305,12 +2314,7 @@ fn record_proof(
         for t in &m.tests {
             // The test's result at head and its path as `sj test` records it.
             let (outcome, path) = if is_cargo(t) {
-                let suffix = format!("::{}", t.name);
-                let found = input.head_run.as_ref().and_then(|run| {
-                    run.results
-                        .iter()
-                        .find(|r| r.path == t.name || r.path.ends_with(&suffix))
-                });
+                let found = own_target::head_result(input, t);
                 (found.map(|r| r.outcome), found.map(|r| r.path.as_str()))
             } else {
                 let key = test_key(t);
@@ -3140,7 +3144,7 @@ struct CargoTarget {
     /// The project-relative folder of the target's `main.rs`; unused when the file is the
     /// target itself.
     main_dir: String,
-    /// Where the file's child modules are as files; unused when the file is the target itself.
+    /// Where the file's child modules are as files.
     module_dir: PathBuf,
 }
 
@@ -3149,11 +3153,23 @@ impl CargoTarget {
     /// so a same-named test of another module never stands in for it (GATE-126).
     fn result<'a>(&self, run: &'a Run, name: &str) -> Option<&'a TestResult> {
         let suffix = format!("::{name}");
+        let is_file_module = |seg: &str| {
+            self.module_dir.join(format!("{seg}.rs")).is_file()
+                || self.module_dir.join(seg).join("mod.rs").is_file()
+        };
         let Some(module) = &self.module else {
-            return run
+            let mut named = run
                 .results
                 .iter()
-                .find(|r| r.path == name || r.path.ends_with(&suffix));
+                .filter(|r| r.path == name || r.path.ends_with(&suffix));
+            // A child module that is a file of its own is not the file's (GATE-320). With no
+            // other result the first still counts: none would read as red on base.
+            let own = named.clone().find(|r| {
+                !r.path
+                    .split_once("::")
+                    .is_some_and(|(seg, _)| is_file_module(seg))
+            });
+            return own.or_else(|| named.next());
         };
         let (prefix, exact) = match module.as_str() {
             "" => (String::new(), name.to_string()),
@@ -3164,10 +3180,6 @@ impl CargoTarget {
         }
         // A test in an inline module of the file, if only one can be it. A child module that
         // is a file of its own is not the file's.
-        let is_file_module = |seg: &str| {
-            self.module_dir.join(format!("{seg}.rs")).is_file()
-                || self.module_dir.join(seg).join("mod.rs").is_file()
-        };
         let mut inline = run.results.iter().filter(|r| {
             r.path.ends_with(&suffix)
                 && r.path.strip_prefix(&prefix).is_some_and(|rest| {
@@ -3228,7 +3240,7 @@ fn cargo_target(root: &Path, file: &str) -> Option<CargoTarget> {
             name,
             module: None,
             main_dir: String::new(),
-            module_dir: PathBuf::new(),
+            module_dir: root.join(file).parent()?.to_path_buf(),
         });
     }
     let rel = Path::new(stem).strip_prefix(main_dir).ok()?;

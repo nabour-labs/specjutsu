@@ -857,6 +857,17 @@ still run. A test is `unverifiable` instead when nothing shows it fails on the o
 its build breaks only because of another module or a shared helper, `main.rs` doesn't
 compile, or the test target doesn't exist on base.
 
+At head the gate runs `cargo test --workspace` once. A linked Cargo test in a file a test target
+builds, whose function name another function shares, then has its own test target run again, so
+such tests run twice and a namesake's result never stands for them. Other linked tests, such as a
+unit test in `src/` or a test in a shared module under `tests/`, are still looked up by name.
+
+A test with a shared name can be `not-run` although `cargo test --workspace` shows it passing:
+when it needs a feature that another workspace member turns on, when it is in an inline module `m`
+next to `m.rs` or `m/mod.rs`, or when its file is mounted with `#[path]`. Give it a name of its
+own. On base, a file module's test doesn't stand in for the test of the same name in the target's
+own file.
+
 The gate fails closed. Any changed file counts as source, so it needs a scenario or an exemption,
 unless it is a test, a spec, documentation or media (`*.md`, `*.txt`, images), repository metadata
 (`.github/`, `.gitignore`, `LICENSE`), tool configuration (`specjutsu.toml` and the root agent

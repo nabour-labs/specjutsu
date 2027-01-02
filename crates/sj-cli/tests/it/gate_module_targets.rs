@@ -228,6 +228,11 @@ const ADD_AND_SUB: &str =
 fn gate_failures(repo: &Repo, color: &str) -> (Option<i32>, Vec<String>, String) {
     let mut sj = Command::cargo_bin("sj").unwrap();
     sj.env("CARGO_TERM_COLOR", color);
+    failures_of(sj, repo)
+}
+
+/// [`gate_failures`] for a `sj` with the environment a test needs.
+fn failures_of(sj: Command, repo: &Repo) -> (Option<i32>, Vec<String>, String) {
     let (code, out) = run_gate(sj, repo);
     let failures = out
         .lines()
@@ -555,4 +560,648 @@ fn gate_131_a_module_test_in_a_crate_moved_by_the_change_is_not_a_compile_failur
         "{out}"
     );
     assert!(!out.contains("proven"), "{out}");
+}
+
+// Same-named Cargo tests at head (specjutsu/changes/gate-cargo-same-name).
+
+const TWO_SCENARIOS: &[(&str, &str)] = &[("AUTH-004", "Add"), ("AUTH-005", "Zero")];
+const ONE_SCENARIO: &[(&str, &str)] = &[("AUTH-004", "Add")];
+
+/// Holds with [`ADD_OK`] and not with [`ADD_BUG`].
+const HOLDS_AT_HEAD: &str = "assert_eq!(demo::add(2, 2), 4);";
+/// Holds with neither lib.
+const NEVER_HOLDS: &str = "assert_eq!(demo::add(2, 3), 6);";
+/// Holds with both libs.
+const ALWAYS_HOLDS: &str = "assert_eq!(demo::add(0, 0), 0);";
+
+/// A test named `works`, linked to `id`, whose body is `body`.
+fn works(id: &str, body: &str) -> String {
+    format!("// spec: {id}\n#[test]\nfn works() {{ {body} }}\n")
+}
+
+/// A branch over a `main` whose lib is `base_lib`: it sets the lib to `head_lib`, adds the
+/// approved change `auth` with `scenarios`, and writes `files`.
+fn auth_change(
+    base_lib: &str,
+    head_lib: &str,
+    scenarios: &[(&str, &str)],
+    files: &[(&str, &str)],
+) -> Repo {
+    let repo = Repo::with_lib(base_lib);
+    repo.branch("feature");
+    repo.add_change("auth", scenarios);
+    repo.write("src/lib.rs", head_lib);
+    for (path, content) in files {
+        repo.write(path, content);
+    }
+    approved::approve(repo.path(), "auth");
+    repo.commit("feat(auth): green");
+    repo
+}
+
+/// `sj` with libtest on one thread, so a binary prints its results in name order.
+fn sj_on_one_thread() -> Command {
+    let mut sj = Command::cargo_bin("sj").unwrap();
+    sj.env("RUST_TEST_THREADS", "1");
+    sj
+}
+
+fn assert_only_auth_005_fails_at_head((code, failures, out): (Option<i32>, Vec<String>, String)) {
+    assert_eq!(
+        (code, failures),
+        (Some(1), vec!["failing AUTH-005 works".to_string()]),
+        "{out}"
+    );
+    assert!(!out.contains("failing AUTH-004"), "{out}");
+}
+
+#[test]
+fn gate_314_a_passing_test_of_another_target_does_not_hide_a_failing_one() {
+    let repo = auth_change(
+        ADD_BUG,
+        ADD_OK,
+        TWO_SCENARIOS,
+        &[
+            ("tests/a.rs", &works("AUTH-004", HOLDS_AT_HEAD)),
+            ("tests/b.rs", &works("AUTH-005", NEVER_HOLDS)),
+        ],
+    );
+    assert_only_auth_005_fails_at_head(gate_failures(&repo, "never"));
+}
+
+#[test]
+fn gate_314_a_passing_test_of_another_module_does_not_hide_a_failing_one() {
+    let repo = auth_change(
+        ADD_BUG,
+        ADD_OK,
+        TWO_SCENARIOS,
+        &[
+            ("tests/it/main.rs", "mod a;\nmod b;\n"),
+            ("tests/it/a.rs", &works("AUTH-004", HOLDS_AT_HEAD)),
+            ("tests/it/b.rs", &works("AUTH-005", NEVER_HOLDS)),
+        ],
+    );
+    assert_only_auth_005_fails_at_head(failures_of(sj_on_one_thread(), &repo));
+}
+
+/// The GATE-314 change over a workspace of `crates/a` and `crates/b`, with AUTH-004's test in
+/// `tests/it.rs` of the first and AUTH-005's in `tests/it.rs` of the second. `env`, when set,
+/// is the `env` of each package's `cargo` suite.
+fn two_packages(env: Option<&str>) -> Repo {
+    let repo = Repo::with_lib("");
+    std::fs::remove_dir_all(repo.path().join("src")).unwrap();
+    repo.write(
+        ".gitignore",
+        "target/\nsuite-target/\nCargo.lock\n.specjutsu/\n",
+    );
+    repo.write(
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"crates/*\"]\nresolver = \"2\"\n",
+    );
+    let mut config = String::from("schema = 1\nspec_root = \"openspec\"\n");
+    for package in ["a", "b"] {
+        repo.write(
+            &format!("crates/{package}/Cargo.toml"),
+            &format!(
+                "[package]\nname = \"demo_{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n"
+            ),
+        );
+        repo.write(&format!("crates/{package}/src/lib.rs"), ADD_BUG);
+        if let Some(env) = env {
+            config.push_str(&format!(
+                "\n[[package]]\npath = \"crates/{package}\"\n\
+                 sources = [\"crates/{package}/src/**\"]\n\n\
+                 [[package.suite]]\nrunner = \"cargo\"\n\
+                 tests = [\"crates/{package}/tests/**/*.rs\"]\nenv = {env}\n"
+            ));
+        }
+    }
+    if env.is_some() {
+        repo.write("specjutsu.toml", &config);
+    }
+    repo.commit("a workspace of two packages");
+    repo.branch("feature");
+    repo.add_change("auth", TWO_SCENARIOS);
+    for (package, id, body) in [
+        ("a", "AUTH-004", HOLDS_AT_HEAD),
+        ("b", "AUTH-005", NEVER_HOLDS),
+    ] {
+        repo.write(&format!("crates/{package}/src/lib.rs"), ADD_OK);
+        repo.write(
+            &format!("crates/{package}/tests/it.rs"),
+            &works(id, &body.replace("demo::", &format!("demo_{package}::"))),
+        );
+    }
+    approved::approve(repo.path(), "auth");
+    repo.commit("feat(AUTH-004, AUTH-005): green");
+    repo
+}
+
+#[test]
+fn gate_314_a_passing_test_of_another_package_does_not_hide_a_failing_one() {
+    let repo = two_packages(None);
+    assert_only_auth_005_fails_at_head(gate_failures(&repo, "never"));
+}
+
+#[test]
+fn gate_314_a_suite_target_dir_leaves_no_folder_inside_a_package() {
+    let repo = two_packages(Some("{ CARGO_TARGET_DIR = \"suite-target\" }"));
+    let mut sj = Command::cargo_bin("sj").unwrap();
+    sj.env_remove("CARGO_TARGET_DIR");
+    let (code, failures, out) = failures_of(sj, &repo);
+    // The suite's `env` reached the head run, which built at the project root.
+    assert!(repo.path().join("suite-target/debug").is_dir(), "{out}");
+    for package in ["crates/a", "crates/b"] {
+        assert!(
+            !repo.path().join(package).join("suite-target").exists(),
+            "{package}: {out}"
+        );
+    }
+    assert_only_auth_005_fails_at_head((code, failures, out));
+}
+
+/// The GATE-319 change: AUTH-004's `works` at the root of `tests/a.rs`, AUTH-005's in `mod m`
+/// of that file.
+fn gate_with_an_inline_module(root: &str, in_m: &str) -> (Option<i32>, Vec<String>, String) {
+    let file = format!(
+        "{}\nmod m {{\n{}}}\n",
+        works("AUTH-004", root),
+        works("AUTH-005", in_m)
+    );
+    let repo = auth_change(ADD_BUG, ADD_OK, TWO_SCENARIOS, &[("tests/a.rs", &file)]);
+    failures_of(sj_on_one_thread(), &repo)
+}
+
+#[test]
+fn gate_319_a_failing_inline_module_test_counts_beside_a_passing_root_test() {
+    let (code, failures, out) = gate_with_an_inline_module(HOLDS_AT_HEAD, NEVER_HOLDS);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        failures.contains(&"failing AUTH-005 works".to_string()),
+        "{out}"
+    );
+}
+
+#[test]
+fn gate_319_an_inline_module_test_that_passes_on_base_is_green_on_base() {
+    let (code, failures, out) = gate_with_an_inline_module(HOLDS_AT_HEAD, ALWAYS_HOLDS);
+    assert_eq!(code, Some(1), "{out}");
+    assert!(
+        failures.contains(&"green-on-base AUTH-005 works".to_string()),
+        "{out}"
+    );
+}
+
+#[test]
+fn gate_315_same_named_tests_that_all_pass_at_head_pass_the_gate() {
+    let repo = auth_change(
+        ADD_BUG,
+        ADD_OK,
+        TWO_SCENARIOS,
+        &[
+            ("tests/a.rs", &works("AUTH-004", HOLDS_AT_HEAD)),
+            (
+                "tests/b.rs",
+                &works("AUTH-005", "assert_eq!(demo::add(2, 3), 5);"),
+            ),
+        ],
+    );
+    assert_eq!(
+        gate(&repo),
+        (
+            Some(0),
+            "gate: pass — 2 scenarios proven (2 red:assert)\n".to_string()
+        )
+    );
+}
+
+#[test]
+fn gate_315_same_named_tests_in_two_inline_modules_of_a_file_module_pass_the_gate() {
+    let auth = format!(
+        "mod small {{\n{}}}\n\nmod large {{\n#[test]\nfn works() {{ assert_eq!(demo::sub(400, 200), 200); }}\n}}\n",
+        works("AUTH-004", "assert_eq!(demo::sub(4, 2), 2);")
+    );
+    let repo = auth_change(
+        ADD_OK,
+        ADD_AND_SUB,
+        ONE_SCENARIO,
+        &[
+            ("tests/it/main.rs", "mod auth;\n"),
+            ("tests/it/auth.rs", &auth),
+        ],
+    );
+    assert_eq!(
+        gate(&repo),
+        (
+            Some(0),
+            "gate: pass — 1 scenario proven (1 red:compile)\n".to_string()
+        )
+    );
+}
+
+#[test]
+fn gate_315_a_linked_worktree_under_the_root_adds_no_second_run() {
+    // Outside the repo, so every run of `works` appends to the same file.
+    let outside = tempfile::tempdir().unwrap();
+    let marker = outside.path().join("runs");
+    let append = format!(
+        "use std::io::Write;\n    \
+         let mut f = std::fs::OpenOptions::new()\n        \
+         .create(true).append(true).open({marker:?}).unwrap();\n    \
+         f.write_all(b\"ran\\n\").unwrap();"
+    );
+    // The assertion comes first, so base, where it fails, writes nothing.
+    let a = works("AUTH-004", &format!("{HOLDS_AT_HEAD}\n    {append}"));
+    let repo = auth_change(
+        ADD_BUG,
+        ADD_OK,
+        ONE_SCENARIO,
+        &[
+            (".gitignore", "target/\nCargo.lock\n.claude/worktrees/\n"),
+            ("tests/a.rs", &a),
+        ],
+    );
+    repo.git(&["worktree", "add", "-q", ".claude/worktrees/x"]);
+    let linked = repo.path().join(".claude/worktrees/x");
+    assert_eq!(
+        std::fs::read_to_string(linked.join("tests/a.rs")).unwrap(),
+        a
+    );
+    let gitdir = std::fs::read_to_string(linked.join(".git")).unwrap();
+    assert!(gitdir.contains(".git/worktrees/x"), "{gitdir}");
+    let (code, out) = gate(&repo);
+    let runs = std::fs::read_to_string(&marker).unwrap_or_default();
+    assert_eq!(
+        (code, out.as_str(), runs.as_str()),
+        (
+            Some(0),
+            "gate: pass — 1 scenario proven (1 red:assert)\n",
+            "ran\n"
+        )
+    );
+}
+
+/// `source` plus a `mod tests` whose `works`, linked to AUTH-004, asserts that `add` adds.
+fn with_unit_test(source: &str) -> String {
+    format!(
+        "{source}\n#[cfg(test)]\nmod tests {{\n{}}}\n",
+        works("AUTH-004", "assert_eq!(super::add(2, 2), 4);")
+    )
+}
+
+const UNIT_TEST_IS_UNVERIFIABLE: &str =
+    "unverifiable AUTH-004 works (inline test; move it to tests/ so it can run on base)";
+
+#[test]
+fn gate_316_a_unit_test_inside_src_keeps_its_head_result() {
+    let repo = auth_change(ADD_BUG, &with_unit_test(ADD_OK), ONE_SCENARIO, &[]);
+    let (code, failures, out) = gate_failures(&repo, "never");
+    assert_eq!(
+        (code, failures),
+        (Some(1), vec![UNIT_TEST_IS_UNVERIFIABLE.to_string()]),
+        "{out}"
+    );
+}
+
+/// The GATE-317 change: AUTH-004's `works` in `tests/a.rs`, which passes, plus `files`, which
+/// hold AUTH-005's `works` that does not run at head.
+fn gate_with_a_test_that_does_not_run(
+    files: &[(&str, &str)],
+) -> (Option<i32>, Vec<String>, String) {
+    let a = works("AUTH-004", HOLDS_AT_HEAD);
+    let mut all = vec![("tests/a.rs", a.as_str())];
+    all.extend_from_slice(files);
+    let repo = auth_change(ADD_BUG, ADD_OK, TWO_SCENARIOS, &all);
+    gate_failures(&repo, "never")
+}
+
+fn assert_auth_005_did_not_run((code, failures, out): &(Option<i32>, Vec<String>, String)) {
+    assert_eq!(*code, Some(1), "{out}");
+    assert!(
+        failures.contains(&"not-run AUTH-005 works".to_string()),
+        "{out}"
+    );
+}
+
+#[test]
+fn gate_317_a_passing_namesake_does_not_stand_in_for_an_ignored_test() {
+    let ignored =
+        format!("// spec: AUTH-005\n#[test]\n#[ignore]\nfn works() {{ {HOLDS_AT_HEAD} }}\n");
+    let result = gate_with_a_test_that_does_not_run(&[("tests/b.rs", &ignored)]);
+    assert_auth_005_did_not_run(&result);
+    let out = &result.2;
+    assert!(!out.contains("not-run AUTH-004"), "{out}");
+}
+
+#[test]
+fn gate_317_a_passing_namesake_does_not_stand_in_for_a_target_cargo_does_not_run() {
+    let result = gate_with_a_test_that_does_not_run(&[
+        (
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n\
+             [features]\nextra = []\n\n[[test]]\nname = \"b\"\npath = \"tests/b.rs\"\n\
+             required-features = [\"extra\"]\n\n[workspace]\n",
+        ),
+        ("tests/b.rs", &works("AUTH-005", HOLDS_AT_HEAD)),
+    ]);
+    assert_auth_005_did_not_run(&result);
+}
+
+#[test]
+fn gate_317_a_passing_child_module_test_does_not_stand_in_for_a_compiled_out_one() {
+    let main = format!(
+        "mod child;\n\n// spec: AUTH-005\n#[cfg(any())]\n#[test]\nfn works() {{ {HOLDS_AT_HEAD} }}\n"
+    );
+    let child = format!("#[test]\nfn works() {{ {HOLDS_AT_HEAD} }}\n");
+    let result = gate_with_a_test_that_does_not_run(&[
+        ("tests/it/main.rs", &main),
+        ("tests/it/child.rs", &child),
+    ]);
+    assert_auth_005_did_not_run(&result);
+}
+
+/// Write the package `name` in `dir` of `repo`, with a lib that holds [`ADD_BUG`].
+fn write_member(repo: &Repo, dir: &str, name: &str) {
+    let prefix = if dir.is_empty() {
+        String::new()
+    } else {
+        format!("{dir}/")
+    };
+    repo.write(
+        &format!("{prefix}Cargo.toml"),
+        &format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n"),
+    );
+    repo.write(&format!("{prefix}src/lib.rs"), ADD_BUG);
+}
+
+/// GATE-317's workspace of `members`: AUTH-005's compiled-out `works` in `crates/b`, the only
+/// package `specjutsu.toml` lists, and `unlisted`, a member it doesn't list, whose `tests/a.rs`
+/// is `unlisted_test`.
+fn with_an_unlisted_member(members: &str, unlisted: &str, unlisted_test: &str) -> Repo {
+    with_an_unlisted_member_added_by(members, |repo| {
+        write_member(repo, unlisted, "demo_a");
+        repo.write(&format!("{unlisted}/tests/a.rs"), unlisted_test);
+    })
+}
+
+/// [`with_an_unlisted_member`], where `add_unlisted` puts the unlisted member on `main`.
+fn with_an_unlisted_member_added_by(members: &str, add_unlisted: impl FnOnce(&Repo)) -> Repo {
+    let repo = Repo::with_lib("");
+    std::fs::remove_dir_all(repo.path().join("src")).unwrap();
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
+    repo.write(
+        "Cargo.toml",
+        &format!("[workspace]\nmembers = [{members}]\nresolver = \"2\"\n"),
+    );
+    // Only `crates/b` is listed: the other member is built and tested, but never scanned.
+    repo.write(
+        "specjutsu.toml",
+        "schema = 1\nspec_root = \"openspec\"\n\n\
+         [[package]]\npath = \"crates/b\"\nsources = [\"crates/b/src/**\"]\n\n\
+         [[package.suite]]\nrunner = \"cargo\"\ntests = [\"crates/b/tests/**/*.rs\"]\n",
+    );
+    write_member(&repo, "crates/b", "demo_b");
+    add_unlisted(&repo);
+    repo.commit("a workspace with a member specjutsu.toml doesn't list");
+    repo.branch("feature");
+    repo.add_change("auth", &[("AUTH-005", "Zero")]);
+    repo.write("crates/b/src/lib.rs", ADD_OK);
+    let body = HOLDS_AT_HEAD.replace("demo::", "demo_b::");
+    repo.write(
+        "crates/b/tests/b.rs",
+        &format!("// spec: AUTH-005\n#[cfg(any())]\n#[test]\nfn works() {{ {body} }}\n"),
+    );
+    approved::approve(repo.path(), "auth");
+    repo.commit("feat(AUTH-005): green");
+    repo
+}
+
+/// The unlisted member's `works`, which passes, over two lines.
+fn a_passing_works() -> String {
+    let body = ALWAYS_HOLDS.replace("demo::", "demo_a::");
+    format!("#[test]\nfn works() {{ {body} }}\n")
+}
+
+/// The gate linked AUTH-005 to its test, and reports that the test did not run.
+fn assert_the_compiled_out_test_did_not_run(repo: &Repo) {
+    let result = gate_failures(repo, "never");
+    let out = &result.2;
+    assert!(!out.contains("untested AUTH-005"), "{out}");
+    assert_auth_005_did_not_run(&result);
+}
+
+#[test]
+fn gate_317_an_unlisted_members_passing_test_does_not_stand_in_for_a_compiled_out_one() {
+    let repo = with_an_unlisted_member("\"crates/*\"", "crates/a", &a_passing_works());
+    assert_the_compiled_out_test_did_not_run(&repo);
+}
+
+#[test]
+fn gate_317_an_unlisted_members_one_line_test_does_not_stand_in_for_a_compiled_out_one() {
+    let one_line = "#[test] fn works() {}\n";
+    let repo = with_an_unlisted_member("\"crates/*\"", "crates/a", one_line);
+    assert_the_compiled_out_test_did_not_run(&repo);
+}
+
+#[test]
+fn gate_317_an_unlisted_member_in_a_fixtures_folder_does_not_stand_in_for_a_compiled_out_test() {
+    let repo = with_an_unlisted_member(
+        "\"crates/*\", \"fixtures/a\"",
+        "fixtures/a",
+        &a_passing_works(),
+    );
+    assert_the_compiled_out_test_did_not_run(&repo);
+}
+
+#[test]
+fn gate_317_an_unlisted_submodule_members_passing_test_does_not_stand_in_for_a_compiled_out_one() {
+    // The member's own repository, outside the project.
+    let library = Repo::with_lib(ADD_BUG);
+    write_member(&library, "", "demo_a");
+    library.write("tests/a.rs", &a_passing_works());
+    library.commit("the member");
+    let repo = with_an_unlisted_member_added_by("\"crates/b\", \"vendor/a\"", |repo| {
+        let url = library.path().to_str().unwrap();
+        let allow = ["-c", "protocol.file.allow=always"];
+        repo.git(&[&allow[..], &["submodule", "add", "-q", url, "vendor/a"]].concat());
+    });
+    // A submodule's `.git` is a file, as a linked worktree's is, but it points into `modules/`.
+    let gitdir = std::fs::read_to_string(repo.path().join("vendor/a/.git")).unwrap();
+    assert!(gitdir.contains(".git/modules/"), "{gitdir}");
+    assert_the_compiled_out_test_did_not_run(&repo);
+}
+
+#[test]
+fn gate_317_a_file_module_in_an_inline_module_does_not_stand_in_for_a_compiled_out_test() {
+    let a = format!(
+        "mod outer {{\n    mod inner;\n}}\n\n\
+         // spec: AUTH-005\n#[cfg(any())]\n#[test]\nfn works() {{ {HOLDS_AT_HEAD} }}\n"
+    );
+    let inner = format!("#[test]\nfn works() {{ {HOLDS_AT_HEAD} }}\n");
+    // AUTH-004 shows that head built: after a build failure it would not have run either.
+    let z = format!("#[test]\nfn auth_004_adds() {{ {HOLDS_AT_HEAD} }}\n");
+    let repo = auth_change(
+        ADD_BUG,
+        ADD_OK,
+        TWO_SCENARIOS,
+        &[
+            ("tests/a.rs", &a),
+            ("tests/outer/inner.rs", &inner),
+            ("tests/z.rs", &z),
+        ],
+    );
+    let result = gate_failures(&repo, "never");
+    assert_auth_005_did_not_run(&result);
+    let out = &result.2;
+    assert!(!out.contains("untested AUTH-005"), "{out}");
+    assert!(!out.contains("not-run AUTH-004"), "{out}");
+}
+
+/// GATE-318's THEN: the gate judged AUTH-004, whose unit test base can't run, and took no
+/// head result from `tests/z.rs`.
+fn assert_the_unit_test_keeps_its_own_result(repo: &Repo) {
+    let (_, failures, out) = gate_failures(repo, "never");
+    assert!(
+        failures.contains(&UNIT_TEST_IS_UNVERIFIABLE.to_string()),
+        "{out}"
+    );
+    assert!(!out.contains("failing AUTH-004"), "{out}");
+    assert!(!out.contains("not-run AUTH-004"), "{out}");
+}
+
+#[test]
+fn gate_318_an_integration_test_does_not_stand_in_for_a_unit_test_of_the_library() {
+    let z = format!("#[test]\nfn works() {{ {NEVER_HOLDS} }}\n");
+    let repo = auth_change(
+        ADD_BUG,
+        &with_unit_test(ADD_OK),
+        ONE_SCENARIO,
+        &[("tests/z.rs", &z)],
+    );
+    assert_the_unit_test_keeps_its_own_result(&repo);
+}
+
+#[test]
+fn gate_318_an_integration_test_does_not_stand_in_for_a_unit_test_of_the_binary() {
+    const MAIN: &str =
+        "fn add(a: i32, b: i32) -> i32 { a + b }\n\nfn main() { println!(\"{}\", add(1, 1)); }\n";
+    let repo = Repo::with_lib("");
+    std::fs::remove_file(repo.path().join("src/lib.rs")).unwrap();
+    repo.write("src/main.rs", MAIN);
+    repo.commit("a package with no library");
+    repo.branch("feature");
+    repo.add_change("auth", ONE_SCENARIO);
+    repo.write("src/main.rs", &with_unit_test(MAIN));
+    repo.write(
+        "tests/z.rs",
+        "#[test]\nfn works() { panic!(\"fails at head\"); }\n",
+    );
+    approved::approve(repo.path(), "auth");
+    repo.commit("feat(AUTH-004): green");
+    assert_the_unit_test_keeps_its_own_result(&repo);
+}
+
+#[test]
+fn gate_318_a_file_no_test_target_builds_keeps_the_workspace_runs_result() {
+    let repo = Repo::with_lib(ADD_BUG);
+    let manifest = std::fs::read_to_string(repo.path().join("Cargo.toml")).unwrap();
+    repo.write(
+        "Cargo.toml",
+        &manifest.replace(
+            "\n[workspace]\n",
+            "autotests = false\n\n[[test]]\nname = \"it\"\npath = \"tests/it.rs\"\n\n[workspace]\n",
+        ),
+    );
+    repo.write("tests/it.rs", "");
+    repo.commit("a declared test target");
+    repo.branch("feature");
+    repo.add_change("auth", ONE_SCENARIO);
+    repo.write("src/lib.rs", ADD_OK);
+    // Only `it` is a target: `extra.rs` is built as its module, and is no target of its own.
+    repo.write(
+        "tests/it.rs",
+        &format!(
+            "#[path = \"extra.rs\"]\nmod extra;\n\n#[test]\nfn works() {{ {HOLDS_AT_HEAD} }}\n"
+        ),
+    );
+    repo.write("tests/extra.rs", &works("AUTH-004", HOLDS_AT_HEAD));
+    approved::approve(repo.path(), "auth");
+    repo.commit("feat(AUTH-004): green");
+    let (_, failures, out) = gate_failures(&repo, "never");
+    // The gate judged AUTH-004: base has no target to run its file in.
+    assert!(
+        failures
+            .contains(&"unverifiable AUTH-004 works (no test target `extra` on base)".to_string()),
+        "{out}"
+    );
+    assert!(!out.contains("failing AUTH-004"), "{out}");
+    assert!(!out.contains("not-run AUTH-004"), "{out}");
+}
+
+/// The GATE-320 change: `tests/a.rs` has `mod sub;` and `auth_005`, which holds AUTH-005's
+/// `works`, and `tests/sub/mod.rs` has a `works` linked to no scenario, whose body is `sub`.
+/// libtest prints `sub::works` before `tests::works` and `works` on one thread.
+fn with_a_file_module_namesake(auth_005: &str, sub: &str) -> Repo {
+    let a = format!("mod sub;\n\n{auth_005}");
+    let sub = format!("#[test]\nfn works() {{ {sub} }}\n");
+    auth_change(
+        ADD_BUG,
+        ADD_OK,
+        &[("AUTH-005", "Add")],
+        &[
+            // The gate records its proof only in a ledger git ignores.
+            (".gitignore", "target/\nCargo.lock\n.specjutsu/ledger/\n"),
+            ("tests/a.rs", &a),
+            ("tests/sub/mod.rs", &sub),
+        ],
+    )
+}
+
+#[test]
+fn gate_320_a_file_modules_passing_test_does_not_hide_the_target_files_failing_one() {
+    let repo = with_a_file_module_namesake(&works("AUTH-005", NEVER_HOLDS), HOLDS_AT_HEAD);
+    let (code, failures, out) = failures_of(sj_on_one_thread(), &repo);
+    assert_eq!(
+        (code, failures),
+        (Some(1), vec!["failing AUTH-005 works".to_string()]),
+        "{out}"
+    );
+}
+
+#[test]
+fn gate_320_a_file_modules_red_test_does_not_stand_in_for_one_green_on_base() {
+    let repo = with_a_file_module_namesake(&works("AUTH-005", ALWAYS_HOLDS), HOLDS_AT_HEAD);
+    let (code, failures, out) = failures_of(sj_on_one_thread(), &repo);
+    assert_eq!(
+        (code, failures),
+        (Some(1), vec!["green-on-base AUTH-005 works".to_string()]),
+        "{out}"
+    );
+}
+
+#[test]
+fn gate_320_the_ledger_records_the_target_files_test_not_the_file_modules() {
+    let repo = with_a_file_module_namesake(&works("AUTH-005", HOLDS_AT_HEAD), ALWAYS_HOLDS);
+    let (code, failures, out) = failures_of(sj_on_one_thread(), &repo);
+    assert_eq!((code, failures), (Some(0), Vec::<String>::new()), "{out}");
+    let ledger = std::fs::read_to_string(repo.path().join(".specjutsu/ledger/runs.jsonl")).unwrap();
+    let passed: Vec<serde_json::Value> = ledger
+        .lines()
+        .map(|l| serde_json::from_str::<serde_json::Value>(l).unwrap())
+        .filter(|r| r["result"] == "passed" && r["ids"] == serde_json::json!(["AUTH-005"]))
+        .map(|r| r["test"].clone())
+        .collect();
+    assert_eq!(passed, vec![serde_json::json!("works")], "{ledger}");
+}
+
+#[test]
+fn gate_320_a_file_modules_test_does_not_hide_a_failing_inline_module_test() {
+    let inline = format!("mod tests {{\n{}}}\n", works("AUTH-005", NEVER_HOLDS));
+    let repo = with_a_file_module_namesake(&inline, HOLDS_AT_HEAD);
+    let (code, failures, out) = failures_of(sj_on_one_thread(), &repo);
+    assert_eq!(
+        (code, failures),
+        (Some(1), vec!["failing AUTH-005 works".to_string()]),
+        "{out}"
+    );
 }
