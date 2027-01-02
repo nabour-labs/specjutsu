@@ -799,6 +799,48 @@ fn gate_315_same_named_tests_in_two_inline_modules_of_a_file_module_pass_the_gat
     );
 }
 
+#[test]
+fn gate_315_a_linked_worktree_under_the_root_adds_no_second_run() {
+    // Outside the repo, so every run of `works` appends to the same file.
+    let outside = tempfile::tempdir().unwrap();
+    let marker = outside.path().join("runs");
+    let append = format!(
+        "use std::io::Write;\n    \
+         let mut f = std::fs::OpenOptions::new()\n        \
+         .create(true).append(true).open({marker:?}).unwrap();\n    \
+         f.write_all(b\"ran\\n\").unwrap();"
+    );
+    // The assertion comes first, so base, where it fails, writes nothing.
+    let a = works("AUTH-004", &format!("{HOLDS_AT_HEAD}\n    {append}"));
+    let repo = auth_change(
+        ADD_BUG,
+        ADD_OK,
+        ONE_SCENARIO,
+        &[
+            (".gitignore", "target/\nCargo.lock\n.claude/worktrees/\n"),
+            ("tests/a.rs", &a),
+        ],
+    );
+    repo.git(&["worktree", "add", "-q", ".claude/worktrees/x"]);
+    let linked = repo.path().join(".claude/worktrees/x");
+    assert_eq!(
+        std::fs::read_to_string(linked.join("tests/a.rs")).unwrap(),
+        a
+    );
+    let gitdir = std::fs::read_to_string(linked.join(".git")).unwrap();
+    assert!(gitdir.contains(".git/worktrees/x"), "{gitdir}");
+    let (code, out) = gate(&repo);
+    let runs = std::fs::read_to_string(&marker).unwrap_or_default();
+    assert_eq!(
+        (code, out.as_str(), runs.as_str()),
+        (
+            Some(0),
+            "gate: pass — 1 scenario proven (1 red:assert)\n",
+            "ran\n"
+        )
+    );
+}
+
 /// `source` plus a `mod tests` whose `works`, linked to AUTH-004, asserts that `add` adds.
 fn with_unit_test(source: &str) -> String {
     format!(
@@ -878,10 +920,32 @@ fn gate_317_a_passing_child_module_test_does_not_stand_in_for_a_compiled_out_one
     assert_auth_005_did_not_run(&result);
 }
 
+/// Write the package `name` in `dir` of `repo`, with a lib that holds [`ADD_BUG`].
+fn write_member(repo: &Repo, dir: &str, name: &str) {
+    let prefix = if dir.is_empty() {
+        String::new()
+    } else {
+        format!("{dir}/")
+    };
+    repo.write(
+        &format!("{prefix}Cargo.toml"),
+        &format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n"),
+    );
+    repo.write(&format!("{prefix}src/lib.rs"), ADD_BUG);
+}
+
 /// GATE-317's workspace of `members`: AUTH-005's compiled-out `works` in `crates/b`, the only
 /// package `specjutsu.toml` lists, and `unlisted`, a member it doesn't list, whose `tests/a.rs`
 /// is `unlisted_test`.
 fn with_an_unlisted_member(members: &str, unlisted: &str, unlisted_test: &str) -> Repo {
+    with_an_unlisted_member_added_by(members, |repo| {
+        write_member(repo, unlisted, "demo_a");
+        repo.write(&format!("{unlisted}/tests/a.rs"), unlisted_test);
+    })
+}
+
+/// [`with_an_unlisted_member`], where `add_unlisted` puts the unlisted member on `main`.
+fn with_an_unlisted_member_added_by(members: &str, add_unlisted: impl FnOnce(&Repo)) -> Repo {
     let repo = Repo::with_lib("");
     std::fs::remove_dir_all(repo.path().join("src")).unwrap();
     repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
@@ -889,21 +953,15 @@ fn with_an_unlisted_member(members: &str, unlisted: &str, unlisted_test: &str) -
         "Cargo.toml",
         &format!("[workspace]\nmembers = [{members}]\nresolver = \"2\"\n"),
     );
-    // Only `crates/b` is listed: `unlisted` is built and tested, but never scanned.
+    // Only `crates/b` is listed: the other member is built and tested, but never scanned.
     repo.write(
         "specjutsu.toml",
         "schema = 1\nspec_root = \"openspec\"\n\n\
          [[package]]\npath = \"crates/b\"\nsources = [\"crates/b/src/**\"]\n\n\
          [[package.suite]]\nrunner = \"cargo\"\ntests = [\"crates/b/tests/**/*.rs\"]\n",
     );
-    for (dir, name) in [(unlisted, "demo_a"), ("crates/b", "demo_b")] {
-        repo.write(
-            &format!("{dir}/Cargo.toml"),
-            &format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n"),
-        );
-        repo.write(&format!("{dir}/src/lib.rs"), ADD_BUG);
-    }
-    repo.write(&format!("{unlisted}/tests/a.rs"), unlisted_test);
+    write_member(&repo, "crates/b", "demo_b");
+    add_unlisted(&repo);
     repo.commit("a workspace with a member specjutsu.toml doesn't list");
     repo.branch("feature");
     repo.add_change("auth", &[("AUTH-005", "Zero")]);
@@ -952,6 +1010,24 @@ fn gate_317_an_unlisted_member_in_a_fixtures_folder_does_not_stand_in_for_a_comp
         "fixtures/a",
         &a_passing_works(),
     );
+    assert_the_compiled_out_test_did_not_run(&repo);
+}
+
+#[test]
+fn gate_317_an_unlisted_submodule_members_passing_test_does_not_stand_in_for_a_compiled_out_one() {
+    // The member's own repository, outside the project.
+    let library = Repo::with_lib(ADD_BUG);
+    write_member(&library, "", "demo_a");
+    library.write("tests/a.rs", &a_passing_works());
+    library.commit("the member");
+    let repo = with_an_unlisted_member_added_by("\"crates/b\", \"vendor/a\"", |repo| {
+        let url = library.path().to_str().unwrap();
+        let allow = ["-c", "protocol.file.allow=always"];
+        repo.git(&[&allow[..], &["submodule", "add", "-q", url, "vendor/a"]].concat());
+    });
+    // A submodule's `.git` is a file, as a linked worktree's is, but it points into `modules/`.
+    let gitdir = std::fs::read_to_string(repo.path().join("vendor/a/.git")).unwrap();
+    assert!(gitdir.contains(".git/modules/"), "{gitdir}");
     assert_the_compiled_out_test_did_not_run(&repo);
 }
 
