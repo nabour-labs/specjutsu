@@ -5,7 +5,8 @@
 from stdout. `evaluate` and `record_proof` each look a test up in it by function name. The base
 run and the drift replay instead run one `cargo test --test <t>` per target, in the crate's
 folder, and look up through `CargoTarget::result`, which knows a module target's module path.
-`gate::run` also has the source scan of every test function in the project, with file and name.
+`gate::run` also has the source scan of the test functions in the packages `specjutsu.toml`
+lists, with file and name; the workspace run also runs members the config doesn't list.
 
 Three ways to tie each line of the one workspace run to its binary were planned and dropped in
 plan review. Cargo names each binary on stderr and prints results on stdout. Pairing the two by
@@ -27,8 +28,9 @@ the file in output lines; changing how the workspace run is run or parsed.
 - **The workspace run is untouched; a test with a shared name is run again in its own target.** A
   target test is a Cargo test linked to a scenario the change adds, modifies or implements: the
   tests `evaluate` and `record_proof` read a head result for. A target test's name is shared when
-  the scan has another Cargo test function of that name (in any file of the project), or when
-  more than one result of the workspace run matches it. A test whose name isn't shared keeps its
+  the scan has another Cargo test function of that name (in any file it covers), when a Rust file
+  of the project outside the scan (a workspace member `specjutsu.toml` doesn't list) declares a
+  function of that name, or when more than one result of the workspace run matches it. A test whose name isn't shared keeps its
   result from the workspace run, as today: the only result of that name can only be its own. For
   a test whose name is shared, `gate::run` runs its own target by itself: `cargo test
   --no-fail-fast --manifest-path <crate>/Cargo.toml --test <target> -- <names>`, run in the

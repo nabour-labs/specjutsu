@@ -33,6 +33,7 @@ in `src/`, SHALL keep its result from the head run, looked up by name.
 - **THEN** the gate fails with `not-run AUTH-005 works` and reports no `not-run AUTH-004`
 - **AND** the gate fails with `not-run AUTH-005 works` when that test is not ignored, but `Cargo.toml` declares the target `b` with `required-features = ["extra"]`, a feature that is off, so Cargo doesn't run it
 - **AND** the gate fails with `not-run AUTH-005 works` when AUTH-005's `works` is in `tests/it/main.rs` under `#[cfg(any())]`, so it is compiled out, and `tests/it/child.rs`, a module of that target, has a test `works`, linked to no scenario, which passes
+- **AND** the gate fails with `not-run AUTH-005 works` when AUTH-005's `works` is in `tests/b.rs` of `crates/b` under `#[cfg(any())]`, so it is compiled out, and `crates/a`, a workspace member that `specjutsu.toml` doesn't list, has a passing test `works` in `tests/a.rs`
 
 #### Scenario: GATE-318 [keep] An integration test doesn't stand in for a same-named unit test
 - **WHEN** a change adds AUTH-004 with test `works` in `mod tests` of `src/lib.rs`, which passes at head, and `tests/z.rs` has a test `works`, linked to no scenario, which fails at head
