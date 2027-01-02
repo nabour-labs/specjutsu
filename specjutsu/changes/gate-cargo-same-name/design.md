@@ -28,9 +28,9 @@ the file in output lines; changing how the workspace run is run or parsed.
 - **The workspace run is untouched; a test with a shared name is run again in its own target.** A
   target test is a Cargo test linked to a scenario the change adds, modifies or implements: the
   tests `evaluate` and `record_proof` read a head result for. A target test's name is shared when
-  the scan has another Cargo test function of that name (in any file it covers), when a Rust file
-  of the project outside the scan (a workspace member `specjutsu.toml` doesn't list) declares a
-  function of that name, or when more than one result of the workspace run matches it. A test whose name isn't shared keeps its
+  the scan has another Cargo test function of that name (in any file it covers), when the project's
+  Rust files declare `fn <name>` twice or more (the test's own file and members `specjutsu.toml`
+  doesn't list included), or when more than one result of the workspace run matches it. A test whose name isn't shared keeps its
   result from the workspace run, as today: the only result of that name can only be its own. For
   a test whose name is shared, `gate::run` runs its own target by itself: `cargo test
   --no-fail-fast --manifest-path <crate>/Cargo.toml --test <target> -- <names>`, run in the
@@ -94,10 +94,11 @@ the file in output lines; changing how the workspace run is run or parsed.
   `#[cfg(feature = …)]` test, a target that doesn't build without the feature) ran in the
   workspace run and is `not-run` in its own. The fix for
   the user is a name of its own or a feature the package enables itself.
-- The Rust files outside the scan are found with the scan's own file walk, which skips
-  `target`, `fixtures/`, hidden folders and gitignored files. A namesake in a workspace member
-  under one of those is not seen. Any function of the name counts, a test or not, so a helper
-  function with a test's name makes that test's target run again.
+- Namesakes the scan doesn't cover are found by searching every Rust file under the project root,
+  but build output (a folder holding `CACHEDIR.TAG`, or `target` at the root) and `.git`, for
+  `fn <name>` anywhere on a line, strings and comments blanked. Any function of the name counts,
+  a test or not, so a helper function with a test's name makes that test's target run again. A
+  test a macro generates, or a member outside the project root, is still not seen.
 - A test function the scan doesn't see (one a macro generates) is not known as a namesake. If
   Cargo also doesn't run the linked test's own target, that namesake's single result is still
   taken. Two results of one name in the run are always caught.

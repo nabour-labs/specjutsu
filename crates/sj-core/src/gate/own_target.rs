@@ -3,8 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use anyhow::Result;
+use regex::Regex;
 use sj_runners::cargo::{cargo_test, Outcome, Run, TestResult};
 
 use super::{cargo_target, is_cargo, test_key, Input};
@@ -61,16 +63,16 @@ pub(super) fn run(
         .filter(|t| is_cargo(t) && crate::run::file_target(&root.join(&t.file)).is_some())
         .collect();
     // Read once, and only when a name isn't already known as shared.
-    let outside = if tests.iter().all(|t| shared(&t.name)) {
-        BTreeSet::new()
+    let declared = if tests.iter().all(|t| shared(&t.name)) {
+        BTreeMap::new()
     } else {
-        functions_outside_the_scan(root, config)?
+        declarations(root)
     };
     // (crate folder, target) → (key, module path in the target, folder of its child modules).
     let mut jobs: BTreeMap<(String, String), Vec<_>> = BTreeMap::new();
     for t in tests
         .into_iter()
-        .filter(|t| shared(&t.name) || outside.contains(&t.name))
+        .filter(|t| shared(&t.name) || declared.get(&t.name).is_some_and(|&n| n > 1))
     {
         let file = root.join(&t.file);
         let rel = file.strip_prefix(root).unwrap_or(&t.file);
@@ -108,32 +110,42 @@ pub(super) fn run(
     Ok(own)
 }
 
-/// The names of the functions in the project's Rust files that the scan doesn't read for Cargo
-/// tests, such as those of a workspace member `specjutsu.toml` doesn't list. The workspace run
-/// runs their tests too. A file that can't be read is left out.
-fn functions_outside_the_scan(root: &Path, config: &Config) -> Result<BTreeSet<String>> {
-    let suite = testscan::suite_placer(config, |p| testscan::checkout_playwright_config(root, p))?;
-    let mut names = BTreeSet::new();
-    for entry in testscan::walk(root).filter_map(|e| e.ok()) {
+/// How often each function name is declared in the project's Rust files, wherever on a line,
+/// strings and comments left out. The workspace run runs the tests of members that
+/// `specjutsu.toml` doesn't list and of folders the scan skips, so only build output (a
+/// `CACHEDIR.TAG` folder, or `target` at the root) and `.git` are passed over. A file that can't
+/// be read is left out.
+fn declarations(root: &Path) -> BTreeMap<String, usize> {
+    static FN: OnceLock<Regex> = OnceLock::new();
+    let re = FN.get_or_init(|| Regex::new(r"\bfn\s+(\w+)").unwrap());
+    let walk = ignore::WalkBuilder::new(root)
+        .standard_filters(false)
+        .filter_entry(|e| {
+            let name = e.file_name();
+            e.depth() == 0
+                || !e.file_type().is_some_and(|t| t.is_dir())
+                || !(name == ".git"
+                    || (e.depth() == 1 && name == "target")
+                    || e.path().join("CACHEDIR.TAG").is_file())
+        })
+        .build();
+    let mut names = BTreeMap::new();
+    for entry in walk.filter_map(|e| e.ok()) {
         let path = entry.path();
         if !path.extension().is_some_and(|x| x == "rs") {
             continue;
         }
-        let rel = path.strip_prefix(root).unwrap_or(path);
-        let rel = rel.to_string_lossy().replace('\\', "/");
-        if suite(&rel).is_some_and(|s| s.runner == Runner::Cargo) {
+        let Ok(bytes) = std::fs::read(path) else {
             continue;
-        }
-        if let Ok(bytes) = std::fs::read(path) {
-            let content = testscan::bytes::decode(&bytes);
-            names.extend(
-                testscan::functions(path, &content)
-                    .into_iter()
-                    .map(|f| f.name),
-            );
+        };
+        let content = testscan::bytes::decode(&bytes);
+        let code = testscan::blank_rust_strings_and_block_comments(&content);
+        let code = testscan::blank_comments(".rs", &code);
+        for found in re.captures_iter(&code) {
+            *names.entry(found[1].to_string()).or_default() += 1;
         }
     }
-    Ok(names)
+    names
 }
 
 /// The result of a file's test `name` among those the file itself can have printed: at its
