@@ -96,11 +96,11 @@ the file in output lines; changing how the workspace run is run or parsed.
   the user is a name of its own or a feature the package enables itself.
 - Namesakes the scan doesn't cover are found by searching every Rust file under the project root,
   but build output (a folder holding `CACHEDIR.TAG`, or `target` at the root), `.git` and linked
-  worktrees below the root (a `.git` file whose `gitdir:` ends in `worktrees/<name>`; submodules
-  and nested clones are searched), for `fn <name>` anywhere on a line, strings and comments
-  blanked. Any function of the name counts,
-  a test or not, so a helper function with a test's name makes that test's target run again. A
-  test a macro generates, or a member outside the project root, is still not seen.
+  worktrees below the root (a `.git` file whose `gitdir:` folder holds a `commondir` file;
+  submodules and nested clones are searched), for `fn <name>` anywhere on a line, strings and
+  comments blanked. Any function of the name counts, a test or not, so a helper function with a
+  test's name makes that test's target run again. A test a macro generates, or a member outside
+  the project root, is still not seen.
 - A test function the scan doesn't see (one a macro generates) is not known as a namesake. If
   Cargo also doesn't run the linked test's own target, that namesake's single result is still
   taken. Two results of one name in the run are always caught.

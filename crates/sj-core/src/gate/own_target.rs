@@ -150,16 +150,16 @@ fn declarations(root: &Path) -> BTreeMap<String, usize> {
     names
 }
 
-/// Whether `dir` is a linked worktree: its `.git` is a file whose `gitdir:` path ends in
-/// `worktrees/<name>`. A submodule's ends in `modules/<name>`; anything unreadable or shaped
-/// otherwise is not taken for a worktree.
+/// Whether `dir` is a linked worktree: its `.git` is a file whose `gitdir:` line names a folder,
+/// relative to `dir` or absolute, that holds a `commondir` file. A submodule's git folder has
+/// none; anything missing or unreadable is not taken for a worktree.
 fn is_linked_worktree(dir: &Path) -> bool {
     let git = dir.join(".git");
     git.is_file()
         && std::fs::read_to_string(git).is_ok_and(|text| {
             text.lines()
                 .filter_map(|line| line.strip_prefix("gitdir:"))
-                .any(|path| path.trim().rsplit(['/', '\\']).nth(1) == Some("worktrees"))
+                .any(|path| dir.join(path.trim()).join("commondir").is_file())
         })
 }
 
