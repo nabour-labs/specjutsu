@@ -23,6 +23,7 @@ in `src/`, SHALL keep its result from the head run, looked up by name.
 - **WHEN** a change adds AUTH-004 with test `works` in `tests/a.rs` and AUTH-005 with test `works` in `tests/b.rs`, and both fail their assertion on base and pass at head
 - **THEN** the gate passes with `gate: pass — 2 scenarios proven (2 red:assert)`
 - **AND** the gate passes with `gate: pass — 1 scenario proven (1 red:compile)` when the change adds only AUTH-004, with test `works` in `mod small` of `tests/it/auth.rs`, `mod large` of that file has a test `works` linked to no scenario, both call a function that is new on the branch, and both pass at head
+- **AND** when the change adds only AUTH-004, whose test `works` in `tests/a.rs` fails its assertion on base, passes at head and then appends a line to a marker file, and a linked git worktree of the repository lies under the project root at `.claude/worktrees/x`, holding its own copy of `tests/a.rs`, the gate passes and the marker file has one line
 
 #### Scenario: GATE-316 [keep] A unit test inside src keeps its head result
 - **WHEN** a change adds AUTH-004 with test `works` in `mod tests` of `src/lib.rs`, which passes at head
