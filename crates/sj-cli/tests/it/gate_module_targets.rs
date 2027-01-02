@@ -878,36 +878,32 @@ fn gate_317_a_passing_child_module_test_does_not_stand_in_for_a_compiled_out_one
     assert_auth_005_did_not_run(&result);
 }
 
-#[test]
-fn gate_317_an_unlisted_members_passing_test_does_not_stand_in_for_a_compiled_out_one() {
+/// GATE-317's workspace of `members`: AUTH-005's compiled-out `works` in `crates/b`, the only
+/// package `specjutsu.toml` lists, and `unlisted`, a member it doesn't list, whose `tests/a.rs`
+/// is `unlisted_test`.
+fn with_an_unlisted_member(members: &str, unlisted: &str, unlisted_test: &str) -> Repo {
     let repo = Repo::with_lib("");
     std::fs::remove_dir_all(repo.path().join("src")).unwrap();
     repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
     repo.write(
         "Cargo.toml",
-        "[workspace]\nmembers = [\"crates/*\"]\nresolver = \"2\"\n",
+        &format!("[workspace]\nmembers = [{members}]\nresolver = \"2\"\n"),
     );
-    // Only `crates/b` is listed: `crates/a` is built and tested, but never scanned.
+    // Only `crates/b` is listed: `unlisted` is built and tested, but never scanned.
     repo.write(
         "specjutsu.toml",
         "schema = 1\nspec_root = \"openspec\"\n\n\
          [[package]]\npath = \"crates/b\"\nsources = [\"crates/b/src/**\"]\n\n\
          [[package.suite]]\nrunner = \"cargo\"\ntests = [\"crates/b/tests/**/*.rs\"]\n",
     );
-    for package in ["a", "b"] {
+    for (dir, name) in [(unlisted, "demo_a"), ("crates/b", "demo_b")] {
         repo.write(
-            &format!("crates/{package}/Cargo.toml"),
-            &format!(
-                "[package]\nname = \"demo_{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n"
-            ),
+            &format!("{dir}/Cargo.toml"),
+            &format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n"),
         );
-        repo.write(&format!("crates/{package}/src/lib.rs"), ADD_BUG);
+        repo.write(&format!("{dir}/src/lib.rs"), ADD_BUG);
     }
-    let unlisted = ALWAYS_HOLDS.replace("demo::", "demo_a::");
-    repo.write(
-        "crates/a/tests/a.rs",
-        &format!("#[test]\nfn works() {{ {unlisted} }}\n"),
-    );
+    repo.write(&format!("{unlisted}/tests/a.rs"), unlisted_test);
     repo.commit("a workspace with a member specjutsu.toml doesn't list");
     repo.branch("feature");
     repo.add_change("auth", &[("AUTH-005", "Zero")]);
@@ -919,10 +915,44 @@ fn gate_317_an_unlisted_members_passing_test_does_not_stand_in_for_a_compiled_ou
     );
     approved::approve(repo.path(), "auth");
     repo.commit("feat(AUTH-005): green");
-    let result = gate_failures(&repo, "never");
+    repo
+}
+
+/// The unlisted member's `works`, which passes, over two lines.
+fn a_passing_works() -> String {
+    let body = ALWAYS_HOLDS.replace("demo::", "demo_a::");
+    format!("#[test]\nfn works() {{ {body} }}\n")
+}
+
+/// The gate linked AUTH-005 to its test, and reports that the test did not run.
+fn assert_the_compiled_out_test_did_not_run(repo: &Repo) {
+    let result = gate_failures(repo, "never");
     let out = &result.2;
     assert!(!out.contains("untested AUTH-005"), "{out}");
     assert_auth_005_did_not_run(&result);
+}
+
+#[test]
+fn gate_317_an_unlisted_members_passing_test_does_not_stand_in_for_a_compiled_out_one() {
+    let repo = with_an_unlisted_member("\"crates/*\"", "crates/a", &a_passing_works());
+    assert_the_compiled_out_test_did_not_run(&repo);
+}
+
+#[test]
+fn gate_317_an_unlisted_members_one_line_test_does_not_stand_in_for_a_compiled_out_one() {
+    let one_line = "#[test] fn works() {}\n";
+    let repo = with_an_unlisted_member("\"crates/*\"", "crates/a", one_line);
+    assert_the_compiled_out_test_did_not_run(&repo);
+}
+
+#[test]
+fn gate_317_an_unlisted_member_in_a_fixtures_folder_does_not_stand_in_for_a_compiled_out_test() {
+    let repo = with_an_unlisted_member(
+        "\"crates/*\", \"fixtures/a\"",
+        "fixtures/a",
+        &a_passing_works(),
+    );
+    assert_the_compiled_out_test_did_not_run(&repo);
 }
 
 #[test]
