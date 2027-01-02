@@ -83,7 +83,7 @@ how its output is read don't change. Output lines keep their format.
 
 ## Impact
 
-`crates/sj-core/src/gate.rs` only: `gate::run` finds the change's target tests with a shared
+`crates/sj-core/src/gate.rs` and the new `crates/sj-core/src/gate/own_target.rs` only: `gate::run` finds the change's target tests with a shared
 name, runs their targets again and puts the results in a new map in `gate::Input`; one function
 reads a Cargo test's head result for `evaluate` and `record_proof`; `CargoTarget::result` gets
 the rule for a file that is its own target. No new dependency, and the Cargo runner is not
