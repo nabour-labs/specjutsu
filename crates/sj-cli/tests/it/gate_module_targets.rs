@@ -878,6 +878,79 @@ fn gate_317_a_passing_child_module_test_does_not_stand_in_for_a_compiled_out_one
     assert_auth_005_did_not_run(&result);
 }
 
+#[test]
+fn gate_317_an_unlisted_members_passing_test_does_not_stand_in_for_a_compiled_out_one() {
+    let repo = Repo::with_lib("");
+    std::fs::remove_dir_all(repo.path().join("src")).unwrap();
+    repo.write(".gitignore", "target/\nCargo.lock\n.specjutsu/\n");
+    repo.write(
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"crates/*\"]\nresolver = \"2\"\n",
+    );
+    // Only `crates/b` is listed: `crates/a` is built and tested, but never scanned.
+    repo.write(
+        "specjutsu.toml",
+        "schema = 1\nspec_root = \"openspec\"\n\n\
+         [[package]]\npath = \"crates/b\"\nsources = [\"crates/b/src/**\"]\n\n\
+         [[package.suite]]\nrunner = \"cargo\"\ntests = [\"crates/b/tests/**/*.rs\"]\n",
+    );
+    for package in ["a", "b"] {
+        repo.write(
+            &format!("crates/{package}/Cargo.toml"),
+            &format!(
+                "[package]\nname = \"demo_{package}\"\nversion = \"0.0.0\"\nedition = \"2021\"\n"
+            ),
+        );
+        repo.write(&format!("crates/{package}/src/lib.rs"), ADD_BUG);
+    }
+    let unlisted = ALWAYS_HOLDS.replace("demo::", "demo_a::");
+    repo.write(
+        "crates/a/tests/a.rs",
+        &format!("#[test]\nfn works() {{ {unlisted} }}\n"),
+    );
+    repo.commit("a workspace with a member specjutsu.toml doesn't list");
+    repo.branch("feature");
+    repo.add_change("auth", &[("AUTH-005", "Zero")]);
+    repo.write("crates/b/src/lib.rs", ADD_OK);
+    let body = HOLDS_AT_HEAD.replace("demo::", "demo_b::");
+    repo.write(
+        "crates/b/tests/b.rs",
+        &format!("// spec: AUTH-005\n#[cfg(any())]\n#[test]\nfn works() {{ {body} }}\n"),
+    );
+    approved::approve(repo.path(), "auth");
+    repo.commit("feat(AUTH-005): green");
+    let result = gate_failures(&repo, "never");
+    let out = &result.2;
+    assert!(!out.contains("untested AUTH-005"), "{out}");
+    assert_auth_005_did_not_run(&result);
+}
+
+#[test]
+fn gate_317_a_file_module_in_an_inline_module_does_not_stand_in_for_a_compiled_out_test() {
+    let a = format!(
+        "mod outer {{\n    mod inner;\n}}\n\n\
+         // spec: AUTH-005\n#[cfg(any())]\n#[test]\nfn works() {{ {HOLDS_AT_HEAD} }}\n"
+    );
+    let inner = format!("#[test]\nfn works() {{ {HOLDS_AT_HEAD} }}\n");
+    // AUTH-004 shows that head built: after a build failure it would not have run either.
+    let z = format!("#[test]\nfn auth_004_adds() {{ {HOLDS_AT_HEAD} }}\n");
+    let repo = auth_change(
+        ADD_BUG,
+        ADD_OK,
+        TWO_SCENARIOS,
+        &[
+            ("tests/a.rs", &a),
+            ("tests/outer/inner.rs", &inner),
+            ("tests/z.rs", &z),
+        ],
+    );
+    let result = gate_failures(&repo, "never");
+    assert_auth_005_did_not_run(&result);
+    let out = &result.2;
+    assert!(!out.contains("untested AUTH-005"), "{out}");
+    assert!(!out.contains("not-run AUTH-004"), "{out}");
+}
+
 /// GATE-318's THEN: the gate judged AUTH-004, whose unit test base can't run, and took no
 /// head result from `tests/z.rs`.
 fn assert_the_unit_test_keeps_its_own_result(repo: &Repo) {
@@ -920,6 +993,43 @@ fn gate_318_an_integration_test_does_not_stand_in_for_a_unit_test_of_the_binary(
     approved::approve(repo.path(), "auth");
     repo.commit("feat(AUTH-004): green");
     assert_the_unit_test_keeps_its_own_result(&repo);
+}
+
+#[test]
+fn gate_318_a_file_no_test_target_builds_keeps_the_workspace_runs_result() {
+    let repo = Repo::with_lib(ADD_BUG);
+    let manifest = std::fs::read_to_string(repo.path().join("Cargo.toml")).unwrap();
+    repo.write(
+        "Cargo.toml",
+        &manifest.replace(
+            "\n[workspace]\n",
+            "autotests = false\n\n[[test]]\nname = \"it\"\npath = \"tests/it.rs\"\n\n[workspace]\n",
+        ),
+    );
+    repo.write("tests/it.rs", "");
+    repo.commit("a declared test target");
+    repo.branch("feature");
+    repo.add_change("auth", ONE_SCENARIO);
+    repo.write("src/lib.rs", ADD_OK);
+    // Only `it` is a target: `extra.rs` is built as its module, and is no target of its own.
+    repo.write(
+        "tests/it.rs",
+        &format!(
+            "#[path = \"extra.rs\"]\nmod extra;\n\n#[test]\nfn works() {{ {HOLDS_AT_HEAD} }}\n"
+        ),
+    );
+    repo.write("tests/extra.rs", &works("AUTH-004", HOLDS_AT_HEAD));
+    approved::approve(repo.path(), "auth");
+    repo.commit("feat(AUTH-004): green");
+    let (_, failures, out) = gate_failures(&repo, "never");
+    // The gate judged AUTH-004: base has no target to run its file in.
+    assert!(
+        failures
+            .contains(&"unverifiable AUTH-004 works (no test target `extra` on base)".to_string()),
+        "{out}"
+    );
+    assert!(!out.contains("failing AUTH-004"), "{out}");
+    assert!(!out.contains("not-run AUTH-004"), "{out}");
 }
 
 /// The GATE-320 change: `tests/a.rs` has `mod sub;` and `auth_005`, which holds AUTH-005's
