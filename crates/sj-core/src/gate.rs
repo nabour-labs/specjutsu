@@ -2012,14 +2012,7 @@ pub fn run(opts: &Options) -> Result<GateReport> {
         None
     };
     let head_own = match &head_run {
-        Some(run) => own_target::run(
-            root,
-            &config.cargo_env(),
-            &report.mapped,
-            &targets,
-            &scan.tests,
-            run,
-        )?,
+        Some(run) => own_target::run(root, &config, &report.mapped, &targets, &scan.tests, run)?,
         None => BTreeMap::new(),
     };
     let mut head_other = BTreeMap::new();

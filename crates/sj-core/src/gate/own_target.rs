@@ -5,10 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use sj_runners::cargo::{cargo_test, Env, Outcome, Run, TestResult};
+use sj_runners::cargo::{cargo_test, Outcome, Run, TestResult};
 
 use super::{cargo_target, is_cargo, test_key, Input};
-use crate::config::Runner;
+use crate::config::{Config, Runner};
 use crate::testscan;
 use crate::trace::{self, Mapped};
 
@@ -35,41 +35,56 @@ fn named<'a>(run: &'a Run, name: &'a str) -> impl Iterator<Item = &'a TestResult
 /// scenarios by itself, from the project root, and look the test up in that run.
 pub(super) fn run(
     root: &Path,
-    env: &Env,
+    config: &Config,
     mapped: &[Mapped],
     targets: &[&String],
     scanned: &[testscan::TestFn],
     head: &Run,
 ) -> Result<BTreeMap<(String, String), Option<TestResult>>> {
+    let mut own = BTreeMap::new();
+    // A workspace run that failed to build already fails the gate.
+    if !head.success && head.results.is_empty() {
+        return Ok(own);
+    }
+    let env = config.cargo_env();
     let shared = |name: &str| {
         let functions = scanned
             .iter()
             .filter(|t| matches!(t.suite, None | Some(Runner::Cargo)) && t.name == name);
         functions.count() > 1 || named(head, name).count() > 1
     };
+    // A file no test target builds keeps the workspace run's result.
+    let tests: Vec<_> = mapped
+        .iter()
+        .filter(|m| targets.contains(&&m.id))
+        .flat_map(|m| &m.tests)
+        .filter(|t| is_cargo(t) && crate::run::file_target(&root.join(&t.file)).is_some())
+        .collect();
+    // Read once, and only when a name isn't already known as shared.
+    let outside = if tests.iter().all(|t| shared(&t.name)) {
+        BTreeSet::new()
+    } else {
+        functions_outside_the_scan(root, config)?
+    };
     // (crate folder, target) → (key, module path in the target, folder of its child modules).
     let mut jobs: BTreeMap<(String, String), Vec<_>> = BTreeMap::new();
-    for m in mapped.iter().filter(|m| targets.contains(&&m.id)) {
-        for t in m.tests.iter().filter(|t| is_cargo(t) && shared(&t.name)) {
-            let file = root.join(&t.file);
-            // A file no test target builds keeps the workspace run's result.
-            if crate::run::file_target(&file).is_none() {
-                continue;
-            }
-            let rel = file.strip_prefix(root).unwrap_or(&t.file);
-            let Some(target) = cargo_target(root, &rel.to_string_lossy().replace('\\', "/")) else {
-                continue;
-            };
-            let (module, dir) = match target.module {
-                Some(module) => (module, target.module_dir),
-                None => (String::new(), file.parent().unwrap_or(root).to_path_buf()),
-            };
-            jobs.entry((target.crate_dir, target.name))
-                .or_default()
-                .push((test_key(t), module, dir));
-        }
+    for t in tests
+        .into_iter()
+        .filter(|t| shared(&t.name) || outside.contains(&t.name))
+    {
+        let file = root.join(&t.file);
+        let rel = file.strip_prefix(root).unwrap_or(&t.file);
+        let Some(target) = cargo_target(root, &rel.to_string_lossy().replace('\\', "/")) else {
+            continue;
+        };
+        let (module, dir) = match target.module {
+            Some(module) => (module, target.module_dir),
+            None => (String::new(), file.parent().unwrap_or(root).to_path_buf()),
+        };
+        jobs.entry((target.crate_dir, target.name))
+            .or_default()
+            .push((test_key(t), module, dir));
     }
-    let mut own = BTreeMap::new();
     for ((crate_dir, target), tests) in jobs {
         let manifest = Path::new(&crate_dir).join("Cargo.toml");
         let manifest = manifest.to_string_lossy();
@@ -84,13 +99,41 @@ pub(super) fn run(
         let names: BTreeSet<&str> = tests.iter().map(|((_, name), ..)| name.as_str()).collect();
         args.extend(names);
         // A target Cargo refuses to run reports nothing, so its tests did not run.
-        let run = cargo_test(root, &args, None, env)?;
+        let run = cargo_test(root, &args, None, &env)?;
         for (key, module, dir) in tests {
             let found = lookup(&run, &module, dir, &key.1).cloned();
             own.insert(key, found);
         }
     }
     Ok(own)
+}
+
+/// The names of the functions in the project's Rust files that the scan doesn't read for Cargo
+/// tests, such as those of a workspace member `specjutsu.toml` doesn't list. The workspace run
+/// runs their tests too. A file that can't be read is left out.
+fn functions_outside_the_scan(root: &Path, config: &Config) -> Result<BTreeSet<String>> {
+    let suite = testscan::suite_placer(config, |p| testscan::checkout_playwright_config(root, p))?;
+    let mut names = BTreeSet::new();
+    for entry in testscan::walk(root).filter_map(|e| e.ok()) {
+        let path = entry.path();
+        if !path.extension().is_some_and(|x| x == "rs") {
+            continue;
+        }
+        let rel = path.strip_prefix(root).unwrap_or(path);
+        let rel = rel.to_string_lossy().replace('\\', "/");
+        if suite(&rel).is_some_and(|s| s.runner == Runner::Cargo) {
+            continue;
+        }
+        if let Ok(bytes) = std::fs::read(path) {
+            let content = testscan::bytes::decode(&bytes);
+            names.extend(
+                testscan::functions(path, &content)
+                    .into_iter()
+                    .map(|f| f.name),
+            );
+        }
+    }
+    Ok(names)
 }
 
 /// The result of a file's test `name` among those the file itself can have printed: at its

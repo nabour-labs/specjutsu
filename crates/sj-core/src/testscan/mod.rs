@@ -709,7 +709,7 @@ pub fn suite_files(
 }
 
 /// Every file under `root` that the scan reads, in path order.
-fn walk(root: &Path) -> ignore::Walk {
+pub(crate) fn walk(root: &Path) -> ignore::Walk {
     ignore::WalkBuilder::new(root)
         .sort_by_file_path(|a, b| a.cmp(b))
         .filter_entry(|e| {
